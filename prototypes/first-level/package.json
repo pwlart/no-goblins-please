@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
-    "bot": "tsx tools/run-bot.ts"
+    "bot": "tsx tools/run-bot.ts",
+    "wav": "tsx tools/export-wav.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
