@@ -12,7 +12,7 @@ We build games for fun, as a small team. AI coding agents write most of the code
 
 ### Fixed rules
 
-1. **Platforms:** The game runs equally well on Windows, macOS and Linux. There is no main platform with ports added later. Mobile and consoles are not targets.
+1. **Platforms:** The game runs equally well on Windows, macOS and Linux. There is no main platform with ports added later. Mobile and consoles are not targets. It runs full screen at the display's native resolution, up to 4K. Pixel art is drawn on a coarser grid and scaled up in whole steps. Light, fog and particles render at full resolution.
 2. **Ambition:** The game is impressive by today's standards. Graphics and atmosphere come first. The style section in Part B defines what that means in detail.
 3. **Everything is our own:** Genre and feel may come from other games. Characters, enemies, levels, graphics, music, sound and names are always our own.
 4. **Easter eggs:** Nods to the games that shaped us are welcome. They stay subtle and are only hinted at, and we make them ourselves. Copied sprites, characters, music and logos are off limits.
@@ -120,7 +120,7 @@ The game is hard. A few hits kill you, you die often, and you want to try again 
 
 - Sound on Windows and Linux, since MAM builds only on macOS
 - Visual style and art sources, including where hero and enemy sprites come from
-- Native resolution: 320×180 is set, but it may be too small. Test it in the concept phase against 640×360.
+- Pixel-art grid: 320×180 is set and scaled up to full screen. Whether the grid is too coarse is tested in the concept phase against 640×360.
 - CI for all three systems. Nobody on the team tests on Linux yet.
 - Whether the first level is a throwaway prototype. If the final technology is C++ and the concept phase uses something else, the level gets rebuilt.
 - Fixed jump arc as in the original, or air control
