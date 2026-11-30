@@ -19,3 +19,14 @@ export const HERO_CROUCH_H = 20;
 export const START_LIVES = 3;
 /** Ticks from a death to the respawn or the game over. */
 export const DEATH_TICKS = 90;
+
+/** Spear flight speed: 4 px per tick. */
+export const SPEAR_SPEED = 1024;
+export const SPEAR_W = 16;
+export const SPEAR_H = 3;
+/** Ticks a spear stays stuck in a wall before it disappears. */
+export const SPEAR_STUCK_TICKS = 120;
+/** Ticks between two throws. */
+export const THROW_COOLDOWN = 12;
+/** Spears of the hero that may be in flight or stuck at once. */
+export const MAX_HERO_PROJECTILES = 2;

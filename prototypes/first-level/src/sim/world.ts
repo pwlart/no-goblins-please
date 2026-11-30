@@ -3,6 +3,13 @@ import { Hasher } from './hash';
 import { createHero, HERO_STATES, updateHero, type Hero } from './hero';
 import type { Level } from './level';
 import type { Body } from './physics';
+import {
+  PROJECTILE_STATES,
+  updateProjectiles,
+  WEAPON_KINDS,
+  type Projectile,
+  type WeaponKind,
+} from './projectiles';
 import { createRng, type Rng } from './rng';
 import { START_LIVES } from './tuning';
 
@@ -27,6 +34,8 @@ export interface World {
   checkpoint: { tx: number; ty: number };
   mode: WorldMode;
   modeTimer: number;
+  projectiles: Projectile[];
+  weapon: WeaponKind;
 }
 
 export function createWorld(level: Level, seed: number, options: SimOptions): World {
@@ -44,6 +53,8 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     checkpoint: { tx: start.tx, ty: start.ty },
     mode: 'play',
     modeTimer: 0,
+    projectiles: [],
+    weapon: 'spear',
   };
 }
 
@@ -52,6 +63,7 @@ export function step(w: World, input: number): void {
   w.events = [];
   w.tick++;
   if (w.mode === 'play') {
+    updateProjectiles(w);
     updateHero(w, input);
     return;
   }
@@ -81,6 +93,17 @@ export function hashWorld(w: World): number {
   hs.add(w.score);
   hs.add(w.checkpoint.tx);
   hs.add(w.checkpoint.ty);
+  hs.add(WEAPON_KINDS.indexOf(w.weapon));
+  hs.add(w.projectiles.length);
+  for (let i = 0; i < w.projectiles.length; i++) {
+    const p = w.projectiles[i];
+    hs.add(WEAPON_KINDS.indexOf(p.kind));
+    addBody(hs, p.body);
+    hs.add(p.dir);
+    hs.add(PROJECTILE_STATES.indexOf(p.state));
+    hs.add(p.timer);
+    hs.add(p.owner === 'hero' ? 0 : 1);
+  }
 
   const h = w.hero;
   addBody(hs, h.body);

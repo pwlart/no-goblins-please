@@ -2,6 +2,7 @@ import { emit, type SimEventType } from './events';
 import { px } from './fixed';
 import { A } from './input';
 import { T, tileAt, type Level } from './level';
+import { stuckSpearPlatforms, throwSpear } from './projectiles';
 import { moveBody, solidOverlap, TILE, type Body, type Rect } from './physics';
 import {
   CLIMB,
@@ -77,6 +78,7 @@ export function updateHero(w: World, input: number): void {
   const h = w.hero;
   const pressed = input & ~h.prevInput;
   h.prevInput = input;
+  if (h.throwCooldown > 0) h.throwCooldown--;
   const before = h.state;
   switch (h.state) {
     case 'stand':
@@ -92,8 +94,14 @@ export function updateHero(w: World, input: number): void {
       updateClimb(w, h, input, pressed);
       break;
   }
+  if ((pressed & A.Throw) !== 0 && canThrow(h.state)) throwSpear(w);
   h.animTick = h.state === before ? h.animTick + 1 : 0;
   if (h.body.y >= w.level.h * TILE) killHero(w);
+}
+
+/** Throwing is possible on the ground and in the air, not while climbing, hurt or dead. */
+function canThrow(state: HeroState): boolean {
+  return state !== 'climb' && state !== 'hurt' && state !== 'dead';
 }
 
 /** Starts `dying`. After DEATH_TICKS, `step` respawns the hero or ends the game. */
@@ -144,7 +152,7 @@ function updateGround(w: World, h: Hero, input: number, pressed: number): void {
   }
 
   b.vx = vx;
-  fallAndMove(level, b, dropThrough);
+  fallAndMove(w, b, dropThrough);
   if (!b.onGround && h.state !== 'jump' && h.state !== 'fall') {
     // Walked off a ledge.
     standUp(level, b);
@@ -162,7 +170,7 @@ function updateAir(w: World, h: Hero, input: number): void {
   } else {
     b.vx = h.jumpVx;
   }
-  fallAndMove(w.level, b, false);
+  fallAndMove(w, b, false);
   if (b.onGround) {
     h.state = 'stand';
     heroEvent(w, 'land');
@@ -224,10 +232,10 @@ function leaveLadder(h: Hero, state: 'stand' | 'fall'): void {
   h.state = state;
 }
 
-/** Gravity first, then the move. */
-function fallAndMove(level: Level, b: Body, dropThrough: boolean): void {
+/** Gravity first, then the move. Stuck spears hold the body like one-way platforms. */
+function fallAndMove(w: World, b: Body, dropThrough: boolean): void {
   b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
-  moveBody(level, b, { dropThrough, platforms: NO_PLATFORMS });
+  moveBody(w.level, b, { dropThrough, platforms: stuckSpearPlatforms(w) });
 }
 
 /** Changes the body height, keeping the feet in place. */

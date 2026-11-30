@@ -14,6 +14,7 @@ const ONE_WAY = 0x6b7394ff;
 const RUNG = 0x8a6a3aff;
 const HERO_ARMOUR = 0xc8ccd8ff;
 const HERO_BARE = 0xe8d2b0ff;
+const SPEAR = 0xd8c070ff;
 
 /** Height of the one-way surface strip, in world pixels. */
 const ONE_WAY_H = 3;
@@ -51,6 +52,13 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
       }
       if (isOneWayTile(level, tx, ty)) r.rect(x, y, TILE_PX, ONE_WAY_H, ONE_WAY);
     }
+  }
+
+  for (const p of world.projectiles) {
+    const pb = p.body;
+    const sx = toPx(pb.x);
+    const sy = toPx(pb.y);
+    r.rect(sx - camX, sy - camY, toPx(pb.x + pb.w) - sx, toPx(pb.y + pb.h) - sy, SPEAR);
   }
 
   // The body's height already shrinks while crouching.
