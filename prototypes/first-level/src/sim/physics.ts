@@ -53,7 +53,7 @@ export function solidOverlap(level: Level, x: number, y: number, w: number, h: n
 }
 
 /** One-way platforms and the top tile of each ladder hold bodies that come from above. */
-function isOneWayTile(level: Level, tx: number, ty: number): boolean {
+export function isOneWayTile(level: Level, tx: number, ty: number): boolean {
   const t = tileAt(level, tx, ty);
   return t === T.OneWay || (t === T.Ladder && tileAt(level, tx, ty - 1) !== T.Ladder);
 }
