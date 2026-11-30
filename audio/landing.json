@@ -1,0 +1,25 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A short descending thud for the first ground contact after a jump.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "nodes": [
+    {
+      "id": "impact",
+      "type": "kick",
+      "params": {
+        "f0": 176,
+        "fend": 74,
+        "pitchDecayMs": 23,
+        "ampDecayMs": 50,
+        "gain": 0.48
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 80,
+    "inputs": [{ "id": "impact", "gainPercent": 100 }]
+  },
+  "commands": [{ "sampleTime": 0, "nodeId": "impact", "type": "Trigger" }]
+}
