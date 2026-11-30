@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>No Goblins Please · Concept gallery</title>
+<style>
+:root{--bg:#07080f;--card:#11131f;--line:#262a40;--text:#d9dcec;--muted:#9097b5;--accent:#e0a34a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.6}
+main{max-width:1100px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:32px;margin:0 0 4px;font-weight:600}
+h2{font-size:20px;margin:48px 0 6px;font-weight:600}
+p{margin:6px 0}
+.lead{color:var(--muted);max-width:760px}
+a{color:var(--accent)}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}
+.links a{display:inline-block;padding:6px 12px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:var(--text);background:var(--card)}
+.links a:hover{border-color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;margin-top:16px}
+.grid.small{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+figure img{display:block;width:100%;height:auto}
+figure img.px{image-rendering:pixelated}
+figcaption{padding:10px 12px;font-size:14px;color:var(--muted)}
+figcaption b{color:var(--text);font-weight:600}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;margin-left:6px;border-radius:999px;background:#3a2a12;color:var(--accent)}
+.demo{display:block;text-decoration:none;color:inherit}
+.demo:hover figure{border-color:var(--accent)}
+.play{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:6px;background:var(--accent);color:#1a1205;font-weight:600;font-size:13px}
+footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>No Goblins Please</h1>
+<p class="lead">A hard 2D action platformer that plays like a 1980s arcade game and looks like a game from today. Pixel art with modern lighting, for Windows, macOS and Linux, open source under MIT. This page collects the concept drafts. None of it is the game yet.</p>
+<div class="links">
+<a href="https://github.com/pwlart/no-goblins-please/blob/main/docs/concept/goals.md">Goals and style</a>
+<a href="https://github.com/pwlart/no-goblins-please/blob/main/docs/concept/reference-games.md">Reference games</a>
+<a href="https://github.com/pwlart/no-goblins-please/blob/main/docs/game-design-draft.md">Community design draft</a>
+<a href="https://github.com/pwlart/no-goblins-please/blob/main/docs/concept/art/feasibility/README.md">Feasibility test</a>
+<a href="https://github.com/pwlart/no-goblins-please">Repository</a>
+</div>
+
+<h2>Try it</h2>
+<p class="lead">Each demo runs in your browser and works offline.</p>
+<div class="grid">
+<a class="demo" href="concept/demos/test-scene.html"><figure><img class="px" src="concept/art/feasibility/still-1-monastery-code-hero.png" alt="Test scene: hooded hero, chest enemy, monastery ruins at night"><figcaption><b>Throwaway test scene</b><br>Run, jump, strike and throw. Switch between the monastery and the storm bridge, between the code-built hero and the AI sprite hero, and turn the light and the armour on and off.<br><span class="play">Play</span></figcaption></figure></a>
+<a class="demo" href="concept/demos/pixel-draft.html"><figure><img class="px" src="concept/art/claude-pixel-draft/pixel-draft.png" alt="Animated pixel art draft: hero with torch, brazier and ruin under a full moon"><figcaption><b>First style draft</b><br>The animated scene that started the pixel art direction, drawn entirely in code.<br><span class="play">Open</span></figcaption></figure></a>
+</div>
+
+<h2>Concept art</h2>
+<p class="lead">Six AI-generated design proposals in the chosen style. They are mood references, not game assets.</p>
+<div class="grid">
+<figure><a href="concept/art/chatgpt-concepts/01-moonlit-monastery.jpg"><img src="concept/art/chatgpt-concepts/01-moonlit-monastery.jpg" alt="Moonlit monastery ruins with torches and fog" loading="lazy"></a><figcaption><b>Moonlit monastery</b><span class="badge">favourite</span></figcaption></figure>
+<figure><a href="concept/art/chatgpt-concepts/05-storm-bridge.jpg"><img src="concept/art/chatgpt-concepts/05-storm-bridge.jpg" alt="Broken castle bridge in a thunderstorm" loading="lazy"></a><figcaption><b>Storm bridge</b><span class="badge">favourite</span></figcaption></figure>
+<figure><a href="concept/art/chatgpt-concepts/02-haunted-swamp.jpg"><img src="concept/art/chatgpt-concepts/02-haunted-swamp.jpg" alt="Haunted swamp with wooden walkways and will-o'-the-wisps" loading="lazy"></a><figcaption><b>Haunted swamp</b></figcaption></figure>
+<figure><a href="concept/art/chatgpt-concepts/03-burning-village.jpg"><img src="concept/art/chatgpt-concepts/03-burning-village.jpg" alt="Burning village at dusk with an angry oven enemy" loading="lazy"></a><figcaption><b>Burning village</b></figcaption></figure>
+<figure><a href="concept/art/chatgpt-concepts/04-crystal-crypt.jpg"><img src="concept/art/chatgpt-concepts/04-crystal-crypt.jpg" alt="Underground crypt lit by violet and cyan crystals" loading="lazy"></a><figcaption><b>Crystal crypt</b></figcaption></figure>
+<figure><a href="concept/art/chatgpt-concepts/06-mountain-pass.jpg"><img src="concept/art/chatgpt-concepts/06-mountain-pass.jpg" alt="Frozen mountain pass under an aurora" loading="lazy"></a><figcaption><b>Mountain pass</b></figcaption></figure>
+</div>
+
+<h2>What we can really build</h2>
+<p class="lead">Nobody on the team draws or animates. These images show what code and AI image generation deliver once a script converts them to a real pixel grid.</p>
+<div class="grid">
+<figure><img class="px" src="concept/art/feasibility/favourite-monastery-320x180-x4.png" alt="Monastery concept converted to 320 by 180 pixel art" loading="lazy"><figcaption><b>Favourite, converted</b><br>320×180 pixels, 32 colours. The scenery survives the conversion, but the small hero and the glowing flames don't.</figcaption></figure>
+<figure><img class="px" src="concept/art/feasibility/favourite-storm-bridge-320x180-x4.png" alt="Storm bridge concept converted to 320 by 180 pixel art" loading="lazy"><figcaption><b>Favourite, converted</b><br>The storm keeps its mood. Light and characters have to come from code.</figcaption></figure>
+<figure><img class="px" src="concept/art/feasibility/background-monastery-pixelized-x3.png" alt="AI background of monastery ruins, converted to pixel art" loading="lazy"><figcaption><b>AI background, converted</b><br>Made without characters, for use as the far parallax layer</figcaption></figure>
+<figure><img class="px" src="concept/art/feasibility/background-storm-pixelized-x3.png" alt="AI background of cliff castles in a storm, converted to pixel art" loading="lazy"><figcaption><b>AI background, converted</b><br>The far layer of the storm bridge test scene</figcaption></figure>
+</div>
+<div class="grid small">
+<figure><img class="px" src="concept/art/feasibility/chatgpt-run-cycle-pixelized.gif" alt="Eight-frame run cycle of the hooded hero, pixel art" loading="lazy"><figcaption><b>AI run cycle, converted</b><br>8 frames, 30 pixels high, 16 colours</figcaption></figure>
+<figure><img class="px" src="concept/art/feasibility/still-3-storm-code-hero-attack.png" alt="Code-built hero striking the chest enemy on the storm bridge" loading="lazy"><figcaption><b>Code-built hero</b><br>Sword strike on the storm bridge</figcaption></figure>
+<figure><img class="px" src="concept/art/feasibility/still-2-monastery-ai-sprite-hero.png" alt="Hero from AI sprites in the monastery test scene" loading="lazy"><figcaption><b>AI sprite hero</b><br>The same scene with the converted sprite sheet</figcaption></figure>
+<figure><img class="px" src="concept/art/feasibility/still-4-monastery-no-armour.png" alt="Code-built hero without armour" loading="lazy"><figcaption><b>Armour lost</b><br>One hit left</figcaption></figure>
+</div>
+
+<footer>
+Concept phase, 30 November 2026. AI images were generated with OpenAI image generation from our own prompts. The demos and the first style draft were made in code with Claude. Sources and licence notes: <a href="https://github.com/pwlart/no-goblins-please/blob/main/docs/concept/README.md#where-the-images-come-from">docs/concept/README.md</a>.
+</footer>
+</main>
+</body>
+</html>
