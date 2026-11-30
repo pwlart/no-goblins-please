@@ -27,7 +27,8 @@ export interface MoveResult {
   landed: boolean;
 }
 
-const TILE = px(16);
+/** Tile size in sub-units. */
+export const TILE = px(16);
 const MAX_STEP = px(8);
 
 export function overlaps(a: Rect, b: Rect): boolean {
@@ -39,7 +40,8 @@ function tileSpan(start: number, size: number): [number, number] {
   return [Math.floor(start / TILE), Math.floor((start + size - 1) / TILE)];
 }
 
-function solidOverlap(level: Level, x: number, y: number, w: number, h: number): boolean {
+/** True when the rectangle overlaps a solid tile. */
+export function solidOverlap(level: Level, x: number, y: number, w: number, h: number): boolean {
   const [x0, x1] = tileSpan(x, w);
   const [y0, y1] = tileSpan(y, h);
   for (let ty = y0; ty <= y1; ty++) {
@@ -48,6 +50,12 @@ function solidOverlap(level: Level, x: number, y: number, w: number, h: number):
     }
   }
   return false;
+}
+
+/** One-way platforms and the top tile of each ladder hold bodies that come from above. */
+function isOneWayTile(level: Level, tx: number, ty: number): boolean {
+  const t = tileAt(level, tx, ty);
+  return t === T.OneWay || (t === T.Ladder && tileAt(level, tx, ty - 1) !== T.Ladder);
 }
 
 /**
@@ -70,7 +78,7 @@ function oneWayLanding(
     const top = ty * TILE;
     if (prevBottom > top || newBottom <= top) continue;
     for (let tx = x0; tx <= x1; tx++) {
-      if (tileAt(level, tx, ty) === T.OneWay && (best === null || top < best)) best = top;
+      if (isOneWayTile(level, tx, ty) && (best === null || top < best)) best = top;
     }
   }
   for (const p of opts.platforms) {

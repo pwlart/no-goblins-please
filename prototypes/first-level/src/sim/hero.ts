@@ -1,0 +1,290 @@
+import { emit, type SimEventType } from './events';
+import { px } from './fixed';
+import { A } from './input';
+import { T, tileAt, type Level } from './level';
+import { moveBody, solidOverlap, TILE, type Body, type Rect } from './physics';
+import {
+  CLIMB,
+  DEATH_TICKS,
+  GRAVITY,
+  HERO_CROUCH_H,
+  HERO_H,
+  HERO_W,
+  JUMP_VY,
+  MAX_FALL,
+  WALK,
+} from './tuning';
+import type { World } from './world';
+
+export const HERO_STATES = ['stand', 'walk', 'jump', 'fall', 'crouch', 'climb', 'hurt', 'dead'] as const;
+export type HeroState = (typeof HERO_STATES)[number];
+
+export interface Hero {
+  body: Body;
+  facing: 1 | -1;
+  state: HeroState;
+  armour: boolean;
+  invuln: number;
+  /** Horizontal speed kept through a jump or fall in `fixed` jump mode. */
+  jumpVx: number;
+  /** Input of the previous tick, for press edges. */
+  prevInput: number;
+  throwCooldown: number;
+  /** Ticks since the state last changed. */
+  animTick: number;
+}
+
+const STAND_H = px(HERO_H);
+const CROUCH_H = px(HERO_CROUCH_H);
+const NO_PLATFORMS: Rect[] = [];
+
+/** A hero with armour, standing on the bottom of tile (tx, ty), centred in it. */
+export function createHero(level: Level, tx: number, ty: number): Hero {
+  const w = px(HERO_W);
+  const body: Body = {
+    x: tx * TILE + ((TILE - w) >> 1),
+    y: (ty + 1) * TILE - STAND_H,
+    w,
+    h: STAND_H,
+    vx: 0,
+    vy: 0,
+    onGround: false,
+    onLadder: false,
+  };
+  // With zero velocity the move only probes the ground.
+  moveBody(level, body, { dropThrough: false, platforms: NO_PLATFORMS });
+  return {
+    body,
+    facing: 1,
+    state: body.onGround ? 'stand' : 'fall',
+    armour: true,
+    invuln: 0,
+    jumpVx: 0,
+    prevInput: 0,
+    throwCooldown: 0,
+    animTick: 0,
+  };
+}
+
+/**
+ * One tick of the hero state machine:
+ *   stand / walk / crouch  on the ground: walk, crouch, jump, drop through, grab a ladder
+ *   jump / fall            in the air, until landing
+ *   climb                  on a ladder, without gravity
+ * Falling below the map kills the hero.
+ */
+export function updateHero(w: World, input: number): void {
+  const h = w.hero;
+  const pressed = input & ~h.prevInput;
+  h.prevInput = input;
+  const before = h.state;
+  switch (h.state) {
+    case 'stand':
+    case 'walk':
+    case 'crouch':
+      updateGround(w, h, input, pressed);
+      break;
+    case 'jump':
+    case 'fall':
+      updateAir(w, h, input);
+      break;
+    case 'climb':
+      updateClimb(w, h, input, pressed);
+      break;
+  }
+  h.animTick = h.state === before ? h.animTick + 1 : 0;
+  if (h.body.y >= w.level.h * TILE) killHero(w);
+}
+
+/** Starts `dying`. After DEATH_TICKS, `step` respawns the hero or ends the game. */
+export function killHero(w: World): void {
+  const h = w.hero;
+  h.state = 'dead';
+  h.body.vx = 0;
+  h.body.vy = 0;
+  w.mode = 'dying';
+  w.modeTimer = DEATH_TICKS;
+  heroEvent(w, 'death');
+}
+
+function updateGround(w: World, h: Hero, input: number, pressed: number): void {
+  const b = h.body;
+  const level = w.level;
+  const dir = inputDir(input);
+  const up = (input & A.Up) !== 0;
+  const down = (input & A.Down) !== 0;
+  const jump = (pressed & A.Jump) !== 0;
+  if (dir !== 0) h.facing = dir;
+
+  // A Jump press wins over grabbing: it jumps, or with Down drops through a ladder top.
+  const ladder = !jump && (down ? !up && ladderBelow(level, b) : up && ladderAtCentre(level, b));
+  if (ladder && grabLadder(level, h)) {
+    updateClimb(w, h, input, pressed);
+    return;
+  }
+
+  let vx = dir * WALK;
+  let dropThrough = false;
+  if (down || !standUp(level, b)) {
+    vx = 0;
+    setHeight(b, CROUCH_H);
+    h.state = 'crouch';
+    if (down && jump && onOneWay(level, b) && standUp(level, b)) {
+      h.state = 'fall';
+      h.jumpVx = 0;
+      dropThrough = true;
+    }
+  } else if (jump) {
+    b.vy = JUMP_VY;
+    h.jumpVx = vx;
+    h.state = 'jump';
+    heroEvent(w, 'jump');
+  } else {
+    h.state = dir === 0 ? 'stand' : 'walk';
+  }
+
+  b.vx = vx;
+  fallAndMove(level, b, dropThrough);
+  if (!b.onGround && h.state !== 'jump' && h.state !== 'fall') {
+    // Walked off a ledge.
+    standUp(level, b);
+    h.state = 'fall';
+    h.jumpVx = vx;
+  }
+}
+
+function updateAir(w: World, h: Hero, input: number): void {
+  const b = h.body;
+  if (w.options.jumpMode === 'air') {
+    const dir = inputDir(input);
+    if (dir !== 0) h.facing = dir;
+    b.vx = dir * WALK;
+  } else {
+    b.vx = h.jumpVx;
+  }
+  fallAndMove(w.level, b, false);
+  if (b.onGround) {
+    h.state = 'stand';
+    heroEvent(w, 'land');
+  }
+}
+
+function updateClimb(w: World, h: Hero, input: number, pressed: number): void {
+  const b = h.body;
+  const level = w.level;
+  if ((pressed & A.Jump) !== 0) {
+    leaveLadder(h, 'fall');
+    updateAir(w, h, input);
+    return;
+  }
+
+  const up = (input & A.Up) !== 0;
+  const down = (input & A.Down) !== 0;
+  const vy = up === down ? 0 : up ? -CLIMB : CLIMB;
+  b.vx = 0;
+  b.vy = vy;
+  // Pass through ladder tops while a ladder is below the feet; a one-way platform below the ladder holds.
+  const dropThrough = isLadder(level, centreCol(b), Math.floor((b.y + b.h) / TILE));
+  moveBody(level, b, { dropThrough, platforms: NO_PLATFORMS });
+
+  if (vy > 0 && b.onGround) {
+    leaveLadder(h, 'stand');
+  } else if (touchesLadder(level, b)) {
+    return;
+  } else if (vy < 0) {
+    // Climbed past the top: stand on the top tile of the ladder.
+    b.y = Math.ceil((b.y + b.h) / TILE) * TILE - b.h;
+    b.onGround = true;
+    leaveLadder(h, 'stand');
+  } else {
+    leaveLadder(h, 'fall');
+  }
+}
+
+/** Snaps the hero, standing, to the centre of the ladder column, unless a solid tile is in the way. */
+function grabLadder(level: Level, h: Hero): boolean {
+  const b = h.body;
+  const x = centreCol(b) * TILE + ((TILE - b.w) >> 1);
+  const y = b.y + b.h - STAND_H;
+  if (solidOverlap(level, x, y, b.w, STAND_H)) return false;
+  b.x = x;
+  b.y = y;
+  b.h = STAND_H;
+  b.vx = 0;
+  b.vy = 0;
+  b.onLadder = true;
+  h.state = 'climb';
+  return true;
+}
+
+function leaveLadder(h: Hero, state: 'stand' | 'fall'): void {
+  h.body.onLadder = false;
+  h.body.vy = 0;
+  h.jumpVx = 0;
+  h.state = state;
+}
+
+/** Gravity first, then the move. */
+function fallAndMove(level: Level, b: Body, dropThrough: boolean): void {
+  b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
+  moveBody(level, b, { dropThrough, platforms: NO_PLATFORMS });
+}
+
+/** Changes the body height, keeping the feet in place. */
+function setHeight(b: Body, height: number): void {
+  b.y += b.h - height;
+  b.h = height;
+}
+
+/** Restores the standing height unless a solid tile is in the way. */
+function standUp(level: Level, b: Body): boolean {
+  if (b.h === STAND_H) return true;
+  if (solidOverlap(level, b.x, b.y + b.h - STAND_H, b.w, STAND_H)) return false;
+  setHeight(b, STAND_H);
+  return true;
+}
+
+/** Standing on a one-way surface only, with no solid tile below the feet. */
+function onOneWay(level: Level, b: Body): boolean {
+  return b.onGround && !solidOverlap(level, b.x, b.y + 1, b.w, b.h);
+}
+
+function inputDir(input: number): -1 | 0 | 1 {
+  const left = (input & A.Left) !== 0;
+  const right = (input & A.Right) !== 0;
+  return left === right ? 0 : left ? -1 : 1;
+}
+
+function centreCol(b: Body): number {
+  return Math.floor((b.x + (b.w >> 1)) / TILE);
+}
+
+function isLadder(level: Level, tx: number, ty: number): boolean {
+  return tileAt(level, tx, ty) === T.Ladder;
+}
+
+/** The body's centre point is on a ladder tile. */
+function ladderAtCentre(level: Level, b: Body): boolean {
+  return isLadder(level, centreCol(b), Math.floor((b.y + (b.h >> 1)) / TILE));
+}
+
+/** The tile right below the feet, in the centre column, is a ladder. */
+function ladderBelow(level: Level, b: Body): boolean {
+  return isLadder(level, centreCol(b), Math.floor((b.y + b.h) / TILE));
+}
+
+/** A ladder tile overlaps the lower half of the body in its centre column. */
+function touchesLadder(level: Level, b: Body): boolean {
+  const col = centreCol(b);
+  const last = Math.floor((b.y + b.h - 1) / TILE);
+  for (let ty = Math.floor((b.y + (b.h >> 1)) / TILE); ty <= last; ty++) {
+    if (isLadder(level, col, ty)) return true;
+  }
+  return false;
+}
+
+/** Emits an event at the hero's feet. */
+function heroEvent(w: World, type: SimEventType): void {
+  const b = w.hero.body;
+  emit(w, type, b.x + (b.w >> 1), b.y + b.h);
+}

@@ -71,6 +71,18 @@ describe('moveBody', () => {
     });
   });
 
+  it('treats the top tile of a ladder as a one-way platform, but not the tiles below it', () => {
+    const level = parseLevel(['---', '....', '.H..', '.H..', '.H..', '####'].join('\n'));
+    const above = body(TILE, TILE - px(20), 0, px(8));
+    moveBody(level, above, NONE);
+    expect(above.y + above.h).toBe(TILE);
+    expect(above.onGround).toBe(true);
+    const inside = body(TILE, TILE * 2, 0, px(8));
+    for (let i = 0; i < 5; i++) moveBody(level, inside, NONE);
+    expect(inside.y + inside.h).toBe(TILE * 4);
+    expect(inside.onGround).toBe(true);
+  });
+
   it('treats opts.platforms rects as one-way platforms', () => {
     const level = parseLevel(['---', '....', '....', '....', '####'].join('\n'));
     const plat: Rect = { x: 0, y: TILE * 2, w: TILE * 4, h: px(4) };
