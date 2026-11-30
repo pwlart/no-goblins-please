@@ -9,6 +9,8 @@ import { loadAssets, uploadTextures, type Assets } from './render/assets';
 import { drawText } from './render/font';
 import { heroAnimation, INITIAL_HERO_ANIM } from './render/hero-anim';
 import { createEntityAnim, resetEntityAnim, updateEntityAnim } from './render/entity-anim';
+import { createAtmosphere, createAtmosphereFx, resetAtmosphere, updateAtmosphere } from './render/atmosphere';
+import { parseQuality } from './render/quality';
 import { drawWorld } from './render/world-draw';
 import { drawUi } from './render/hud';
 import { layerCamera, scaledView } from './render/view';
@@ -23,6 +25,8 @@ const GRID = params.get('grid') === '640' ? { w: 640, h: 360 } : { w: 320, h: 18
 // The lab keeps its test room; the game starts in the greybox level.
 const LEVEL = params.get('level') ?? (params.has('lab') ? 'test-room' : 'greybox-gate');
 const SIM_OPTIONS = { jumpMode: 'fixed' } as const;
+/** Render quality and weather; read here only. */
+const FX_OPTIONS = { quality: parseQuality(params.get('quality')), rain: !params.has('norain') };
 
 function levelText(name: string): string {
   const text = LEVELS[`/levels/${name}.txt`];
@@ -55,7 +59,16 @@ async function boot(r: Renderer): Promise<void> {
   uploadTextures(assets, r);
   if (params.has('lab')) {
     // Lab mode: no real-time loop, tests drive the simulation through window.lab.
-    window.lab = createLab({ renderer: r, assets, levelText, level: LEVEL, greybox: params.has('greybox'), seed: 1, options: SIM_OPTIONS });
+    window.lab = createLab({
+      renderer: r,
+      assets,
+      levelText,
+      level: LEVEL,
+      greybox: params.has('greybox'),
+      seed: 1,
+      options: SIM_OPTIONS,
+      ...FX_OPTIONS,
+    });
   } else {
     start(r, assets);
   }
@@ -68,6 +81,9 @@ function start(r: Renderer, assets: Assets): void {
   let prevInput = 0;
   let heroAnim = INITIAL_HERO_ANIM;
   const entities = createEntityAnim();
+  const atmosphere = createAtmosphere(FX_OPTIONS);
+  const atmosphereFx = createAtmosphereFx(r, assets);
+  const greybox = params.has('greybox');
   const entityMeta = (kind: string) => assets.sheets[kind]?.meta;
   const keyboard = trackKeyboard(window, (code) => {
     if (code === 'KeyF') toggleFullscreen();
@@ -86,6 +102,7 @@ function start(r: Renderer, assets: Assets): void {
       updateEntityAnim(entities, world, entityMeta);
       prevCam = cam;
       cam = cameraFor(world, cam, r.view.w, r.view.h);
+      updateAtmosphere(atmosphere, world, cam.x, cam.y, r.view.w, r.view.h);
     }
     const next = nextScreen(screen, world, pressed);
     if (next !== screen) {
@@ -94,6 +111,7 @@ function start(r: Renderer, assets: Assets): void {
         world = newWorld();
         heroAnim = INITIAL_HERO_ANIM;
         resetEntityAnim(entities);
+        resetAtmosphere(atmosphere);
         prevCam = cam = initialCamera(world, r.view.w, r.view.h);
       }
       // A button still held from the menu is not a new press in the game.
@@ -120,10 +138,10 @@ function start(r: Renderer, assets: Assets): void {
     const y = prevCam.y + (cam.y - prevCam.y) * loop.alpha;
     const { ix, iy, fx, fy } = layerCamera(x, y, r.density);
     r.beginPixels();
-    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox: params.has('greybox'), entities });
+    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere });
     r.endPixels();
     drawUi(scaledView(r), world, screen, frameCount);
-    r.present(fx, fy);
+    r.present(fx, fy, greybox ? [] : atmosphereFx.passes(world, atmosphere, ix, iy, loop.alpha));
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

@@ -54,8 +54,11 @@ function rgba(rgb: number, alpha: number): number {
   return ((rgb << 8) | Math.max(0, Math.min(255, Math.round(alpha * 255)))) >>> 0;
 }
 
-/** Moon: centre and radius in world pixels. */
-const MOON = { x: 270, y: 34, r: 10 };
+/** Moon: centre and radius in world pixels, at a fixed position in the view. */
+export const MOON = { x: 270, y: 34, r: 10 } as const;
+
+/** Sky colours at the height of a lightning strike, which the sky is mixed towards. */
+const LIGHTNING_SKY = { top: 0x5a6886, horizon: 0xc4d2ea };
 
 function drawMoon(r: Renderer, alpha: number): void {
   const { x, y, r: rad } = MOON;
@@ -135,15 +138,18 @@ function drawClouds(r: Renderer, set: BgSet, weight: number, camX: number, tick:
  * Draws the sky into the world pixel layer (before the parallax layers): a stepped vertical gradient,
  * for the monastery set a twinkling star field and the moon, and for both sets slow cloud bands
  * (storm clouds are darker and faster). `storm` is the storm share (0 monastery, 1 storm); the
- * sets crossfade with it. `camX` is in world pixels.
+ * sets crossfade with it. `camX` is in world pixels. `lightning` (0 to 1) lights the sky up behind
+ * the clouds and the background layers.
  */
-export function drawSky(layerRenderer: Renderer, storm: number, camX: number, tick: number): void {
+export function drawSky(layerRenderer: Renderer, storm: number, camX: number, tick: number, lightning = 0): void {
   const r = scaledView(layerRenderer);
   const viewW = layerRenderer.view.w;
   const viewH = layerRenderer.view.h;
   // The layer is one pixel larger than the view in each direction.
   for (let y = 0; y < viewH + 1; y += STRIP) {
-    r.rect(0, y, viewW + 1, STRIP, rgba(blendedSky(storm, (y + STRIP / 2) / viewH), 1));
+    const t = (y + STRIP / 2) / viewH;
+    const lit = mix(LIGHTNING_SKY.top, LIGHTNING_SKY.horizon, Math.min(1, t));
+    r.rect(0, y, viewW + 1, STRIP, rgba(mix(blendedSky(storm, t), lit, lightning * 0.85), 1));
   }
   const dry = 1 - storm;
   if (dry > 0) {

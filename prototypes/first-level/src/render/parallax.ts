@@ -11,12 +11,18 @@ const LAYERS = ['far', 'mid', 'near'] as const;
 export const PARALLAX_FACTORS = { far: 0.15, mid: 0.35, near: 0.6 } as const;
 /** Vertical factor of every layer. */
 export const VERTICAL_FACTOR = 0.2;
+/** Brightness the far layers fall to as lightning silhouettes them (of 255). */
+const SILHOUETTE = 18;
 /** Width of the crossfade between the sets, in tiles, centred on the cliff zone start. */
 export const CROSSFADE_TILES = 12;
 
 const TILE_PX = 16;
-/** Zones drawn with the storm set; every other zone uses the monastery set. */
+/** Zones drawn with the storm set; every other zone uses the monastery set. Lightning strikes there. */
 const STORM_ZONES = new Set(['cliff', 'bridge', 'arena']);
+
+export function isStormZone(zone: string): boolean {
+  return STORM_ZONES.has(zone);
+}
 
 /** Positive modulo. */
 export function wrap(v: number, m: number): number {
@@ -61,6 +67,26 @@ export function stormStart(level: Level): number | null {
   return first;
 }
 
+const columnCache = new WeakMap<Level, string[]>();
+
+/** The zone of every tile column, cached per level. */
+export function zoneColumns(level: Level): string[] {
+  let cols = columnCache.get(level);
+  if (cols === undefined) {
+    cols = [];
+    for (let tx = 0; tx < level.w; tx++) cols.push(zoneAt(level, tx));
+    columnCache.set(level, cols);
+  }
+  return cols;
+}
+
+/** The zone at the horizontal centre of the view, for a camera at `camWorldX` world pixels. */
+export function zoneInView(level: Level, camWorldX: number, viewW: number): string {
+  const cols = zoneColumns(level);
+  const tx = Math.floor((camWorldX + viewW / 2) / TILE_PX);
+  return cols[Math.min(cols.length - 1, Math.max(0, tx))];
+}
+
 /** Storm share at the horizontal centre of the view, for a camera at `camWorldX` world pixels. */
 export function zoneBlend(level: Level, camWorldX: number, viewW: number): number {
   return stormWeight(stormStart(level), (camWorldX + viewW / 2) / TILE_PX);
@@ -80,6 +106,7 @@ export function layerBottom(camWorldY: number, mapH: number, viewH: number): num
  * Draws the parallax layers into the pixel layer, behind tiles and sprites. `camX`, `camY` are the
  * camera in world pixels; `stormShare` is the storm share (0 monastery, 1 storm). Layers that are
  * missing are skipped; `layers` limits which are drawn (tests). While they crossfade the monastery layer is opaque and the storm layer is drawn over it with the storm share as alpha.
+ * `silhouette` (0 to 1) darkens the far layers towards black, against a sky lit by lightning.
  */
 export function drawParallax(
   r: Renderer,
@@ -89,6 +116,7 @@ export function drawParallax(
   camY: number,
   mapH: number,
   layers: readonly (typeof LAYERS)[number][] = LAYERS,
+  silhouette = 0,
 ): void {
   const d = r.density;
   const bottom = Math.round(layerBottom(camY, mapH, r.view.h) * d);
@@ -106,7 +134,9 @@ export function drawParallax(
       const w = img.width * scale;
       const h = img.height * scale;
       const shift = tileOffset(camX, PARALLAX_FACTORS[layer], d, w);
-      const tint = (0xffffff00 | Math.round(weight * 255)) >>> 0;
+      const shade = layer === 'far' ? Math.round(255 - (255 - SILHOUETTE) * silhouette) : 255;
+      // A hint of blue keeps the silhouette from going flat black.
+      const tint = ((shade << 24) | (shade << 16) | (Math.min(255, shade + 8) << 8) | Math.round(weight * 255)) >>> 0;
       const y = bottom - h;
       for (let x = -shift; x < layerW; x += w) {
         r.sprite(sheet.tex, 0, 0, img.width, img.height, x, y, false, tint, false, scale);

@@ -1,5 +1,6 @@
 import { cameraFor, initialCamera, type Camera } from './camera';
 import type { Assets } from '../render/assets';
+import { atmosphereLightning, createAtmosphere, createAtmosphereFx, updateAtmosphere, type Atmosphere } from '../render/atmosphere';
 import type { Renderer } from '../render/gl';
 import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/hero-anim';
 import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../render/entity-anim';
@@ -7,6 +8,8 @@ import { drawWorld } from '../render/world-draw';
 import { drawUi } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
 import { drawParallax } from '../render/parallax';
+import { liveParticles } from '../render/particles';
+import type { Quality } from '../render/quality';
 import { frameRect } from '../render/sprites';
 import { decodeInputs, runReplay, type Replay } from '../replay/replay';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
@@ -34,9 +37,16 @@ export interface Lab {
   render(): void;
   /**
    * Draws on a black layer with the camera at (x, y) world pixels: `far` only the far parallax layer,
-   * `all` the whole world. Presents it.
+   * `all` the whole world with its atmosphere. Presents it.
    */
   renderAt(x: number, y: number, what: 'far' | 'all'): void;
+  /** Live effect particles and the lightning level now. */
+  fx(): { particles: number; lightning: number };
+  /**
+   * A digest of the canvas as last presented: size, mean channel value (0 to 255) and an FNV-1a hash
+   * of its RGBA bytes. Call it in the same task as `render` or `renderAt`: the drawing buffer is not kept.
+   */
+  canvas(): { w: number; h: number; mean: number; hash: number };
   /** The world pixel layer, top-down RGBA bytes. */
   pixels(): { w: number; h: number; data: number[] };
   /** The UI layer (HUD and texts), top-down RGBA bytes; transparent where nothing was drawn. */
@@ -66,6 +76,9 @@ export interface LabConfig {
   greybox?: boolean;
   seed: number;
   options: SimOptions;
+  quality: Quality;
+  /** False with `?norain`. */
+  rain: boolean;
 }
 
 export function createLab(cfg: LabConfig): Lab {
@@ -76,15 +89,30 @@ export function createLab(cfg: LabConfig): Lab {
   let replay: Replay | null = null;
   let heroAnim: HeroAnimState = INITIAL_HERO_ANIM;
   let entities: EntityAnimState = createEntityAnim();
-  const animate = (): void => {
+  let atmosphere: Atmosphere = createAtmosphere(cfg);
+  const fx = createAtmosphereFx(r, cfg.assets);
+  /** One simulation tick, then the camera and the render-side state, as in the game loop. */
+  const advance = (input: number): void => {
+    step(world, input);
+    cam = cameraFor(world, cam, r.view.w, r.view.h);
     updateEntityAnim(entities, world, (kind) => cfg.assets.sheets[kind]?.meta);
     heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, cfg.assets.sheets['hero-armour']?.meta);
+    updateAtmosphere(atmosphere, world, cam.x, cam.y, r.view.w, r.view.h);
+  };
+  /** Draws the world with the camera at layer pixel (ix, iy) and presents it with the atmosphere's passes. */
+  const draw = (ix: number, iy: number, fracX: number, fracY: number, ui: boolean): void => {
+    r.beginPixels();
+    drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere });
+    r.endPixels();
+    if (ui) drawUi(scaledView(r), world, 'play', 0);
+    r.present(fracX, fracY, cfg.greybox ? [] : fx.passes(world, atmosphere, ix, iy));
   };
 
   const adopt = (w: World): void => {
     world = w;
     heroAnim = INITIAL_HERO_ANIM;
     entities = createEntityAnim();
+    atmosphere = createAtmosphere(cfg);
     cam = initialCamera(w, r.view.w, r.view.h);
   };
   const fresh = (): World => createWorld(parseLevel(cfg.levelText(levelName)), cfg.seed, cfg.options);
@@ -92,11 +120,7 @@ export function createLab(cfg: LabConfig): Lab {
 
   return {
     step(n, input = 0) {
-      for (let i = 0; i < n; i++) {
-        step(world, input);
-        animate();
-        cam = cameraFor(world, cam, r.view.w, r.view.h);
-      }
+      for (let i = 0; i < n; i++) advance(input);
     },
     hash: () => hashWorld(world),
     state: () => ({
@@ -125,29 +149,42 @@ export function createLab(cfg: LabConfig): Lab {
       adopt(runReplay(cfg.levelText(levelName), { ...replay, inputs: [] }).world);
       const hashes: number[] = [];
       for (const input of decodeInputs(replay.inputs)) {
-        step(world, input);
-        animate();
-        cam = cameraFor(world, cam, r.view.w, r.view.h);
+        advance(input);
         if (world.tick % 60 === 0) hashes.push(hashWorld(world));
         if (world.tick >= ticks) break;
       }
       return hashes;
     },
     render() {
-      const { ix, iy, fx, fy } = layerCamera(cam.x, cam.y, r.density);
-      r.beginPixels();
-      drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities });
-      r.endPixels();
-      drawUi(scaledView(r), world, 'play', 0);
-      r.present(fx, fy);
+      const { ix, iy, fx: fracX, fy: fracY } = layerCamera(cam.x, cam.y, r.density);
+      draw(ix, iy, fracX, fracY, true);
     },
     renderAt(x, y, what) {
       const { ix, iy } = layerCamera(x, y, r.density);
+      if (what === 'all') {
+        draw(ix, iy, 0, 0, false);
+        return;
+      }
       r.beginPixels();
-      if (what === 'far') drawParallax(r, cfg.assets, 0, ix / r.density, iy / r.density, world.map.h, ['far']);
-      else drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities });
+      drawParallax(r, cfg.assets, 0, ix / r.density, iy / r.density, world.map.h, ['far']);
       r.endPixels();
       r.present(0, 0);
+    },
+    fx: () => ({ particles: liveParticles(atmosphere.particles), lightning: atmosphereLightning(atmosphere, world.tick) }),
+    canvas() {
+      const gl = r.gl;
+      const w = gl.drawingBufferWidth;
+      const h = gl.drawingBufferHeight;
+      const px = new Uint8Array(w * h * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let sum = 0;
+      let hash = 0x811c9dc5;
+      for (let i = 0; i < px.length; i++) {
+        if ((i & 3) !== 3) sum += px[i];
+        hash = Math.imul(hash ^ px[i], 0x01000193);
+      }
+      return { w, h, mean: sum / (w * h * 3), hash: hash >>> 0 };
     },
     pixels() {
       return { w: r.grid.w + 1, h: r.grid.h + 1, data: Array.from(r.readPixels()) };

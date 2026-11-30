@@ -1,4 +1,5 @@
 import { computeLayout, type Layout } from './layout';
+import type { ScreenPass } from './screen';
 
 /**
  * WebGL2 renderer with two resolutions:
@@ -13,9 +14,13 @@ import { computeLayout, type Layout } from './layout';
  * every frame and `present` composites it last, unshifted, so light and post-processing never
  * touch it.
  *
+ * Between the two, `present` runs an ordered list of full-resolution passes (fog, weather, glow;
+ * later light and post-processing) that draw straight into the canvas over the upscaled world, at
+ * device resolution, clipped to the view (see `screen.ts`).
+ *
  * A frame: `beginPixels()`, any number of `rect(...)` / `sprite(...)`, `endPixels()`, optionally
- * `beginUi()`, more `rect` / `sprite` calls, `endUi()`, then `present(fracX, fracY)`. `rect` and
- * `sprite` draw into the layer that was begun last.
+ * `beginUi()`, more `rect` / `sprite` calls, `endUi()`, then `present(fracX, fracY, passes)`. `rect`
+ * and `sprite` draw into the layer that was begun last.
  */
 
 /** A texture on the GPU. Sheet pixel (0, 0) is the top left of the image. */
@@ -26,6 +31,8 @@ export interface Tex {
 }
 
 export interface Renderer {
+  /** The context, for full-resolution passes that bring their own shader programs. */
+  readonly gl: WebGL2RenderingContext;
   /** Pixel grid size in layer pixels, 320 x 180 or 640 x 360. The pixel layer is one larger in each direction. */
   grid: { w: number; h: number };
   /** Layer pixels per world pixel: 1 for the 320 x 180 grid, 2 for 640 x 360. */
@@ -72,10 +79,11 @@ export interface Renderer {
   /**
    * Draws the pixel layer to the canvas, shifted left and up by `frac * scale` device
    * pixels (rounded to whole device pixels). `fracX` and `fracY` are the fractional
-   * camera position in art pixels, in [0, 1). The UI layer, if drawn this frame, goes on top
-   * without that shift.
+   * camera position in art pixels, in [0, 1). Then `passes` draw in order over the world, at full
+   * resolution and clipped to the view. The UI layer, if drawn this frame, goes on top of everything
+   * without the shift.
    */
-  present(fracX: number, fracY: number): void;
+  present(fracX: number, fracY: number, passes?: readonly ScreenPass[]): void;
   /**
    * The pixel layer as RGBA bytes, (grid.w + 1) x (grid.h + 1) pixels, rows from the TOP
    * down: pixel (x, y) starts at index ((y * (grid.w + 1)) + x) * 4, with y = 0 the top row
@@ -144,6 +152,7 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
   let layout: Layout = computeLayout(canvas.width, canvas.height, grid.w, grid.h);
 
   return {
+    gl,
     grid: { w: grid.w, h: grid.h },
     density,
     view: { w: grid.w / density, h: grid.h / density },
@@ -198,8 +207,8 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
 
     endUi: end,
 
-    present(fracX, fracY) {
-      presentPass.draw(layer, uiDrawn ? uiLayer : null, layout, canvas.width, canvas.height, fracX, fracY);
+    present(fracX, fracY, passes = []) {
+      presentPass.draw(layer, uiDrawn ? uiLayer : null, layout, canvas.width, canvas.height, fracX, fracY, density, passes);
     },
 
     readPixels: () => read(layer),
@@ -224,7 +233,7 @@ function compileShader(gl: WebGL2RenderingContext, type: GLenum, source: string)
 }
 
 /** Compiles and links a GLSL ES 3.00 program. Throws with the info log on failure. */
-function createProgram(gl: WebGL2RenderingContext, vsSource: string, fsSource: string): WebGLProgram {
+export function createProgram(gl: WebGL2RenderingContext, vsSource: string, fsSource: string): WebGLProgram {
   const vs = compileShader(gl, gl.VERTEX_SHADER, vsSource);
   const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSource);
   const program = gl.createProgram();
@@ -240,7 +249,7 @@ function createProgram(gl: WebGL2RenderingContext, vsSource: string, fsSource: s
   return program;
 }
 
-function uniform(gl: WebGL2RenderingContext, program: WebGLProgram, name: string): WebGLUniformLocation {
+export function uniform(gl: WebGL2RenderingContext, program: WebGLProgram, name: string): WebGLUniformLocation {
   const loc = gl.getUniformLocation(program, name);
   if (!loc) throw new Error(`Uniform ${name} not found`);
   return loc;
@@ -566,7 +575,10 @@ void main() {
   o_color = texture(u_layer, v_uv);
 }`;
 
-/** Draws the pixel layer to the canvas at the layout's whole-number scale. */
+/**
+ * Draws the pixel layer to the canvas at the layout's whole-number scale, then the full-resolution
+ * passes, then the UI layer.
+ */
 class PresentPass {
   private readonly program: WebGLProgram;
   private readonly uRect: WebGLUniformLocation;
@@ -581,7 +593,17 @@ class PresentPass {
     this.vao = gl.createVertexArray();
   }
 
-  draw(layer: PixelLayer, ui: PixelLayer | null, l: Layout, canvasW: number, canvasH: number, fracX: number, fracY: number): void {
+  draw(
+    layer: PixelLayer,
+    ui: PixelLayer | null,
+    l: Layout,
+    canvasW: number,
+    canvasH: number,
+    fracX: number,
+    fracY: number,
+    density: 1 | 2,
+    passes: readonly ScreenPass[],
+  ): void {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvasW, canvasH);
@@ -605,6 +627,14 @@ class PresentPass {
     const left = l.offX - Math.round(fracX * l.scale);
     const top = l.offY - Math.round(fracY * l.scale);
     this.drawLayer(layer, l, canvasW, canvasH, left, top);
+    if (passes.length > 0) {
+      const frame = { gl, canvasW, canvasH, layout: l, originX: left, originY: top, density };
+      // Each pass sets its own program, buffers and blending; the scissor stays on the view.
+      for (const pass of passes) pass.draw(frame);
+      gl.disable(gl.BLEND);
+      gl.useProgram(this.program);
+      gl.bindVertexArray(this.vao);
+    }
     if (ui) {
       // The UI layer stays fixed to the view. Its colours are premultiplied, so it lies over the world.
       gl.enable(gl.BLEND);
