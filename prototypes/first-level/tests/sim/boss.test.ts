@@ -156,9 +156,9 @@ describe('the Bell Warden', () => {
     expect(centreX(w.hero.body) - WALK).toBeLessThan(LOCK_X);
   });
 
-  it('has a 16x16 px weak spot, centred 30 px below its top', () => {
+  it('has a 16x16 px weak spot, centred 42 px below its top', () => {
     const b = bossOf(fresh());
-    expect(weakSpot(b)).toEqual({ x: b.body.x + px(12), y: b.body.y + px(22), w: px(16), h: px(16) });
+    expect(weakSpot(b)).toEqual({ x: b.body.x + px(12), y: b.body.y + px(34), w: px(16), h: px(16) });
   });
 
   it('closes the gates in the world tiles on the lock, leaving the shared level open', () => {
@@ -387,6 +387,29 @@ describe('the Bell Warden', () => {
       expect(ofKind(w, 'spear')).toEqual([]);
       tick(w);
       expect(b.flash).toBe(HIT_FLASH_TICKS - 1);
+    });
+
+    /** Faces the boss from its keep-away distance, jumps, throws in jump tick `throwAt`; returns the boss events. */
+    function jumpThrow(throwAt: number): SimEventType[] {
+      const w = fresh();
+      startFight(w);
+      faceBoss(w);
+      const out: SimEventType[] = [];
+      tick(w, A.Jump);
+      for (let t = 1; t < 60 && out.length === 0; t++) {
+        out.push(...types(tick(w, t === throwAt ? A.Throw : 0)).filter((e) => e === 'bossHit' || e === 'bossBlock'));
+      }
+      return out;
+    }
+
+    it('lets a spear thrown at the weak spot height pass the edge of the body and hit the weak spot', () => {
+      // Thrown in jump tick 12 the spear flies about 33 px above the hero's standing height.
+      expect(jumpThrow(12)).toEqual(['bossHit']);
+    });
+
+    it('blocks a spear thrown below the weak spot height at the edge of the body', () => {
+      // Thrown in the first jump tick the spear flies below the weak spot.
+      expect(jumpThrow(1)).toEqual(['bossBlock']);
     });
 
     it('blocks hits anywhere else on the body; the projectile is gone', () => {

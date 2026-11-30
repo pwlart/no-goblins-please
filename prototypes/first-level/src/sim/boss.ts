@@ -354,9 +354,10 @@ function approach(hero: Body, body: Body): number {
 /**
  * Hero projectiles against the boss, after those against the enemies. Only the weak spot takes
  * damage: spears and knives are spent, a flask bursts into fire, a sickle pierces (once per boss,
- * by id) and fire on the weak spot hits every FLASK_BURN_INTERVAL ticks. Anything else in flight
- * that touches the body bounces off with `bossBlock` and is gone. Before the fight, during the
- * intro and once dying, projectiles pass. The last hit starts `dying`.
+ * by id) and fire on the weak spot hits every FLASK_BURN_INTERVAL ticks. A projectile at the weak
+ * spot's height passes the body on its way to the weak spot; anything else in flight that touches
+ * the body bounces off with `bossBlock` and is gone. Before the fight, during the intro and once
+ * dying, projectiles pass. The last hit starts `dying`.
  */
 export function hitBoss(w: World): void {
   const b = w.boss;
@@ -385,9 +386,14 @@ function hitBy(w: World, b: Boss, p: Projectile): boolean {
     p.hits.push(b.id);
     return true;
   }
-  if (!overlaps(p.body, b.body)) return true;
+  if (!overlaps(p.body, b.body) || atHeightOf(p.body, weak)) return true;
   emit(w, 'bossBlock', centreX(p.body), p.body.y + (p.body.h >> 1));
   return false;
+}
+
+/** The two rectangles share some height. */
+function atHeightOf(a: Rect, b: Rect): boolean {
+  return a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 /** One damage: `bossHit` (data: HP left) and a flash; phase 2 below half HP; every 5th hit staggers. */

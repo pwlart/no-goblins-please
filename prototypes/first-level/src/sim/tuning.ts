@@ -149,9 +149,9 @@ export const HIT_FLASH_TICKS = 6;
 export const BOSS_HP = 20;
 export const BOSS_W = 40;
 export const BOSS_H = 96;
-/** The weak spot: 16x16 px, centred horizontally, its centre BOSS_WEAK_Y px below the top of the body. */
+/** The weak spot: 16x16 px, centred horizontally, its centre BOSS_WEAK_Y px below the top of the body (the art's core). */
 export const BOSS_WEAK_SIZE = 16;
-export const BOSS_WEAK_Y = 30;
+export const BOSS_WEAK_Y = 42;
 /** Intro ticks; `bossIntro` fires at tick 0 (lightning), BOSS_INTRO_TOLL (bell toll) and BOSS_INTRO_ROAR (roar). */
 export const BOSS_INTRO = 150;
 export const BOSS_INTRO_TOLL = 40;
