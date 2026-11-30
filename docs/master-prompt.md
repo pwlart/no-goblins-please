@@ -55,7 +55,7 @@ The game is hard. A few hits kill you, you die often, and you want to try again 
 - Music and sound effects are our own.
 - Sound effects are recipes for the MAM synthesizer, kept in [`audio/`](../audio/README.md). The game owns the recipes and decides when each one plays.
 - MAM currently builds only on macOS. The game therefore plays sound effects that were rendered to WAV files in advance. Where a rendered file is missing, use a clearly marked placeholder.
-- Music is still open.
+- The first two background music proposals are [MAM loops for the monastery and storm bridge](concept/music/README.md). The first level’s score is still open.
 
 ### First playable section
 

@@ -12,6 +12,7 @@ To browse the images and try the demos, open the [concept gallery](../index.html
 | [reference-games.md](reference-games.md) | The games that inspire us, and which ideas a platformer could borrow |
 | [phase-2-small-magic.md](phase-2-small-magic.md) | Research on how another game was built with AI assistance, kept for later |
 | [art/feasibility](art/feasibility/README.md) | Test: what art we can get without anyone drawing |
+| [Background music](music/README.md) | Original MAM loops for the moonlit monastery and storm bridge. Play them beside the corresponding artwork in the gallery. |
 
 ## Concept art
 

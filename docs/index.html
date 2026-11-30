@@ -24,6 +24,7 @@ figure img{display:block;width:100%;height:auto}
 figure img.px{image-rendering:pixelated}
 figcaption{padding:10px 12px;font-size:14px;color:var(--muted)}
 figcaption b{color:var(--text);font-weight:600}
+figcaption audio{display:block;width:100%;margin-top:8px}
 .badge{display:inline-block;font-size:12px;padding:1px 8px;margin-left:6px;border-radius:999px;background:#3a2a12;color:var(--accent)}
 .demo{display:block;text-decoration:none;color:inherit}
 .demo:hover figure{border-color:var(--accent)}
@@ -53,8 +54,10 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--line);font-si
 <h2>Concept art</h2>
 <p class="lead">Six AI-generated design proposals in the chosen style. They are mood references, not game assets.</p>
 <div class="grid">
-<figure><a href="concept/art/chatgpt-concepts/01-moonlit-monastery.jpg"><img src="concept/art/chatgpt-concepts/01-moonlit-monastery.jpg" alt="Moonlit monastery ruins with torches and fog" loading="lazy"></a><figcaption><b>Moonlit monastery</b><span class="badge">favourite</span></figcaption></figure>
-<figure><a href="concept/art/chatgpt-concepts/05-storm-bridge.jpg"><img src="concept/art/chatgpt-concepts/05-storm-bridge.jpg" alt="Broken castle bridge in a thunderstorm" loading="lazy"></a><figcaption><b>Storm bridge</b><span class="badge">favourite</span></figcaption></figure>
+<figure><a href="concept/art/chatgpt-concepts/01-moonlit-monastery.jpg"><img src="concept/art/chatgpt-concepts/01-moonlit-monastery.jpg" alt="Moonlit monastery ruins with torches and fog" loading="lazy"></a><figcaption><b>Moonlit monastery</b><span class="badge">favourite</span><br><a href="concept/music/moonlit-monastery.flac">After Vespers</a> · 0:30
+<audio controls loop preload="none" aria-label="After Vespers, moonlit monastery music" src="concept/music/moonlit-monastery.flac"></audio></figcaption></figure>
+<figure><a href="concept/art/chatgpt-concepts/05-storm-bridge.jpg"><img src="concept/art/chatgpt-concepts/05-storm-bridge.jpg" alt="Broken castle bridge in a thunderstorm" loading="lazy"></a><figcaption><b>Storm bridge</b><span class="badge">favourite</span><br><a href="concept/music/storm-bridge.flac">The Missing Span</a> · 0:27
+<audio controls loop preload="none" aria-label="The Missing Span, storm bridge music" src="concept/music/storm-bridge.flac"></audio></figcaption></figure>
 <figure><a href="concept/art/chatgpt-concepts/02-haunted-swamp.jpg"><img src="concept/art/chatgpt-concepts/02-haunted-swamp.jpg" alt="Haunted swamp with wooden walkways and will-o'-the-wisps" loading="lazy"></a><figcaption><b>Haunted swamp</b></figcaption></figure>
 <figure><a href="concept/art/chatgpt-concepts/03-burning-village.jpg"><img src="concept/art/chatgpt-concepts/03-burning-village.jpg" alt="Burning village at dusk with an angry oven enemy" loading="lazy"></a><figcaption><b>Burning village</b></figcaption></figure>
 <figure><a href="concept/art/chatgpt-concepts/04-crystal-crypt.jpg"><img src="concept/art/chatgpt-concepts/04-crystal-crypt.jpg" alt="Underground crypt lit by violet and cyan crystals" loading="lazy"></a><figcaption><b>Crystal crypt</b></figcaption></figure>
@@ -80,5 +83,14 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--line);font-si
 Concept phase, 30 November 2026. AI images were generated with OpenAI image generation from our own prompts. The demos and the first style draft were made in code with Claude. Sources and licence notes: <a href="https://github.com/pwlart/no-goblins-please/blob/main/docs/concept/README.md#where-the-images-come-from">docs/concept/README.md</a>.
 </footer>
 </main>
+<script>
+// Let a listener switch scenes with a single press.
+document.addEventListener("play", event => {
+  if (event.target.tagName !== "AUDIO") return;
+  for (const player of document.querySelectorAll("audio")) {
+    if (player !== event.target) player.pause();
+  }
+}, true);
+</script>
 </body>
 </html>

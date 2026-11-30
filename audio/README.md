@@ -1,5 +1,7 @@
 # Game audio with MAM
 
+For the background score, listen to the [two concept loops and see how to render them](../docs/concept/music/README.md).
+
 The first cue is a boot landing on solid ground. A short pitch drop from 176 Hz to 74 Hz gives the impact weight and leaves room for the next action. The game owns the recipe and the rule for playing it. MAM supplies the synthesizer. [Landing rack](landing.json) · [MAM repository](https://github.com/pwlart/mam)
 
 ## Render the landing cue
