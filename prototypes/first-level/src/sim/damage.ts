@@ -17,11 +17,14 @@ export interface Pickup {
 /**
  * What a respawn restores: the state of the level at the moment the checkpoint was reached.
  * Pickups taken before the checkpoint stay taken, all others come back. The hero keeps
- * the weapon he had at the checkpoint. Projectiles are always cleared.
+ * the weapon he had at the checkpoint. Spawners return to their state and all enemies are removed.
+ * Projectiles are always cleared.
  */
 export interface RespawnState {
   taken: boolean[];
   weapon: WeaponKind;
+  /** Spawner state, in `World.spawners` order. */
+  spawners: { cooldown: number; spawned: number }[];
 }
 
 const PICKUP_KINDS: Record<string, Pickup['kind']> = {
@@ -50,7 +53,11 @@ export function createPickups(w: World): Pickup[] {
 }
 
 export function snapshotRespawn(w: World): RespawnState {
-  return { taken: w.pickups.map((p) => p.taken), weapon: w.weapon };
+  return {
+    taken: w.pickups.map((p) => p.taken),
+    weapon: w.weapon,
+    spawners: w.spawners.map((s) => ({ cooldown: s.cooldown, spawned: s.spawned })),
+  };
 }
 
 /** Returns the level state to the last checkpoint. The hero itself is rebuilt by the caller. */
@@ -58,6 +65,13 @@ export function restoreRespawn(w: World): void {
   for (let i = 0; i < w.pickups.length; i++) w.pickups[i].taken = w.respawn.taken[i];
   w.weapon = w.respawn.weapon;
   w.projectiles = [];
+  w.enemies = [];
+  for (let i = 0; i < w.spawners.length; i++) {
+    const s = w.spawners[i];
+    s.cooldown = w.respawn.spawners[i].cooldown;
+    s.spawned = w.respawn.spawners[i].spawned;
+    s.alive = 0;
+  }
 }
 
 /**

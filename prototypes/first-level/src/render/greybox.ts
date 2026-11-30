@@ -15,6 +15,7 @@ const RUNG = 0x8a6a3aff;
 const HERO_ARMOUR = 0xc8ccd8ff;
 const HERO_BARE = 0xe8d2b0ff;
 const SPEAR = 0xd8c070ff;
+const HOLLOW = 0x6f8f6aff;
 
 /** Height of the one-way surface strip, in world pixels. */
 const ONE_WAY_H = 3;
@@ -59,6 +60,17 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
     const sx = toPx(pb.x);
     const sy = toPx(pb.y);
     r.rect(sx - camX, sy - camY, toPx(pb.x + pb.w) - sx, toPx(pb.y + pb.h) - sy, SPEAR);
+  }
+
+  for (const e of world.enemies) {
+    const eb = e.body;
+    const ex = toPx(eb.x);
+    const ey = toPx(eb.y);
+    const ew = toPx(eb.x + eb.w) - ex;
+    const eh = toPx(eb.y + eb.h) - ey;
+    // A rising Hollow shows half its height, standing on the same feet.
+    const drawH = e.state === 'rise' ? eh >> 1 : eh;
+    r.rect(ex - camX, ey + eh - drawH - camY, ew, drawH, HOLLOW);
   }
 
   // The body's height already shrinks while crouching.

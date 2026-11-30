@@ -38,3 +38,25 @@ export const KNOCKBACK_VY = -640;
 export const INVULN_TICKS = 90;
 /** Edge length of the square pickup boxes, in world pixels. */
 export const PICKUP_SIZE = 12;
+
+/** The Hollow: a spawner wakes when the hero is within this many world pixels horizontally. */
+export const HOLLOW_RANGE = 160;
+/** First spawn after entering the range: HOLLOW_FIRST_DELAY plus a random 0 to HOLLOW_FIRST_SPREAD - 1 ticks. */
+export const HOLLOW_FIRST_DELAY = 30;
+export const HOLLOW_FIRST_SPREAD = 60;
+/** Ticks a Hollow takes to rise. It is harmless and unhittable for the first HOLLOW_HIDDEN ticks. */
+export const HOLLOW_RISE = 40;
+export const HOLLOW_HIDDEN = 20;
+/** Walking speed: 0.5 px per tick. */
+export const HOLLOW_SPEED = 128;
+export const HOLLOW_W = 12;
+export const HOLLOW_H = 28;
+export const HOLLOW_HP = 1;
+export const HOLLOW_SCORE = 100;
+/** Ticks between the end of one Hollow and the next spawn of the same spawner. */
+export const HOLLOW_COOLDOWN = 120;
+/** Hollows alive at once, and spawned in total, per spawner. */
+export const HOLLOW_MAX_ALIVE = 1;
+export const HOLLOW_MAX_TOTAL = 3;
+/** A Hollow further than this many world pixels (horizontally) from the hero is removed. */
+export const HOLLOW_DESPAWN = 240;

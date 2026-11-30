@@ -1,7 +1,8 @@
+import { enemyHitBy, enemyHittable, sweepDeadEnemies } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
 import { T, tileAt, type Level } from './level';
-import { solidOverlap, TILE, type Body, type Rect } from './physics';
+import { overlaps, solidOverlap, TILE, type Body, type Rect } from './physics';
 import {
   MAX_HERO_PROJECTILES,
   SPEAR_H,
@@ -131,4 +132,25 @@ function solidColumn(level: Level, b: Body, col: number): boolean {
 /** Any part of the body is outside the map. */
 function outsideMap(level: Level, b: Body): boolean {
   return b.x < 0 || b.y < 0 || b.x + b.w > level.w * TILE || b.y + b.h > level.h * TILE;
+}
+
+/** Flying hero spears that overlap a hittable enemy hit it and are removed. Stuck spears hit nothing. */
+export function hitEnemies(w: World): void {
+  const kept: Projectile[] = [];
+  for (let i = 0; i < w.projectiles.length; i++) {
+    const p = w.projectiles[i];
+    let spent = false;
+    if (p.owner === 'hero' && p.state === 'fly') {
+      for (let j = 0; j < w.enemies.length && !spent; j++) {
+        const e = w.enemies[j];
+        if (enemyHittable(e) && overlaps(p.body, e.body)) {
+          enemyHitBy(w, e, p);
+          spent = true;
+        }
+      }
+    }
+    if (!spent) kept.push(p);
+  }
+  w.projectiles = kept;
+  sweepDeadEnemies(w);
 }
