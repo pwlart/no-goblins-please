@@ -1,0 +1,60 @@
+name: first-level
+
+on:
+  push:
+    paths:
+      - 'prototypes/first-level/**'
+      - '.github/workflows/first-level.yml'
+  pull_request:
+    paths:
+      - 'prototypes/first-level/**'
+      - '.github/workflows/first-level.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: prototypes/first-level
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototypes/first-level/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run build:single
+
+  e2e:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototypes/first-level/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: prototypes/first-level/playwright-report
+          if-no-files-found: ignore

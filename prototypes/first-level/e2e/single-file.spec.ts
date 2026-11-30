@@ -1,0 +1,28 @@
+import { expect, test } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import './helpers';
+
+const SINGLE_FILE = resolve('dist-single', 'no-goblins-please-first-level.html');
+
+test('the single-file build runs from file:// without console errors', async ({ page }) => {
+  expect(existsSync(SINGLE_FILE), 'run npm run build:single first').toBe(true);
+
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(String(e)));
+
+  await page.goto(`${pathToFileURL(SINGLE_FILE).href}?lab`);
+  await page.waitForFunction(() => window.lab !== undefined);
+  const hash = await page.evaluate(() => {
+    window.lab!.step(60);
+    return window.lab!.hash();
+  });
+
+  expect(typeof hash).toBe('number');
+  expect(Number.isFinite(hash)).toBe(true);
+  expect(errors).toEqual([]);
+});

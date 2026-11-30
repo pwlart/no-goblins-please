@@ -2,7 +2,33 @@
 
 A browser prototype (TypeScript, Vite, WebGL2) of the first level. See `docs/design.md` for the design.
 
+Needs Node 22 and a browser with WebGL2.
+
 ```
 npm install
 npm run dev
 ```
+
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Starts the Vite dev server with hot reload. |
+| `npm run build` | Builds the multi-file game into `dist/`. |
+| `npm run build:single` | Builds the whole game into one HTML file, `dist-single/no-goblins-please-first-level.html`. |
+| `npm run typecheck` | Runs the TypeScript compiler without writing files. |
+| `npm test` | Runs the unit tests (Vitest). |
+| `npm run e2e` | Builds both variants, then runs the browser tests (Playwright: Chromium, Firefox, WebKit). Install the browsers first with `npx playwright install chromium firefox webkit`. |
+| `npm run bot` | Runs the test bot (`tools/run-bot.ts`). |
+
+## Opening the single file
+
+`npm run build:single` writes `dist-single/no-goblins-please-first-level.html`. It contains all code and levels, so you can double-click it or open it in a browser through a `file://` address. No server is needed.
+
+## Address switches
+
+Add these to the address, for example `index.html?level=test-room&grid=640`.
+
+- `?lab` starts lab mode: no real-time loop, and the tests drive the simulation through `window.lab`.
+- `?level=<name>` loads `levels/<name>.txt` (default `test-room`).
+- `?grid=640` uses a 640x360 pixel grid instead of the default 320x180.
