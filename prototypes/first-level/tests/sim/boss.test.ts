@@ -7,7 +7,7 @@ import { px } from '../../src/sim/fixed';
 import { A } from '../../src/sim/input';
 import { parseLevel, T, tileAt, type TileMap } from '../../src/sim/level';
 import { overlaps, TILE, type Rect } from '../../src/sim/physics';
-import type { Projectile, ProjectileKind } from '../../src/sim/projectiles';
+import type { Projectile, ProjectileKind, WeaponKind } from '../../src/sim/projectiles';
 import {
   BOSS_HP,
   BOSS_INTRO,
@@ -18,7 +18,7 @@ import {
   START_LIVES,
   WALK,
 } from '../../src/sim/tuning';
-import { createWorld, hashWorld, step, type World } from '../../src/sim/world';
+import { continueGame, createWorld, hashWorld, step, type World } from '../../src/sim/world';
 
 const LEVEL = readFileSync(new URL('../../levels/boss-test.txt', import.meta.url), 'utf8');
 const FIXED = { jumpMode: 'fixed' } as const;
@@ -230,6 +230,15 @@ describe('the Bell Warden', () => {
     expect(trace(w, 260)).toEqual(['50 slam', '90 strike', '120 idle', '170 shards', '200 idle', '250 slam']);
   });
 
+  it('emits bossWindup in the tick the slam windup starts', () => {
+    const w = fresh();
+    startFight(w);
+    faceBoss(w);
+    expect(runUntil(w, (events) => types(events).includes('bossWindup'), 100)).toBe(50);
+    expect(bossOf(w).state).toBe('slam');
+    expect(bossOf(w).timer).toBe(0);
+  });
+
   it('walks towards the hero while idle, keeping 48 px away', () => {
     const w = fresh();
     startFight(w);
@@ -364,6 +373,19 @@ describe('the Bell Warden', () => {
       runUntil(w, () => ofKind(w, 'shard').length === 0, 120);
     });
 
+    it('hurts the hero it touches and is gone', () => {
+      const w = fresh();
+      startFight(w);
+      faceBoss(w);
+      w.hero.invuln = 0;
+      const h = w.hero.body;
+      enemyShard(w, h.x + px(3), h.y + px(4));
+      const events = types(tick(w, 0, false));
+      expect(events).toContain('hit');
+      expect(events).toContain('armourBreak');
+      expect(ofKind(w, 'shard')).toEqual([]);
+    });
+
     it('throws them the other way when the hero is on the right', () => {
       const w = fresh();
       startFight(w);
@@ -389,27 +411,41 @@ describe('the Bell Warden', () => {
       expect(b.flash).toBe(HIT_FLASH_TICKS - 1);
     });
 
-    /** Faces the boss from its keep-away distance, jumps, throws in jump tick `throwAt`; returns the boss events. */
-    function jumpThrow(throwAt: number): SimEventType[] {
+    /**
+     * A real throw: the hero stands `gap` px left of the boss, facing it, and throws `weapon` in jump
+     * tick `throwAt` (standing when null). Returns the first boss hit or block.
+     */
+    function realThrow(weapon: WeaponKind, throwAt: number | null, gap = 48): SimEventType[] {
       const w = fresh();
       startFight(w);
-      faceBoss(w);
+      w.weapon = weapon;
+      const h = w.hero.body;
+      h.x = bossOf(w).body.x - px(gap) - h.w;
       const out: SimEventType[] = [];
-      tick(w, A.Jump);
-      for (let t = 1; t < 60 && out.length === 0; t++) {
-        out.push(...types(tick(w, t === throwAt ? A.Throw : 0)).filter((e) => e === 'bossHit' || e === 'bossBlock'));
-      }
+      const judged = (events: SimEvent[]): void => {
+        out.push(...types(events).filter((e) => e === 'bossHit' || e === 'bossBlock'));
+      };
+      judged(tick(w, throwAt === null ? A.Throw : A.Jump));
+      for (let t = 1; t < 90 && out.length === 0; t++) judged(tick(w, t === throwAt ? A.Throw : 0));
       return out;
     }
 
-    it('lets a spear thrown at the weak spot height pass the edge of the body and hit the weak spot', () => {
+    it('takes a hit from a spear thrown from a jump at the weak spot height, through the edge of the body', () => {
       // Thrown in jump tick 12 the spear flies about 33 px above the hero's standing height.
-      expect(jumpThrow(12)).toEqual(['bossHit']);
+      expect(realThrow('spear', 12)).toEqual(['bossHit']);
     });
 
-    it('blocks a spear thrown below the weak spot height at the edge of the body', () => {
-      // Thrown in the first jump tick the spear flies below the weak spot.
-      expect(jumpThrow(1)).toEqual(['bossBlock']);
+    it('takes a hit from knives thrown from a jump', () => {
+      expect(realThrow('knives', 12)).toEqual(['bossHit']);
+    });
+
+    it('takes a hit from a sickle thrown from the ground close to it, rising through the weak spot height', () => {
+      expect(realThrow('sickle', null, 28)).toEqual(['bossHit']);
+    });
+
+    it('blocks a spear thrown from the ground or early in a jump, below the weak spot height', () => {
+      expect(realThrow('spear', null)).toEqual(['bossBlock']);
+      expect(realThrow('spear', 1)).toEqual(['bossBlock']);
     });
 
     it('blocks hits anywhere else on the body; the projectile is gone', () => {
@@ -531,9 +567,61 @@ describe('the Bell Warden', () => {
         'summon',
       ]);
       expect(firstSummon).toEqual([
-        [9 * TILE + px(2), 6 * TILE, 'swoop'],
-        [22 * TILE + px(2), 6 * TILE, 'swoop'],
+        [9 * TILE + px(2), 6 * TILE, 'pass'],
+        [22 * TILE + px(2), 6 * TILE, 'pass'],
       ]);
+    });
+
+    it('sends the summoned Bellbats on one pass towards the hero side at the summon, then removes them', () => {
+      const w = fresh();
+      enterPhase2(w);
+      runUntil(w, () => bossOf(w).state === 'summon', 800);
+      const bats = w.enemies.filter((e) => e.kind === 'bellbat');
+      expect(bats.map((e) => [e.state, e.dir])).toEqual([
+        ['pass', 1],
+        ['pass', -1],
+      ]);
+      // The hero moves to the far right; the bats keep their direction and swing on.
+      w.hero.body.x = 21 * TILE;
+      const ys = new Set<number>();
+      let ticks = 0;
+      while (bats.some((e) => w.enemies.includes(e))) {
+        const xs = bats.map((e) => e.body.x);
+        tick(w);
+        ticks++;
+        bats.forEach((e, i) => {
+          if (!w.enemies.includes(e)) return;
+          expect(e.body.x - xs[i]).toBe(e.dir * 384);
+          ys.add(e.body.y);
+        });
+        expect(ticks).toBeLessThan(200);
+      }
+      expect(ys.size).toBeGreaterThan(10);
+      // Gone once the whole body has left the arena: each after crossing it.
+      expect(bats[0].body.x).toBeGreaterThanOrEqual(ARENA_RIGHT);
+      expect(bats[1].body.x + bats[1].body.w).toBeLessThanOrEqual(ARENA_LEFT);
+    });
+
+    it('skips the summon while summoned Bellbats are still alive', () => {
+      const w = fresh();
+      enterPhase2(w);
+      // The second slam of phase 2 is in the cycle that ends with a summon.
+      let slams = 0;
+      runUntil(w, (events) => types(events).includes('bossWindup') && ++slams === 2, 600);
+      const bat = createBellbat(w.nextId++, 9, 6, -1);
+      bat.state = 'pass';
+      w.enemies.push(bat);
+      const actions: string[] = [];
+      let last = bossOf(w).state;
+      for (let i = 0; i < 200; i++) {
+        tick(w);
+        bat.body.x = 10 * TILE; // keeps it inside the arena
+        const state = bossOf(w).state;
+        if (state !== last && state !== 'idle') actions.push(state);
+        last = state;
+      }
+      expect(actions).toEqual(['shards', 'slam']);
+      expect(w.enemies.filter((e) => e.kind === 'bellbat')).toEqual([bat]);
     });
   });
 
@@ -561,6 +649,59 @@ describe('the Bell Warden', () => {
     expect(w.mode).toBe('won');
     expect(b.state).toBe('dead');
     expect(types(last)).toContain('levelEnd');
+  });
+
+  it('cannot hurt the hero and pauses the Hollow spawners while dying', () => {
+    // A spawner inside the arena, ready to spawn in the next tick.
+    const level = parseLevel(LEVEL.replace('#.P..S..G.L.........W', '#.P..S..G.L.h.......W'));
+    const w = createWorld(level, 1, FIXED);
+    startFight(w);
+    faceBoss(w);
+    const b = bossOf(w);
+    b.hp = 1;
+    hitWeakSpot(w);
+    expect(b.state).toBe('dying');
+    Object.assign(w.spawners[0], { cooldown: 1, spawned: 0, alive: 0 });
+    const bat = createBellbat(w.nextId++, 0, 0, -1);
+    bat.state = 'swoop';
+    w.enemies.push(bat);
+    w.hero.invuln = 0;
+    const seen: SimEventType[] = [];
+    for (let i = 1; i < 180; i++) {
+      Object.assign(bat.body, { x: w.hero.body.x, y: w.hero.body.y });
+      bat.originY = w.hero.body.y;
+      seen.push(...types(tick(w, 0, false)));
+    }
+    expect(seen).not.toContain('hit');
+    expect(seen).not.toContain('enemySpawn');
+    expect(w.hero.armour).toBe(true);
+    tick(w, 0, false);
+    expect(w.mode).toBe('won');
+  });
+
+  it('continues after a game over in the arena like a respawn: checkpoint, open gates, a fresh dormant boss', () => {
+    const w = fresh();
+    startFight(w);
+    const b = bossOf(w);
+    b.hp = 12;
+    w.lives = 1;
+    w.hero.armour = false;
+    w.hero.invuln = 0;
+    w.hero.body.x = b.body.x + px(4);
+    tick(w, 0, false);
+    runUntil(w, () => w.mode === 'gameover', DEATH_TICKS);
+    expect(gateTiles(w.map).every((t) => t === T.Solid)).toBe(true);
+    continueGame(w);
+    expect(w.mode).toBe('play');
+    expect(w.lives).toBe(START_LIVES);
+    expect(centreX(w.hero.body)).toBe(5 * TILE + (TILE >> 1));
+    const again = bossOf(w);
+    expect(again.state).toBe('dormant');
+    expect(again.hp).toBe(BOSS_HP);
+    expect(again.locked).toBe(false);
+    expect(gateTiles(w.map).every((t) => t === T.Empty)).toBe(true);
+    expect(w.projectiles).toEqual([]);
+    expect(w.enemies).toEqual([]);
   });
 
   it('resets when the hero dies in the fight: checkpoint, open gates, a fresh dormant boss', () => {

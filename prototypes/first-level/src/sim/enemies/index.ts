@@ -55,7 +55,7 @@ export interface Spawner {
 }
 
 export const ENEMY_KINDS = ['hollow', 'bellbat', 'censer', 'fiend'] as const;
-export const ENEMY_STATES = ['rise', 'walk', 'hang', 'swoop', 'closed', 'opening', 'open', 'closing', 'perch', 'hover', 'dodge', 'windup', 'dive', 'recover'] as const;
+export const ENEMY_STATES = ['rise', 'walk', 'hang', 'swoop', 'closed', 'opening', 'open', 'closing', 'perch', 'hover', 'dodge', 'windup', 'dive', 'recover', 'pass'] as const;
 
 const PLACED_KINDS: Record<string, PlacedEnemy['kind']> = { v: 'bellbat', c: 'censer', F: 'fiend' };
 
@@ -104,11 +104,13 @@ function createPlacedEnemy(p: PlacedEnemy, id: number, index: number): Enemy {
 
 /**
  * Spawners first, then the enemies in index order. A Hollow spawned this tick is not updated
- * until the next one. Gone enemies free their spawner's slot.
+ * until the next one. Gone enemies free their spawner's slot. The spawners pause while the boss
+ * is dying.
  */
 export function updateEnemies(w: World): void {
   const before = w.enemies.length;
-  for (let i = 0; i < w.spawners.length; i++) {
+  const paused = w.boss !== null && w.boss.state === 'dying';
+  for (let i = 0; i < w.spawners.length && !paused; i++) {
     if (w.spawners[i].kind === 'hollow') updateHollowSpawner(w, w.spawners[i], i);
   }
   const kept: Enemy[] = [];

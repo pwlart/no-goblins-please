@@ -17,6 +17,7 @@ export type SimEventType =
   | 'bossIntro'
   | 'bossHit'
   | 'bossBlock'
+  | 'bossWindup'
   | 'bossSlam'
   | 'bossDie';
 

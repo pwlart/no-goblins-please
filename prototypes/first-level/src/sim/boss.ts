@@ -1,5 +1,5 @@
 import { hurtHero } from './damage';
-import { createBellbat } from './enemies/bellbat';
+import { createSummonedBellbat } from './enemies/bellbat';
 import { emit, type SimEventType } from './events';
 import { px } from './fixed';
 import { T, type Level } from './level';
@@ -151,7 +151,7 @@ function setGates(w: World, tile: number): void {
   }
 }
 
-/** The 16x16 px weak spot, the only place where hits do damage. */
+/** The 16x16 px weak spot: projectiles that touch the body at its height do damage, and fire on it. */
 export function weakSpot(b: Boss): Rect {
   return {
     x: b.body.x + ((b.body.w - WEAK_SUB) >> 1),
@@ -182,9 +182,10 @@ function wait(b: Boss, ticks: number): number {
  *   intro    BOSS_INTRO ticks, `bossIntro` at its ticks 0 (data 0), BOSS_INTRO_TOLL (1) and BOSS_INTRO_ROAR (2)
  *   idle     walks towards the hero; then the next action. The cycle: slam, shards, and in phase 2
  *            every second cycle a summon, each after an idle
- *   slam     windup, then `bossSlam` and two shockwaves along the floor, then recovery
+ *   slam     `bossWindup` and the windup, then `bossSlam` and two shockwaves along the floor, then recovery
  *   shards   three shards towards the hero's side, then recovery
- *   summon   two Bellbats in the upper corners of the arena
+ *   summon   two Bellbats in the upper corners of the arena, each flying one pass across it; skipped
+ *            while summoned Bellbats are still alive
  *   stagger  after every BOSS_STAGGER_HITS-th hit; then idle, and the cycle goes on
  *   dying    from the last hit; after BOSS_DYING ticks `dead`, and the level is won
  * Gravity always holds the boss on the floor; it moves sideways only while idle, never out of the arena.
@@ -250,10 +251,11 @@ function enter(w: World, b: Boss, state: BossState): void {
     case 'slam':
       b.struck = false;
       b.next = 'shards';
+      bossEvent(w, b, 'bossWindup');
       break;
     case 'shards':
       throwShards(w, b);
-      if (b.phase === 2 && b.cycle % 2 === 1) b.next = 'summon';
+      if (b.phase === 2 && b.cycle % 2 === 1 && !summonedAlive(w)) b.next = 'summon';
       else endCycle(b);
       break;
     case 'summon':
@@ -317,15 +319,17 @@ function enemyProjectile(kind: 'shockwave' | 'shard', x: number, y: number, w: n
   };
 }
 
-/** Two Bellbats in the first tiles inside the gates, at the arena top; they swoop at once. */
+/** Two Bellbats in the first tiles inside the gates, at the arena top; each flies one pass at once. */
 function summonBellbats(w: World, b: Boss): void {
   const ty = (b.arena.top / TILE) | 0;
   const columns = [(b.arena.left / TILE) | 0, ((b.arena.right / TILE) | 0) - 1];
-  for (let i = 0; i < columns.length; i++) {
-    const bat = createBellbat(w.nextId++, columns[i], ty, -1);
-    bat.state = 'swoop';
-    w.enemies.push(bat);
-  }
+  for (let i = 0; i < columns.length; i++) w.enemies.push(createSummonedBellbat(w, w.nextId++, columns[i], ty));
+}
+
+/** A summoned Bellbat is still flying its pass. Only summons add them, so at most two are alive. */
+function summonedAlive(w: World): boolean {
+  for (let i = 0; i < w.enemies.length; i++) if (w.enemies[i].state === 'pass') return true;
+  return false;
 }
 
 /** Gravity and, while idle, a walk towards the hero; clamped to the arena. */
@@ -352,12 +356,12 @@ function approach(hero: Body, body: Body): number {
 }
 
 /**
- * Hero projectiles against the boss, after those against the enemies. Only the weak spot takes
- * damage: spears and knives are spent, a flask bursts into fire, a sickle pierces (once per boss,
- * by id) and fire on the weak spot hits every FLASK_BURN_INTERVAL ticks. A projectile at the weak
- * spot's height passes the body on its way to the weak spot; anything else in flight that touches
- * the body bounces off with `bossBlock` and is gone. Before the fight, during the intro and once
- * dying, projectiles pass. The last hit starts `dying`.
+ * Hero projectiles against the boss, after those against the enemies. A projectile in flight is
+ * judged when it first touches the body: at the weak spot's height (the core shows through the
+ * armour all across the body) it does 1 damage, anywhere else it bounces off with `bossBlock` and
+ * is gone. On a hit spears and knives are spent, a flask bursts into fire and a sickle pierces
+ * (once per boss, by id). Fire on the weak spot itself hits every FLASK_BURN_INTERVAL ticks.
+ * Before the fight, during the intro and once dying, projectiles pass. The last hit starts `dying`.
  */
 export function hitBoss(w: World): void {
   const b = w.boss;
@@ -379,14 +383,13 @@ function hitBy(w: World, b: Boss, p: Projectile): boolean {
     if (burnStrikes(p) && overlaps(p.body, weak)) damage(w, b);
     return true;
   }
-  if (p.state !== 'fly' || p.hits.includes(b.id)) return true;
-  if (overlaps(p.body, weak)) {
+  if (p.state !== 'fly' || p.hits.includes(b.id) || !overlaps(p.body, b.body)) return true;
+  if (atHeightOf(p.body, weak)) {
     damage(w, b);
     if (p.kind !== 'sickle') return p.kind === 'flask' ? ignite(w, p) : false;
     p.hits.push(b.id);
     return true;
   }
-  if (!overlaps(p.body, b.body) || atHeightOf(p.body, weak)) return true;
   emit(w, 'bossBlock', centreX(p.body), p.body.y + (p.body.h >> 1));
   return false;
 }

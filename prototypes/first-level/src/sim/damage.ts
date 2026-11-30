@@ -87,12 +87,13 @@ export function restoreRespawn(w: World): void {
 
 /**
  * The hero is hit by something at `fromX` (sub-units). With armour he loses it and is thrown
- * away from the source; without he dies. Ignored while invulnerable or when not playing.
+ * away from the source; without he dies. Ignored while invulnerable, when not playing and while
+ * the boss is dying (a death then would restart the fight that is already won).
  * Emits `hit`, and `armourBreak` or `death`.
  */
 export function hurtHero(w: World, fromX: number): void {
   const h = w.hero;
-  if (w.mode !== 'play' || h.invuln > 0) return;
+  if (w.mode !== 'play' || h.invuln > 0 || (w.boss !== null && w.boss.state === 'dying')) return;
   const b = h.body;
   emit(w, 'hit', b.x + (b.w >> 1), b.y + (b.h >> 1));
   if (!h.armour) {

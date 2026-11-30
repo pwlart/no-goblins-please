@@ -37,11 +37,25 @@ export function createBellbat(id: number, tx: number, ty: number, placed: number
 }
 
 /**
+ * A Bellbat the boss summons at the top of tile (tx, ty): it flies one `pass` in the direction of the
+ * hero's side at this moment.
+ */
+export function createSummonedBellbat(w: World, id: number, tx: number, ty: number): Enemy {
+  const e = createBellbat(id, tx, ty, -1);
+  e.state = 'pass';
+  e.dir = heroCentreX(w) >= centreX(e) ? 1 : -1;
+  return e;
+}
+
+/**
  * Hangs still until the hero is within BELLBAT_TRIGGER px horizontally; from then on it swoops for
  * good: BELLBAT_SPEED towards the hero's current side, and a vertical swing of
  * `isin(phase) * BELLBAT_SWING` sub-units around its start height (phase advances every
  * BELLBAT_PHASE_TICKS ticks, `timer` counts the swoop ticks). It ignores tiles. Returns false when
  * it is more than BELLBAT_DESPAWN px from the hero.
+ *
+ * A summoned Bellbat (`pass`) swings the same way but keeps its direction, and is gone once its
+ * body has left the boss arena.
  */
 export function updateBellbat(w: World, e: Enemy): boolean {
   const b = e.body;
@@ -51,13 +65,15 @@ export function updateBellbat(w: World, e: Enemy): boolean {
     e.state = 'swoop';
     e.timer = 0;
   }
-  if (dx !== 0) e.dir = dx > 0 ? 1 : -1;
+  if (e.state === 'swoop' && dx !== 0) e.dir = dx > 0 ? 1 : -1;
   b.vx = e.dir * BELLBAT_SPEED;
   b.x += b.vx;
   const y = e.originY + isin(Math.floor(e.timer / BELLBAT_PHASE_TICKS)) * BELLBAT_SWING;
   b.vy = y - b.y;
   b.y = y;
   e.timer++;
+  const arena = w.boss?.arena;
+  if (e.state === 'pass' && arena !== undefined) return b.x + b.w > arena.left && b.x < arena.right;
   return Math.abs(centreX(e) - heroCentreX(w)) <= px(BELLBAT_DESPAWN);
 }
 
