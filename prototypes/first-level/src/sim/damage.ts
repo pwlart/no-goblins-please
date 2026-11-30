@@ -1,0 +1,119 @@
+import { emit } from './events';
+import { px } from './fixed';
+import { killHero } from './hero';
+import { overlaps, TILE, type Rect } from './physics';
+import type { WeaponKind } from './projectiles';
+import { INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE } from './tuning';
+import type { World } from './world';
+
+export interface Pickup {
+  kind: 'armour' | WeaponKind;
+  /** Top left of the 12x12 px box, in sub-units. */
+  x: number;
+  y: number;
+  taken: boolean;
+}
+
+/**
+ * What a respawn restores: the state of the level at the moment the checkpoint was reached.
+ * Pickups taken before the checkpoint stay taken, all others come back. The hero keeps
+ * the weapon he had at the checkpoint. Projectiles are always cleared.
+ */
+export interface RespawnState {
+  taken: boolean[];
+  weapon: WeaponKind;
+}
+
+const PICKUP_KINDS: Record<string, Pickup['kind']> = {
+  A: 'armour',
+  k: 'knives',
+  f: 'flask',
+  s: 'sickle',
+};
+
+const PICKUP_SIZE_SUB = px(PICKUP_SIZE);
+
+/** Pickups stand on their tile, centred, with the box bottom on the tile bottom. */
+export function createPickups(w: World): Pickup[] {
+  const pickups: Pickup[] = [];
+  for (const e of w.level.entities) {
+    const kind = PICKUP_KINDS[e.kind];
+    if (kind === undefined) continue;
+    pickups.push({
+      kind,
+      x: e.tx * TILE + ((TILE - PICKUP_SIZE_SUB) >> 1),
+      y: (e.ty + 1) * TILE - PICKUP_SIZE_SUB,
+      taken: false,
+    });
+  }
+  return pickups;
+}
+
+export function snapshotRespawn(w: World): RespawnState {
+  return { taken: w.pickups.map((p) => p.taken), weapon: w.weapon };
+}
+
+/** Returns the level state to the last checkpoint. The hero itself is rebuilt by the caller. */
+export function restoreRespawn(w: World): void {
+  for (let i = 0; i < w.pickups.length; i++) w.pickups[i].taken = w.respawn.taken[i];
+  w.weapon = w.respawn.weapon;
+  w.projectiles = [];
+}
+
+/**
+ * The hero is hit by something at `fromX` (sub-units). With armour he loses it and is thrown
+ * away from the source; without he dies. Ignored while invulnerable or when not playing.
+ * Emits `hit`, and `armourBreak` or `death`.
+ */
+export function hurtHero(w: World, fromX: number): void {
+  const h = w.hero;
+  if (w.mode !== 'play' || h.invuln > 0) return;
+  const b = h.body;
+  emit(w, 'hit', b.x + (b.w >> 1), b.y + (b.h >> 1));
+  if (!h.armour) {
+    killHero(w);
+    return;
+  }
+  h.armour = false;
+  h.invuln = INVULN_TICKS;
+  h.state = 'hurt';
+  h.animTick = 0;
+  b.vx = b.x + (b.w >> 1) < fromX ? -KNOCKBACK_VX : KNOCKBACK_VX;
+  b.vy = KNOCKBACK_VY;
+  b.onGround = false;
+  b.onLadder = false;
+  emit(w, 'armourBreak', b.x + (b.w >> 1), b.y + (b.h >> 1));
+}
+
+/** Pickups, checkpoints and the level end, checked after the hero has moved. */
+export function updateTriggers(w: World): void {
+  const body: Rect = w.hero.body;
+  for (let i = 0; i < w.pickups.length; i++) {
+    const p = w.pickups[i];
+    if (p.taken) continue;
+    if (!overlaps(body, { x: p.x, y: p.y, w: PICKUP_SIZE_SUB, h: PICKUP_SIZE_SUB })) continue;
+    p.taken = true;
+    if (p.kind === 'armour') w.hero.armour = true;
+    else w.weapon = p.kind;
+    emit(w, 'pickup', p.x, p.y, i);
+  }
+
+  const entities = w.level.entities;
+  for (let i = 0; i < entities.length; i++) {
+    const e = entities[i];
+    if (e.kind !== 'S' && e.kind !== 'E') continue;
+    // Full-height trigger column: only the horizontal overlap counts.
+    const left = e.tx * TILE;
+    if (body.x >= left + TILE || left >= body.x + body.w) continue;
+    if (e.kind === 'E') {
+      w.mode = 'won';
+      emit(w, 'levelEnd', left, (e.ty + 1) * TILE, i);
+      return;
+    }
+    if (w.checkpointsReached.includes(i)) continue;
+    w.checkpointsReached.push(i);
+    w.checkpoint = { tx: e.tx, ty: e.ty };
+    w.respawn = snapshotRespawn(w);
+    emit(w, 'checkpoint', left, (e.ty + 1) * TILE, i);
+  }
+}

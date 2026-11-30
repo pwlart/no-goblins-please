@@ -79,6 +79,7 @@ export function updateHero(w: World, input: number): void {
   const pressed = input & ~h.prevInput;
   h.prevInput = input;
   if (h.throwCooldown > 0) h.throwCooldown--;
+  if (h.invuln > 0) h.invuln--;
   const before = h.state;
   switch (h.state) {
     case 'stand':
@@ -92,6 +93,9 @@ export function updateHero(w: World, input: number): void {
       break;
     case 'climb':
       updateClimb(w, h, input, pressed);
+      break;
+    case 'hurt':
+      updateHurt(w, h);
       break;
   }
   if ((pressed & A.Throw) !== 0 && canThrow(h.state)) throwSpear(w);
@@ -172,6 +176,17 @@ function updateAir(w: World, h: Hero, input: number): void {
   }
   fallAndMove(w, b, false);
   if (b.onGround) {
+    h.state = 'stand';
+    heroEvent(w, 'land');
+  }
+}
+
+/** Knocked back: no control, the velocity from the hit carries on until a wall or the landing. */
+function updateHurt(w: World, h: Hero): void {
+  const b = h.body;
+  fallAndMove(w, b, false);
+  if (b.onGround) {
+    b.vx = 0;
     h.state = 'stand';
     heroEvent(w, 'land');
   }

@@ -1,3 +1,11 @@
+import {
+  createPickups,
+  restoreRespawn,
+  snapshotRespawn,
+  updateTriggers,
+  type Pickup,
+  type RespawnState,
+} from './damage';
 import type { SimEvent } from './events';
 import { Hasher } from './hash';
 import { createHero, HERO_STATES, updateHero, type Hero } from './hero';
@@ -36,12 +44,17 @@ export interface World {
   modeTimer: number;
   projectiles: Projectile[];
   weapon: WeaponKind;
+  pickups: Pickup[];
+  /** Indices into `level.entities` of the checkpoints touched so far. */
+  checkpointsReached: number[];
+  /** Level state a respawn returns to; taken at the last checkpoint (or the start). */
+  respawn: RespawnState;
 }
 
 export function createWorld(level: Level, seed: number, options: SimOptions): World {
   const start = level.entities.find((e) => e.kind === 'P');
   if (!start) throw new Error('Level has no player start "P"');
-  return {
+  const w: World = {
     tick: 0,
     rng: createRng(seed),
     level,
@@ -55,7 +68,13 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     modeTimer: 0,
     projectiles: [],
     weapon: 'spear',
+    pickups: [],
+    checkpointsReached: [],
+    respawn: { taken: [], weapon: 'spear' },
   };
+  w.pickups = createPickups(w);
+  w.respawn = snapshotRespawn(w);
+  return w;
 }
 
 /** Advances the world by one tick. */
@@ -65,8 +84,10 @@ export function step(w: World, input: number): void {
   if (w.mode === 'play') {
     updateProjectiles(w);
     updateHero(w, input);
+    if (w.mode === 'play') updateTriggers(w);
     return;
   }
+  if (w.mode === 'won') return;
   if (w.mode === 'dying' && --w.modeTimer <= 0) endDying(w);
   // Keep tracking held buttons, so a button held through a respawn is no new press.
   w.hero.prevInput = input;
@@ -77,6 +98,7 @@ function endDying(w: World): void {
   w.lives--;
   if (w.lives > 0) {
     w.hero = createHero(w.level, w.checkpoint.tx, w.checkpoint.ty);
+    restoreRespawn(w);
     w.mode = 'play';
   } else {
     w.mode = 'gameover';
@@ -94,6 +116,12 @@ export function hashWorld(w: World): number {
   hs.add(w.checkpoint.tx);
   hs.add(w.checkpoint.ty);
   hs.add(WEAPON_KINDS.indexOf(w.weapon));
+  hs.add(w.pickups.length);
+  for (let i = 0; i < w.pickups.length; i++) hs.add(w.pickups[i].taken ? 1 : 0);
+  hs.add(w.checkpointsReached.length);
+  for (let i = 0; i < w.checkpointsReached.length; i++) hs.add(w.checkpointsReached[i]);
+  for (let i = 0; i < w.respawn.taken.length; i++) hs.add(w.respawn.taken[i] ? 1 : 0);
+  hs.add(WEAPON_KINDS.indexOf(w.respawn.weapon));
   hs.add(w.projectiles.length);
   for (let i = 0; i < w.projectiles.length; i++) {
     const p = w.projectiles[i];

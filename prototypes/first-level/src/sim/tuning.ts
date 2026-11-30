@@ -30,3 +30,11 @@ export const SPEAR_STUCK_TICKS = 120;
 export const THROW_COOLDOWN = 12;
 /** Spears of the hero that may be in flight or stuck at once. */
 export const MAX_HERO_PROJECTILES = 2;
+
+/** Knockback when the hero loses his armour: 1.5 px per tick away from the source, then a hop. */
+export const KNOCKBACK_VX = 384;
+export const KNOCKBACK_VY = -640;
+/** Ticks without damage after losing the armour. */
+export const INVULN_TICKS = 90;
+/** Edge length of the square pickup boxes, in world pixels. */
+export const PICKUP_SIZE = 12;
