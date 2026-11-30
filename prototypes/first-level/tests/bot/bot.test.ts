@@ -1,24 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { followUp, runBot } from '../../src/bot/bot';
+import { runBot } from '../../src/bot/bot';
 import { decodeInputs, runReplay, type Replay } from '../../src/replay/replay';
-import type { Enemy } from '../../src/sim/enemies';
 import type { SimEvent } from '../../src/sim/events';
-import { px } from '../../src/sim/fixed';
 import { A } from '../../src/sim/input';
 import { parseLevel } from '../../src/sim/level';
-import { TILE } from '../../src/sim/physics';
 import { createRng, nextInt } from '../../src/sim/rng';
-import {
-  HOLLOW_H,
-  HOLLOW_HIDDEN,
-  HOLLOW_HP,
-  HOLLOW_RISE,
-  HOLLOW_SCORE,
-  HOLLOW_W,
-  START_LIVES,
-  WALK,
-} from '../../src/sim/tuning';
+import { START_LIVES } from '../../src/sim/tuning';
 import { createWorld, hashWorld, step, type World } from '../../src/sim/world';
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -56,67 +44,33 @@ describe('runBot on the greybox gate, seed 1', () => {
   });
 });
 
-describe('the default follow-up', () => {
-  // A flat floor; the spawner is far out of range and only owns the Hollow placed by hand.
-  const FLAT = [
-    'name: Flat',
-    '---',
-    '#'.padEnd(39, '.') + '#',
-    '#.P'.padEnd(37, '.') + 'h.#',
-    '#'.repeat(40),
-  ].join('\n');
-  const GOAL = 40 * TILE;
+describe('runBot without a level end', () => {
+  it('beats the boss on the boss test level: the boss is the goal', () => {
+    const level = read('../../levels/boss-test.txt');
+    const run = runBot(level, 1, OPTIONS, { maxTicks: 3000 });
+    expect(run.result, `the bot ended "${run.result}" at tick ${run.ticks}`).toBe('won');
+    const { world, events } = runReplay(level, run.replay);
+    expect(events.filter((e) => e.type === 'bossHit')).toHaveLength(20);
+    expect(world.mode).toBe('won');
+    expect(world.tick).toBe(run.ticks);
+    expect(hashWorld(world)).toBe(run.hash);
+  }, 30_000);
+});
 
-  /** A world with one enemy standing on the floor 24 px in front of the hero. */
-  function worldWithEnemy(kind: string, state: string): World {
-    const w = createWorld(parseLevel(FLAT), 1, OPTIONS);
-    const hero = w.hero.body;
-    const e: Enemy = {
-      id: w.nextId++,
-      kind,
-      body: {
-        x: hero.x + hero.w + px(24),
-        y: 2 * TILE - px(HOLLOW_H),
-        w: px(HOLLOW_W),
-        h: px(HOLLOW_H),
-        vx: 0,
-        vy: 0,
-        onGround: true,
-        onLadder: false,
-      },
-      dir: -1,
-      state,
-      timer: HOLLOW_RISE,
-      hp: HOLLOW_HP,
-      spawner: 0,
-      placed: -1,
-      originY: 0,
-      flash: 0,
-      aux: [],
-    };
-    w.enemies.push(e);
-    w.spawners[0].alive = 1;
-    w.spawners[0].spawned = 1;
-    return w;
-  }
-
-  it('waits in front of a rising Hollow and kills it once it can be hit, unhurt', () => {
-    const w = worldWithEnemy('hollow', 'rise');
-    const x0 = w.hero.body.x;
-    for (let t = 0; t < HOLLOW_HIDDEN; t++) step(w, followUp(w, GOAL));
-    expect(w.hero.body.x).toBe(x0);
-    for (let t = 0; t < 40; t++) step(w, followUp(w, GOAL));
-    expect(w.score).toBe(HOLLOW_SCORE);
-    expect(w.hero.armour).toBe(true);
-  });
-
-  it('walks on in front of an enemy that never becomes hittable', () => {
-    const w = worldWithEnemy('statue', 'idle');
-    const x0 = w.hero.body.x;
-    expect(followUp(w, GOAL) & A.Right).toBe(A.Right);
-    for (let t = 0; t < 60; t++) step(w, followUp(w, GOAL));
-    expect(w.hero.body.x - x0).toBe(60 * WALK);
-  });
+describe('runBot from a checkpoint', () => {
+  it('starts on the checkpoint tile and records the start in its replay', () => {
+    const start = { tx: 40, ty: 4, lives: 2 };
+    const run = runBot(LEVEL, 1, OPTIONS, { maxTicks: MAX_TICKS, start });
+    expect(run.result).toBe('won');
+    expect(run.replay.start).toEqual(start);
+    const { world, events } = runReplay(LEVEL, run.replay);
+    expect(events.find((e) => e.type === 'checkpoint')?.data).toBe(parseLevel(LEVEL).entities.findIndex((e) => e.kind === 'S'));
+    expect(world.lives).toBe(2);
+    expect(world.mode).toBe('won');
+    expect(world.tick).toBe(run.ticks);
+    // Far less than the full run of about 1300 ticks.
+    expect(run.ticks).toBeLessThan(600);
+  }, 30_000);
 });
 
 describe('structuredClone of a world, the bot planning basis', () => {

@@ -103,6 +103,22 @@ function launchOf(kind: WeaponKind, dir: 1 | -1): Launch {
   }
 }
 
+/** The body a throw of `kind` would have if the hero threw it now: in front of him at chest height. */
+export function launchBody(h: Hero, kind: WeaponKind): Body {
+  const b = h.body;
+  const l = launchOf(kind, h.facing);
+  return {
+    x: h.facing === 1 ? b.x + b.w : b.x - l.w,
+    y: throwY(h),
+    w: l.w,
+    h: l.h,
+    vx: l.vx,
+    vy: l.vy,
+    onGround: false,
+    onLadder: false,
+  };
+}
+
 /** Throws the hero's current weapon if the cooldown and the limit allow it. Returns whether it was thrown. */
 export function throwWeapon(w: World): boolean {
   const h = w.hero;
@@ -113,20 +129,9 @@ export function throwWeapon(w: World): boolean {
   }
   if (count >= MAX_HERO_PROJECTILES) return false;
 
-  const b = h.body;
-  const l = launchOf(w.weapon, h.facing);
-  const body: Body = {
-    x: h.facing === 1 ? b.x + b.w : b.x - l.w,
-    y: throwY(h),
-    w: l.w,
-    h: l.h,
-    vx: l.vx,
-    vy: l.vy,
-    onGround: false,
-    onLadder: false,
-  };
+  const body = launchBody(h, w.weapon);
   w.projectiles.push({ kind: w.weapon, body, dir: h.facing, state: 'fly', timer: 0, owner: 'hero', hits: [] });
-  h.throwCooldown = l.cooldown;
+  h.throwCooldown = launchOf(w.weapon, h.facing).cooldown;
   emit(w, 'throw', h.facing === 1 ? body.x : body.x + body.w, body.y);
   return true;
 }

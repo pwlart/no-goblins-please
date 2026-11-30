@@ -3,13 +3,20 @@ import { createHero } from '../sim/hero';
 import { parseLevel } from '../sim/level';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
 
+/** A start override: hero tile, checkpoint and lives. Put on an `S` tile, the run starts at that checkpoint. */
+export interface ReplayStart {
+  tx: number;
+  ty: number;
+  lives: number;
+}
+
 export interface Replay {
   version: 1;
   level: string;
   seed: number;
   options: SimOptions;
-  /** Optional start override: hero tile, checkpoint and lives. */
-  start?: { tx: number; ty: number; lives: number };
+  /** Optional start override. */
+  start?: ReplayStart;
   /** Pairs of input bits and repeat count. */
   inputs: [number, number][];
 }
@@ -37,6 +44,7 @@ export class Recorder {
     private readonly level: string,
     private readonly seed: number,
     private readonly options: SimOptions,
+    private readonly start?: ReplayStart,
   ) {}
 
   push(input: number): void {
@@ -44,14 +52,23 @@ export class Recorder {
   }
 
   finish(): Replay {
-    return {
+    const replay: Replay = {
       version: 1,
       level: this.level,
       seed: this.seed,
       options: { ...this.options },
       inputs: encodeInputs(this.frames),
     };
+    if (this.start) replay.start = { ...this.start };
+    return replay;
   }
+}
+
+/** Moves a fresh world's hero to the start tile, makes it the checkpoint and sets the lives. */
+export function applyStart(w: World, start: ReplayStart): void {
+  w.hero = createHero(w.map, start.tx, start.ty);
+  w.checkpoint = { tx: start.tx, ty: start.ty };
+  w.lives = start.lives;
 }
 
 export interface RunOptions {
@@ -66,12 +83,7 @@ export function runReplay(
 ): { world: World; hashes: number[]; events: SimEvent[] } {
   const hashEvery = opts.hashEvery ?? 60;
   const w = createWorld(parseLevel(levelText), replay.seed, replay.options);
-  if (replay.start) {
-    const { tx, ty, lives } = replay.start;
-    w.hero = createHero(w.map, tx, ty);
-    w.checkpoint = { tx, ty };
-    w.lives = lives;
-  }
+  if (replay.start) applyStart(w, replay.start);
   const hashes: number[] = [];
   const events: SimEvent[] = [];
   for (const input of decodeInputs(replay.inputs)) {

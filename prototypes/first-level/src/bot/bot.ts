@@ -8,19 +8,22 @@
  * `replanEvery` ticks to pay off (walk up to a pit, then jump it) is carried through. The simulation
  * is deterministic, so a plan plays out exactly as it was simulated.
  *
- * To extend the bot, add macros to MOVES, terms to Outcome and SCORE, or rules to followUp.
+ * The goal is the level end `E`, or the boss `W` in a level without one. Progress is the distance
+ * gained towards the goal's x; during the boss fight it is replaced by the damage done to the boss.
+ *
+ * To extend the bot, add macros to MOVES, terms to Outcome and SCORE, or rules to the follow-up
+ * (`follow-up.ts`).
  */
-import { Recorder, type Replay } from '../replay/replay';
+import { applyStart, Recorder, type Replay, type ReplayStart } from '../replay/replay';
+import { bossFightRunning } from '../sim/boss';
 import type { SimEventType } from '../sim/events';
-import { enemyEmerging, enemyHittable } from '../sim/enemies';
-import { px, SUB } from '../sim/fixed';
+import { SUB } from '../sim/fixed';
 import type { HeroState } from '../sim/hero';
 import { A } from '../sim/input';
-import { parseLevel, T, tileAt, type Level, type TileMap } from '../sim/level';
-import { isOneWayTile, solidOverlap, TILE, type Body } from '../sim/physics';
-import { throwY } from '../sim/projectiles';
-import { SPEAR_H, WALK } from '../sim/tuning';
-import { createWorld, step, type SimOptions, type World } from '../sim/world';
+import { parseLevel, type Level } from '../sim/level';
+import { TILE } from '../sim/physics';
+import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
+import { centreX, followUp, idle } from './follow-up';
 
 export interface BotOptions {
   /** Ticks each macro runs in a rollout, and the ticks of follow-up after it. */
@@ -29,6 +32,8 @@ export interface BotOptions {
   replanEvery: number;
   /** The bot gives up at this tick. */
   maxTicks: number;
+  /** Where the run starts instead of the level's `P` (an `S` tile starts at that checkpoint). */
+  start?: ReplayStart;
 }
 
 export const DEFAULT_BOT_OPTIONS: BotOptions = { horizon: 60, replanEvery: 6, maxTicks: 60 * 60 * 6 };
@@ -70,6 +75,10 @@ const SCORE = {
   armourLost: -5000,
   perPoint: 2,
   perStandingTick: -1,
+  /** Per point of damage to an enemy, so the bot also fights enemies that take several hits. */
+  perEnemyHit: 300,
+  /** Per point of damage to the boss. */
+  perBossHit: 1000,
 } as const;
 
 /** What a rollout led to, measured from the world it started in. */
@@ -81,8 +90,11 @@ interface Outcome {
   armourLost: number;
   /** Score points gained. */
   points: number;
-  /** Ticks spent standing or crouching on the ground. */
+  /** Ticks spent standing still (see `idle`). */
   standing: number;
+  /** Damage done to enemies and to the boss. */
+  enemyHits: number;
+  bossHits: number;
 }
 
 function scoreOutcome(o: Outcome): number {
@@ -92,19 +104,16 @@ function scoreOutcome(o: Outcome): number {
     (o.lifeLost ? SCORE.lifeLost : 0) +
     o.armourLost * SCORE.armourLost +
     o.points * SCORE.perPoint +
-    o.standing * SCORE.perStandingTick
+    o.standing * SCORE.perStandingTick +
+    o.enemyHits * SCORE.perEnemyHit +
+    o.bossHits * SCORE.perBossHit
   );
 }
 
-const STANDING: readonly HeroState[] = ['stand', 'crouch'];
-const IN_AIR: readonly HeroState[] = ['jump', 'fall', 'hurt'];
-/** Ticks a rollout may run on after its plan, until a jump, fall or knockback has landed. */
+/** States a plan may not end in: in the air (jump, fall, knockback) or on a ladder. */
+const UNSETTLED: readonly HeroState[] = ['jump', 'fall', 'hurt', 'climb'];
+/** Ticks a rollout may run on after its plan, until the hero has landed or left the ladder. */
 const SETTLE_TICKS = 90;
-/** The follow-up throws at hittable enemies up to this far in front, in sub-units. */
-const THROW_RANGE = px(128);
-/** The follow-up waits this far, in sub-units, in front of an enemy that becomes hittable shortly. */
-const WAIT_RANGE = px(48);
-const SPEAR_H_SUB = px(SPEAR_H);
 
 interface Rollout {
   /** The inputs the plan gave, including those of the follow-up. */
@@ -115,114 +124,41 @@ interface Rollout {
 /**
  * Plays `prefix` on a copy of `start`, then the follow-up until `length` ticks, the win or a lost life.
  * A jump, fall or knockback still in the air at `length` goes on with the follow-up until it
- * lands (at most SETTLE_TICKS more), so a plan cannot end hanging above a pit.
+ * lands, and a climb until the hero leaves the ladder (at most SETTLE_TICKS more), so a plan
+ * cannot end hanging above a pit or halfway up a ladder. A plan that starts in the boss fight
+ * gains nothing for its position, only for the damage it does.
  */
 function rollout(start: World, prefix: readonly number[], length: number, goal: number): Rollout {
   const w = structuredClone(start);
   const inputs: number[] = [];
   let standing = 0;
   let armourLost = 0;
-  while (w.mode === 'play' && inputs.length < length + (IN_AIR.includes(w.hero.state) ? SETTLE_TICKS : 0)) {
+  let enemyHits = 0;
+  let bossHits = 0;
+  while (w.mode === 'play' && inputs.length < length + (UNSETTLED.includes(w.hero.state) ? SETTLE_TICKS : 0)) {
     const input = inputs.length < prefix.length ? prefix[inputs.length] : followUp(w, goal);
+    const x = w.hero.body.x;
     step(w, input);
     inputs.push(input);
-    if (STANDING.includes(w.hero.state)) standing++;
+    if (idle(w, x)) standing++;
     armourLost += countEvents(w, 'armourBreak');
+    enemyHits += enemyDamage(w);
+    bossHits += countEvents(w, 'bossHit');
   }
+  const fighting = start.boss !== null && bossFightRunning(start.boss);
   const before = Math.abs(goal - centreX(start.hero.body));
   const after = Math.abs(goal - centreX(w.hero.body));
   const score = scoreOutcome({
-    progress: Math.trunc((before - after) / SUB),
+    progress: fighting ? 0 : Math.trunc((before - after) / SUB),
     won: w.mode === 'won',
     lifeLost: w.mode === 'dying' || w.mode === 'gameover',
     armourLost,
     points: w.score - start.score,
     standing,
+    enemyHits,
+    bossHits,
   });
   return { inputs, score };
-}
-
-/**
- * The default follow-up, a closed-loop "walk right": walk towards the goal, jump at the last
- * moment before a pit and against a step, take a ladder when a wall blocks the way, keep
- * climbing in the held direction once on a ladder, wait in front of an enemy that becomes hittable
- * within a few ticks (a rising Hollow), and throw at enemies in front. An enemy that stays immune
- * longer is no reason to wait; the planner's macros decide whether to pass, retreat or wait.
- * `goal` is the x to head for, in sub-units.
- */
-export function followUp(w: World, goal: number): number {
-  const throwBit = (w.hero.prevInput & A.Throw) === 0 && throwTarget(w) ? A.Throw : 0;
-  return move(w, goal) | throwBit;
-}
-
-function move(w: World, goal: number): number {
-  const h = w.hero;
-  const b = h.body;
-  if (h.state === 'climb') return h.prevInput & (A.Up | A.Down);
-  const dir = goal >= centreX(b) ? 1 : -1;
-  const walk = dir === 1 ? A.Right : A.Left;
-  if (h.state !== 'stand' && h.state !== 'walk') return walk;
-  if (emergingEnemyAhead(w, dir)) return 0;
-  const nx = b.x + dir * WALK;
-  const blocked = solidOverlap(w.map, nx, b.y, b.w, b.h);
-  if (blocked && ladderAtCentre(w.map, b)) return A.Up;
-  const canJump = (h.prevInput & A.Jump) === 0;
-  if (canJump && (blocked || !supported(w.map, nx, b))) return walk | A.Jump;
-  return walk;
-}
-
-/** A hittable enemy on the line a throw would fly now, at most THROW_RANGE in front of the hero. */
-function throwTarget(w: World): boolean {
-  const h = w.hero;
-  const y = throwY(h);
-  for (let i = 0; i < w.enemies.length; i++) {
-    const e = w.enemies[i];
-    if (!enemyHittable(e) || !overlapsY(e.body, y, SPEAR_H_SUB)) continue;
-    const gap = gapAhead(h.body, e.body, h.facing);
-    if (gap >= -h.body.w && gap <= THROW_RANGE) return true;
-  }
-  return false;
-}
-
-/** An enemy at the hero's height, at most WAIT_RANGE ahead, that becomes hittable shortly. */
-function emergingEnemyAhead(w: World, dir: 1 | -1): boolean {
-  const b = w.hero.body;
-  for (let i = 0; i < w.enemies.length; i++) {
-    const e = w.enemies[i];
-    if (!enemyEmerging(e) || !overlapsY(e.body, b.y, b.h)) continue;
-    const gap = gapAhead(b, e.body, dir);
-    if (gap >= 0 && gap <= WAIT_RANGE) return true;
-  }
-  return false;
-}
-
-/** Free space between `b` and `other` in direction `dir`, in sub-units; negative when they overlap. */
-function gapAhead(b: Body, other: Body, dir: 1 | -1): number {
-  return dir === 1 ? other.x - (b.x + b.w) : b.x - (other.x + other.w);
-}
-
-function overlapsY(b: Body, y: number, h: number): boolean {
-  return b.y < y + h && y < b.y + b.h;
-}
-
-/** A solid or one-way tile right below the feet of `b` moved to `x`. Off a tile top, assume yes. */
-function supported(map: TileMap, x: number, b: Body): boolean {
-  const feet = b.y + b.h;
-  if (feet % TILE !== 0) return true;
-  const ty = feet / TILE;
-  const last = Math.floor((x + b.w - 1) / TILE);
-  for (let tx = Math.floor(x / TILE); tx <= last; tx++) {
-    if (tileAt(map, tx, ty) === T.Solid || isOneWayTile(map, tx, ty)) return true;
-  }
-  return false;
-}
-
-function ladderAtCentre(map: TileMap, b: Body): boolean {
-  return tileAt(map, Math.floor(centreX(b) / TILE), Math.floor((b.y + (b.h >> 1)) / TILE)) === T.Ladder;
-}
-
-function centreX(b: Body): number {
-  return b.x + (b.w >> 1);
 }
 
 function countEvents(w: World, type: SimEventType): number {
@@ -231,10 +167,23 @@ function countEvents(w: World, type: SimEventType): number {
   return n;
 }
 
-/** The x the bot heads for, in sub-units: the centre of the level end `E`. */
+/**
+ * Damage done to enemies in the last tick: hits that left HP (`enemyHit` with data above 0) and
+ * kills (`enemyDie`). A Censer's blocked hit (`enemyHit` with data 0, no `enemyDie`) does not count.
+ */
+function enemyDamage(w: World): number {
+  let n = 0;
+  for (let i = 0; i < w.events.length; i++) {
+    const e = w.events[i];
+    if ((e.type === 'enemyHit' && e.data > 0) || e.type === 'enemyDie') n++;
+  }
+  return n;
+}
+
+/** The x the bot heads for, in sub-units: the centre of the level end `E`, else of the boss start `W`. */
 function goalX(level: Level): number {
-  const end = level.entities.find((e) => e.kind === 'E');
-  if (!end) throw new Error('Level has no level end "E"');
+  const end = level.entities.find((e) => e.kind === 'E') ?? level.entities.find((e) => e.kind === 'W');
+  if (!end) throw new Error('Level has neither a level end "E" nor a boss "W"');
   return end.tx * TILE + (TILE >> 1);
 }
 
@@ -273,23 +222,25 @@ function choosePlan(
 }
 
 /**
- * Plays the level from a fresh world until it is won, the game is over or `maxTicks` is reached.
- * The replay's `level` is the level's header name; a caller that stores the replay for the lab
- * sets it to the level's file name.
+ * Plays the level from a fresh world (or from `botOptions.start`) until it is won, the game is over
+ * or `maxTicks` is reached. Returns the replay, the result, the ticks played and the hash of the
+ * final world. The replay's `level` is the level's header name; a caller that stores the replay for
+ * the lab sets it to the level's file name.
  */
 export function runBot(
   levelText: string,
   seed: number,
   options: SimOptions,
   botOptions: Partial<BotOptions> = {},
-): { replay: Replay; result: BotResult; ticks: number } {
+): { replay: Replay; result: BotResult; ticks: number; hash: number } {
   const o: BotOptions = { ...DEFAULT_BOT_OPTIONS, ...botOptions };
   if (o.horizon < 1 || o.replanEvery < 1) throw new Error('horizon and replanEvery must be at least 1');
   const level = parseLevel(levelText);
   const goal = goalX(level);
   const prefixes = macroPrefixes(o.horizon);
   const world = createWorld(level, seed, options);
-  const recorder = new Recorder(level.name, seed, options);
+  if (o.start) applyStart(world, o.start);
+  const recorder = new Recorder(level.name, seed, options, o.start);
   const play = (input: number): void => {
     step(world, input);
     recorder.push(input);
@@ -311,5 +262,5 @@ export function runBot(
   }
 
   const result: BotResult = world.mode === 'won' ? 'won' : world.mode === 'gameover' ? 'gameover' : 'timeout';
-  return { replay: recorder.finish(), result, ticks: world.tick };
+  return { replay: recorder.finish(), result, ticks: world.tick, hash: hashWorld(world) };
 }
