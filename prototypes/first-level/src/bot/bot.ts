@@ -12,7 +12,7 @@
  */
 import { Recorder, type Replay } from '../replay/replay';
 import type { SimEventType } from '../sim/events';
-import { enemyHittable } from '../sim/enemies';
+import { enemyEmerging, enemyHittable } from '../sim/enemies';
 import { px, SUB } from '../sim/fixed';
 import type { HeroState } from '../sim/hero';
 import { A } from '../sim/input';
@@ -68,7 +68,7 @@ const SCORE = {
   won: 10000,
   lifeLost: -50000,
   armourLost: -5000,
-  perPoint: 200,
+  perPoint: 2,
   perStandingTick: -1,
 } as const;
 
@@ -102,7 +102,7 @@ const IN_AIR: readonly HeroState[] = ['jump', 'fall', 'hurt'];
 const SETTLE_TICKS = 90;
 /** The follow-up throws at hittable enemies up to this far in front, in sub-units. */
 const THROW_RANGE = px(128);
-/** The follow-up waits this far, in sub-units, in front of an enemy that cannot be hit yet. */
+/** The follow-up waits this far, in sub-units, in front of an enemy that becomes hittable shortly. */
 const WAIT_RANGE = px(48);
 const SPEAR_H_SUB = px(SPEAR_H);
 
@@ -145,10 +145,12 @@ function rollout(start: World, prefix: readonly number[], length: number, goal: 
 /**
  * The default follow-up, a closed-loop "walk right": walk towards the goal, jump at the last
  * moment before a pit and against a step, take a ladder when a wall blocks the way, keep
- * climbing in the held direction once on a ladder, wait in front of an enemy that cannot be hit
- * yet (a rising Hollow), and throw at enemies in front.
+ * climbing in the held direction once on a ladder, wait in front of an enemy that becomes hittable
+ * within a few ticks (a rising Hollow), and throw at enemies in front. An enemy that stays immune
+ * longer is no reason to wait; the planner's macros decide whether to pass, retreat or wait.
+ * `goal` is the x to head for, in sub-units.
  */
-function followUp(w: World, goal: number): number {
+export function followUp(w: World, goal: number): number {
   const throwBit = (w.hero.prevInput & A.Throw) === 0 && throwTarget(w) ? A.Throw : 0;
   return move(w, goal) | throwBit;
 }
@@ -160,7 +162,7 @@ function move(w: World, goal: number): number {
   const dir = goal >= centreX(b) ? 1 : -1;
   const walk = dir === 1 ? A.Right : A.Left;
   if (h.state !== 'stand' && h.state !== 'walk') return walk;
-  if (unhittableEnemyAhead(w, dir)) return 0;
+  if (emergingEnemyAhead(w, dir)) return 0;
   const nx = b.x + dir * WALK;
   const blocked = solidOverlap(w.level, nx, b.y, b.w, b.h);
   if (blocked && ladderAtCentre(w.level, b)) return A.Up;
@@ -182,12 +184,12 @@ function throwTarget(w: World): boolean {
   return false;
 }
 
-/** An enemy at the hero's height, at most WAIT_RANGE ahead, that cannot be hit yet. */
-function unhittableEnemyAhead(w: World, dir: 1 | -1): boolean {
+/** An enemy at the hero's height, at most WAIT_RANGE ahead, that becomes hittable shortly. */
+function emergingEnemyAhead(w: World, dir: 1 | -1): boolean {
   const b = w.hero.body;
   for (let i = 0; i < w.enemies.length; i++) {
     const e = w.enemies[i];
-    if (enemyHittable(e) || !overlapsY(e.body, b.y, b.h)) continue;
+    if (!enemyEmerging(e) || !overlapsY(e.body, b.y, b.h)) continue;
     const gap = gapAhead(b, e.body, dir);
     if (gap >= 0 && gap <= WAIT_RANGE) return true;
   }

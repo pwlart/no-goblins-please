@@ -75,6 +75,14 @@ export function enemyHittable(e: Enemy): boolean {
   return e.hp > 0 && e.kind === 'hollow' && hollowHittable(e);
 }
 
+/**
+ * Not hittable yet, but becomes hittable on its own within a few ticks: a Hollow still hidden while
+ * it rises (at most HOLLOW_HIDDEN ticks). Long immune phases do not count.
+ */
+export function enemyEmerging(e: Enemy): boolean {
+  return e.hp > 0 && e.kind === 'hollow' && !hollowHittable(e);
+}
+
 /** A hero projectile hits an enemy: one damage, `enemyHit` (data: hp left), and at 0 hp `enemyDie` and score. */
 export function enemyHitBy(w: World, e: Enemy, _p: Projectile): void {
   const b = e.body;
