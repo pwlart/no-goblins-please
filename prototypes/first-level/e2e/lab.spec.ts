@@ -7,6 +7,7 @@ import { A } from '../src/sim/input';
 import { parseLevel } from '../src/sim/level';
 import { createWorld, hashWorld, step, type World } from '../src/sim/world';
 import { openLab } from './helpers';
+import { readPng } from './png';
 
 const LEVEL_TEXT = readFileSync('levels/test-room.txt', 'utf8');
 const OPTIONS = { jumpMode: 'fixed' } as const;
@@ -114,7 +115,7 @@ function expectHeroRect(pixels: Layer, w: World, cam: Camera): void {
 }
 
 test('the rendered hero fills its rectangle where the scrolled camera puts it', async ({ page }) => {
-  await openLab(page);
+  await openLab(page, '&greybox');
   const { pixels, state } = await page.evaluate((input) => {
     window.lab!.step(100, input);
     window.lab!.render();
@@ -139,7 +140,7 @@ test('after playReplay the camera has followed the replayed ticks', async ({ pag
   for (const f of routeInputs()) rec.push(f);
   const replay = rec.finish();
 
-  await openLab(page);
+  await openLab(page, '&greybox');
   const pixels = await page.evaluate((json) => {
     window.lab!.loadReplay(json);
     window.lab!.playReplay();
@@ -155,4 +156,45 @@ test('after playReplay the camera has followed the replayed ticks', async ({ pag
   }
   expect(cam.x).toBeGreaterThan(0);
   expectHeroRect(pixels, w, cam);
+});
+
+test('the sprite hero is drawn inside its body rectangle with colours from the sheet', async ({ page }) => {
+  await openLab(page);
+  const { pixels, state } = await page.evaluate((input) => {
+    window.lab!.step(100, input);
+    window.lab!.render();
+    return { pixels: window.lab!.pixels(), state: window.lab!.state() };
+  }, A.Right);
+
+  const w = createWorld(parseLevel(LEVEL_TEXT), 1, OPTIONS);
+  let cam = initialCamera(w, 320, 180);
+  for (let i = 0; i < 100; i++) {
+    step(w, A.Right);
+    cam = cameraFor(w, cam, 320, 180);
+  }
+  expect(state.hero.x).toBe(w.hero.body.x);
+  const b = w.hero.body;
+  const x0 = toPx(b.x) - Math.floor(cam.x);
+  const y0 = toPx(b.y) - Math.floor(cam.y);
+  const x1 = toPx(b.x + b.w) - Math.floor(cam.x);
+  const y1 = toPx(b.y + b.h) - Math.floor(cam.y);
+
+  const sheet = readPng('assets/hero/hero-armour-x1.png');
+  const sheetColours = new Set<number>();
+  for (let i = 0; i < sheet.data.length; i += 4) {
+    if (sheet.data[i + 3] === 255) sheetColours.add((sheet.data[i] << 16) | (sheet.data[i + 1] << 8) | sheet.data[i + 2]);
+  }
+  let fromSheet = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = (y * pixels.w + x) * 4;
+      if (pixels.data[i + 3] !== 255) continue;
+      const c = (pixels.data[i] << 16) | (pixels.data[i + 1] << 8) | pixels.data[i + 2];
+      if (sheetColours.has(c)) fromSheet++;
+    }
+  }
+  // Much of the 12 x 32 body is covered by sheet colours, and it is not the flat greybox box.
+  expect(fromSheet).toBeGreaterThan(100);
+  const corner = (y0 * pixels.w + x0) * 4;
+  expect(pixels.data.slice(corner, corner + 3)).not.toEqual([0xc8, 0xcc, 0xd8]);
 });

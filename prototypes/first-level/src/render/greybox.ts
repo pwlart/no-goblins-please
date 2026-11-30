@@ -45,9 +45,9 @@ const ONE_WAY_H = 3;
  * Draws the world as flat boxes into the pixel layer, between `beginPixels` and `endPixels`.
  * `camX`, `camY` are whole world pixels: the world pixel at the layer's top left.
  * One-way surfaces include the top tile of each ladder, as in the physics. Tiles come from the
- * world's own copy, so closed arena gates show as solid.
+ * world's own copy, so closed arena gates show as solid. `withHero: false` leaves the hero box out.
  */
-export function drawGreybox(r: Renderer, world: World, camX: number, camY: number): void {
+export function drawGreybox(r: Renderer, world: World, camX: number, camY: number, withHero = true): void {
   const map = world.map;
   // The layer is one pixel larger than the grid in each direction.
   const layerW = r.grid.w + 1;
@@ -107,6 +107,7 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
     r.rect(ex - camX, ey + eh - drawH - camY, ew, drawH, e.flash > 0 ? FLASH : enemyColour(e.kind, e.state));
   }
 
+  if (!withHero) return;
   // The body's height already shrinks while crouching.
   const hero = world.hero;
   const b = hero.body;

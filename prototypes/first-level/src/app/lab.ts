@@ -1,7 +1,8 @@
 import { cameraFor, initialCamera, type Camera } from './camera';
 import type { Assets } from '../render/assets';
 import type { Renderer } from '../render/gl';
-import { drawGreybox } from '../render/greybox';
+import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/hero-anim';
+import { drawWorld } from '../render/world-draw';
 import { drawUi } from '../render/hud';
 import { frameRect } from '../render/sprites';
 import { decodeInputs, runReplay, type Replay } from '../replay/replay';
@@ -53,6 +54,8 @@ export interface LabConfig {
   /** Returns the text of a level file, or throws for an unknown name. */
   levelText(name: string): string;
   level: string;
+  /** Draw the hero as a box too. */
+  greybox?: boolean;
   seed: number;
   options: SimOptions;
 }
@@ -63,9 +66,14 @@ export function createLab(cfg: LabConfig): Lab {
   let world: World;
   let cam: Camera;
   let replay: Replay | null = null;
+  let heroAnim: HeroAnimState = INITIAL_HERO_ANIM;
+  const animate = (): void => {
+    heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, cfg.assets.sheets['hero-armour']?.meta);
+  };
 
   const adopt = (w: World): void => {
     world = w;
+    heroAnim = INITIAL_HERO_ANIM;
     cam = initialCamera(w, r.grid.w, r.grid.h);
   };
   const fresh = (): World => createWorld(parseLevel(cfg.levelText(levelName)), cfg.seed, cfg.options);
@@ -75,6 +83,7 @@ export function createLab(cfg: LabConfig): Lab {
     step(n, input = 0) {
       for (let i = 0; i < n; i++) {
         step(world, input);
+        animate();
         cam = cameraFor(world, cam, r.grid.w, r.grid.h);
       }
     },
@@ -106,6 +115,7 @@ export function createLab(cfg: LabConfig): Lab {
       const hashes: number[] = [];
       for (const input of decodeInputs(replay.inputs)) {
         step(world, input);
+        animate();
         cam = cameraFor(world, cam, r.grid.w, r.grid.h);
         if (world.tick % 60 === 0) hashes.push(hashWorld(world));
         if (world.tick >= ticks) break;
@@ -116,7 +126,7 @@ export function createLab(cfg: LabConfig): Lab {
       const ix = Math.floor(cam.x);
       const iy = Math.floor(cam.y);
       r.beginPixels();
-      drawGreybox(r, world, ix, iy);
+      drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox });
       r.endPixels();
       drawUi(r, world, 'play', 0);
       r.present(cam.x - ix, cam.y - iy);

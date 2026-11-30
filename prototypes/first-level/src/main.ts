@@ -7,7 +7,8 @@ import { FixedLoop } from './app/loop';
 import { createRenderer, type Renderer } from './render/gl';
 import { loadAssets, uploadTextures, type Assets } from './render/assets';
 import { drawText } from './render/font';
-import { drawGreybox } from './render/greybox';
+import { heroAnimation, INITIAL_HERO_ANIM } from './render/hero-anim';
+import { drawWorld } from './render/world-draw';
 import { drawUi } from './render/hud';
 import { parseLevel } from './sim/level';
 import { continueGame, createWorld, step } from './sim/world';
@@ -52,17 +53,18 @@ async function boot(r: Renderer): Promise<void> {
   uploadTextures(assets, r);
   if (params.has('lab')) {
     // Lab mode: no real-time loop, tests drive the simulation through window.lab.
-    window.lab = createLab({ renderer: r, assets, levelText, level: LEVEL, seed: 1, options: SIM_OPTIONS });
+    window.lab = createLab({ renderer: r, assets, levelText, level: LEVEL, greybox: params.has('greybox'), seed: 1, options: SIM_OPTIONS });
   } else {
     start(r, assets);
   }
 }
 
-function start(r: Renderer, _assets: Assets): void {
+function start(r: Renderer, assets: Assets): void {
   const newWorld = (): ReturnType<typeof createWorld> => createWorld(parseLevel(levelText(LEVEL)), 1, SIM_OPTIONS);
   let world = newWorld();
   let screen: Screen = 'title';
   let prevInput = 0;
+  let heroAnim = INITIAL_HERO_ANIM;
   const keyboard = trackKeyboard(window, (code) => {
     if (code === 'KeyF') toggleFullscreen();
   });
@@ -76,6 +78,7 @@ function start(r: Renderer, _assets: Assets): void {
 
     if (screen === 'play') {
       step(world, input);
+      heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, assets.sheets['hero-armour']?.meta);
       prevCam = cam;
       cam = cameraFor(world, cam, GRID.w, GRID.h);
     }
@@ -84,6 +87,7 @@ function start(r: Renderer, _assets: Assets): void {
       if (screen === 'gameover' && next === 'play') continueGame(world);
       if (screen === 'ending' && next === 'title') {
         world = newWorld();
+        heroAnim = INITIAL_HERO_ANIM;
         prevCam = cam = initialCamera(world, GRID.w, GRID.h);
       }
       // A button still held from the menu is not a new press in the game.
@@ -111,7 +115,7 @@ function start(r: Renderer, _assets: Assets): void {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
     r.beginPixels();
-    drawGreybox(r, world, ix, iy);
+    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox: params.has('greybox') });
     r.endPixels();
     drawUi(r, world, screen, frameCount);
     r.present(x - ix, y - iy);
