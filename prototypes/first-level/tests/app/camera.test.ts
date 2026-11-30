@@ -1,0 +1,88 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { cameraFor, initialCamera } from '../../src/app/camera';
+import { px } from '../../src/sim/fixed';
+import { parseLevel } from '../../src/sim/level';
+import { createWorld, type World } from '../../src/sim/world';
+
+const VW = 320;
+const VH = 180;
+
+function room(): World {
+  const text = readFileSync(new URL('../../levels/test-room.txt', import.meta.url), 'utf8');
+  return createWorld(parseLevel(text), 1, { jumpMode: 'fixed' });
+}
+
+/** Puts the centre of the hero's body at world pixel (cx, cy). */
+function place(w: World, cx: number, cy: number): void {
+  w.hero.body.x = px(cx) - w.hero.body.w / 2;
+  w.hero.body.y = px(cy) - w.hero.body.h / 2;
+}
+
+function inLevel(w: World, c: { x: number; y: number }): boolean {
+  return c.x >= 0 && c.y >= 0 && c.x + VW <= w.level.w * 16 && c.y + VH <= w.level.h * 16;
+}
+
+describe('cameraFor', () => {
+  it('is clamped at the left edge at the start', () => {
+    const w = room();
+    place(w, 30, 100);
+    expect(cameraFor(w, { x: 0, y: 0 }, VW, VH).x).toBe(0);
+  });
+
+  it('eases towards hero plus 48 when facing right', () => {
+    const w = room();
+    expect(w.level.w * 16).toBeGreaterThan(VW + 100);
+    place(w, 400, 100);
+    w.hero.facing = 1;
+    let c = { x: 200, y: 0 };
+    const target = 400 + 48 - VW / 2;
+    const first = cameraFor(w, c, VW, VH);
+    expect(first.x).toBeCloseTo(200 + (target - 200) / 8, 6);
+    for (let i = 0; i < 100; i++) c = cameraFor(w, c, VW, VH);
+    expect(c.x).toBeCloseTo(Math.min(target, w.level.w * 16 - VW), 1);
+  });
+
+  it('looks the other way when facing left', () => {
+    const w = room();
+    place(w, 400, 100);
+    w.hero.facing = -1;
+    let c = { x: 300, y: 0 };
+    for (let i = 0; i < 200; i++) c = cameraFor(w, c, VW, VH);
+    expect(c.x).toBeCloseTo(400 - 48 - VW / 2, 1);
+  });
+
+  it('follows vertically only beyond 40 px from the centre', () => {
+    const w = room();
+    place(w, 200, 100);
+    // View centre is at y = 90 and the hero 10 px below it: no vertical movement.
+    expect(cameraFor(w, { x: 0, y: 0 }, VW, VH).y).toBe(0);
+    // 80 px below the centre: the camera moves down.
+    place(w, 200, 170);
+    expect(cameraFor(w, { x: 0, y: 0 }, VW, VH).y).toBeGreaterThan(0);
+  });
+
+  it('never shows outside the level', () => {
+    const w = room();
+    expect(inLevel(w, initialCamera(w, VW, VH))).toBe(true);
+    for (const [cx, cy] of [[0, 0], [10000, 10000], [-500, -500], [200, 5000]]) {
+      place(w, cx, cy);
+      for (const facing of [1, -1] as const) {
+        w.hero.facing = facing;
+        let c = { x: -50, y: 9999 };
+        for (let i = 0; i < 50; i++) {
+          c = cameraFor(w, c, VW, VH);
+          expect(inLevel(w, c)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('centres a level that is smaller than the view', () => {
+    const w = room();
+    w.level = { ...w.level, w: 10, h: 5 };
+    const c = cameraFor(w, { x: 0, y: 0 }, VW, VH);
+    expect(c.x).toBe((160 - VW) / 2);
+    expect(c.y).toBe((80 - VH) / 2);
+  });
+});
