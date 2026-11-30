@@ -1,6 +1,9 @@
 import { cameraFor, initialCamera, type Camera } from './camera';
+import type { Assets } from '../render/assets';
 import type { Renderer } from '../render/gl';
 import { drawGreybox } from '../render/greybox';
+import { drawUi } from '../render/hud';
+import { frameRect } from '../render/sprites';
 import { decodeInputs, runReplay, type Replay } from '../replay/replay';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
 import { parseLevel } from '../sim/level';
@@ -25,8 +28,17 @@ export interface Lab {
   playReplay(ticks?: number): number[];
   /** Draws the current state immediately. */
   render(): void;
-  /** The pixel layer, top-down RGBA bytes. */
+  /** The world pixel layer, top-down RGBA bytes. */
   pixels(): { w: number; h: number; data: number[] };
+  /** The UI layer (HUD and texts), top-down RGBA bytes; transparent where nothing was drawn. */
+  uiPixels(): { w: number; h: number; data: number[] };
+  /** Names of the sheets that have a texture. */
+  sheets(): string[];
+  /**
+   * Draws one frame of a sheet alone on the black world layer at pixel (x, y), top left, and presents it.
+   * Returns false when the sheet has no texture or description.
+   */
+  renderSprite(sheet: string, frame: number, x: number, y: number, flipX?: boolean, flash?: boolean): boolean;
 }
 
 declare global {
@@ -37,6 +49,7 @@ declare global {
 
 export interface LabConfig {
   renderer: Renderer;
+  assets: Assets;
   /** Returns the text of a level file, or throws for an unknown name. */
   levelText(name: string): string;
   level: string;
@@ -105,10 +118,25 @@ export function createLab(cfg: LabConfig): Lab {
       r.beginPixels();
       drawGreybox(r, world, ix, iy);
       r.endPixels();
+      drawUi(r, world, 'play', 0);
       r.present(cam.x - ix, cam.y - iy);
     },
     pixels() {
       return { w: r.grid.w + 1, h: r.grid.h + 1, data: Array.from(r.readPixels()) };
+    },
+    uiPixels() {
+      return { w: r.grid.w + 1, h: r.grid.h + 1, data: Array.from(r.readUiPixels()) };
+    },
+    sheets: () => Object.keys(cfg.assets.sheets).filter((n) => cfg.assets.sheets[n].tex),
+    renderSprite(sheet, frame, x, y, flipX = false, flash = false) {
+      const s = cfg.assets.sheets[sheet];
+      if (!s?.tex || !s.meta) return false;
+      const { sx, sy } = frameRect(s.meta, frame);
+      r.beginPixels();
+      r.sprite(s.tex, sx, sy, s.meta.cell[0], s.meta.cell[1], x, y, flipX, 0xffffffff, flash);
+      r.endPixels();
+      r.present(0, 0);
+      return true;
     },
   };
 }

@@ -5,9 +5,10 @@ import { createLab } from './app/lab';
 import { keysToActions, trackKeyboard } from './app/keyboard';
 import { FixedLoop } from './app/loop';
 import { createRenderer, type Renderer } from './render/gl';
-import { drawText, textWidth } from './render/font';
+import { loadAssets, uploadTextures, type Assets } from './render/assets';
+import { drawText } from './render/font';
 import { drawGreybox } from './render/greybox';
-import { drawHud } from './render/hud';
+import { drawUi } from './render/hud';
 import { parseLevel } from './sim/level';
 import { continueGame, createWorld, step } from './sim/world';
 
@@ -35,20 +36,29 @@ try {
   document.body.textContent = 'This prototype needs a browser with WebGL2.';
 }
 
-if (renderer) {
+if (renderer) void boot(renderer);
+
+/** Shows "LOADING" while the art loads, then starts the game or the lab. */
+async function boot(r: Renderer): Promise<void> {
+  r.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
+  r.beginPixels();
+  r.endPixels();
+  r.beginUi();
+  drawText(r, 'LOADING', 8, 8, 0xe8ecf4ff);
+  r.endUi();
+  r.present(0, 0);
+
+  const assets = await loadAssets(GRID.w === 640 ? 2 : 1);
+  uploadTextures(assets, r);
   if (params.has('lab')) {
     // Lab mode: no real-time loop, tests drive the simulation through window.lab.
-    renderer.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
-    window.lab = createLab({ renderer, levelText, level: LEVEL, seed: 1, options: SIM_OPTIONS });
+    window.lab = createLab({ renderer: r, assets, levelText, level: LEVEL, seed: 1, options: SIM_OPTIONS });
   } else {
-    start(renderer);
+    start(r, assets);
   }
 }
 
-const WHITE = 0xe8ecf4ff;
-const DIM = 0x000000b0;
-
-function start(r: Renderer): void {
+function start(r: Renderer, _assets: Assets): void {
   const newWorld = (): ReturnType<typeof createWorld> => createWorld(parseLevel(levelText(LEVEL)), 1, SIM_OPTIONS);
   let world = newWorld();
   let screen: Screen = 'title';
@@ -102,44 +112,12 @@ function start(r: Renderer): void {
     const iy = Math.floor(y);
     r.beginPixels();
     drawGreybox(r, world, ix, iy);
-    if (screen !== 'title') drawHud(r, world);
-    drawScreen(r, screen, frameCount);
     r.endPixels();
+    drawUi(r, world, screen, frameCount);
     r.present(x - ix, y - iy);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-}
-
-/** Placeholder text screens over the world. Fixed screen positions, no camera. */
-function drawScreen(r: Renderer, screen: Screen, frameCount: number): void {
-  const centred = (text: string, y: number, rgba = WHITE): void =>
-    drawText(r, text, Math.floor((r.grid.w - textWidth(text)) / 2), y, rgba);
-  const mid = Math.floor(r.grid.h / 2);
-  if (screen === 'play') return;
-  r.rect(0, 0, r.grid.w + 1, r.grid.h + 1, DIM);
-  switch (screen) {
-    case 'title':
-      centred('NO GOBLINS PLEASE', mid - 12);
-      centred('PRESS JUMP', mid + 8, 0x8a90a8ff);
-      break;
-    case 'pause':
-      centred('PAUSED', mid - 4);
-      break;
-    case 'gameover': {
-      // The cursor blinks every 30 frames; the text stays put either way.
-      const line = '> TAKE ARMOUR';
-      const x = Math.floor((r.grid.w - textWidth(line + '_')) / 2);
-      drawText(r, line, x, mid - 12, WHITE);
-      if (Math.floor(frameCount / 30) % 2 === 0) drawText(r, '_', x + textWidth(line) + 1, mid - 12, WHITE);
-      centred('JUST ONE MORE TRY', mid + 4);
-      break;
-    }
-    case 'ending':
-      centred('IT WAS ALL AN ILLUSION.', mid - 12);
-      centred('START AGAIN.', mid);
-      break;
-  }
 }
 
 function toggleFullscreen(): void {
