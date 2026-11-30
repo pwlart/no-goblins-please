@@ -8,6 +8,7 @@ const chromiumArgs = process.env.CI
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
+  reporter: process.env.CI ? [['dot'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL: 'http://localhost:4173' },
   webServer: {
     command: 'npm run build && npm run build:single && npx vite preview --port 4173 --strictPort',
