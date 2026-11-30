@@ -18,7 +18,7 @@
 - Commands run in `prototypes/first-level/` unless stated otherwise. Node 22.
 - English for code, comments, docs and commit messages. No secrets, no personal data, no machine-specific paths in Git ([AGENTS.md](../../../AGENTS.md)). Stage files by name and check `git diff --cached --name-status` before each commit.
 - Commit messages end with the line `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. The local Git identity is already set.
-- TypeScript `strict: true`, target ES2022, ES modules. No runtime dependencies. Dev dependencies only: `vite`, `typescript`, `vitest`, `@playwright/test`, `tsx`, `vite-plugin-singlefile`.
+- TypeScript `strict: true`, target ES2022, ES modules. No runtime dependencies. Dev dependencies only: `vite`, `typescript`, `vitest`, `@playwright/test`, `tsx`, `vite-plugin-singlefile`, `@types/node`.
 - **Simulation rules** (everything under `src/sim/`, `src/replay/`, `src/bot/`): no DOM, no `Math.random`, no `Date`, no `performance.now`, no `Math.sin`, `Math.cos`, `Math.pow`, `Math.atan2` or other non-exact float functions. Positions and velocities are integers in sub-units: `SUB = 256` sub-units per world pixel. Use `| 0` or `Math.trunc` where division could produce fractions. Iterate arrays in index order, never over `Set` or `Map` insertion-dependent order mixed with deletion.
 - 60 ticks per second. Tiles are 16×16 world pixels. Default pixel grid 320×180, option 640×360.
 - The simulation never reads the renderer, the audio or the clock. The renderer never writes simulation state.
@@ -506,14 +506,224 @@
 
 ---
 
-## Milestones 3 to 6 (outline; detailed tasks are appended when reached)
+## Milestone 3: Greybox level and boss
 
-- **M3 Greybox level and boss:**
-  - the real level file with all six parts
-  - Bellbat, Censer, Spire Fiend; knives, fire flask, sickle
-  - the hidden niche with armour and the rubber chicken; death lines
-  - Bell Warden states and patterns, entrance sequence, arena lock, weak spot, death, ending trigger
-  - the bot beats the whole level; golden replay `replays/full-run.json` with a time window test (2:30 to 4:30)
+Every task in this milestone extends `drawGreybox` for what it adds, with a distinct flat colour, so the whole level stays playable and readable in greybox.
+
+### Task 15: Knives, fire flask and sickle
+
+**Files:**
+- Modify: `src/sim/projectiles.ts`, `src/sim/tuning.ts`, `src/render/greybox.ts`
+- Test: `tests/sim/weapons.test.ts`
+
+**Interfaces:**
+- Consumes: `Projectile`, `WeaponKind`, `World.weapon`, `enemyHitBy`
+- Produces: throwing uses `World.weapon`. Every hero projectile deals 1 damage per hit. `Projectile` gets `hits: number[]`, the indices of enemies already hit, used by the sickle so it hits each enemy only once.
+
+  | Weapon | Size | Movement | On hit |
+  |---|---|---|---|
+  | Knives | 10×3 px | `KNIFE_SPEED = 1536`, flies straight, ignores gravity. `KNIFE_COOLDOWN = 8` | Removed on its first hit, enemy or wall |
+  | Fire flask | 6×6 px | Starts with `vx = ±640`, `vy = -768`, falls with `GRAVITY` | On touching ground or a wall it becomes `burn`: 24×10 px, sitting on the ground, for `FLASK_BURN = 60` ticks. It hits each enemy in it every 15 ticks. On hitting an enemy in flight it bursts into `burn` at that spot. |
+  | Sickle | 10×10 px | Starts with `vx = ±512`, `vy = -1152`, falls with `GRAVITY / 2` | Passes through enemies (pierces). Removed on walls or below the map. |
+
+  The limit `MAX_HERO_PROJECTILES = 2` counts every kind together.
+
+- [ ] **Step 1:** Write tests, one block per weapon:
+  - spawn position and starting velocity
+  - the cooldown
+  - knives are removed on the first hit
+  - the flask follows an arc, turns into fire on the ground, and the fire hits an enemy standing in it 4 times in 60 ticks
+  - the sickle passes through two enemies in a row and hits each once
+  - a weapon pickup changes what the next throw spawns
+- [ ] **Step 2:** Run. Expected: FAIL. Implement. Run. Expected: PASS.
+- [ ] **Step 3:** Commit: `Add knives, fire flask and sickle`.
+
+### Task 16: Bellbat and Censer
+
+**Files:**
+- Create: `src/sim/enemies/bellbat.ts`, `src/sim/enemies/censer.ts`, `src/sim/trig.ts`
+- Modify: `src/sim/enemies/index.ts`, `src/sim/level.ts`, `src/sim/tuning.ts`, `src/render/greybox.ts`
+- Test: `tests/sim/bellbat.test.ts`, `tests/sim/censer.test.ts`, `tests/sim/trig.test.ts`
+
+**Interfaces:**
+- Consumes: `Enemy`, `Spawner`, `updateEnemies`, `enemyHitBy`, `hurtHero`, `Projectile` with `owner: 'enemy'`
+- Produces:
+  - `src/sim/trig.ts`: `SIN64: Int16Array`, 64 entries of a full sine wave scaled to ±256, generated at build time as literal numbers in the file (no `Math.sin` at run time), and `isin(phase: number): number`, which indexes `phase & 63`
+  - New level entity letters: `v` Bellbat and `c` Censer. Both are placed enemies: they are created at level start and restored on respawn like spawners.
+  - **Bellbat:**
+    - 12×10 px, 1 HP, 100 score
+    - hangs still until the hero is within 128 px horizontally
+    - then swoops: `vx` towards the hero at 384, vertical offset `isin(phase) * 24 / 256` px around its start height, with phase advancing 1 per 2 ticks
+    - ignores tiles
+    - removed more than 320 px from the hero
+  - **Censer:**
+    - 16×20 px, 3 HP, 300 score
+    - a cycle of `closed` 120 ticks (immune), `opening` 20, `open` 60 (vulnerable), `closing` 20
+    - while open it lobs an ember every 30 ticks: 6×6 px, `owner: 'enemy'`, `vy = -896`, `vx` = the horizontal distance to the hero in sub-units divided by 48 ticks (integer division), clamped to ±768, falling with `GRAVITY`
+    - embers hurt the hero and vanish on tiles
+    - hits while closed emit `enemyHit` with `data = 0` (blocked) and do no damage
+- [ ] **Step 1:** Write tests:
+  - `SIN64[0] = 0`, `SIN64[16] = 256`, `SIN64[48] = -256`
+  - **Bellbat:**
+    - stays hanging out of range
+    - swoops towards the hero in range
+    - its vertical position follows the table
+    - dies to one spear
+    - is restored after a respawn
+  - **Censer:**
+    - immune while closed: a spear hit does no damage, emits a blocked `enemyHit`, and the spear is removed
+    - takes damage while open
+    - dies after 3 hits
+    - lobs embers only while open, every 30 ticks
+    - an ember hitting the hero calls `hurtHero`
+    - the ember aim is deterministic
+- [ ] **Step 2:** Run. Expected: FAIL. Implement. Run. Expected: PASS. Commit: `Add the Bellbat and the Censer`.
+
+### Task 17: Spire Fiend
+
+**Files:**
+- Create: `src/sim/enemies/fiend.ts`
+- Modify: `src/sim/enemies/index.ts`, `src/sim/level.ts`, `src/sim/tuning.ts`, `src/render/greybox.ts`
+- Test: `tests/sim/fiend.test.ts`
+
+**Interfaces:**
+- Produces:
+  - entity letter `F`, a placed enemy
+  - 16×18 px, 5 HP, 1000 score
+  - **States:**
+    - `perch`: still until the hero is within 160 px
+    - `hover`: moves towards a point 56 px above and 64 px beside the hero at at most 512 per tick on each axis
+    - `dodge`: entered when a hero projectile is within 56 px and approaching. It moves up or away at 1024 for 12 ticks. At most once every 40 ticks.
+    - `dive`: every 100 + `nextInt(rng, 60)` ticks in hover, a 24-tick windup, then a straight line at 1280 towards the hero's position at windup start, for up to 40 ticks or until it reaches it
+    - `recover`: back to hover
+  - ignores tiles
+  - contact hurts the hero
+  - each hit gives 6 ticks of hit flash; hits during `dodge` still count
+- [ ] **Step 1:** Write tests:
+  - perch until in range
+  - hover converges to the offset point
+  - dodges an approaching spear, and only once per 40 ticks
+  - the dive aims at the hero's position from windup start, not his current one
+  - dies after 5 hits and gives 1000 score
+  - timings are identical for the same seed
+- [ ] **Step 2:** Run. Expected: FAIL. Implement. Run. Expected: PASS. Commit: `Add the Spire Fiend`.
+
+### Task 18: Level extras: secrets, death lines, rain zone
+
+**Files:**
+- Create: `src/sim/lines.ts`
+- Modify: `src/sim/level.ts`, `src/sim/damage.ts`, `src/sim/world.ts`, `src/render/greybox.ts`, `src/render/hud.ts`
+- Test: `tests/sim/extras.test.ts`
+
+**Interfaces:**
+- Produces:
+  - Entity `R`: the rubber chicken pickup. Taking it gives 1 score, emits `pickup` with `data = -1`, and sets `World.chicken = true`.
+  - `DEATH_LINES: readonly string[]` in `lines.ts`, exactly these 14 lines, our own:
+    1. "The armour was decorative."
+    2. "Gravity remains undefeated."
+    3. "That went about as planned."
+    4. "The monks would like a word."
+    5. "Bold. Brief. Buried."
+    6. "You have been recycled."
+    7. "The bell tolls. For you, specifically."
+    8. "Next time, try the other direction."
+    9. "A classic mistake. Very classic."
+    10. "Your spear outlived you."
+    11. "Even the chicken is disappointed."
+    12. "Someone will write a song. A short one."
+    13. "The graveyard has a vacancy. Had."
+    14. "Technically, that was a landing."
+  - On every death: `World.deathLine = nextInt(w.rng, DEATH_LINES.length)`, never the same index twice in a row (on a repeat, take the next index modulo the length).
+  - Level header keys: `zones`, a comma-separated list of `name:startTx` (for example `gate:0,cloister:40,...`), and `rain`, the tile column where rain starts. `zoneAt(level, tx): string`.
+  - The HUD shows the current death line centred during `dying`.
+- [ ] **Step 1:** Write tests:
+  - the chicken pickup
+  - the death line differs from the previous one over 50 consecutive deaths
+  - `zoneAt` resolves boundaries correctly
+  - the header keys are optional, defaulting to one zone `gate` and no rain
+- [ ] **Step 2:** Run. Expected: FAIL. Implement. Run. Expected: PASS. Commit: `Add the rubber chicken, death lines and level zones`.
+
+### Task 19: The Bell Warden
+
+**Files:**
+- Create: `src/sim/boss.ts`
+- Modify: `src/sim/world.ts`, `src/sim/level.ts`, `src/sim/hero.ts`, `src/sim/events.ts`, `src/sim/tuning.ts`, `src/render/greybox.ts`, `src/render/hud.ts`
+- Test: `tests/sim/boss.test.ts`
+
+**Interfaces:**
+- Produces:
+  - Entity letters:
+    - `W`: the boss start position, bottom centre
+    - `L`: the arena lock line. Crossing its column starts the intro.
+    - `G`: gate tiles, empty until the lock, then solid
+  - `World` gets its own copy of the tile array, made by `createWorld`, so locking the gates does not mutate the shared `Level`
+  - `interface Boss { body: Body; hp: number; state: 'dormant' | 'intro' | 'idle' | 'slam' | 'shards' | 'summon' | 'stagger' | 'dying' | 'dead'; timer: number; phase: 1 | 2; cycle: number; flash: number }`, and `World.boss: Boss | null`
+  - `BOSS_HP = 20`. The body is 40×96 px, the weak spot 16×16 px centred 30 px below the top. Hero projectiles hit only through the weak spot: 1 damage, `bossHit` event. Anywhere else they bounce off with `bossBlock`.
+  - **Intro:** `intro` lasts `BOSS_INTRO = 150` ticks, during which the hero ignores input except Pause. Events at tick 0 `bossIntro` (data 0, lightning), tick 40 `bossIntro` (data 1, bell toll), tick 120 `bossIntro` (data 2, roar). Then `idle`.
+  - **Attack cycle in phase 1:** `idle` 50, `slam`, `idle` 50, `shards`, repeat.
+    - **slam:** 40 ticks windup, then a `bossSlam` event and two shockwaves (16×10 px, on the floor, `vx` ±768, `owner: 'enemy'`, removed at walls), then 30 ticks recovery
+    - **shards:** 3 shards (6×6 px) with `vy = -1024` and `vx` in {-384, -640, -896} towards the hero's side, falling with `GRAVITY`, 30 ticks recovery
+  - **Phase 2** starts below half HP. All waits and windups are multiplied by 3/4 (integer). Every second cycle adds `summon`: 2 Bellbats appear at the arena's upper corners, 30 ticks.
+  - Each hit gives a 6-tick `flash`. Every 5th hit causes `stagger` for 30 ticks (no attacks).
+  - **At 0 HP:** `dying` for 180 ticks with a `bossDie` event at the start, then `dead`, `mode = 'won'` and `levelEnd`. All enemy projectiles and enemies are removed at `bossDie`.
+  - The boss moves only during `idle`: towards the hero at 128, keeping 48 px or more away, never past the arena edges.
+  - Greybox: the boss body in `#4a2f3a`, the weak spot in `#ff6a3a` (white while flashing), and an HP bar of 20 segments at the top centre while the fight runs.
+- [ ] **Step 1:** Write tests:
+  - dormant until the hero crosses `L`
+  - the gates are solid after the lock
+  - input is ignored during the intro
+  - the intro events fire at ticks 0, 40 and 120
+  - the slam's shockwaves move both ways on the floor and hurt the hero unless he is airborne above them
+  - three shards are thrown towards the hero's side
+  - phase 2 below half HP with shorter timings
+  - a summon every second cycle in phase 2
+  - non-weak-spot hits are blocked
+  - every 5th hit staggers
+  - death at 0 HP leads to `won` after 180 ticks and clears enemies and projectiles
+  - the same seed and inputs give identical boss behaviour (hash sequence)
+- [ ] **Step 2:** Run. Expected: FAIL. Implement. Run. Expected: PASS. Commit: `Add the Bell Warden boss`.
+
+### Task 20: The real level and the full bot run
+
+**Files:**
+- Create: `levels/level1.txt`, `tests/bot/full-run.test.ts`, `replays/full-run.json`
+- Modify: `src/bot/bot.ts` (only if needed), `src/main.ts` (default level becomes `level1`), `tools/run-bot.ts`
+
+**Interfaces:**
+- Consumes: everything above
+- Produces: `levels/level1.txt` with the six parts from design.md (Gameplay → Level), the `zones` header naming them `gate`, `cloister`, `shrine`, `cliff`, `bridge`, `arena`, and the `rain` header starting at the cliff path. It contains:
+  - **Gate:** Hollow spawners, a chest with knives
+  - **Cloister:**
+    - ladders, Bellbats, two Censers
+    - the hidden niche: a ledge 3 to 4 tiles above the reachable floor, with no ladder, reachable only by standing on a stuck spear thrown into the wall below it
+    - an `A` armour pickup and the `R` chicken in the niche
+  - **Shrine:** the `S` checkpoint
+  - **Cliff:** one Spire Fiend, a fire flask pickup
+  - **Bridge:**
+    - at least three gaps of 2 to 3 tiles
+    - Hollow spawners at the railing
+    - a sickle pickup
+    - a second Spire Fiend
+  - **Arena:** `L`, `G` gates on both sides, `W`, and a flat floor of at least 20 tiles
+
+  The level is 18 tiles high.
+- [ ] **Step 1:** Write `tests/bot/full-run.test.ts` (it may take up to 120 s; give it its own timeout):
+  - `runBot(level1, seed 1, { jumpMode: 'fixed' })` returns `won`
+  - its tick count is between 9000 and 16200 (2:30 to 4:30)
+  - the stored `replays/full-run.json` replays to `won` with the same tick count and final hash
+- [ ] **Step 2:** Build the level and run the bot with `npm run bot -- level1`.
+  - Bot faster than 9000 ticks: lengthen the level with more encounters, not with empty floor.
+  - Bot fails: fix the level's fairness first, then the bot's scoring or macros. A `b` waypoint is allowed, but every hint must be justified in a comment line in the level header.
+- [ ] **Step 3:** Store the bot's replay as `replays/full-run.json`. Run all tests. Expected: PASS.
+- [ ] **Step 4:** Also store `replays/boss-only.json` with a `start` at the checkpoint before the arena (a replay may start at any `S`). This keeps quick boss tests short. Commit: `Add the full first level and the golden bot run`.
+
+### Milestone 3 review
+
+- [ ] Run `npm run typecheck && npm test && npm run e2e`. Expected: all green. Update `CHANGELOG.md` with version `0.3.0` (full level and boss in greybox).
+- [ ] A fresh reviewer plays the full greybox level by hand through lab stills at fixed ticks of `full-run.json` and checks it against design.md (Gameplay) and the anti-goal "deaths feel unfair". Fix or list the findings.
+
+## Milestones 4 to 6 (outline; detailed tasks are appended when reached)
+
 - **M4 Art pipeline and look:**
   - check for a style document first
   - Python conversion tools under `tools/art/`; Codex CLI image runs with the prompts stored in `art-src/prompts/`, at most 40 generations, logged in `art-src/generations.md`
