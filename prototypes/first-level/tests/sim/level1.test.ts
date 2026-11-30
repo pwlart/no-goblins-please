@@ -1,13 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { runReplay, type Replay } from '../../src/replay/replay';
 import { px } from '../../src/sim/fixed';
 import { createHero } from '../../src/sim/hero';
 import { A } from '../../src/sim/input';
 import { parseLevel, rainStart, T, tileAt, zoneAt, type Level, type LevelEntity } from '../../src/sim/level';
 import { TILE } from '../../src/sim/physics';
+import { BELLBAT_TRIGGER, CENSER_RANGE, FIEND_PERCH_RANGE, HOLLOW_RANGE } from '../../src/sim/tuning';
 import { createWorld, step, type SimOptions, type World } from '../../src/sim/world';
 
-const LEVEL = parseLevel(readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8'));
+const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+const TEXT = read('../../levels/level1.txt');
+const LEVEL = parseLevel(TEXT);
 const PARTS = ['gate', 'cloister', 'shrine', 'cliff', 'bridge', 'arena'] as const;
 type Part = (typeof PARTS)[number];
 
@@ -98,6 +102,61 @@ describe('level1', () => {
   });
 });
 
+/** Columns without any tile: falling there is death. */
+function pitColumns(): number[] {
+  const out: number[] = [];
+  for (let tx = 0; tx < LEVEL.w; tx++) {
+    let empty = true;
+    for (let ty = 0; ty < LEVEL.h && empty; ty++) empty = tileAt(LEVEL, tx, ty) === T.Empty;
+    if (empty) out.push(tx);
+  }
+  return out;
+}
+
+/** The 3 columns after each pit, where the hero lands when he walks right. */
+function landings(): number[] {
+  const pits = pitColumns();
+  const out: number[] = [];
+  for (let i = 0; i < pits.length; i++) {
+    if (pits.includes(pits[i] + 1)) continue;
+    out.push(pits[i] + 1, pits[i] + 2, pits[i] + 3);
+  }
+  return out;
+}
+
+/** True when an enemy at column `tx` reacts to a hero standing in column `heroTx` (horizontal range in px). */
+const inRange = (tx: number, heroTx: number, rangePx: number): boolean => Math.abs(tx - heroTx) * 16 <= rangePx;
+const all = (kind: string): LevelEntity[] => LEVEL.entities.filter((e) => e.kind === kind);
+
+describe('fairness rules of level1', () => {
+  it('keeps turrets and waking fliers away from the 3 tiles after every pit landing', () => {
+    const zone = landings();
+    expect(zone.length).toBeGreaterThanOrEqual(3 * 7);
+    for (const tx of zone) {
+      for (const c of all('c')) expect(inRange(c.tx, tx, CENSER_RANGE), `Censer at ${c.tx}, landing ${tx}`).toBe(false);
+      for (const v of all('v')) expect(inRange(v.tx, tx, BELLBAT_TRIGGER), `Bellbat at ${v.tx}, landing ${tx}`).toBe(false);
+      for (const f of all('F')) expect(inRange(f.tx, tx, FIEND_PERCH_RANGE), `Fiend at ${f.tx}, landing ${tx}`).toBe(false);
+    }
+  });
+
+  it('wakes no Hollow spawner while the hero is on a ladder', () => {
+    const ladders = new Set<number>();
+    for (let i = 0; i < LEVEL.tiles.length; i++) if (LEVEL.tiles[i] === T.Ladder) ladders.add(i % LEVEL.w);
+    expect(ladders.size).toBeGreaterThanOrEqual(4);
+    for (const tx of ladders) {
+      for (const h of all('h')) expect(inRange(h.tx, tx, HOLLOW_RANGE), `spawner at ${h.tx}, ladder ${tx}`).toBe(false);
+    }
+  });
+
+  it('gives the first Spire Fiend ground of its own: no Censer in reach and no pit within 16 tiles', () => {
+    const [fiend] = inPart('cliff', 'F');
+    for (let tx = fiend.tx - FIEND_PERCH_RANGE / 16; tx <= fiend.tx + FIEND_PERCH_RANGE / 16; tx++) {
+      for (const c of all('c')) expect(inRange(c.tx, tx, CENSER_RANGE), `Censer at ${c.tx}`).toBe(false);
+    }
+    for (const tx of pitColumns()) expect(Math.abs(tx - fiend.tx)).toBeGreaterThan(16);
+  });
+});
+
 describe('the hidden niche in the cloister', () => {
   const [chicken] = inPart('cloister', 'R');
   /** The niche floor: the top of the tile row below the chicken, in sub-units. */
@@ -145,6 +204,23 @@ describe('the hidden niche in the cloister', () => {
         }
       }
     }
+  });
+
+  it('is reached on the golden route with the spear still in hand: the knives lie off the path, in a sunken crypt', () => {
+    const [knives] = inPart('gate', 'k');
+    expect(tileAt(LEVEL, knives.tx - 1, knives.ty)).toBe(T.Solid);
+    const route = JSON.parse(read('../../replays/full-run.json')) as Replay;
+    const feet = (GALLERY.ty + 1) * TILE;
+    let weapon: string | null = null;
+    runReplay(TEXT, route, {
+      until: (w) => {
+        const b = w.hero.body;
+        const tx = Math.floor((b.x + (b.w >> 1)) / TILE);
+        if (b.onGround && b.y + b.h === feet && zoneAt(LEVEL, tx) === 'cloister') weapon = w.weapon;
+        return weapon !== null;
+      },
+    });
+    expect(weapon).toBe('spear');
   });
 
   it('is reached by a spear step: throw into the wall below it, jump onto the spear, jump in', () => {
