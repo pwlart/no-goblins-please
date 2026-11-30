@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { cameraFor, initialCamera } from '../src/app/camera';
-import { Recorder, runReplay } from '../src/replay/replay';
+import { cameraFor, initialCamera, type Camera } from '../src/app/camera';
+import { decodeInputs, Recorder, runReplay } from '../src/replay/replay';
 import { toPx } from '../src/sim/fixed';
 import { A } from '../src/sim/input';
 import { parseLevel } from '../src/sim/level';
-import { createWorld, hashWorld, step } from '../src/sim/world';
+import { createWorld, hashWorld, step, type World } from '../src/sim/world';
 import { openLab } from './helpers';
 
 const LEVEL_TEXT = readFileSync('levels/test-room.txt', 'utf8');
@@ -70,31 +70,89 @@ test('a recorded replay gives the same hashes as Node', async ({ page }) => {
   expect(hashes).toEqual(expected.hashes);
 });
 
-test('the rendered hero has its colour where the camera puts it', async ({ page }) => {
-  await openLab(page);
-  const { pixels, state } = await page.evaluate(() => {
-    window.lab!.step(30);
-    window.lab!.render();
-    return { pixels: window.lab!.pixels(), state: window.lab!.state() };
-  });
+const HERO = [0xc8, 0xcc, 0xd8, 0xff];
 
-  // The same 30 ticks in Node give the camera.
-  const w = createWorld(parseLevel(LEVEL_TEXT), 1, OPTIONS);
-  let cam = initialCamera(w, 320, 180);
-  for (let i = 0; i < 30; i++) {
-    step(w, 0);
-    cam = cameraFor(w, cam, 320, 180);
-  }
-  expect(state.hero.x).toBe(w.hero.body.x);
+interface Layer {
+  w: number;
+  h: number;
+  data: number[];
+}
 
-  expect([pixels.w, pixels.h]).toEqual([321, 181]);
-  const px = toPx(w.hero.body.x) - Math.floor(cam.x);
-  const py = toPx(w.hero.body.y) - Math.floor(cam.y);
+/** Checks the hero's whole rectangle in the pixel layer: inside the corners, outside the edges. */
+function expectHeroRect(pixels: Layer, w: World, cam: Camera): void {
+  const b = w.hero.body;
+  const x0 = toPx(b.x) - Math.floor(cam.x);
+  const y0 = toPx(b.y) - Math.floor(cam.y);
+  const x1 = toPx(b.x + b.w) - Math.floor(cam.x); // exclusive
+  const y1 = toPx(b.y + b.h) - Math.floor(cam.y); // exclusive
+  expect(x0).toBeGreaterThanOrEqual(1);
+  expect(y0).toBeGreaterThanOrEqual(1);
+  expect(x1).toBeLessThan(pixels.w - 1);
+  expect(y1).toBeLessThan(pixels.h - 1);
   const at = (x: number, y: number): number[] => {
     const i = (y * pixels.w + x) * 4;
     return pixels.data.slice(i, i + 4);
   };
-  expect(at(px, py)).toEqual([0xc8, 0xcc, 0xd8, 0xff]);
-  // Just left of the hero it is not the hero colour.
-  expect(at(px - 3, py)).not.toEqual([0xc8, 0xcc, 0xd8, 0xff]);
+  const mx = (x0 + x1 - 1) >> 1;
+  const my = (y0 + y1 - 1) >> 1;
+  for (const [x, y] of [
+    [x0, y0],
+    [x1 - 1, y0],
+    [x0, y1 - 1],
+    [x1 - 1, y1 - 1],
+  ]) {
+    expect(at(x, y), `inside (${x},${y})`).toEqual(HERO);
+  }
+  for (const [x, y] of [
+    [x0 - 1, my],
+    [x1, my],
+    [mx, y0 - 1],
+    [mx, y1],
+  ]) {
+    expect(at(x, y), `outside (${x},${y})`).not.toEqual(HERO);
+  }
+}
+
+test('the rendered hero fills its rectangle where the scrolled camera puts it', async ({ page }) => {
+  await openLab(page);
+  const { pixels, state } = await page.evaluate((input) => {
+    window.lab!.step(100, input);
+    window.lab!.render();
+    return { pixels: window.lab!.pixels(), state: window.lab!.state() };
+  }, A.Right);
+
+  // The same 100 ticks in Node give the world and the camera.
+  const w = createWorld(parseLevel(LEVEL_TEXT), 1, OPTIONS);
+  let cam = initialCamera(w, 320, 180);
+  for (let i = 0; i < 100; i++) {
+    step(w, A.Right);
+    cam = cameraFor(w, cam, 320, 180);
+  }
+  expect(cam.x).toBeGreaterThan(0);
+  expect(state.hero.x).toBe(w.hero.body.x);
+  expect([pixels.w, pixels.h]).toEqual([321, 181]);
+  expectHeroRect(pixels, w, cam);
+});
+
+test('after playReplay the camera has followed the replayed ticks', async ({ page }) => {
+  const rec = new Recorder('test-room', 1, OPTIONS);
+  for (const f of routeInputs()) rec.push(f);
+  const replay = rec.finish();
+
+  await openLab(page);
+  const pixels = await page.evaluate((json) => {
+    window.lab!.loadReplay(json);
+    window.lab!.playReplay();
+    window.lab!.render();
+    return window.lab!.pixels();
+  }, JSON.stringify(replay));
+
+  const w = createWorld(parseLevel(LEVEL_TEXT), 1, OPTIONS);
+  let cam = initialCamera(w, 320, 180);
+  for (const input of decodeInputs(replay.inputs)) {
+    step(w, input);
+    cam = cameraFor(w, cam, 320, 180);
+  }
+  expect(cam.x).toBeGreaterThan(0);
+  expectHeroRect(pixels, w, cam);
 });

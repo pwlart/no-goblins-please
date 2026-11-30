@@ -1,7 +1,7 @@
 import { cameraFor, initialCamera, type Camera } from './camera';
 import type { Renderer } from '../render/gl';
 import { drawGreybox } from '../render/greybox';
-import { runReplay, type Replay } from '../replay/replay';
+import { decodeInputs, runReplay, type Replay } from '../replay/replay';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
 import { parseLevel } from '../sim/level';
 
@@ -88,9 +88,16 @@ export function createLab(cfg: LabConfig): Lab {
     },
     playReplay(ticks = Infinity) {
       if (!replay) throw new Error('No replay loaded');
-      const run = runReplay(cfg.levelText(levelName), replay, { until: (w) => w.tick >= ticks });
-      adopt(run.world);
-      return run.hashes;
+      // Same stepping as runReplay, but the camera advances every tick like in the real loop.
+      adopt(runReplay(cfg.levelText(levelName), { ...replay, inputs: [] }).world);
+      const hashes: number[] = [];
+      for (const input of decodeInputs(replay.inputs)) {
+        step(world, input);
+        cam = cameraFor(world, cam, r.grid.w, r.grid.h);
+        if (world.tick % 60 === 0) hashes.push(hashWorld(world));
+        if (world.tick >= ticks) break;
+      }
+      return hashes;
     },
     render() {
       const ix = Math.floor(cam.x);
