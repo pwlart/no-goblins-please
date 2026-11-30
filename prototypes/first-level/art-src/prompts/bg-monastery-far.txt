@@ -1,0 +1,17 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+Create ONE wide horizontal parallax background layer for a 2D side-scrolling pixel-art platformer (dark medieval fantasy, original world). This is the FAR layer of the "moonlit monastery" zone. The sky is drawn separately by the game, so this layer contains NO sky at all.
+
+FORMAT
+- A very wide panorama, aspect ratio about 3:1 (for example 2400 x 800 px).
+- Everything that would be sky is one single flat colour: pure magenta #FF00FF. No moon, no stars, no clouds, no gradient, no glow, no haze or fog bleeding into the magenta. Every silhouette edge against the magenta is hard and crisp.
+- Seamless horizontal tiling: the right edge must continue exactly into the left edge. Keep the outer tenth on both sides simple: only the same low forested hills at the same height, no buildings or peaks touching the left or right edge.
+- No characters, no animals, no text, no UI, no frame, no torches, no fire, no glowing light effects. At most three tiny dim lit windows.
+
+CONTENT (far distance, low contrast, hazy)
+- A distant mountain range with a few snowy peaks, a band of pine forest on rolling hills, and on a hilltop the silhouette of a large ruined monastery: a bell tower with an empty bell arch, broken nave walls with tall gothic window openings, a row of cloister arches. Far to one side a second, smaller ruined chapel on another hill.
+- The landscape fills the lower half of the image completely, down to the bottom edge (forest and misty hills, the mist is part of the land, not the sky). Above that, only mountains and towers rise into the magenta.
+- Colours: cold moonlit night blue, desaturated slate blue and blue-grey, very low contrast, as if seen through night mist. Light comes from the upper left: lit edges are pale blue-grey, shadows are deeper blue. Do not use any pink, purple, red or magenta tones in the art itself.
+
+STYLE
+- Pixel art with a modern feel, in the spirit of moody modern pixel-art platformers: chunky clean pixels (each art pixel about 4 to 5 screen pixels), flat colour areas, simple 2 to 3 step shading, no dithering noise, no painterly blur, no anti-aliasing against the magenta.

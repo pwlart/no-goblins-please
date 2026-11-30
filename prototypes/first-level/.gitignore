@@ -5,3 +5,8 @@ build/
 test-results/
 playwright-report/
 *.tsbuildinfo
+
+# Review-only art previews (regenerate with the scripts in art-src/tools)
+art-src/previews/
+# Raw CLI transcripts contain session ids and machine paths; keep them local
+art-src/raw/logs/

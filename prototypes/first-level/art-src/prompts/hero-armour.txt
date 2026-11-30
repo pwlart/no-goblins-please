@@ -1,0 +1,33 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+The attached image shows ONE idle frame of the hero of a 2D side-scrolling arcade platformer (dark medieval fantasy, original world). Draw a completely NEW, clean, production-ready pixel-art sprite sheet of this same character, every frame drawn from scratch. The reference only defines the character design, not the layout or the poses. Keep his design exactly: grey hood that shadows the face, plate armour in cool silver-grey, red scarf and red cape, brown belt with a small gold buckle, dark boots. He carries NO sword and NO shield. His hands are empty, except in the throwing frames, where he holds one short spear: a straight brown wooden shaft about 16 art pixels long with a small steel leaf-shaped tip.
+
+IMAGE FORMAT
+- Canvas exactly 2048 x 1024 px.
+- Background: one single flat colour, pure magenta #FF00FF, everywhere. No texture, no gradient, no ground, no ladder, no shadows, no labels, no text, no numbers, no grid lines.
+- The canvas is an invisible grid of 8 columns x 4 rows. Every cell is exactly 256 x 256 px.
+- One character per cell, centred horizontally in the cell, never crossing into a neighbouring cell. The soles of the feet (or the lowest point of the body) touch the same baseline in every cell: 40 px above the bottom edge of the cell.
+
+PIXEL-ART RULES (most important)
+- True low-resolution pixel art, upscaled with nearest neighbour: every art pixel is a crisp, solid 4 x 4 px square.
+- Standing, the character is exactly 40 art pixels tall (160 px) from the sole to the top of the hood. Same proportions, same head size and same colours in every frame.
+- At most 16 colours for the whole character, flat fills only. No anti-aliasing, no blur, no soft gradients, no glow, no dithering noise, no painterly texture, no motion blur, no speed lines.
+- A 1-art-pixel dark outline (very dark navy, not pure black) around the whole silhouette.
+- Light comes from the upper left. Simple 2 to 3 step shading per material.
+- Side view, the character always faces RIGHT (the back view on the ladder is the only exception).
+
+FRAMES (columns counted 1 to 8 from the left)
+- Row 1, columns 1 to 8: run cycle, a smooth 8-frame loop. Contact, down, passing, up for each leg. Arms swing, hands empty. Cape and scarf trail behind and move with the stride. Body bob of at most 1 to 2 art pixels.
+- Row 2, columns 1 to 4: idle breathing loop, hands empty. Only subtle changes: chest and shoulders move 1 art pixel, the cape sways slightly.
+- Row 2, column 5: jump going up. Knees pulled up, arms raised a little, cape and scarf hanging down behind.
+- Row 2, column 6: jump falling down. Legs stretched down ready to land, arms up and out, cape and scarf blown upward.
+- Row 2, column 7: crouch. Deep crouch on bent knees, body low (about 26 art pixels tall), hands empty, cape on the ground behind.
+- Row 2, column 8: hurt. Knocked backward, torso leaning back, arms flung out, one foot lifted, pained.
+- Row 3, columns 1 to 3: spear throw, standing. 1 wind-up: throwing arm pulled far back above the shoulder, holding the short spear horizontally pointing forward, the other arm stretched forward for aim. 2 release: throwing arm whipping forward at head height, the spear just leaving the hand, pointing straight forward. 3 follow-through: throwing arm fully extended forward, hand open and EMPTY (the spear is gone), body leaning forward.
+- Row 3, columns 4 and 5: spear throw while crouching (same low crouch as row 2 column 7). 4 crouched wind-up with the short spear held back above the shoulder. 5 crouched release, arm extended forward, hand open and EMPTY.
+- Row 3, columns 6 and 7: climbing a ladder, seen from BEHIND (back view, we see the hood, cape and back). 6 right arm reaching up high, left knee raised. 7 the mirror: left arm reaching up high, right knee raised. Do not draw the ladder.
+- Row 3, column 8: empty magenta.
+- Row 4, columns 1 to 4: death. 1 hit hard, staggering backward. 2 falling to his knees. 3 collapsing forward onto his hands. 4 lying flat on the ground on his front, motionless, cape spread over him (the lying body is about 40 art pixels long and stays inside the cell).
+- Row 4, columns 5 to 8: empty magenta.
+
+The goal is a sheet a game engine can slice into 256 x 256 cells and play directly, without any manual cleanup.

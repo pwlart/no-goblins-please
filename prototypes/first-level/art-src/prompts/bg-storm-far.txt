@@ -1,0 +1,17 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+Create ONE wide horizontal parallax background layer for a 2D side-scrolling pixel-art platformer (dark medieval fantasy, original world). This is the FAR layer of the "storm bridge" zone: a rocky sea coast at night in a thunderstorm. The sky, clouds, lightning and rain are drawn separately by the game, so this layer contains NO sky at all.
+
+FORMAT
+- A very wide panorama, aspect ratio about 3:1 (for example 2400 x 800 px).
+- Everything that would be sky is one single flat colour: pure magenta #FF00FF. No clouds, no lightning, no rain streaks, no moon, no gradient, no glow, no haze bleeding into the magenta. Every silhouette edge against the magenta is hard and crisp.
+- Seamless horizontal tiling: the right edge must continue exactly into the left edge. Keep the outer tenth on both sides simple: only the same low sea cliffs and sea at the same height, no towers touching the left or right edge.
+- No characters, no animals, no text, no UI, no frame, no torches, no fire, no glowing light effects. At most three tiny dim lit windows.
+
+CONTENT (far distance, low contrast, rain-veiled)
+- Distant steep sea cliffs and jagged rocky crags along the coast, on the highest crag a far castle with slim towers and pointed roofs, and a long arched stone viaduct crossing a gorge in the distance. Thin waterfalls running down the cliffs.
+- A dark stormy sea with a few white-capped waves fills the bottom fifth of the image down to the bottom edge. The cliffs fill the middle; above them only towers and crags rise into the magenta.
+- Colours: dark teal, slate grey and cold blue-grey, very low contrast, as if seen through heavy rain. Light comes from the upper left: lit edges are pale grey-teal, shadows are deep slate. Do not use any pink, purple, red or magenta tones in the art itself.
+
+STYLE
+- Pixel art with a modern feel, in the spirit of moody modern pixel-art platformers: chunky clean pixels (each art pixel about 4 to 5 screen pixels), flat colour areas, simple 2 to 3 step shading, no dithering noise, no painterly blur, no anti-aliasing against the magenta.

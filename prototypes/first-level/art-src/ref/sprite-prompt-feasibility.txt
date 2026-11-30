@@ -1,0 +1,24 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+The attached image shows ONE idle frame of the hero of a 2D side-scrolling arcade platformer (dark medieval fantasy, original IP). Draw a completely NEW, clean, production-ready pixel-art sprite sheet of this same character, every frame drawn from scratch. The reference only defines the character design, not the layout or the poses. Keep his design: grey hood that shadows the face, plate armour in cool silver-grey, red scarf and red cape, brown belt with small gold buckle, dark boots, a plain short sword with a gold crossguard.
+
+IMAGE FORMAT
+- Canvas exactly 2048 x 768 px.
+- Background: one single flat colour, pure magenta #FF00FF, everywhere. No texture, no gradient, no ground, no shadows, no labels, no text, no grid lines.
+- The canvas is an invisible grid of 8 columns x 3 rows. Every cell is exactly 256 x 256 px.
+- One character per cell, centred horizontally in the cell. The soles of the feet touch the same baseline in every cell: 40 px above the bottom edge of the cell.
+
+PIXEL-ART RULES (most important)
+- True low-resolution pixel art, upscaled with nearest neighbour: every art pixel is a crisp, solid 4 x 4 px square, aligned to a 4 px grid starting at the top-left corner of the canvas.
+- The character is exactly 40 art pixels tall (160 px) from the sole to the top of the hood, in every frame. Same proportions, same head size, same sword length in every frame.
+- At most 16 colours for the whole character, flat fills only. No anti-aliasing, no blur, no soft gradients, no glow, no dithering noise, no painterly texture.
+- A 1-art-pixel dark outline (very dark navy, not pure black) around the whole silhouette.
+- Light comes from the upper left. Simple 2 to 3 step shading per material.
+- Side view, the character always faces RIGHT.
+
+ROWS
+- Row 1, 8 frames: run cycle, a smooth loop. Contact, down, passing, up for each leg. The cape and scarf trail behind and move with the stride. Body bob of at most 1 to 2 art pixels.
+- Row 2, 4 frames in columns 1 to 4 (columns 5 to 8 stay empty magenta): idle breathing loop. Only subtle changes: chest and shoulders move 1 art pixel, the cape sways slightly.
+- Row 3, 6 frames in columns 1 to 6 (columns 7 to 8 stay empty magenta): sword attack. 1 ready stance, 2 wind-up with the sword raised behind the head, 3 fast forward slash, 4 full extension with the sword pointing forward, 5 follow-through, 6 back to ready. The sword keeps the same length and shape in all frames.
+
+The goal is a sheet a game engine can slice into 256 x 256 cells and play directly, without any manual cleanup.

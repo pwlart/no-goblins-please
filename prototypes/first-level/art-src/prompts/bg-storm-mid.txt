@@ -1,0 +1,17 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+Create ONE wide horizontal parallax background layer for a 2D side-scrolling pixel-art platformer (dark medieval fantasy, original world). This is the MIDDLE layer of the "storm bridge" zone: a long stone bridge between towers over a stormy sea at night. The sky, clouds, lightning, rain and far coast are drawn by other layers, so this layer contains NO sky and NO distant scenery.
+
+FORMAT
+- A very wide panorama, aspect ratio about 3:1 (for example 2400 x 800 px).
+- Everything that would be sky or distance (also the openings under the arches and inside windows) is one single flat colour: pure magenta #FF00FF. No clouds, no lightning, no rain streaks, no gradient, no glow, no spray or fog bleeding into the magenta. Every silhouette edge against the magenta is hard and crisp.
+- Seamless horizontal tiling: the right edge must continue exactly into the left edge. The bridge deck runs at exactly the same height from the left edge to the right edge, and the outer tenth on both sides shows only plain bridge deck with its parapet, no tower touching the left or right edge.
+- No characters, no animals, no text, no UI, no frame, no torches, no lanterns, no fire, no glowing light effects. At most two tiny dim lit windows.
+
+CONTENT (middle distance, medium contrast)
+- A long weathered stone bridge crossing the whole image at about 60 percent of the image height from the top, carried by tall round arches on massive pillars that stand on rocky sea stacks. A crenellated parapet with some broken gaps. Two square stone bridge towers with battlements and arrow slits stand on the bridge, far apart from each other. A few rusty chains hang between the pillars under the deck.
+- Below the bridge only the pillars and jagged sea rocks reach down to the bottom edge; the gaps under the arches are magenta. At least half of the image area stays magenta.
+- Colours: wet dark slate grey stone, dark teal and blue-grey, medium contrast: darker and clearer than a far background, but still behind the foreground. Light comes from the upper left: wet top edges catch a pale cold grey-teal highlight. Do not use any pink, purple, red or magenta tones in the art itself.
+
+STYLE
+- Pixel art with a modern feel, in the spirit of moody modern pixel-art platformers: chunky clean pixels (each art pixel about 4 to 5 screen pixels), flat colour areas, simple 2 to 3 step shading, no dithering noise, no painterly blur, no anti-aliasing against the magenta.

@@ -1,0 +1,17 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+Create ONE wide horizontal parallax background layer for a 2D side-scrolling pixel-art platformer (dark medieval fantasy, original world). This is the MIDDLE layer of the "moonlit monastery" zone. The sky and the far mountains are drawn by other layers, so this layer contains NO sky and NO distant scenery.
+
+FORMAT
+- A very wide panorama, aspect ratio about 3:1 (for example 2400 x 800 px).
+- Everything that would be sky or distance (also the openings inside arches and windows) is one single flat colour: pure magenta #FF00FF. No moon, no stars, no clouds, no gradient, no glow, no fog bleeding into the magenta. Every silhouette edge against the magenta is hard and crisp.
+- Seamless horizontal tiling: the right edge must continue exactly into the left edge. Keep the outer tenth on both sides simple: only the same grassy ground strip and low broken wall at the same height, no tall structure touching the left or right edge.
+- No characters, no animals, no text, no UI, no frame, no torches, no candles, no fire, no glowing light effects. At most two tiny dim lit windows.
+
+CONTENT (middle distance, medium contrast)
+- Ruins of a monastery cloister: a long row of broken stone arches on slender columns, a half-collapsed chapel wall with an empty gothic window, a broken buttress, a graveyard with leaning stone crosses and gravestones on a slope, a few tall dark pine trees and one bare dead tree. Some ivy on the stones (dark blue-green).
+- A continuous ground strip of rough grass and earth fills the bottom fifth of the image edge to edge, down to the bottom edge. The structures rise from it to at most three quarters of the image height. At least half of the image area stays magenta.
+- Colours: cold moonlit night palette, blue-grey stone, dark slate blue shadows, deep blue-green foliage. Medium contrast: darker and more saturated than distant mountains, but still clearly behind the foreground. Light comes from the upper left: moonlit stone edges are pale cold blue-grey. Do not use any pink, purple, red or magenta tones in the art itself.
+
+STYLE
+- Pixel art with a modern feel, in the spirit of moody modern pixel-art platformers: chunky clean pixels (each art pixel about 4 to 5 screen pixels), flat colour areas, simple 2 to 3 step shading, no dithering noise, no painterly blur, no anti-aliasing against the magenta.

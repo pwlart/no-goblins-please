@@ -1,0 +1,18 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+Create ONE wide horizontal parallax foreground layer for a 2D side-scrolling pixel-art platformer (dark medieval fantasy, original world). This is the NEAR foreground silhouette layer of the "storm bridge" zone (a cliff path and a stone bridge in a thunderstorm at night): it passes in front of the camera, so it is very dark and mostly empty.
+
+FORMAT
+- A very wide panorama, aspect ratio about 3:1 (for example 2400 x 800 px).
+- Everything that is not a foreground object is one single flat colour: pure magenta #FF00FF. No sky, no clouds, no lightning, no rain streaks, no sea, no background scenery, no gradient, no glow, no fog. Every silhouette edge against the magenta is hard and crisp.
+- Seamless horizontal tiling: the right edge must continue exactly into the left edge. Keep the outer tenth on both sides simple: only a low strip of wet rocks and grass at the same height.
+- No characters, no animals, no text, no UI, no frame, no torches, no lanterns, no fire, no lit windows, no glowing light.
+
+CONTENT (very close to the camera, big dark silhouettes)
+- Along the bottom edge: an uneven band of jagged wet rocks, wind-bent grass tufts and ferns, sitting on the bottom edge across the whole width.
+- Rising from that band, spaced apart with wide magenta gaps between them: a broken stone parapet block, a leaning wooden post with a short broken rope railing, an iron mooring ring post, a crooked iron pole with a torn rag, and one tall jagged rock spire. Two heavy rusty chains hang down from the top edge in different places, one of them sagging in a curve.
+- Most objects stay in the lower third. Only the rock spire, the pole and the chains reach higher. About 70 percent of the image stays magenta.
+- Colours: almost black very dark slate and teal-black silhouettes, only a thin wet cold grey-teal rim light on the upper left edges (light from the upper left). Very low detail inside the silhouettes. Do not use any pink, purple, red or magenta tones in the art itself (the torn rag is dark grey).
+
+STYLE
+- Pixel art with a modern feel: chunky clean pixels (each art pixel about 4 to 5 screen pixels), flat colour areas, no dithering noise, no painterly blur, no anti-aliasing against the magenta.
