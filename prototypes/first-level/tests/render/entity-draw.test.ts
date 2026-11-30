@@ -2,18 +2,21 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { noAssets } from '../../src/render/assets';
 import {
+  cellOrigin,
   drawBoss,
   drawEnemies,
   drawPickups,
   drawProjectiles,
   pickupBob,
   projectileAnimation,
+  spearQuiver,
 } from '../../src/render/entity-draw';
 import {
   BOSS_ANIMATIONS,
   createEntityAnim,
   DEATH_ANIMATION,
   ENEMY_ANIMATIONS,
+  resetEntityAnim,
   updateEntityAnim,
 } from '../../src/render/entity-anim';
 import {
@@ -231,5 +234,117 @@ describe('drawing without assets', () => {
     w.tick += 200;
     updateEntityAnim(st, w);
     expect(st.corpses).toHaveLength(0);
+  });
+});
+
+describe('density 2', () => {
+  it('places a cell by its anchor, scaled, for both facings', () => {
+    const anchor: [number, number] = [10, 30];
+    const cell: [number, number] = [34, 36];
+    // x2 art at density 2: scale 1, the world position is doubled.
+    expect(cellOrigin(anchor, cell, 100, 50, 1, 2, 1)).toEqual({ x: 190, y: 70 });
+    expect(cellOrigin(anchor, cell, 100, 50, -1, 2, 1)).toEqual({ x: 200 - 24, y: 70 });
+    // x1 art at density 2: scale 2 enlarges the cell and its anchor.
+    expect(cellOrigin(anchor, cell, 100, 50, 1, 2, 2)).toEqual({ x: 180, y: 40 });
+    expect(cellOrigin(anchor, cell, 100, 50, -1, 2, 2)).toEqual({ x: 200 - 48, y: 40 });
+    // Density 1 is the plain world position.
+    expect(cellOrigin(anchor, cell, 100, 50, 1, 1, 1)).toEqual({ x: 90, y: 20 });
+  });
+
+  it('draws code-drawn sprites shifted by the whole layer camera', () => {
+    const w = createWorld(parseLevel(ROOM), 1, SIM);
+    for (let i = 0; i < 3; i++) step(w, 0);
+    const st = createEntityAnim();
+    updateEntityAnim(st, w);
+    const base = recorder(2);
+    drawEnemies(base.r, w, noAssets(2), st, 0, 0);
+    const k = 7;
+    const moved = recorder(2);
+    drawEnemies(moved.r, w, noAssets(2), st, 2 * k, 2 * k);
+    expect(moved.rects).toHaveLength(base.rects.length);
+    expect(base.rects.length).toBeGreaterThan(30);
+    // A world pixel is 2 layer pixels; camera 2k layer pixels = k world pixels = 2k layer pixels of shift.
+    base.rects.forEach((q, i) => {
+      expect(moved.rects[i].slice(0, 2)).toEqual([q[0] - 2 * k, q[1] - 2 * k]);
+      expect(moved.rects[i].slice(2)).toEqual(q.slice(2));
+    });
+    // Sizes are doubled against density 1.
+    const one = recorder(1);
+    drawEnemies(one.r, w, noAssets(1), st, 0, 0);
+    expect(base.rects.map((q) => q[2])).toEqual(one.rects.map((q) => q[2] * 2));
+  });
+});
+
+describe('corpses', () => {
+  it('give two enemies of different kinds dying in one tick their own kinds', () => {
+    const w = createWorld(parseLevel(ROOM), 1, SIM);
+    for (let i = 0; i < 3; i++) step(w, 0);
+    const bat = w.enemies.find((e) => e.kind === 'bellbat')!;
+    const fiend = w.enemies.find((e) => e.kind === 'fiend')!;
+    expect(bat && fiend).toBeTruthy();
+    const st = createEntityAnim();
+    updateEntityAnim(st, w);
+    const mid = (b: typeof bat.body) => ({ x: b.x + (b.w >> 1), y: b.y + (b.h >> 1) });
+    // Both events carry the fiend's position: the second must not reuse the first match.
+    const ef = mid(fiend.body);
+    w.enemies = w.enemies.filter((e) => e !== bat && e !== fiend);
+    w.tick++;
+    w.events = [
+      { type: 'enemyDie', ...ef, data: 0 },
+      { type: 'enemyDie', ...ef, data: 0 },
+    ];
+    updateEntityAnim(st, w);
+    expect(st.corpses.map((c) => c.kind)).toEqual(['fiend', 'bellbat']);
+  });
+
+  it('are all dropped when a new world starts, also without a tick going back', () => {
+    const w = createWorld(parseLevel(ROOM), 1, SIM);
+    for (let i = 0; i < 3; i++) step(w, 0);
+    const st = createEntityAnim();
+    updateEntityAnim(st, w);
+    st.corpses.push({ kind: 'hollow', dir: 1, x: 0, y: 0, start: 0, ticks: 99999 });
+    resetEntityAnim(st);
+    expect(st.corpses).toEqual([]);
+    expect(st.enemies.size).toBe(0);
+    expect(st.tick).toBe(0);
+  });
+});
+
+describe('stuck spears', () => {
+  it('look different from flying spears: the tip is in the wall', () => {
+    const fly = PROJECTILE_FALLBACK.spear.anims[projectileAnimation('spear', 'fly')].frames[0];
+    const stuck = PROJECTILE_FALLBACK.spear.anims[projectileAnimation('spear', 'stuck')].frames[0];
+    expect(stuck).not.toEqual(fly);
+    expect(stuck.every((l) => l.endsWith('....'))).toBe(true);
+    expect(fly.some((l) => l.endsWith('mmo'))).toBe(true);
+  });
+
+  it('quiver for a few ticks, then rest', () => {
+    const q = Array.from({ length: 12 }, (_, t) => spearQuiver(t));
+    expect(q).toEqual([0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0]);
+  });
+
+  it('are drawn shifted while quivering and still afterwards', () => {
+    const w = createWorld(parseLevel(ROOM), 1, SIM);
+    const spear = (timer: number) => ({
+      kind: 'spear' as const,
+      body: { x: 256 * 40, y: 256 * 40, w: 256 * 16, h: 256 * 3, vx: 0, vy: 0, onGround: false, onLadder: false },
+      dir: 1 as const,
+      state: 'stuck' as const,
+      timer,
+      owner: 'hero' as const,
+      hits: [],
+    });
+    const draw = (timer: number): number[][] => {
+      w.projectiles = [spear(timer)];
+      const rec = recorder();
+      drawProjectiles(rec.r, w, 0, 0);
+      return rec.rects;
+    };
+    const fresh = draw(120);
+    const shaking = draw(118);
+    const rest = draw(100);
+    expect(shaking[0][1]).toBe(fresh[0][1] + 1);
+    expect(rest[0][1]).toBe(fresh[0][1]);
   });
 });

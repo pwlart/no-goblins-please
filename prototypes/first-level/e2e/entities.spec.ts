@@ -58,3 +58,35 @@ test('?greybox still draws the boxes', async ({ page }) => {
     expect(found.get(c) ?? 0, `box colour ${c.toString(16)}`).toBeGreaterThan(20);
   }
 });
+
+/** Centroid of the sprite pixels (neither level boxes nor black) right of x >= minX, in layer pixels. */
+function centroid(layer: Layer, minX: number): { x: number; y: number; n: number } {
+  let sx = 0;
+  let sy = 0;
+  let n = 0;
+  for (let y = 0; y < layer.h; y++) {
+    for (let x = minX; x < layer.w; x++) {
+      const i = (y * layer.w + x) * 4;
+      const c = (layer.data[i] << 16) | (layer.data[i + 1] << 8) | layer.data[i + 2];
+      if (layer.data[i + 3] !== 255 || LEVEL_COLOURS.has(c)) continue;
+      sx += x;
+      sy += y;
+      n++;
+    }
+  }
+  return { x: sx / n, y: sy / n, n };
+}
+
+test('at grid=640 the enemy sprites sit at twice the layer position of the 320 render', async ({ page, browser }) => {
+  await openLab(page, '&level=sprite-test');
+  const one = centroid(await drawnAt(page, 150), 48);
+  const page2 = await browser.newPage();
+  await openLab(page2, '&level=sprite-test&grid=640');
+  const two = centroid(await drawnAt(page2, 150), 96);
+  await page2.close();
+  expect(one.n).toBeGreaterThan(1500);
+  // The x2 art is drawn from the raw image, so it differs a little in shape: allow a few layer pixels.
+  expect(Math.abs(two.x - 2 * one.x)).toBeLessThan(6);
+  expect(Math.abs(two.y - 2 * one.y)).toBeLessThan(6);
+  expect(two.n).toBeGreaterThan(3 * one.n);
+});

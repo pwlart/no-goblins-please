@@ -84,6 +84,14 @@ export function createEntityAnim(): EntityAnimState {
   return { enemies: new Map(), corpses: [], boss: { anim: null, start: 0, facing: 1 }, tick: 0 };
 }
 
+/** Forgets everything, for a new world (a restart, the title screen): no stale corpse survives it. */
+export function resetEntityAnim(st: EntityAnimState): void {
+  st.enemies.clear();
+  st.corpses = [];
+  st.boss = { anim: null, start: 0, facing: 1 };
+  st.tick = 0;
+}
+
 /** Ticks an animation takes, from the sheet when it has the animation, else from the fallback. */
 export function animTicks(sheet: string, name: string, meta?: SheetMeta): number {
   const a = meta?.animations[name] ?? FALLBACK_SETS[sheet]?.anims[name];
@@ -104,16 +112,14 @@ export function updateEntityAnim(
   world: World,
   metaOf: (kind: string) => SheetMeta | undefined = () => undefined,
 ): void {
-  if (world.tick < st.tick) {
-    st.enemies.clear();
-    st.corpses = [];
-    st.boss = { anim: null, start: 0, facing: 1 };
-  }
+  if (world.tick < st.tick) resetEntityAnim(st);
   st.tick = world.tick;
 
   const live = new Set<number>();
   for (const e of world.enemies) live.add(e.id);
-  for (const ev of world.events) if (ev.type === 'enemyDie') addCorpse(st, world, live, ev, metaOf);
+  // Each vanished enemy belongs to at most one `enemyDie` event.
+  const used = new Set<number>();
+  for (const ev of world.events) if (ev.type === 'enemyDie') addCorpse(st, world, live, used, ev, metaOf);
 
   const next = new Map<number, Tracked>();
   for (const e of world.enemies) next.set(e.id, track(st.enemies.get(e.id), e, world.tick));
@@ -148,20 +154,24 @@ function addCorpse(
   st: EntityAnimState,
   world: World,
   live: Set<number>,
+  used: Set<number>,
   ev: SimEvent,
   metaOf: (kind: string) => SheetMeta | undefined,
 ): void {
   let best: Tracked | undefined;
+  let bestId = -1;
   let bestD = Infinity;
   for (const [id, t] of st.enemies) {
-    if (live.has(id)) continue;
+    if (live.has(id) || used.has(id)) continue;
     const d = Math.abs(t.x - ev.x) + Math.abs(t.y - (t.h >> 1) - ev.y);
     if (d < bestD) {
       bestD = d;
       best = t;
+      bestId = id;
     }
   }
   if (best === undefined) return;
+  used.add(bestId);
   // The event carries the body centre at the moment of death.
   st.corpses.push({
     kind: best.kind,

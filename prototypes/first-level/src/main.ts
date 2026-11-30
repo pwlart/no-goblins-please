@@ -8,7 +8,7 @@ import { createRenderer, type Renderer } from './render/gl';
 import { loadAssets, uploadTextures, type Assets } from './render/assets';
 import { drawText } from './render/font';
 import { heroAnimation, INITIAL_HERO_ANIM } from './render/hero-anim';
-import { createEntityAnim, updateEntityAnim } from './render/entity-anim';
+import { createEntityAnim, resetEntityAnim, updateEntityAnim } from './render/entity-anim';
 import { drawWorld } from './render/world-draw';
 import { drawUi } from './render/hud';
 import { layerCamera, scaledView } from './render/view';
@@ -93,6 +93,7 @@ function start(r: Renderer, assets: Assets): void {
       if (screen === 'ending' && next === 'title') {
         world = newWorld();
         heroAnim = INITIAL_HERO_ANIM;
+        resetEntityAnim(entities);
         prevCam = cam = initialCamera(world, r.view.w, r.view.h);
       }
       // A button still held from the menu is not a new press in the game.

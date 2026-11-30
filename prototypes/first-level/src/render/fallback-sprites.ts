@@ -62,23 +62,23 @@ const HOLLOW_HEAD = rows(16, [
   'ohhhhhho',
   'ohhhhhhhho',
   'ohhddddhho',
-  'ohdeddeddho',
+  'ohdeddedho',
   'ohhddddhho',
   'ohhhddhhho',
 ]);
 const HOLLOW_TORSO = rows(16, [
   'orrhhhhrro',
-  'orrrhhrrrro',
+  'orrrhhrrro',
   'orsrrrrrsrro',
   'orsrrddrrsro',
   'orrrrddrrrro',
   'orrrrrrrrrro',
   'orrrrrrrrrro',
-  'orrrrrrrrro',
-  'orrrrrrrrro',
+  'orrrrrrrro',
+  'orrrrrrrro',
 ]);
-const HOLLOW_LEGS_A = rows(16, ['orrrooorrro', 'orro...orro', 'oso.....oso', 'ooo.....ooo']);
-const HOLLOW_LEGS_B = rows(16, ['orrrrorrro', 'orrorrro', 'osoosoo', 'ooooooo']);
+const HOLLOW_LEGS_A = rows(16, ['orrroooorrro', 'orro....orro', 'oso......oso', 'ooo......ooo']);
+const HOLLOW_LEGS_B = rows(16, ['orrrrorrro', 'orrrorrro', 'osooosoo', 'oooooooo']);
 const HOLLOW_WALK_A = [...HOLLOW_HEAD, ...HOLLOW_TORSO, ...HOLLOW_LEGS_A];
 const HOLLOW_WALK_B = [...HOLLOW_HEAD, ...HOLLOW_TORSO, ...HOLLOW_LEGS_B];
 const HOLLOW_MOUND = rows(16, ['oooo', 'oddddo', 'odrrrrdo', 'oooooooooo']);
@@ -119,9 +119,17 @@ function padTop(frame: string[], height: number): string[] {
 // ---------------------------------------------------------------------------------------------
 // Bellbat: a bell-shaped bat. 16 wide.
 
-const BAT_HANG = [
-  rows(16, ['oo', 'obbo', 'obbbbo', 'obebbebo', 'obbbbbbo', 'owbmmbwo', 'owwbmmbwwo', 'owwwommwwwo', 'oowwo..owwoo']).slice(0, 9),
-];
+const BAT_HANG = rows(16, [
+  'oo',
+  'obbo',
+  'obbbbo',
+  'obebbebo',
+  'obbbbbbo',
+  'owbbmmbbwo',
+  'owwbmmmmbwwo',
+  'owwwommowwwo',
+  'oowwo..owwoo',
+]);
 const BAT_FLY_UP = rows(16, [
   'oo............oo',
   'owo....oo....owo',
@@ -129,57 +137,58 @@ const BAT_FLY_UP = rows(16, [
   'owwwoobbbboowwwo',
   'owwwwbebbebwwwwo',
   '.oowwobbbbowwoo.',
-  '...ooobmmboo....'.replace(/\.+$/, ''),
-  '.....obmmbo',
+  '...oooobmmbooo..',
+  '......obmmbo',
 ]);
 const BAT_FLY_DOWN = rows(16, [
-  '......oooo',
-  '.....obbbbo',
-  'oooo.bebbebo.oooo'.slice(0, 16),
+  'oo',
+  'obbo',
+  'obbbbo',
+  '.oooobebbeboooo.',
   'owwwobbbbbbowwwo',
-  'owwwwobbbboowwwo'.slice(0, 16),
-  '.owwwwommowwwwo.',
-  '..oowwombmoowwo.'.slice(0, 16),
-  '....oo.omo.oo...'.slice(0, 16),
+  'owwwwobbbbowwwwo',
+  '.owwwombmowwwo',
+  '..oowwombmowwoo',
+  '....oo.omo.oo',
 ]);
+const BAT_SPLAT = rows(16, ['oooooo', 'obbbbbbo', 'owmmmmwo', 'oooooooo']);
 
 export const BELLBAT_FALLBACK: FallbackSet = {
   palette: { o: OUTLINE, b: 0x7a5a8cff, w: 0x5a4070ff, m: 0xc8a850ff, e: 0xff5050ff },
   anims: {
-    hang: loop([BAT_HANG[0], BAT_HANG[0].map((l, i) => (i === 3 ? l.replace(/e/g, 'b') : l))], 3),
-    fly: loop([padTop(BAT_FLY_UP, 10), padTop(BAT_FLY_DOWN, 10)], 8),
-    die: once(
-      [padTop(BAT_FLY_DOWN, 10), padTop(rows(16, ['oooooo', 'obbbbbbo', 'owmmmmwo', 'oooooooo']), 10), padTop(rows(16, ['oooo']), 10)],
-      10,
-    ),
+    hang: loop([BAT_HANG, recolour(BAT_HANG, 'e', 'b')], 3),
+    fly: loop([BAT_FLY_UP, BAT_FLY_DOWN], 8),
+    die: once([BAT_FLY_DOWN, BAT_SPLAT, rows(16, ['oooo'])], 10),
   },
 };
 
 // ---------------------------------------------------------------------------------------------
 // Censer: a hanging incense burner on a stand. 16 wide.
 
-const CENSER_BASE = rows(16, ['oooooooooo', 'omggggggmo', 'omggggggmo', 'ooommmmooo', '...oaao', '..oaaaao', '.ooooooooo']);
-const CENSER_LID_CLOSED = rows(16, ['oo', 'ogo', 'ommmmo', 'ommggmmo', 'ogmmmmmgo', 'oooooooooo']);
-const CENSER_LID_OPEN = rows(16, ['..o.f.o', '.of.yf.fo', 'ofyfyyfyfo', 'oyyffyyyfo', 'ooooooooooo']);
-const CENSER_LID_HALF = rows(16, ['', 'of.f', 'omfyfmo', 'ommmmmmmo', 'ogmmmmmgo', 'oooooooooo']);
-const CENSER_BODY = rows(16, ['ommmmmmmmmo', 'ommgggggmmo', 'omgmmmmmgmo']);
+const CENSER_BASE = rows(16, ['oooooooooo', 'omggggggmo', 'omggggggmo', 'ooommmmooo', 'oaao', 'oaaaao', 'oooooooooo']);
+const CENSER_LID_CLOSED = rows(16, ['oo', 'oggo', 'ommmmo', 'ommggmmo', 'ogmmmmmmgo', 'oooooooooo']);
+const CENSER_LID_OPEN = rows(16, ['o...ff...o', 'of.fyyf.fo', 'ofyfyyfyfo', 'oyyffffyyo', 'oooooooooo']);
+const CENSER_LID_HALF = rows(16, ['', 'of.f', 'omfyyfmo', 'ommmmmmmmo', 'ogmmmmmmgo', 'oooooooooo']);
+const CENSER_BODY = rows(16, ['ommmmmmmmmmo', 'ommggggggmmo', 'omgmmmmmmgmo']);
+
+const CENSER_CLOSED_FRAME = [...CENSER_LID_CLOSED, ...CENSER_BODY, ...CENSER_BASE];
 
 export const CENSER_FALLBACK: FallbackSet = {
-  palette: { o: OUTLINE, m: 0x6a5a40ff, g: 0x8a7650ff, a: 0x3a3020ff, f: 0xf09030ff, y: 0xffd060ff },
+  palette: { o: OUTLINE, m: 0x6a5a40ff, g: 0x8a7650ff, h: 0xb09a68ff, a: 0x3a3020ff, f: 0xf09030ff, y: 0xffd060ff },
   anims: {
-    closed: loop([[...CENSER_LID_CLOSED, ...CENSER_BODY, ...CENSER_BASE], [...CENSER_LID_CLOSED, ...CENSER_BODY, ...CENSER_BASE].map((l, i) => (i === 2 ? l.replace(/g/g, 'm') : l))], 4),
+    closed: loop([CENSER_CLOSED_FRAME, recolour(CENSER_CLOSED_FRAME, 'g', 'h')], 4),
     opening: once(
       [
         [...CENSER_LID_HALF, ...CENSER_BODY, ...CENSER_BASE],
         [...CENSER_LID_OPEN.slice(0, 1), ...CENSER_LID_HALF.slice(1), ...CENSER_BODY, ...CENSER_BASE],
-        [...padTop(CENSER_LID_OPEN, 6), ...CENSER_BODY, ...CENSER_BASE],
+        [...padTop(CENSER_LID_OPEN, 5), ...CENSER_BODY, ...CENSER_BASE],
       ].map((f) => padTop(f, 16)),
       10,
     ),
     open: loop(
       [
-        padTop([...padTop(CENSER_LID_OPEN, 6), ...CENSER_BODY, ...CENSER_BASE], 16),
-        padTop([...padTop(recolour(CENSER_LID_OPEN, 'y', 'f'), 6), ...CENSER_BODY, ...CENSER_BASE], 16),
+        padTop([...padTop(CENSER_LID_OPEN, 5), ...CENSER_BODY, ...CENSER_BASE], 16),
+        padTop([...padTop(recolour(CENSER_LID_OPEN, 'y', 'f'), 5), ...CENSER_BODY, ...CENSER_BASE], 16),
       ],
       6,
     ),
@@ -197,28 +206,48 @@ export const CENSER_FALLBACK: FallbackSet = {
 // ---------------------------------------------------------------------------------------------
 // Spire Fiend: a winged imp. 20 wide.
 
-const FIEND_HEAD = rows(20, ['o..o', 'otootoo'.slice(0, 6), 'ottttto', 'ottetetto'.slice(0, 8), 'otttttto', '.ottdto']);
-const FIEND_BODY = (wings: 'up' | 'down' | 'fold'): string[] => {
-  if (wings === 'up') {
-    return rows(20, ['oo.otttto.oo', 'owwootttto.owwo'.replace('.', ''), 'owwwotddtowwwo', '.owwwotttowwwo', '..oowoddtowoo', '....oottoo', '....ot.to', '....oo.oo']);
-  }
-  if (wings === 'down') {
-    return rows(20, ['..oottttoo', '.owootttoowo', 'owwwotddtowwwo', 'owwwwotttowwwwo', '.oowwotddtowwoo', '...ooottoo', '....ot.to', '....oo.oo']);
-  }
-  return rows(20, ['..oottttoo', '.owwotttowwo', '.owwotddtowwo', '..owotttowo', '...oottoo', '....ot.to', '....oo.oo', '']).slice(0, 8);
-};
-const FIEND_HOVER_A = [...FIEND_HEAD, ...FIEND_BODY('up')];
-const FIEND_HOVER_B = [...FIEND_HEAD, ...FIEND_BODY('down')];
-const FIEND_PERCH = [...FIEND_HEAD, ...FIEND_BODY('fold')];
+const FIEND_HEAD = rows(20, [
+  'o........o',
+  'oto....oto',
+  'ottooootto',
+  'otetttteto',
+  'otttttttto',
+  'ottddddtto',
+  'otttttto',
+]);
+const FIEND_WINGS_UP = rows(20, [
+  'ow....otto....wo',
+  'owwoottttoowwo',
+  'owwwotddtowwwo',
+  '.owwwottttowwwo.',
+  '..oowottttowoo..',
+  'oottoo',
+  'ot..to',
+  'oo..oo',
+]);
+const FIEND_WINGS_DOWN = rows(20, [
+  'oottttoo',
+  'owwottttowwo',
+  'owwwotddtowwwo',
+  'owwwwottttowwwwo',
+  '.oowwotddtowwoo.',
+  'ooottttooo',
+  'ot..to',
+  'oo..oo',
+]);
+const FIEND_WINGS_FOLD = rows(20, ['oottttoo', 'owwottttowwo', 'owwotddtowwo', 'owottttowo', 'oottoo', 'ot..to', 'oo..oo']);
+const FIEND_HOVER_A = [...FIEND_HEAD, ...FIEND_WINGS_UP];
+const FIEND_HOVER_B = [...FIEND_HEAD, ...FIEND_WINGS_DOWN];
+const FIEND_PERCH = [...FIEND_HEAD, ...FIEND_WINGS_FOLD];
 
 export const FIEND_FALLBACK: FallbackSet = {
   palette: { o: OUTLINE, t: 0x4a8a8cff, d: 0x2e5a62ff, e: 0xffe060ff, r: 0xd05a5aff, w: 0x78b0b0ff },
   anims: {
-    perch: loop([FIEND_PERCH, FIEND_PERCH.map((l, i) => (i === 3 ? l.replace(/e/g, 't') : l))], 3),
+    perch: loop([FIEND_PERCH, recolour(FIEND_PERCH, 'e', 't')], 3),
     hover: loop([FIEND_HOVER_A, FIEND_HOVER_B], 8),
     windup: once([recolour(FIEND_HOVER_A, 'e', 'r'), recolour(FIEND_HOVER_B, 'e', 'r')], 8),
     dive: loop([recolour(FIEND_PERCH, 'e', 'r'), recolour(FIEND_PERCH, 'e', 'w')], 10),
-    die: once([FIEND_HOVER_B, padTop(FIEND_PERCH.slice(4), FIEND_PERCH.length), padTop(FIEND_PERCH.slice(10), FIEND_PERCH.length), padTop(['oooooooooooooooooooo'], FIEND_PERCH.length)], 8),
+    die: once([FIEND_HOVER_B, FIEND_PERCH.slice(4), FIEND_PERCH.slice(8), rows(20, ['oooooooooooooooo'])], 8),
   },
 };
 
@@ -358,49 +387,69 @@ export const ITEMS_FALLBACK: FallbackSet = {
     knives: item(['......oo', '.....okko', '....okko', '..o.okko', '.okoko', '.okkoo', 'ohhoo', 'ohho', '.oo']),
     flask: item(['..oooo', '..olo', '..olo', '.ollllo', 'olfffllo', 'offfffflo', 'offyffflo', 'offfffflo', '.offfflo', '..oooo']),
     sickle: item(['..oooooo', '.okkkkkko', 'okko...okko', 'oko.....oko', 'o........ok', '.........ok', '....ohh.ok', '....ohho', '....ohho', '.....oo']),
-    chicken: item(['..oooo', '.occcco', '.occeco'.replace('e', 'r'), 'oocccco', 'occcccco', 'occcccccco', 'occcccccco', '.occccco', '..oooo', '..o..o', '.oo.oo']),
+    chicken: item(['..oooo', '.occcco', '.occrco', 'oocccco', 'occcccco', 'occcccccco', 'occcccccco', '.occccco', '..oooo', '..o..o', '.oo.oo']),
   },
 };
 
 // ---------------------------------------------------------------------------------------------
 // Projectiles, always code-drawn. Each frame is the size of the projectile's body.
 
-const SICKLE_A = rows(10, ['..oooo', '.okkkko', 'okko..oko', 'oko', 'oko', 'oho', 'ohho', 'oho', '.oo', '']).map((l) => l.padEnd(10, '.').slice(0, 10));
+const SICKLE_A = [
+  '....oooo..',
+  '..okkkko..',
+  'okko..oko.',
+  '...oko....',
+  '...oko....',
+  '...oho....',
+  '...ohho...',
+  '...oho....',
+  '....oo....',
+  '..........',
+];
 const SICKLE_STEPS = [SICKLE_A, rotate(SICKLE_A), rotate(rotate(SICKLE_A)), rotate(rotate(rotate(SICKLE_A)))];
 
-const SHARD_A = rows(6, ['.oo', 'obbo', 'obmbo', 'obbo', '.oo', '']);
+const SHARD_A = ['..oo..', '.obbo.', 'obmbbo', '.obbo.', '..oo..', '......'];
 const SHARD_STEPS = [SHARD_A, rotate(SHARD_A)];
 
-const BURN_A = rows(24, [
-  '.........o..o',
-  '....o....of.o...o',
-  '...ofo..ofyfo..ofo',
-  '..offfoofyyyfoofffo',
-  '.offyfffyyyyffffyfo',
-  'offyyffyyyyyyffyyfo',
-  'offyyyyyyyyyyyyyyfo',
-  'ofyyyyyyyyyyyyyyyfo',
-  'ooffyyyyyyyyyyyffoo',
-  '.oooooooooooooooo',
-]);
-const BURN_B = rows(24, [
-  '..........o.o',
-  '.....o...ofo..o',
-  '...o.ofo.ofyo.ofo',
-  '..ofooffoofyfoofffo',
-  '.offyfffyyyyffffyfo',
-  'offyyffyyyyyyffyyfo',
-  'offyyyyyyyyyyyyyyfo',
-  'ofyyyyyyyyyyyyyyyfo',
-  'ooffyyyyyyyyyyyffoo',
-  '.oooooooooooooooo',
-]);
+const BURN_A = [
+  '..............o..o......',
+  '.......o....of.o...o....',
+  '......ofo..ofyfo..ofo...',
+  '....offfoofyyyfoofffo...',
+  '...offyfffyyyyffffyfo...',
+  '..offyyffyyyyyyffyyfo...',
+  '..offyyyyyyyyyyyyyyfo...',
+  '..ofyyyyyyyyyyyyyyyfo...',
+  '..ooffyyyyyyyyyyyffoo...',
+  '....oooooooooooooooo....',
+];
+const BURN_B = [
+  '...............o.o......',
+  '.........o...ofo..o.....',
+  '......o.ofo.ofyo.ofo....',
+  '....ofooffoofyfoofffo...',
+  '...offyfffyyyyffffyfo...',
+  '..offyyffyyyyyyffyyfo...',
+  '..offyyyyyyyyyyyyyyfo...',
+  '..ofyyyyyyyyyyyyyyyfo...',
+  '..ooffyyyyyyyyyyyffoo...',
+  '....oooooooooooooooo....',
+];
+
+const SPEAR_FLY = ['ffoooooooooooo..', 'ffhhhhhhhhhhhmmo', 'ffoooooooooooo..'];
+/** Frames of a stuck spear: the last `depth` columns (the tip) are inside the wall and hidden. */
+function hideTip(frame: string[], depth: number): string[] {
+  return frame.map((l) => l.slice(0, l.length - depth) + '.'.repeat(depth));
+}
+/** How far the tip of a stuck spear reaches into the wall (the simulation's TIP_DEPTH). */
+export const SPEAR_TIP_HIDDEN = 4;
 
 export const PROJECTILE_FALLBACK: Record<string, FallbackSet> = {
   spear: {
-    palette: { o: OUTLINE, h: 0x8a6a3aff, s: 0xc89a50ff, m: 0xe0e8f0ff, f: 0xb04040ff },
+    palette: { o: OUTLINE, h: 0x8a6a3aff, m: 0xe0e8f0ff, f: 0xb04040ff },
     anims: {
-      fly: loop([rows(16, ['ffooooooooooooo.', 'ffhhhhhhhhhhhmmo', 'ffooooooooooooo.'])], 1),
+      fly: loop([SPEAR_FLY], 1),
+      stuck: loop([hideTip(SPEAR_FLY, SPEAR_TIP_HIDDEN)], 1),
     },
   },
   knives: {
@@ -408,8 +457,8 @@ export const PROJECTILE_FALLBACK: Record<string, FallbackSet> = {
     anims: {
       fly: loop(
         [
-          rows(10, ['.ooooooo', 'hhkkkkkkw', '.ooooooo']),
-          rows(10, ['.ooooooo', 'hhkkwkkkk', '.ooooooo']),
+          ['..ooooooo.', 'hhkkkkkkw.', '..ooooooo.'],
+          ['..ooooooo.', 'hhkkwkkkk.', '..ooooooo.'],
         ],
         30,
       ),
@@ -419,7 +468,10 @@ export const PROJECTILE_FALLBACK: Record<string, FallbackSet> = {
     palette: { o: OUTLINE, l: 0xa8d0e0ff, f: 0xe08030ff, y: 0xffd060ff, g: 0xf06020ff },
     anims: {
       fly: loop(
-        [rows(6, ['.yg.', '.oo.', 'olfl', 'offf', 'olfo', '.oo.']), rows(6, ['.g.', '.oo.', 'olfl', 'offf', 'olfo', '.oo.']).map((l) => l.slice(0, 6))],
+        [
+          ['..yg..', '..oo..', '.olfl.', '.offf.', '.olfo.', '..oo..'],
+          ['...g..', '..oo..', '.olfl.', '.offf.', '.olfo.', '..oo..'],
+        ],
         10,
       ),
       burn: loop([BURN_A, BURN_B], 10),
@@ -432,7 +484,13 @@ export const PROJECTILE_FALLBACK: Record<string, FallbackSet> = {
   ember: {
     palette: { o: 0x7a2a10ff, f: 0xff7a30ff, y: 0xffd060ff },
     anims: {
-      fly: loop([rows(6, ['.o', 'ofyo', 'ofyyfo', 'ofyyfo', '.ofyo', '..o']).slice(0, 6), rows(6, ['..o', '.ofo', 'ofyyo', 'ofyyfo', 'ofyfo', '.oo'])], 10),
+      fly: loop(
+        [
+          ['...o..', '..ofo.', '.ofyfo', '.ofyfo', '..ofo.', '...o..'],
+          ['..o...', '.ofo..', 'ofyyo.', 'ofyyfo', '.ofyo.', '..oo..'],
+        ],
+        10,
+      ),
     },
   },
   shockwave: {
@@ -440,9 +498,31 @@ export const PROJECTILE_FALLBACK: Record<string, FallbackSet> = {
     anims: {
       fly: loop(
         [
-          rows(16, ['', '', '......dd', '.....dsdd', '....dsssdd', '...ddsssssd', '..dsdddsssdd', '.dsdd.ddsssd', 'dddd...ddddd', 'oooooooooooooooo']),
-          rows(16, ['', '.......d', '......dd', '....d.dsdd', '...dsdddsdd', '..ddssssssdd', '.dsddddsssdd', '.dd...dddsd', 'dd.....ddddd', 'oooooooooooooooo']),
-        ].map((f) => f.map((l) => l.slice(0, 16))),
+          [
+            '................',
+            '................',
+            '..........dd....',
+            '........dsdd....',
+            '.......dsssdd...',
+            '.....ddsssssd...',
+            '....dsdddsssdd..',
+            '...dsdd.ddsssd..',
+            '..dddd...ddddd..',
+            'oooooooooooooooo',
+          ],
+          [
+            '................',
+            '...........d....',
+            '..........dd....',
+            '.......d.dsdd...',
+            '.....dsdddsdd...',
+            '....ddssssssdd..',
+            '...dsddddsssdd..',
+            '...dd...dddsd...',
+            '..dd.....ddddd..',
+            'oooooooooooooooo',
+          ],
+        ],
         10,
       ),
     },
