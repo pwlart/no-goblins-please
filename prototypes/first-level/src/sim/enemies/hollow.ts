@@ -56,7 +56,7 @@ export function updateHollowSpawner(w: World, s: Spawner, index: number): void {
     onLadder: false,
   };
   const dir = heroCentreX(w) >= sx ? 1 : -1;
-  w.enemies.push({ kind: 'hollow', body, dir, state: 'rise', timer: HOLLOW_RISE, hp: HOLLOW_HP, spawner: index });
+  w.enemies.push({ id: w.nextId++, kind: 'hollow', body, dir, state: 'rise', timer: HOLLOW_RISE, hp: HOLLOW_HP, spawner: index });
   s.alive++;
   s.spawned++;
   emit(w, 'enemySpawn', sx, body.y + body.h, index);

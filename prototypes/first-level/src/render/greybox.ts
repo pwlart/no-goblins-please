@@ -15,6 +15,10 @@ const RUNG = 0x8a6a3aff;
 const HERO_ARMOUR = 0xc8ccd8ff;
 const HERO_BARE = 0xe8d2b0ff;
 const SPEAR = 0xd8c070ff;
+const KNIFE = 0xc0c8d8ff;
+const FLASK = 0xe08030ff;
+const FIRE = 0xf06020a0;
+const SICKLE = 0xa0b0c0ff;
 const HOLLOW = 0x6f8f6aff;
 
 /** Height of the one-way surface strip, in world pixels. */
@@ -59,7 +63,7 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
     const pb = p.body;
     const sx = toPx(pb.x);
     const sy = toPx(pb.y);
-    r.rect(sx - camX, sy - camY, toPx(pb.x + pb.w) - sx, toPx(pb.y + pb.h) - sy, SPEAR);
+    r.rect(sx - camX, sy - camY, toPx(pb.x + pb.w) - sx, toPx(pb.y + pb.h) - sy, projectileColour(p.kind, p.state));
   }
 
   for (const e of world.enemies) {
@@ -85,4 +89,11 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
     toPx(b.y + b.h) - y0,
     hero.armour ? HERO_ARMOUR : HERO_BARE,
   );
+}
+
+function projectileColour(kind: string, state: string): number {
+  if (kind === 'knives') return KNIFE;
+  if (kind === 'sickle') return SICKLE;
+  if (kind === 'flask') return state === 'burn' ? FIRE : FLASK;
+  return SPEAR;
 }

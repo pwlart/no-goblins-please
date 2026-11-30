@@ -48,6 +48,8 @@ export interface World {
   weapon: WeaponKind;
   pickups: Pickup[];
   enemies: Enemy[];
+  /** Id for the next enemy spawned. */
+  nextId: number;
   spawners: Spawner[];
   /** Indices into `level.entities` of the checkpoints touched so far. */
   checkpointsReached: number[];
@@ -74,6 +76,7 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     weapon: 'spear',
     pickups: [],
     enemies: [],
+    nextId: 1,
     spawners: createSpawners(level),
     checkpointsReached: [],
     respawn: { taken: [], weapon: 'spear', spawners: [] },
@@ -145,6 +148,7 @@ export function hashWorld(w: World): number {
   hs.add(WEAPON_KINDS.indexOf(w.weapon));
   hs.add(w.pickups.length);
   for (let i = 0; i < w.pickups.length; i++) hs.add(w.pickups[i].taken ? 1 : 0);
+  hs.add(w.nextId);
   hs.add(w.enemies.length);
   for (let i = 0; i < w.enemies.length; i++) {
     const e = w.enemies[i];
@@ -155,6 +159,7 @@ export function hashWorld(w: World): number {
     hs.add(e.timer);
     hs.add(e.hp);
     hs.add(e.spawner);
+    hs.add(e.id);
   }
   for (let i = 0; i < w.spawners.length; i++) {
     const s = w.spawners[i];
@@ -177,6 +182,8 @@ export function hashWorld(w: World): number {
     hs.add(PROJECTILE_STATES.indexOf(p.state));
     hs.add(p.timer);
     hs.add(p.owner === 'hero' ? 0 : 1);
+    hs.add(p.hits.length);
+    for (let j = 0; j < p.hits.length; j++) hs.add(p.hits[j]);
   }
 
   const h = w.hero;

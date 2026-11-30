@@ -13,6 +13,8 @@ import {
 } from './hollow';
 
 export interface Enemy {
+  /** Stable identity (from `World.nextId`); array indices change when enemies are removed. */
+  id: number;
   kind: string;
   body: Body;
   dir: 1 | -1;

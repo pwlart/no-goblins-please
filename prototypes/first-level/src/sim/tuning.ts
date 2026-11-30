@@ -28,7 +28,26 @@ export const SPEAR_H = 3;
 export const SPEAR_STUCK_TICKS = 120;
 /** Ticks between two throws. */
 export const THROW_COOLDOWN = 12;
-/** Spears of the hero that may be in flight or stuck at once. */
+/** Knives: 10x3 px, flying straight at 6 px per tick. */
+export const KNIFE_W = 10;
+export const KNIFE_H = 3;
+export const KNIFE_SPEED = 1536;
+/** Ticks between two throws of knives. */
+export const KNIFE_COOLDOWN = 8;
+/** Fire flask: 6x6 px, thrown in an arc. It burns where it lands. */
+export const FLASK_SIZE = 6;
+export const FLASK_VX = 640;
+export const FLASK_VY = -768;
+/** The fire on the ground: 24x10 px for FLASK_BURN ticks, hitting every FLASK_BURN_INTERVAL ticks. */
+export const FLASK_BURN_W = 24;
+export const FLASK_BURN_H = 10;
+export const FLASK_BURN = 60;
+export const FLASK_BURN_INTERVAL = 15;
+/** Sickle: 10x10 px, thrown in a high arc with half gravity. It pierces enemies. */
+export const SICKLE_SIZE = 10;
+export const SICKLE_VX = 512;
+export const SICKLE_VY = -1152;
+/** Projectiles of the hero (all kinds together) that may be in flight, burning or stuck at once. */
 export const MAX_HERO_PROJECTILES = 2;
 
 /** Knockback when the hero loses his armour: 1.5 px per tick away from the source, then a hop. */

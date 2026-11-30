@@ -3,9 +3,25 @@ import { emit } from './events';
 import { px } from './fixed';
 import type { Hero } from './hero';
 import { T, tileAt, type Level } from './level';
-import { overlaps, solidOverlap, TILE, type Body, type Rect } from './physics';
+import { isOneWayTile, overlaps, solidOverlap, TILE, type Body, type Rect } from './physics';
 import {
+  FLASK_BURN,
+  FLASK_BURN_H,
+  FLASK_BURN_INTERVAL,
+  FLASK_BURN_W,
+  FLASK_SIZE,
+  FLASK_VX,
+  FLASK_VY,
+  GRAVITY,
+  KNIFE_COOLDOWN,
+  KNIFE_H,
+  KNIFE_SPEED,
+  KNIFE_W,
+  MAX_FALL,
   MAX_HERO_PROJECTILES,
+  SICKLE_SIZE,
+  SICKLE_VX,
+  SICKLE_VY,
   SPEAR_H,
   SPEAR_SPEED,
   SPEAR_STUCK_TICKS,
@@ -28,6 +44,8 @@ export interface Projectile {
   /** Ticks left in the current state, where the state has a limit. */
   timer: number;
   owner: 'hero' | 'enemy';
+  /** Ids of the enemies this projectile has hit already (the sickle hits each only once). */
+  hits: number[];
 }
 
 const SPEAR_W_SUB = px(SPEAR_W);
@@ -55,8 +73,30 @@ export function throwY(h: Hero): number {
   return h.body.y + (h.state === 'crouch' ? CROUCH_CHEST : CHEST);
 }
 
-/** Throws the hero's spear if the cooldown and the limit allow it. Returns whether it was thrown. */
-export function throwSpear(w: World): boolean {
+interface Launch {
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  cooldown: number;
+}
+
+/** Size, start velocity and cooldown of what the hero throws, by weapon. */
+function launchOf(kind: WeaponKind, dir: 1 | -1): Launch {
+  switch (kind) {
+    case 'knives':
+      return { w: px(KNIFE_W), h: px(KNIFE_H), vx: dir * KNIFE_SPEED, vy: 0, cooldown: KNIFE_COOLDOWN };
+    case 'flask':
+      return { w: px(FLASK_SIZE), h: px(FLASK_SIZE), vx: dir * FLASK_VX, vy: FLASK_VY, cooldown: THROW_COOLDOWN };
+    case 'sickle':
+      return { w: px(SICKLE_SIZE), h: px(SICKLE_SIZE), vx: dir * SICKLE_VX, vy: SICKLE_VY, cooldown: THROW_COOLDOWN };
+    default:
+      return { w: SPEAR_W_SUB, h: SPEAR_H_SUB, vx: dir * SPEAR_SPEED, vy: 0, cooldown: THROW_COOLDOWN };
+  }
+}
+
+/** Throws the hero's current weapon if the cooldown and the limit allow it. Returns whether it was thrown. */
+export function throwWeapon(w: World): boolean {
   const h = w.hero;
   if (h.throwCooldown > 0) return false;
   let count = 0;
@@ -66,18 +106,19 @@ export function throwSpear(w: World): boolean {
   if (count >= MAX_HERO_PROJECTILES) return false;
 
   const b = h.body;
+  const l = launchOf(w.weapon, h.facing);
   const body: Body = {
-    x: h.facing === 1 ? b.x + b.w : b.x - SPEAR_W_SUB,
+    x: h.facing === 1 ? b.x + b.w : b.x - l.w,
     y: throwY(h),
-    w: SPEAR_W_SUB,
-    h: SPEAR_H_SUB,
-    vx: h.facing * SPEAR_SPEED,
-    vy: 0,
+    w: l.w,
+    h: l.h,
+    vx: l.vx,
+    vy: l.vy,
     onGround: false,
     onLadder: false,
   };
-  w.projectiles.push({ kind: 'spear', body, dir: h.facing, state: 'fly', timer: 0, owner: 'hero' });
-  h.throwCooldown = THROW_COOLDOWN;
+  w.projectiles.push({ kind: w.weapon, body, dir: h.facing, state: 'fly', timer: 0, owner: 'hero', hits: [] });
+  h.throwCooldown = l.cooldown;
   emit(w, 'throw', h.facing === 1 ? body.x : body.x + body.w, body.y);
   return true;
 }
@@ -87,9 +128,107 @@ export function updateProjectiles(w: World): void {
   const kept: Projectile[] = [];
   for (let i = 0; i < w.projectiles.length; i++) {
     const p = w.projectiles[i];
-    if (p.kind !== 'spear' || updateSpear(w, p)) kept.push(p);
+    let alive: boolean;
+    switch (p.kind) {
+      case 'knives':
+        alive = updateKnife(w, p);
+        break;
+      case 'flask':
+        alive = updateFlask(w, p);
+        break;
+      case 'sickle':
+        alive = updateSickle(w, p);
+        break;
+      default:
+        alive = updateSpear(w, p);
+    }
+    if (alive) kept.push(p);
   }
   w.projectiles = kept;
+}
+
+/** Overlaps a solid tile. Above the top of the map is open air here, so a high arc does not hit "the ceiling". */
+function touchesSolid(level: Level, b: Body): boolean {
+  if (b.y + b.h <= 0) return false;
+  const y = Math.max(b.y, 0);
+  return solidOverlap(level, b.x, y, b.w, b.h - (y - b.y));
+}
+
+/** Left, right or below the map (above it is allowed). */
+function leftMap(level: Level, b: Body): boolean {
+  return b.x < 0 || b.x + b.w > level.w * TILE || b.y >= level.h * TILE;
+}
+
+/** Flies straight; gone on the first wall or at the map edge. */
+function updateKnife(w: World, p: Projectile): boolean {
+  const b = p.body;
+  b.x += b.vx;
+  return !touchesSolid(w.level, b) && !outsideMap(w.level, b);
+}
+
+/** Falls with half gravity and pierces enemies; gone on any solid tile or outside the map. */
+function updateSickle(w: World, p: Projectile): boolean {
+  const b = p.body;
+  b.vy = Math.min(b.vy + ((GRAVITY / 2) | 0), MAX_FALL);
+  b.x += b.vx;
+  b.y += b.vy;
+  return !touchesSolid(w.level, b) && !leftMap(w.level, b);
+}
+
+/** In flight: an arc that turns into fire on a floor or wall. Burning: counts down. */
+function updateFlask(w: World, p: Projectile): boolean {
+  if (p.state === 'burn') return --p.timer > 0;
+  const b = p.body;
+  b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
+  b.x += b.vx;
+  if (touchesSolid(w.level, b)) {
+    b.x -= b.vx;
+    return ignite(w, p);
+  }
+  const prevBottom = b.y + b.h;
+  b.y += b.vy;
+  if (touchesSolid(w.level, b)) {
+    b.y -= b.vy;
+    if (b.vy > 0) return ignite(w, p);
+    b.vy = 0;
+  } else if (b.vy > 0 && landsOnOneWay(w.level, b, prevBottom)) {
+    return ignite(w, p);
+  }
+  return !leftMap(w.level, b);
+}
+
+/** A one-way surface whose top the flask's bottom just crossed from above. */
+function landsOnOneWay(level: Level, b: Body, prevBottom: number): boolean {
+  const bottom = b.y + b.h;
+  const first = Math.floor(b.x / TILE);
+  const last = Math.floor((b.x + b.w - 1) / TILE);
+  for (let ty = Math.floor(prevBottom / TILE); ty <= Math.floor(bottom / TILE); ty++) {
+    const top = ty * TILE;
+    if (prevBottom > top || bottom <= top) continue;
+    for (let tx = first; tx <= last; tx++) {
+      if (isOneWayTile(level, tx, ty)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Turns the flask into fire on the first solid or one-way tile below its centre.
+ * Returns false (the flask vanishes) when there is none.
+ */
+function ignite(w: World, p: Projectile): boolean {
+  const b = p.body;
+  const cx = b.x + (b.w >> 1);
+  const col = Math.floor(cx / TILE);
+  let ty = Math.max(Math.floor((b.y + b.h - 1) / TILE), 0);
+  while (ty < w.level.h && tileAt(w.level, col, ty) !== T.Solid && !isOneWayTile(w.level, col, ty)) ty++;
+  if (ty >= w.level.h) return false;
+  const bw = px(FLASK_BURN_W);
+  const bh = px(FLASK_BURN_H);
+  p.body = { x: cx - (bw >> 1), y: ty * TILE - bh, w: bw, h: bh, vx: 0, vy: 0, onGround: true, onLadder: false };
+  p.state = 'burn';
+  p.timer = FLASK_BURN;
+  return true;
 }
 
 /** Returns false when the spear is gone. */
@@ -140,23 +279,47 @@ function outsideMap(level: Level, b: Body): boolean {
   return b.x < 0 || b.y < 0 || b.x + b.w > level.w * TILE || b.y + b.h > level.h * TILE;
 }
 
-/** Flying hero spears that overlap a hittable enemy hit it and are removed. Stuck spears hit nothing. */
+/**
+ * Hero projectiles against enemies. Spears and knives are spent on the first hit, the flask bursts
+ * into fire, the sickle pierces (each enemy once, by id), burning fire hits every
+ * FLASK_BURN_INTERVAL ticks. Stuck spears hit nothing.
+ */
 export function hitEnemies(w: World): void {
   const kept: Projectile[] = [];
   for (let i = 0; i < w.projectiles.length; i++) {
     const p = w.projectiles[i];
-    let spent = false;
-    if (p.owner === 'hero' && p.state === 'fly') {
-      for (let j = 0; j < w.enemies.length && !spent; j++) {
-        const e = w.enemies[j];
-        if (enemyHittable(e) && overlaps(p.body, e.body)) {
-          enemyHitBy(w, e, p);
-          spent = true;
-        }
-      }
+    let alive = true;
+    if (p.owner === 'hero') {
+      if (p.state === 'burn') hitBurning(w, p);
+      else if (p.state === 'fly') alive = hitFlying(w, p);
     }
-    if (!spent) kept.push(p);
+    if (alive) kept.push(p);
   }
   w.projectiles = kept;
   sweepDeadEnemies(w);
+}
+
+/** Returns false when the projectile is spent. */
+function hitFlying(w: World, p: Projectile): boolean {
+  for (let j = 0; j < w.enemies.length; j++) {
+    const e = w.enemies[j];
+    if (!enemyHittable(e) || !overlaps(p.body, e.body)) continue;
+    if (p.kind === 'sickle') {
+      if (p.hits.includes(e.id)) continue;
+      p.hits.push(e.id);
+      enemyHitBy(w, e, p);
+      continue;
+    }
+    enemyHitBy(w, e, p);
+    return p.kind === 'flask' ? ignite(w, p) : false;
+  }
+  return true;
+}
+
+function hitBurning(w: World, p: Projectile): void {
+  if ((FLASK_BURN - p.timer) % FLASK_BURN_INTERVAL !== 0) return;
+  for (let j = 0; j < w.enemies.length; j++) {
+    const e = w.enemies[j];
+    if (enemyHittable(e) && overlaps(p.body, e.body)) enemyHitBy(w, e, p);
+  }
 }

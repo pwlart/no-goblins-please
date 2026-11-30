@@ -2,7 +2,7 @@ import { emit, type SimEventType } from './events';
 import { px } from './fixed';
 import { A } from './input';
 import { T, tileAt, type Level } from './level';
-import { stuckSpearPlatforms, throwSpear } from './projectiles';
+import { stuckSpearPlatforms, throwWeapon } from './projectiles';
 import { moveBody, solidOverlap, TILE, type Body, type Rect } from './physics';
 import {
   CLIMB,
@@ -98,7 +98,7 @@ export function updateHero(w: World, input: number): void {
       updateHurt(w, h);
       break;
   }
-  if ((pressed & A.Throw) !== 0 && canThrow(h.state)) throwSpear(w);
+  if ((pressed & A.Throw) !== 0 && canThrow(h.state)) throwWeapon(w);
   h.animTick = h.state === before ? h.animTick + 1 : 0;
   if (h.body.y >= w.level.h * TILE) killHero(w);
 }
