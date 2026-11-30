@@ -1,4 +1,4 @@
-import { enemyHitBy, enemyHittable, sweepDeadEnemies } from './enemies';
+import { enemyHitBy, enemyTargetable, sweepDeadEnemies } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
 import type { Hero } from './hero';
@@ -33,11 +33,15 @@ import type { World } from './world';
 export const WEAPON_KINDS = ['spear', 'knives', 'flask', 'sickle'] as const;
 export type WeaponKind = (typeof WEAPON_KINDS)[number];
 
+/** Everything that flies: the hero's weapons and the Censer's embers. */
+export const PROJECTILE_KINDS = [...WEAPON_KINDS, 'ember'] as const;
+export type ProjectileKind = (typeof PROJECTILE_KINDS)[number];
+
 export const PROJECTILE_STATES = ['fly', 'stuck', 'burn'] as const;
 export type ProjectileState = (typeof PROJECTILE_STATES)[number];
 
 export interface Projectile {
-  kind: WeaponKind;
+  kind: ProjectileKind;
   body: Body;
   dir: 1 | -1;
   state: ProjectileState;
@@ -146,6 +150,9 @@ export function updateProjectiles(w: World): void {
       case 'spear':
         alive = updateSpear(w, p);
         break;
+      case 'ember':
+        alive = updateEmber(w, p);
+        break;
       default: {
         // A new kind must be handled above; this fails the typecheck until it is.
         const unreachable: never = p.kind;
@@ -167,6 +174,15 @@ function touchesSolid(level: Level, b: Body): boolean {
 /** Left, right or below the map (above it is allowed). */
 function leftMap(level: Level, b: Body): boolean {
   return b.x < 0 || b.x + b.w > level.w * TILE || b.y >= level.h * TILE;
+}
+
+/** Falls with gravity; gone on any solid tile or outside the map (above it is open). */
+function updateEmber(w: World, p: Projectile): boolean {
+  const b = p.body;
+  b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
+  b.x += b.vx;
+  b.y += b.vy;
+  return !touchesSolid(w.level, b) && !leftMap(w.level, b);
 }
 
 /** Flies straight; gone on the first wall or at the map edge. */
@@ -313,7 +329,7 @@ export function hitEnemies(w: World): void {
 function hitFlying(w: World, p: Projectile): boolean {
   for (let j = 0; j < w.enemies.length; j++) {
     const e = w.enemies[j];
-    if (!enemyHittable(e) || !overlaps(p.body, e.body)) continue;
+    if (!enemyTargetable(e) || !overlaps(p.body, e.body)) continue;
     if (p.kind === 'sickle') {
       if (p.hits.includes(e.id)) continue;
       p.hits.push(e.id);
@@ -330,6 +346,6 @@ function hitBurning(w: World, p: Projectile): void {
   if ((FLASK_BURN - p.timer) % FLASK_BURN_INTERVAL !== 0) return;
   for (let j = 0; j < w.enemies.length; j++) {
     const e = w.enemies[j];
-    if (enemyHittable(e) && overlaps(p.body, e.body)) enemyHitBy(w, e, p);
+    if (enemyTargetable(e) && overlaps(p.body, e.body)) enemyHitBy(w, e, p);
   }
 }

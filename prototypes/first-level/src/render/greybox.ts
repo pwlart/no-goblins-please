@@ -20,6 +20,10 @@ const FLASK = 0xe08030ff;
 const FIRE = 0xf06020a0;
 const SICKLE = 0xa0b0c0ff;
 const HOLLOW = 0x6f8f6aff;
+const BELLBAT = 0x7a5a8cff;
+const CENSER_CLOSED = 0x6a5a40ff;
+const CENSER_OPEN = 0xc07a30ff;
+const EMBER = 0xff7a30ff;
 
 /** Height of the one-way surface strip, in world pixels. */
 const ONE_WAY_H = 3;
@@ -74,7 +78,7 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
     const eh = toPx(eb.y + eb.h) - ey;
     // A rising Hollow shows half its height, standing on the same feet.
     const drawH = e.state === 'rise' ? eh >> 1 : eh;
-    r.rect(ex - camX, ey + eh - drawH - camY, ew, drawH, HOLLOW);
+    r.rect(ex - camX, ey + eh - drawH - camY, ew, drawH, enemyColour(e.kind, e.state));
   }
 
   // The body's height already shrinks while crouching.
@@ -91,7 +95,14 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
   );
 }
 
+function enemyColour(kind: string, state: string): number {
+  if (kind === 'bellbat') return BELLBAT;
+  if (kind === 'censer') return state === 'closed' ? CENSER_CLOSED : CENSER_OPEN;
+  return HOLLOW;
+}
+
 function projectileColour(kind: string, state: string): number {
+  if (kind === 'ember') return EMBER;
   if (kind === 'knives') return KNIFE;
   if (kind === 'sickle') return SICKLE;
   if (kind === 'flask') return state === 'burn' ? FIRE : FLASK;

@@ -89,6 +89,8 @@ describe('the default follow-up', () => {
       timer: HOLLOW_RISE,
       hp: HOLLOW_HP,
       spawner: 0,
+      placed: -1,
+      originY: 0,
     };
     w.enemies.push(e);
     w.spawners[0].alive = 1;

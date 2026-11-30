@@ -12,7 +12,7 @@
  *   H  ladder
  *
  * Entity characters are stored as entities and their tile is empty:
- *   P player start, S checkpoint, E level end, h Hollow spawner,
+ *   P player start, S checkpoint, E level end, h Hollow spawner, v Bellbat, c Censer,
  *   A armour pickup, k knives, f fire flask, s sickle.
  * Later milestones add more letters; any other character is an entity too.
  */

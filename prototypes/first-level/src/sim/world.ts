@@ -6,13 +6,14 @@ import {
   type Pickup,
   type RespawnState,
 } from './damage';
-import { createSpawners, ENEMY_KINDS, ENEMY_STATES, enemiesTouchHero, updateEnemies, type Enemy, type Spawner } from './enemies';
+import { createPlaced, createSpawners, spawnPlaced, ENEMY_KINDS, ENEMY_STATES, enemiesTouchHero, updateEnemies, type Enemy, type PlacedEnemy, type Spawner } from './enemies';
 import type { SimEvent } from './events';
 import { Hasher } from './hash';
 import { createHero, HERO_STATES, updateHero, type Hero } from './hero';
 import type { Level } from './level';
 import type { Body } from './physics';
 import {
+  PROJECTILE_KINDS,
   PROJECTILE_STATES,
   hitEnemies,
   updateProjectiles,
@@ -51,6 +52,8 @@ export interface World {
   /** Id for the next enemy spawned. */
   nextId: number;
   spawners: Spawner[];
+  /** Enemies the level places (Bellbats, Censers), in entity order. */
+  placed: PlacedEnemy[];
   /** Indices into `level.entities` of the checkpoints touched so far. */
   checkpointsReached: number[];
   /** Level state a respawn returns to; taken at the last checkpoint (or the start). */
@@ -78,9 +81,11 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     enemies: [],
     nextId: 1,
     spawners: createSpawners(level),
+    placed: createPlaced(level),
     checkpointsReached: [],
-    respawn: { taken: [], weapon: 'spear', spawners: [] },
+    respawn: { taken: [], weapon: 'spear', spawners: [], placedKilled: [] },
   };
+  spawnPlaced(w);
   w.pickups = createPickups(w);
   w.respawn = snapshotRespawn(w);
   return w;
@@ -160,6 +165,12 @@ export function hashWorld(w: World): number {
     hs.add(e.hp);
     hs.add(e.spawner);
     hs.add(e.id);
+    hs.add(e.placed);
+    hs.add(e.originY);
+  }
+  for (let i = 0; i < w.placed.length; i++) {
+    hs.add(w.placed[i].killed ? 1 : 0);
+    hs.add(w.respawn.placedKilled[i] ? 1 : 0);
   }
   for (let i = 0; i < w.spawners.length; i++) {
     const s = w.spawners[i];
@@ -176,7 +187,7 @@ export function hashWorld(w: World): number {
   hs.add(w.projectiles.length);
   for (let i = 0; i < w.projectiles.length; i++) {
     const p = w.projectiles[i];
-    hs.add(WEAPON_KINDS.indexOf(p.kind));
+    hs.add(PROJECTILE_KINDS.indexOf(p.kind));
     addBody(hs, p.body);
     hs.add(p.dir);
     hs.add(PROJECTILE_STATES.indexOf(p.state));

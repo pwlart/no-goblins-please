@@ -79,3 +79,37 @@ export const HOLLOW_MAX_ALIVE = 1;
 export const HOLLOW_MAX_TOTAL = 3;
 /** A Hollow further than this many world pixels (horizontally) from the hero is removed. */
 export const HOLLOW_DESPAWN = 240;
+
+/** The Bellbat: 12x10 px, hangs until the hero is within BELLBAT_TRIGGER px horizontally, then swoops. */
+export const BELLBAT_W = 12;
+export const BELLBAT_H = 10;
+export const BELLBAT_HP = 1;
+export const BELLBAT_SCORE = 100;
+export const BELLBAT_TRIGGER = 128;
+/** Horizontal swoop speed: 1.5 px per tick. */
+export const BELLBAT_SPEED = 384;
+/** Vertical swing around the start height, in sub-units per unit of the sine table (24 px at +-256). */
+export const BELLBAT_SWING = 24;
+/** Ticks per step of the sine phase. */
+export const BELLBAT_PHASE_TICKS = 2;
+/** A Bellbat further than this many world pixels (horizontally) from the hero is removed. */
+export const BELLBAT_DESPAWN = 320;
+
+/** The Censer: 16x20 px. Its cycle only runs while the hero is within CENSER_RANGE px horizontally. */
+export const CENSER_W = 16;
+export const CENSER_H = 20;
+export const CENSER_HP = 3;
+export const CENSER_SCORE = 300;
+export const CENSER_RANGE = 320;
+/** Ticks in each phase of the cycle. Only `open` is vulnerable. */
+export const CENSER_CLOSED = 120;
+export const CENSER_OPENING = 20;
+export const CENSER_OPEN = 60;
+export const CENSER_CLOSING = 20;
+/** While open it lobs an ember every CENSER_EMBER_INTERVAL ticks, the first one when it opens. */
+export const CENSER_EMBER_INTERVAL = 30;
+/** Ember: 6x6 px, start speed up, aimed to land at the hero's x after EMBER_FLIGHT ticks (clamped). */
+export const EMBER_SIZE = 6;
+export const EMBER_VY = -896;
+export const EMBER_FLIGHT = 48;
+export const EMBER_MAX_VX = 768;

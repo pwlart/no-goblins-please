@@ -1,3 +1,4 @@
+import { spawnPlaced } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
 import { killHero } from './hero';
@@ -17,7 +18,8 @@ export interface Pickup {
 /**
  * What a respawn restores: the state of the level at the moment the checkpoint was reached.
  * Pickups taken before the checkpoint stay taken, all others come back. The hero keeps
- * the weapon he had at the checkpoint. Spawners return to their state and all enemies are removed.
+ * the weapon he had at the checkpoint. Spawners return to their state, spawned enemies are removed
+ * and placed enemies come back unless they were killed before the checkpoint.
  * Projectiles are always cleared.
  */
 export interface RespawnState {
@@ -25,6 +27,11 @@ export interface RespawnState {
   weapon: WeaponKind;
   /** Spawner state, in `World.spawners` order. */
   spawners: { cooldown: number; spawned: number }[];
+  /**
+   * Which placed enemies (`World.placed` order) were already killed at the checkpoint. Those stay
+   * dead; all others are recreated in their initial state with new ids.
+   */
+  placedKilled: boolean[];
 }
 
 const PICKUP_KINDS: Record<string, Pickup['kind']> = {
@@ -57,6 +64,7 @@ export function snapshotRespawn(w: World): RespawnState {
     taken: w.pickups.map((p) => p.taken),
     weapon: w.weapon,
     spawners: w.spawners.map((s) => ({ cooldown: s.cooldown, spawned: s.spawned })),
+    placedKilled: w.placed.map((p) => p.killed),
   };
 }
 
@@ -72,6 +80,8 @@ export function restoreRespawn(w: World): void {
     s.spawned = w.respawn.spawners[i].spawned;
     s.alive = 0;
   }
+  for (let i = 0; i < w.placed.length; i++) w.placed[i].killed = w.respawn.placedKilled[i];
+  spawnPlaced(w);
 }
 
 /**

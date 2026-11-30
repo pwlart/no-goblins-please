@@ -2,8 +2,10 @@ import { emit } from '../events';
 import type { Level } from '../level';
 import { overlaps, type Body } from '../physics';
 import type { Projectile } from '../projectiles';
-import { HOLLOW_COOLDOWN, HOLLOW_SCORE } from '../tuning';
+import { BELLBAT_SCORE, CENSER_SCORE, HOLLOW_COOLDOWN, HOLLOW_SCORE } from '../tuning';
 import type { World } from '../world';
+import { createBellbat, touchBellbat, updateBellbat } from './bellbat';
+import { censerVulnerable, createCenser, embersTouchHero, updateCenser } from './censer';
 import {
   hollowHarmful,
   hollowHittable,
@@ -21,8 +23,21 @@ export interface Enemy {
   state: string;
   timer: number;
   hp: number;
-  /** Index into `World.spawners`. */
+  /** Index into `World.spawners`; -1 for a placed enemy. */
   spawner: number;
+  /** Index into `World.placed` for a placed enemy, -1 for one a spawner made. */
+  placed: number;
+  /** Start height of a Bellbat, in sub-units (its swoop swings around it). */
+  originY: number;
+}
+
+/** A level entity that is an enemy from the start (Bellbat `v`, Censer `c`). */
+export interface PlacedEnemy {
+  kind: 'bellbat' | 'censer';
+  tx: number;
+  ty: number;
+  /** Killed since the last respawn; a respawn recreates every placed enemy that is not (see `RespawnState`). */
+  killed: boolean;
 }
 
 export interface Spawner {
@@ -34,8 +49,10 @@ export interface Spawner {
   alive: number;
 }
 
-export const ENEMY_KINDS = ['hollow'] as const;
-export const ENEMY_STATES = ['rise', 'walk'] as const;
+export const ENEMY_KINDS = ['hollow', 'bellbat', 'censer'] as const;
+export const ENEMY_STATES = ['rise', 'walk', 'hang', 'swoop', 'closed', 'opening', 'open', 'closing'] as const;
+
+const PLACED_KINDS: Record<string, PlacedEnemy['kind']> = { v: 'bellbat', c: 'censer' };
 
 export function createSpawners(level: Level): Spawner[] {
   const spawners: Spawner[] = [];
@@ -45,6 +62,28 @@ export function createSpawners(level: Level): Spawner[] {
     }
   }
   return spawners;
+}
+
+export function createPlaced(level: Level): PlacedEnemy[] {
+  const placed: PlacedEnemy[] = [];
+  for (const e of level.entities) {
+    const kind = PLACED_KINDS[e.kind];
+    if (kind !== undefined) placed.push({ kind, tx: e.tx, ty: e.ty, killed: false });
+  }
+  return placed;
+}
+
+/**
+ * Puts every placed enemy that is not killed into `w.enemies` in its initial state. Each gets a
+ * NEW id from `w.nextId`, so ids stay unique across respawns.
+ */
+export function spawnPlaced(w: World): void {
+  for (let i = 0; i < w.placed.length; i++) {
+    const p = w.placed[i];
+    if (p.killed) continue;
+    const id = w.nextId++;
+    w.enemies.push(p.kind === 'bellbat' ? createBellbat(id, p.tx, p.ty, i) : createCenser(id, p.tx, p.ty, i));
+  }
 }
 
 /**
@@ -59,38 +98,72 @@ export function updateEnemies(w: World): void {
   const kept: Enemy[] = [];
   for (let i = 0; i < w.enemies.length; i++) {
     const e = w.enemies[i];
-    if (i >= before || (e.kind === 'hollow' ? updateHollow(w, e) : true)) kept.push(e);
+    if (i >= before || updateEnemy(w, e)) kept.push(e);
     else removeFromSpawner(w, e);
   }
   w.enemies = kept;
 }
 
+/** Returns false when the enemy is gone. */
+function updateEnemy(w: World, e: Enemy): boolean {
+  switch (e.kind) {
+    case 'hollow':
+      return updateHollow(w, e);
+    case 'bellbat':
+      return updateBellbat(w, e);
+    case 'censer':
+      return updateCenser(w, e);
+    default:
+      return true;
+  }
+}
+
 function removeFromSpawner(w: World, e: Enemy): void {
+  if (e.spawner < 0) return;
   const s = w.spawners[e.spawner];
   s.alive--;
   s.cooldown = HOLLOW_COOLDOWN;
 }
 
+/** Can take damage now. */
 export function enemyHittable(e: Enemy): boolean {
-  return e.hp > 0 && e.kind === 'hollow' && hollowHittable(e);
+  if (e.hp <= 0) return false;
+  return e.kind === 'censer' ? censerVulnerable(e) : e.kind === 'hollow' ? hollowHittable(e) : true;
+}
+
+/** Stops a hero projectile: hittable, or a Censer that blocks the hit. */
+export function enemyTargetable(e: Enemy): boolean {
+  return e.hp > 0 && (e.kind === 'censer' || enemyHittable(e));
 }
 
 /**
  * Not hittable yet, but becomes hittable on its own within a few ticks: a Hollow still hidden while
- * it rises (at most HOLLOW_HIDDEN ticks). Long immune phases do not count.
+ * it rises (at most HOLLOW_HIDDEN ticks). Long immune phases (the Censer) do not count.
  */
 export function enemyEmerging(e: Enemy): boolean {
   return e.hp > 0 && e.kind === 'hollow' && !hollowHittable(e);
 }
 
-/** A hero projectile hits an enemy: one damage, `enemyHit` (data: hp left), and at 0 hp `enemyDie` and score. */
+const SCORES: Record<string, number> = { hollow: HOLLOW_SCORE, bellbat: BELLBAT_SCORE, censer: CENSER_SCORE };
+
+/**
+ * A hero projectile hits an enemy: one damage, `enemyHit` (data: hp left), and at 0 hp `enemyDie` and
+ * score. A Censer that is not open blocks it: `enemyHit` with data 0 and no damage.
+ */
 export function enemyHitBy(w: World, e: Enemy, _p: Projectile): void {
   const b = e.body;
+  const cx = b.x + (b.w >> 1);
+  const cy = b.y + (b.h >> 1);
+  if (e.kind === 'censer' && !censerVulnerable(e)) {
+    emit(w, 'enemyHit', cx, cy, 0);
+    return;
+  }
   e.hp--;
-  emit(w, 'enemyHit', b.x + (b.w >> 1), b.y + (b.h >> 1), Math.max(e.hp, 0));
+  emit(w, 'enemyHit', cx, cy, Math.max(e.hp, 0));
   if (e.hp > 0) return;
-  w.score += HOLLOW_SCORE;
-  emit(w, 'enemyDie', b.x + (b.w >> 1), b.y + (b.h >> 1));
+  w.score += SCORES[e.kind] ?? 0;
+  emit(w, 'enemyDie', cx, cy);
+  if (e.placed >= 0) w.placed[e.placed].killed = true;
   removeFromSpawner(w, e);
 }
 
@@ -99,10 +172,13 @@ export function sweepDeadEnemies(w: World): void {
   w.enemies = w.enemies.filter((e) => e.hp > 0);
 }
 
-/** Harmful enemies that overlap the hero hurt him. */
+/** Harmful enemies that overlap the hero hurt him, and so do embers. */
 export function enemiesTouchHero(w: World): void {
   for (let i = 0; i < w.enemies.length && w.mode === 'play'; i++) {
     const e = w.enemies[i];
-    if (e.kind === 'hollow' && hollowHarmful(e) && overlaps(w.hero.body, e.body)) touchHollow(w, e);
+    if (!overlaps(w.hero.body, e.body)) continue;
+    if (e.kind === 'hollow' && hollowHarmful(e)) touchHollow(w, e);
+    else if (e.kind === 'bellbat') touchBellbat(w, e);
   }
+  embersTouchHero(w);
 }

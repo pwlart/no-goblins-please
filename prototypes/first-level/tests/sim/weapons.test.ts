@@ -67,6 +67,8 @@ function addEnemy(w: World, xPx: number, hp = 10, hPx = 28): Enemy {
     timer: 0,
     hp,
     spawner: 0,
+    placed: -1,
+    originY: 0,
   };
   w.enemies.push(e);
   return e;
