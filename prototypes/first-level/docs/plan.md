@@ -1003,17 +1003,203 @@ Every sprite must also work without its PNG: a code-drawn fallback is used whene
 
 - [ ] All tests green. Update `CHANGELOG.md` with version `0.4.0` (art and look).
 
-## Milestones 5 and 6 (outline; detailed tasks are appended when reached)
+## Milestone 5: Sound
 
-- **M5 Sound:**
-  - synthesizer (browser and Node) reading MAM's rack layout
-  - effect recipes for every event, ambience
-  - music for title, monastery, storm, boss, game over and victory
-  - MAM override by file name; WAV export tool; event-to-sound coverage test
-- **M6 Polish and acceptance:**
-  - options screen (grid, jump mode, quality, volume, controls); automatic quality choice
-  - measuring tool on both GPUs; title scene and credits
-  - fresh visual review against the concept images
-  - README with stills, `ASSETS.md` complete, changelog, version 1.0.0 of the prototype
-  - overview line in `prototypes/README.md`
-  - push, CI green or documented as blocked, pull request
+**Sound rules for the whole milestone:**
+- One synthesizer, written in plain TypeScript, renders samples into `Float32Array`s. The game plays the rendered buffers through Web Audio `AudioBuffer`s. Tests and the WAV export run the same code in Node. That way Node, every browser and the exported files sound identical, and sound is testable.
+- Recipes use MAM's rack layout (`kind: "rack"`, `nodes`, `mixer`, `commands`), as in `audio/landing.json`.
+- The simulation never waits for audio. With no audio device, or before the first user input unlocks audio, every call is a no-op.
+
+### Task 31: Synthesizer core
+
+**Files:**
+- Create: `src/audio/synth/` (`nodes.ts`, `rack.ts`, `render.ts`, `wav.ts`), `tools/export-wav.ts`
+- Modify: `package.json` (script `wav`)
+- Test: `tests/audio/synth.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `renderRack(rack: Rack, opts: { sampleRate: number; durationMs: number; seed?: number }): { left: Float32Array; right: Float32Array }`. Deterministic per seed. Noise uses its own xorshift.
+  - **Node types:**
+    - `kick`: MAM's parameter names `f0`, `fend`, `pitchDecayMs`, `ampDecayMs`, `gain`
+    - `ngp-osc`: `wave` sine, square, saw, triangle or noise; `freq`, `freqEnd`, `sweepMs`, `duty`, `gain`
+    - `ngp-env`: `attackMs`, `decayMs`, `sustain`, `releaseMs`, `holdMs`, applied to its `input` node
+    - `ngp-filter`: `mode` lp, hp or bp; `cutoff`, `cutoffEnd`, `sweepMs`, `q`
+    - `ngp-dist`: `drive`
+    - `ngp-delay`: `ms`, `feedback`, `mix`
+    - `ngp-reverb`: a small Schroeder or Freeverb style, `size`, `damp`, `mix`
+    - `ngp-pan`: `pan`
+    - Mixer inputs with `gainPercent`, `masterPercent`
+    - Commands `Trigger` and `Release` at `sampleTime`
+  - `encodeWav(left, right, sampleRate, bits: 16): Uint8Array`
+  - `npm run wav -- <recipe.json> <out.wav>`
+- [ ] Tests:
+  - `audio/landing.json` renders a pitch drop: the zero-crossing rate falls over the first 30 ms, the peak is in [0.2, 0.6], and the last 10 ms are silent
+  - every node type renders finite samples in [-1, 1] after the master
+  - same seed gives identical samples, a different seed gives different noise
+  - the WAV header is correct (RIFF, sizes, 16-bit stereo)
+- [ ] Commit: `Add a small synthesizer that reads MAM's rack layout`.
+
+### Task 32: Sound effects
+
+**Files:**
+- Create: `audio-src/sfx/*.json` (inside the prototype), `src/audio/sfx.ts`, `src/audio/table.ts`, `src/audio/player.ts`
+- Test: `tests/audio/sfx.test.ts`
+
+**Interfaces:**
+- Produces: `SOUND_TABLE: Record<SimEventType, string | null>`, mapping every simulation event to a sound id. `null` only where silence is intended, documented per entry.
+- **Sound ids, at least:**
+
+  | Group | Ids |
+  |---|---|
+  | Hero | `jump`, `land` (from `audio/landing.json`), `throw-spear`, `throw-knife`, `throw-flask`, `throw-sickle`, `spear-stick`, `hit`, `armour-break`, `death` |
+  | Enemies | `enemy-spawn`, `enemy-hit`, `enemy-block`, `enemy-die`, `bellbat-swoop`, `censer-open`, `ember`, `fiend-dive` |
+  | Pickups and flow | `pickup-weapon`, `pickup-armour`, `pickup-chicken` (a squeak, the easter egg), `checkpoint` |
+  | Boss | `boss-intro-thunder`, `boss-intro-bell`, `boss-intro-roar`, `boss-slam`, `boss-hit`, `boss-block`, `boss-die` |
+  | Menu | `ui-select`, `ui-confirm` |
+
+- `SfxPlayer`:
+  - renders all recipes at start-up into `AudioBuffer`s, within 300 ms total
+  - plays sounds for a tick's events, with small render-side pitch variation
+  - at most 3 voices per id
+  - if `assets/audio/mam/<id>.wav` exists it plays that instead (loaded through the asset glob)
+  - `isPlaceholder(id)`: true unless the sound is a MAM render
+- [ ] Tests:
+  - every `SimEventType` has a table entry (a compile-time exhaustive map), and every non-null id has a recipe or a MAM file
+  - every recipe renders without error, with a peak between 0.05 and 0.95
+  - a MAM file overrides its recipe
+- [ ] Commit: `Give every game event a sound`.
+
+### Task 33: Music
+
+**Files:**
+- Create: `src/audio/music/` (`score.ts` with the format and sequencer, `tracks/*.ts` with six tracks, `worker.ts` for rendering in a Web Worker), `src/audio/music-player.ts`
+- Test: `tests/audio/music.test.ts`
+
+**Interfaces:**
+- Produces:
+  - **Score format:**
+    - `{ bpm, stepsPerBeat, instruments: Record<string, VoicePreset>, patterns: Record<string, Note[][]>, order: string[], loopFrom: number }`
+    - `Note`: `{ step, len, midi, vel }`
+  - `renderScore(score, sampleRate): stereo buffers`
+  - **Tracks:** our own compositions in a gothic mood (organ, choir pad, bells, low drums, an 8-bit edge)
+
+    | Track | Length | Character |
+    |---|---|---|
+    | `title` | 30-45 s loop | slow, bells |
+    | `monastery` | 60-90 s loop | tense, steady |
+    | `storm` | 60-90 s loop | faster, driving drums |
+    | `boss` | 45-60 s loop | urgent, heavy |
+    | `gameover` | 4 s sting | |
+    | `victory` | 8 s plus a credits loop | |
+  - Rendered in a Web Worker (inline worker so the single-file build works) during the title screen. A track that is not ready yet starts when it is.
+  - `MusicPlayer`:
+    - crossfades by screen and zone: title → monastery → storm (at the `cliff` zone) → boss (at `bossIntro` data 2) → victory
+    - ducks −9 dB during the boss intro
+    - restarts the level track after a respawn
+- [ ] Tests:
+  - every track renders, loops without a click (sample continuity at the loop point within a threshold)
+  - each track's length is in its range
+  - the score sequencer places notes at exact sample offsets
+- [ ] Commit: `Compose and play music for every part of the game`.
+
+### Task 34: Ambience and mix
+
+**Files:**
+- Create: `src/audio/ambience.ts`, `src/audio/mixer.ts`
+- Modify: `src/main.ts`
+
+**Interfaces:**
+- Produces:
+  - **Ambience:**
+    - wind (all zones, stronger at the cliff and bridge)
+    - rain (from the `rain` column)
+    - thunder synchronised with render-side lightning
+    - a distant bell every 20-40 s in the monastery
+  - **Mixer:** buses master, music, sfx and ambience, with volume settings 0-10
+  - **Start-up:** audio starts on the first key or pad press (browser autoplay rules) and resumes on focus
+  - **Silence:** `?mute` or no audio device means silence without errors. Lab mode is muted.
+- [ ] Test: e2e — the page with `?mute` has no console errors, and the audio graph is created after a key press (checked through a debug flag on `window`).
+- [ ] Commit: `Add ambience and a mixer with volume buses`.
+
+### Milestone 5 review
+
+- [ ] All tests green. Export every sound effect and the first 20 s of each track to `build/audio/` with `npm run wav`. A fresh reviewer listens by reading the waveforms (peak, length, spectrum summary) and checks the coverage table. Update `CHANGELOG.md` with version `0.5.0` (sound and music).
+
+## Milestone 6: Polish and acceptance
+
+### Task 35: Options, title scene, ending and credits
+
+**Files:**
+- Create: `src/app/options.ts`, `src/render/title.ts`, `src/render/ending.ts`
+- Modify: `src/app/flow.ts`, `src/main.ts`
+
+**Interfaces:**
+- Produces:
+  - **Options:** `{ grid: 320 | 640; jumpMode: 'fixed' | 'air'; quality: 'auto' | 'high' | 'standard' | 'low'; music: 0-10; sfx: 0-10 }`
+    - stored in `localStorage` under `ngp.options.v1`, with defaults on any parse error
+    - an options screen reached from the title, with keyboard and pad navigation
+    - a controls page
+  - **Title:**
+    - the monastery scene with light and fog, the camera slowly drifting
+    - the logo "NO GOBLINS PLEASE" in a larger pixel font made from the 5×7 glyphs at 2× with a shadow
+    - "Press jump" blinking, and the version number in a corner
+  - **Ending:**
+    - after the boss: "It was all an illusion. Start again." held for 4 s
+    - then credits roll anyway, with team, tools (TypeScript, WebGL2, OpenAI image generation via the Codex CLI, Claude Code) and "Assets: see ASSETS.md"
+    - then back to the title
+  - **Game over:** gameover and ending ignore input for the first 45 ticks (fixes the mashing finding).
+- [ ] Tests:
+  - options round trip, and the defaults on corrupt storage
+  - flow transitions with the input lock
+  - e2e: an options change of `grid` changes the pixel-layer size
+- [ ] Commit: `Add options, the title scene, the ending and credits`.
+
+### Task 36: Performance measurement and tuning
+
+**Files:**
+- Create: `tools/measure.ts`
+- Modify: `package.json` (script `measure`)
+
+**Interfaces:**
+- Produces: `npm run measure`
+  - starts `vite preview`
+  - opens a headed Chromium on this machine
+  - plays `replays/full-run.json` in real time through a lab real-time mode (`?lab&realtime`: the lab feeds the replay inputs to the normal fixed loop)
+  - records `requestAnimationFrame` deltas, for each combination:
+    - canvas sizes 1920×1080 and 3840×2160 (the window sized to it, or `deviceScaleFactor` 2 at 1920×1080)
+    - qualities high, standard and low
+  - writes `build/measure/report.json` and a Markdown table: p50, p95, p99, frames over 16.7 ms, the GPU string from `WEBGL_debug_renderer_info`
+  - documents how to run it on the dedicated GPU (Chromium flags, or the Windows graphics setting for the browser)
+- [ ] Run it. If the acceptance targets are missed (p95 ≤ 16.7 ms at 1080p Standard on the integrated GPU, and at a 4K canvas High on the dedicated GPU), profile and fix the heaviest pass, then re-run. Record the final table in the README. If a target stays out of reach, record it as a known gap (stop rule).
+- [ ] Commit: `Measure frame times and tune the render passes`.
+
+### Task 37: Documentation and asset table
+
+**Files:**
+- Modify: `README.md`, `ASSETS.md`, `CHANGELOG.md`, `../README.md` (overview line), `package.json` (version 1.0.0)
+
+**Interfaces:**
+- **README:**
+  - what the prototype is, with 4 stills
+  - how to play: single file, `npm run dev`, controls for keyboard and gamepad, options
+  - how to test: unit, e2e, bot, look, measure, wav
+  - architecture in 10 lines
+  - the measured frame-time table
+  - known gaps, honest and complete
+  - a pointer to design.md and plan.md
+- **ASSETS.md:**
+  - every file under `assets/` and every generated sound and music track
+  - source (OpenAI image generation via Codex CLI with date and prompt file, or "code, this repository"), licence (MIT as far as we hold rights, with the AI note from `docs/concept/README.md`), status (placeholder or final)
+- **CHANGELOG:** `1.0.0`
+- **Overview line** in `prototypes/README.md`
+- [ ] A test checks that every file under `assets/` appears in `ASSETS.md`.
+- [ ] Commit: `Document the prototype, its assets and its known gaps`.
+
+### Task 38: Final review, push and pull request
+
+- [ ] Run the whole suite: typecheck, unit, e2e in three browsers, the bot full run, look, measure.
+- [ ] Final whole-branch review (subagent-driven-development `references/final-review.md`), on the most capable model, with the deferred minor findings from the ledger. Fix wave as that reference describes.
+- [ ] Check acceptance criteria 1 to 9 of design.md one by one. Write the result into the pull request body.
+- [ ] Push the branch `prototypes/first-level` and open a pull request against `main`. Body sections "Intent and API", "Verification" and "Human feedback" (Matthias' proposed template), the acceptance table, the known gaps, and the image budget used. Wait for CI. If GitHub refuses the workflow file or Actions is off, say so in the PR for Matthias.
+- [ ] Do not merge. Justin decides.
