@@ -120,6 +120,18 @@ function endDying(w: World): void {
   }
 }
 
+/**
+ * "Just one more try": back to `play` with a full set of lives, at the last checkpoint with armour.
+ * Score and the checkpoints reached stay.
+ */
+export function continueGame(w: World): void {
+  w.lives = START_LIVES;
+  w.hero = createHero(w.level, w.checkpoint.tx, w.checkpoint.ty);
+  restoreRespawn(w);
+  w.mode = 'play';
+  w.modeTimer = 0;
+}
+
 export function hashWorld(w: World): number {
   const hs = new Hasher();
   hs.add(w.tick);
