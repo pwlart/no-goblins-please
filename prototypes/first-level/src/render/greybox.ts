@@ -48,16 +48,17 @@ const ONE_WAY_H = 3;
  * world's view top left. Everything else is in world pixels and drawn `density` times larger.
  * One-way surfaces include the top tile of each ladder, as in the physics. Tiles come from the
  * world's own copy, so closed arena gates show as solid. `parts` leaves the hero box and the boxes
- * of pickups, boss, projectiles and enemies out when the sprite path draws them.
+ * of pickups, boss, projectiles and enemies out when the sprite path draws them; `backdrop: false`
+ * leaves the flat backdrop out when a sky is drawn first.
  */
 export function drawGreybox(
   layerRenderer: Renderer,
   world: World,
   layerCamX: number,
   layerCamY: number,
-  parts: { hero?: boolean; entities?: boolean } = {},
+  parts: { hero?: boolean; entities?: boolean; backdrop?: boolean } = {},
 ): void {
-  const { hero: withHero = true, entities: withEntities = true } = parts;
+  const { hero: withHero = true, entities: withEntities = true, backdrop = true } = parts;
   const r = scaledView(layerRenderer);
   // The camera in world pixels, a multiple of 1 / density.
   const camX = layerCamX / layerRenderer.density;
@@ -66,7 +67,7 @@ export function drawGreybox(
   // The layer is one pixel larger than the grid in each direction.
   const layerW = r.grid.w + 1;
   const layerH = r.grid.h + 1;
-  r.rect(0, 0, layerW, layerH, BACKDROP);
+  if (backdrop) r.rect(0, 0, layerW, layerH, BACKDROP);
 
   const tx0 = Math.max(0, Math.floor(camX / TILE_PX));
   const ty0 = Math.max(0, Math.floor(camY / TILE_PX));

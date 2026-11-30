@@ -6,6 +6,7 @@ import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../ren
 import { drawWorld } from '../render/world-draw';
 import { drawUi } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
+import { drawParallax } from '../render/parallax';
 import { frameRect } from '../render/sprites';
 import { decodeInputs, runReplay, type Replay } from '../replay/replay';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
@@ -31,6 +32,11 @@ export interface Lab {
   playReplay(ticks?: number): number[];
   /** Draws the current state immediately. */
   render(): void;
+  /**
+   * Draws on a black layer with the camera at (x, y) world pixels: `far` only the far parallax layer,
+   * `all` the whole world. Presents it.
+   */
+  renderAt(x: number, y: number, what: 'far' | 'all'): void;
   /** The world pixel layer, top-down RGBA bytes. */
   pixels(): { w: number; h: number; data: number[] };
   /** The UI layer (HUD and texts), top-down RGBA bytes; transparent where nothing was drawn. */
@@ -134,6 +140,14 @@ export function createLab(cfg: LabConfig): Lab {
       r.endPixels();
       drawUi(scaledView(r), world, 'play', 0);
       r.present(fx, fy);
+    },
+    renderAt(x, y, what) {
+      const { ix, iy } = layerCamera(x, y, r.density);
+      r.beginPixels();
+      if (what === 'far') drawParallax(r, cfg.assets, 0, ix / r.density, iy / r.density, world.map.h, ['far']);
+      else drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities });
+      r.endPixels();
+      r.present(0, 0);
     },
     pixels() {
       return { w: r.grid.w + 1, h: r.grid.h + 1, data: Array.from(r.readPixels()) };

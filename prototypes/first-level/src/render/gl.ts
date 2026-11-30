@@ -48,7 +48,7 @@ export interface Renderer {
   /**
    * Queues the sheet region `sx, sy, sw, sh` at whole pixel position `dx, dy` (rounded), top left,
    * mirrored when `flipX`. Drawn in call order together with `rect`, batched per texture.
-   * `tint` (0xRRGGBBAA, default white) multiplies the colour channels; `flash` draws the opaque
+   * `tint` (0xRRGGBBAA, default white) multiplies the colour channels and the alpha; `flash` draws the opaque
    * pixels of the sprite solid white instead. `scale` (whole, default 1) enlarges it with
    * NEAREST sampling, for art that only exists at the lower density.
    */
@@ -423,7 +423,7 @@ void main() {
   // Fetch by whole texel: at a pixel centre the interpolated coordinate is the texel plus one half.
   vec4 c = texelFetch(u_tex, ivec2(floor(v_texel)), 0);
   if (v_flash > 0.5) c.rgb = vec3(1.0);
-  o_color = vec4(c.rgb * v_tint.rgb, c.a);
+  o_color = vec4(c.rgb * v_tint.rgb, c.a * v_tint.a);
 }`;
 
 const MAX_SPRITES = 1024;

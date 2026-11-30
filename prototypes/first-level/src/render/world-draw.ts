@@ -6,6 +6,8 @@ import { drawBoss, drawCorpses, drawEnemies, drawPickups, drawProjectiles } from
 import { createEntityAnim, type EntityAnimState } from './entity-anim';
 import { drawGreybox } from './greybox';
 import { heroSpriteOrigin, type HeroAnimState } from './hero-anim';
+import { drawParallax, zoneBlend } from './parallax';
+import { drawSky } from './sky';
 import { scaledView } from './view';
 import { toPx } from '../sim/fixed';
 import type { World } from '../sim/world';
@@ -37,7 +39,13 @@ export function drawWorld(
     drawGreybox(r, world, camX, camY);
     return;
   }
-  drawGreybox(r, world, camX, camY, { hero: false, entities: false });
+  // Sky and parallax first; the near layers stay behind the playfield too.
+  const wx = camX / r.density;
+  const wy = camY / r.density;
+  const storm = zoneBlend(world.level, wx, r.view.w);
+  drawSky(r, storm, wx, world.tick);
+  drawParallax(r, assets, storm, wx, wy, world.map.h);
+  drawGreybox(r, world, camX, camY, { hero: false, entities: false, backdrop: false });
   const st = opts.entities ?? NO_ENTITIES;
   drawPickups(r, world, assets, camX, camY);
   drawBoss(r, world, assets, st, camX, camY);
