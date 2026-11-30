@@ -22,6 +22,8 @@
 - **Simulation rules** (everything under `src/sim/`, `src/replay/`, `src/bot/`): no DOM, no `Math.random`, no `Date`, no `performance.now`, no `Math.sin`, `Math.cos`, `Math.pow`, `Math.atan2` or other non-exact float functions. Positions and velocities are integers in sub-units: `SUB = 256` sub-units per world pixel. Use `| 0` or `Math.trunc` where division could produce fractions. Iterate arrays in index order, never over `Set` or `Map` insertion-dependent order mixed with deletion.
 - 60 ticks per second. Tiles are 16×16 world pixels. Default pixel grid 320×180, option 640×360.
 - The simulation never reads the renderer, the audio or the clock. The renderer never writes simulation state.
+- Every task that adds state to `World` also initialises it in `createWorld` and includes it in `hashWorld`.
+- Level files reach the browser through `import.meta.glob('/levels/*.txt', { query: '?raw', import: 'default', eager: true })`, so the single-file build contains them. Node code reads them with `fs`.
 
 ## Review Focus
 
@@ -149,12 +151,14 @@
   |---|---|---|
   | `WALK` | `320` | 1.25 px per tick |
   | `GRAVITY` | `64` | |
-  | `JUMP_VY` | `-1144` | apex about 40 px, about 36 ticks of air time |
+  | `JUMP_VY` | `-1176` | apex 39.9 px, about 36 ticks of air time, with the integration order below |
   | `MAX_FALL` | `1536` | |
   | `CLIMB` | `256` | |
   | `HERO_W` | `12` | world px |
   | `HERO_H` | `32` | world px |
   | `HERO_CROUCH_H` | `20` | world px |
+
+  Integration order per tick: first `vy = min(vy + GRAVITY, MAX_FALL)`, then move by `vx` and `vy`. With `JUMP_VY = -1176`, the hero rises for 18 ticks to 10224 sub-units (39.9 px).
 - [ ] **Step 2:** Write `tests/sim/hero.test.ts`, using `levels/test-room.txt` or inline maps:
   - standing still for 60 ticks keeps the hero in place on the floor
   - holding Right for 60 ticks moves him exactly `60 * WALK` sub-units, unless a wall blocks
@@ -333,7 +337,7 @@
     - `ubuntu-latest`, needs `test`
     - `npx playwright install --with-deps chromium firefox webkit`, then `npm run e2e` with `CI=1`
     - uploads `playwright-report` as an artifact on failure
-- [ ] **Step 2:** Write `e2e/single-file.spec.ts`. It opens `dist-single/no-goblins-please-first-level.html` through a `file://` URL with `?lab`, steps 60 ticks and expects no console errors and a numeric hash. Run `npm run build:single && npm run e2e`. Expected: PASS.
+- [ ] **Step 2:** Change the `webServer` command in `playwright.config.ts` to `npm run build && npm run build:single && npx vite preview --port 4173 --strictPort`, so both builds exist before any e2e test. Write `e2e/single-file.spec.ts`. It opens `dist-single/no-goblins-please-first-level.html` through a `file://` URL with `?lab`, steps 60 ticks and expects no console errors and a numeric hash. Run `npm run e2e`. Expected: PASS.
 - [ ] **Step 3:** The README documents all scripts and how to open the single file.
 - [ ] **Step 4:** Commit: `Add CI for Windows, macOS and Linux and a single-file build test`.
 
@@ -424,9 +428,11 @@
     - at most 1 alive per spawner, 3 in total per spawner, `HOLLOW_COOLDOWN = 120`
     - despawn more than 240 px from the hero
     - walking off a ledge makes it fall; it dies below the map
+  - `createWorld` builds `spawners` from the level, `hashWorld` includes `enemies` and `spawners`, and a respawn after death restores spawners to their state when the checkpoint was reached (Task 11's rule for pickups, extended to spawners)
 
 - [ ] **Step 1:** Write tests:
   - no spawn while the hero is out of range
+  - after the hero dies and respawns, spawners behind the checkpoint are back to their checkpoint state and no enemies from before the death remain
   - a spawn within the delay window once in range, with an `enemySpawn` event
   - touching a rising Hollow in the first 20 ticks does no harm, touching it afterwards calls `hurtHero`
   - a spear kills it, emits `enemyHit` and `enemyDie`, adds 100 score and removes the spear
@@ -475,6 +481,7 @@
   - `drawText(r: Renderer, text: string, x: number, y: number, rgba: number): void`
   - `textWidth(text: string): number`: 6 px per glyph minus 1
   - `drawHud(r: Renderer, w: World): void`: top left shows the armour icon (filled or empty) and the weapon name; top right shows lives as small icons and the score as 6 digits
+  - `continueGame(w: World): void` in `src/sim/world.ts`: sets lives to 3, `mode` to `play`, and respawns at the checkpoint with armour. This is what "Just one more try" calls.
   - `type Screen = 'title' | 'play' | 'pause' | 'gameover' | 'ending'`, `nextScreen(screen: Screen, w: World | null, pressed: number): Screen`, a pure transition function: title → play on Jump or Throw; play ↔ pause on Pause; play → gameover when `w.mode === 'gameover'`; play → ending on `won`; gameover → play ("Just one more try"); ending → title
 - [ ] **Step 1:** Write tests:
   - **font:**
