@@ -57,6 +57,8 @@ export const KNOCKBACK_VY = -640;
 export const INVULN_TICKS = 90;
 /** Edge length of the square pickup boxes, in world pixels. */
 export const PICKUP_SIZE = 12;
+/** Score for the rubber chicken. */
+export const CHICKEN_SCORE = 1;
 
 /** The Hollow: a spawner wakes when the hero is within this many world pixels horizontally. */
 export const HOLLOW_RANGE = 160;

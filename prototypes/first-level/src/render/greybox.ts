@@ -1,6 +1,7 @@
-import { toPx } from '../sim/fixed';
+import { px, toPx } from '../sim/fixed';
 import { T } from '../sim/level';
 import { isOneWayTile, TILE } from '../sim/physics';
+import { PICKUP_SIZE } from '../sim/tuning';
 import type { World } from '../sim/world';
 import type { Renderer } from './gl';
 
@@ -27,6 +28,10 @@ const FLASH = 0xffffffff;
 const CENSER_CLOSED = 0x6a5a40ff;
 const CENSER_OPEN = 0xc07a30ff;
 const EMBER = 0xff7a30ff;
+const PICKUP = 0xf0d060ff;
+const CHICKEN = 0xf0e040ff;
+
+const PICKUP_SIZE_SUB = px(PICKUP_SIZE);
 
 /** Height of the one-way surface strip, in world pixels. */
 const ONE_WAY_H = 3;
@@ -64,6 +69,12 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
       }
       if (isOneWayTile(level, tx, ty)) r.rect(x, y, TILE_PX, ONE_WAY_H, ONE_WAY);
     }
+  }
+
+  for (const p of world.pickups) {
+    if (p.taken) continue;
+    const size = toPx(PICKUP_SIZE_SUB);
+    r.rect(toPx(p.x) - camX, toPx(p.y) - camY, size, size, p.kind === 'chicken' ? CHICKEN : PICKUP);
   }
 
   for (const p of world.projectiles) {

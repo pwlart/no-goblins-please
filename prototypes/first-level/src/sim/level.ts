@@ -13,7 +13,9 @@
  *
  * Entity characters are stored as entities and their tile is empty:
  *   P player start, S checkpoint, E level end, h Hollow spawner, v Bellbat, c Censer, F Spire Fiend,
- *   A armour pickup, k knives, f fire flask, s sickle.
+ *   A armour pickup, k knives, f fire flask, s sickle, R rubber chicken.
+ *
+ * Optional header keys: `zones: name:startTx, ...` and `rain: tile column`.
  * Later milestones add more letters; any other character is an entity too.
  */
 
@@ -76,4 +78,42 @@ export function tileAt(level: Level, tx: number, ty: number): number {
   if (tx < 0 || tx >= level.w || ty < 0) return T.Solid;
   if (ty >= level.h) return T.Empty;
   return level.tiles[ty * level.w + tx];
+}
+
+interface Zone {
+  name: string;
+  start: number;
+}
+
+const DEFAULT_ZONE = 'gate';
+
+/** Parses the `zones` header, sorted by start. Malformed entries are skipped. */
+function parseZones(level: Level): Zone[] {
+  const zones: Zone[] = [];
+  for (const part of (level.meta.zones ?? '').split(',')) {
+    const colon = part.lastIndexOf(':');
+    if (colon < 0) continue;
+    const name = part.slice(0, colon).trim();
+    const start = Number(part.slice(colon + 1).trim());
+    if (name === '' || !Number.isInteger(start)) continue;
+    zones.push({ name, start });
+  }
+  zones.sort((a, b) => a.start - b.start);
+  return zones;
+}
+
+/** The zone at tile column `tx`: the last one starting at or before it, else the first. Default `gate`. */
+export function zoneAt(level: Level, tx: number): string {
+  const zones = parseZones(level);
+  if (zones.length === 0) return DEFAULT_ZONE;
+  let name = zones[0].name;
+  for (const z of zones) if (z.start <= tx) name = z.name;
+  return name;
+}
+
+/** Tile column where rain starts, or null for a dry level. */
+export function rainStart(level: Level): number | null {
+  const v = level.meta.rain;
+  if (v === undefined || !/^-?\d+$/.test(v)) return null;
+  return Number(v);
 }

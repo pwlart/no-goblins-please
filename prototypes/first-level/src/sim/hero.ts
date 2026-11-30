@@ -2,7 +2,9 @@ import { emit, type SimEventType } from './events';
 import { px } from './fixed';
 import { A } from './input';
 import { T, tileAt, type Level } from './level';
+import { DEATH_LINES } from './lines';
 import { stuckSpearPlatforms, throwWeapon } from './projectiles';
+import { nextInt } from './rng';
 import { moveBody, solidOverlap, TILE, type Body, type Rect } from './physics';
 import {
   CLIMB,
@@ -117,6 +119,10 @@ export function killHero(w: World): void {
   w.mode = 'dying';
   w.modeTimer = DEATH_TICKS;
   heroEvent(w, 'death');
+  // Never the same line twice in a row.
+  let line = nextInt(w.rng, DEATH_LINES.length);
+  if (line === w.deathLine) line = (line + 1) % DEATH_LINES.length;
+  w.deathLine = line;
 }
 
 function updateGround(w: World, h: Hero, input: number, pressed: number): void {

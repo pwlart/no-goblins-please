@@ -4,11 +4,11 @@ import { px } from './fixed';
 import { killHero } from './hero';
 import { overlaps, TILE, type Rect } from './physics';
 import type { WeaponKind } from './projectiles';
-import { INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE } from './tuning';
+import { CHICKEN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE } from './tuning';
 import type { World } from './world';
 
 export interface Pickup {
-  kind: 'armour' | WeaponKind;
+  kind: 'armour' | 'chicken' | WeaponKind;
   /** Top left of the 12x12 px box, in sub-units. */
   x: number;
   y: number;
@@ -39,6 +39,7 @@ const PICKUP_KINDS: Record<string, Pickup['kind']> = {
   k: 'knives',
   f: 'flask',
   s: 'sickle',
+  R: 'chicken',
 };
 
 const PICKUP_SIZE_SUB = px(PICKUP_SIZE);
@@ -118,8 +119,11 @@ export function updateTriggers(w: World): void {
     if (!overlaps(body, { x: p.x, y: p.y, w: PICKUP_SIZE_SUB, h: PICKUP_SIZE_SUB })) continue;
     p.taken = true;
     if (p.kind === 'armour') w.hero.armour = true;
-    else w.weapon = p.kind;
-    emit(w, 'pickup', p.x, p.y, i);
+    else if (p.kind === 'chicken') {
+      w.chicken = true;
+      w.score += CHICKEN_SCORE;
+    } else w.weapon = p.kind;
+    emit(w, 'pickup', p.x, p.y, p.kind === 'chicken' ? -1 : i);
   }
 
   const entities = w.level.entities;

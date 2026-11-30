@@ -41,6 +41,10 @@ export interface World {
   events: SimEvent[];
   lives: number;
   score: number;
+  /** The rubber chicken has been found. */
+  chicken: boolean;
+  /** Index into `DEATH_LINES` of the latest death, -1 before the first. */
+  deathLine: number;
   /** Respawn point in tile coordinates. */
   checkpoint: { tx: number; ty: number };
   mode: WorldMode;
@@ -72,6 +76,8 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     events: [],
     lives: START_LIVES,
     score: 0,
+    chicken: false,
+    deathLine: -1,
     checkpoint: { tx: start.tx, ty: start.ty },
     mode: 'play',
     modeTimer: 0,
@@ -148,6 +154,8 @@ export function hashWorld(w: World): number {
   hs.add(w.modeTimer);
   hs.add(w.lives);
   hs.add(w.score);
+  hs.add(w.chicken ? 1 : 0);
+  hs.add(w.deathLine);
   hs.add(w.checkpoint.tx);
   hs.add(w.checkpoint.ty);
   hs.add(WEAPON_KINDS.indexOf(w.weapon));

@@ -1,3 +1,4 @@
+import { DEATH_LINES } from '../sim/lines';
 import type { World } from '../sim/world';
 import { drawText, textWidth } from './font';
 import type { Renderer } from './gl';
@@ -7,6 +8,9 @@ const TEXT = 0xe8ecf4ff;
 const ARMOUR_ON = 0xc8ccd8ff;
 const ARMOUR_OFF = 0x4a5068ff;
 const LIFE = 0xd85a5aff;
+const LINE_Y = 80;
+const LINE_MAX_W = 300;
+const LINE_HEIGHT = 10;
 
 /** Shield icon, 7 x 8 pixels. */
 const SHIELD = ['#######', '#######', '#######', '#######', '.#####.', '.#####.', '..###..', '...#...'];
@@ -36,5 +40,33 @@ export function drawHud(r: Renderer, w: World): void {
   drawText(r, score, scoreX, MARGIN + 1, TEXT);
   for (let i = 0; i < w.lives; i++) {
     drawIcon(r, LIFE_ICON, scoreX - 4 - (i + 1) * 7, MARGIN + 1, LIFE);
+  }
+  drawDeathLine(r, w);
+}
+
+/** Greedy word wrap into lines no wider than `maxW` pixels. */
+export function wrapText(text: string, maxW: number): string[] {
+  const lines: string[] = [];
+  let cur = '';
+  for (const word of text.split(' ')) {
+    const next = cur === '' ? word : `${cur} ${word}`;
+    if (cur !== '' && textWidth(next) > maxW) {
+      lines.push(cur);
+      cur = word;
+    } else {
+      cur = next;
+    }
+  }
+  if (cur !== '') lines.push(cur);
+  return lines;
+}
+
+/** The death line, centred around y = 80, while the hero is dying. */
+export function drawDeathLine(r: Renderer, w: World): void {
+  if (w.mode !== 'dying' || w.deathLine < 0) return;
+  const lines = wrapText(DEATH_LINES[w.deathLine], LINE_MAX_W);
+  const top = LINE_Y - ((lines.length * LINE_HEIGHT) >> 1);
+  for (let i = 0; i < lines.length; i++) {
+    drawText(r, lines[i], (r.grid.w - textWidth(lines[i])) >> 1, top + i * LINE_HEIGHT, TEXT);
   }
 }
