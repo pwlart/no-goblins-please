@@ -47,15 +47,17 @@ const ONE_WAY_H = 3;
  * `camX`, `camY` are whole layer pixels (world pixels times `r.density`): the layer pixel at the
  * world's view top left. Everything else is in world pixels and drawn `density` times larger.
  * One-way surfaces include the top tile of each ladder, as in the physics. Tiles come from the
- * world's own copy, so closed arena gates show as solid. `withHero: false` leaves the hero box out.
+ * world's own copy, so closed arena gates show as solid. `parts` leaves the hero box and the boxes
+ * of pickups, boss, projectiles and enemies out when the sprite path draws them.
  */
 export function drawGreybox(
   layerRenderer: Renderer,
   world: World,
   layerCamX: number,
   layerCamY: number,
-  withHero = true,
+  parts: { hero?: boolean; entities?: boolean } = {},
 ): void {
+  const { hero: withHero = true, entities: withEntities = true } = parts;
   const r = scaledView(layerRenderer);
   // The camera in world pixels, a multiple of 1 / density.
   const camX = layerCamX / layerRenderer.density;
@@ -89,6 +91,11 @@ export function drawGreybox(
     }
   }
 
+  if (!withEntities) {
+    if (withHero) drawHeroBox(r, world, camX, camY);
+    return;
+  }
+
   for (const p of world.pickups) {
     if (p.taken) continue;
     const size = toPx(PICKUP_SIZE_SUB);
@@ -119,7 +126,10 @@ export function drawGreybox(
     r.rect(ex - camX, ey + eh - drawH - camY, ew, drawH, e.flash > 0 ? FLASH : enemyColour(e.kind, e.state));
   }
 
-  if (!withHero) return;
+  if (withHero) drawHeroBox(r, world, camX, camY);
+}
+
+function drawHeroBox(r: Renderer, world: World, camX: number, camY: number): void {
   // The body's height already shrinks while crouching.
   const hero = world.hero;
   const b = hero.body;

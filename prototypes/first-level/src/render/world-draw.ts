@@ -2,6 +2,8 @@ import { animFrame, frameRect } from './sprites';
 import type { Assets } from './assets';
 import { drawFallbackHero, fallbackPose } from './fallback-hero';
 import type { Renderer } from './gl';
+import { drawBoss, drawCorpses, drawEnemies, drawPickups, drawProjectiles } from './entity-draw';
+import { createEntityAnim, type EntityAnimState } from './entity-anim';
 import { drawGreybox } from './greybox';
 import { heroSpriteOrigin, type HeroAnimState } from './hero-anim';
 import { scaledView } from './view';
@@ -11,12 +13,16 @@ import type { World } from '../sim/world';
 export interface WorldDrawOptions {
   /** Pure greybox look (`?greybox`): the hero is a box too. */
   greybox?: boolean;
+  /** Render-side animation state of enemies, corpses and the boss; without it everything starts at the current tick. */
+  entities?: EntityAnimState;
 }
+
+const NO_ENTITIES = createEntityAnim();
 
 /**
  * Draws the world into the pixel layer, between `beginPixels` and `endPixels`. `camX`, `camY` are
- * whole layer pixels (the world camera times `r.density`). Tiles, enemies, projectiles and pickups are still greybox boxes; the hero is a sprite
- * from its sheet, or the code-drawn fallback when the sheet is missing.
+ * whole layer pixels (the world camera times `r.density`). Tiles are still greybox boxes; the hero, enemies, boss, pickups and projectiles are sprites
+ * from their sheets, or the code-drawn fallbacks when a sheet is missing.
  */
 export function drawWorld(
   r: Renderer,
@@ -31,7 +37,13 @@ export function drawWorld(
     drawGreybox(r, world, camX, camY);
     return;
   }
-  drawGreybox(r, world, camX, camY, false);
+  drawGreybox(r, world, camX, camY, { hero: false, entities: false });
+  const st = opts.entities ?? NO_ENTITIES;
+  drawPickups(r, world, assets, camX, camY);
+  drawBoss(r, world, assets, st, camX, camY);
+  drawEnemies(r, world, assets, st, camX, camY);
+  drawCorpses(r, world, assets, st, camX, camY);
+  drawProjectiles(r, world, camX, camY);
   drawHero(r, world, assets, anim, camX, camY);
 }
 

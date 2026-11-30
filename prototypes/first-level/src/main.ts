@@ -8,6 +8,7 @@ import { createRenderer, type Renderer } from './render/gl';
 import { loadAssets, uploadTextures, type Assets } from './render/assets';
 import { drawText } from './render/font';
 import { heroAnimation, INITIAL_HERO_ANIM } from './render/hero-anim';
+import { createEntityAnim, updateEntityAnim } from './render/entity-anim';
 import { drawWorld } from './render/world-draw';
 import { drawUi } from './render/hud';
 import { layerCamera, scaledView } from './render/view';
@@ -66,6 +67,8 @@ function start(r: Renderer, assets: Assets): void {
   let screen: Screen = 'title';
   let prevInput = 0;
   let heroAnim = INITIAL_HERO_ANIM;
+  const entities = createEntityAnim();
+  const entityMeta = (kind: string) => assets.sheets[kind]?.meta;
   const keyboard = trackKeyboard(window, (code) => {
     if (code === 'KeyF') toggleFullscreen();
   });
@@ -80,6 +83,7 @@ function start(r: Renderer, assets: Assets): void {
     if (screen === 'play') {
       step(world, input);
       heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, assets.sheets['hero-armour']?.meta);
+      updateEntityAnim(entities, world, entityMeta);
       prevCam = cam;
       cam = cameraFor(world, cam, r.view.w, r.view.h);
     }
@@ -115,7 +119,7 @@ function start(r: Renderer, assets: Assets): void {
     const y = prevCam.y + (cam.y - prevCam.y) * loop.alpha;
     const { ix, iy, fx, fy } = layerCamera(x, y, r.density);
     r.beginPixels();
-    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox: params.has('greybox') });
+    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox: params.has('greybox'), entities });
     r.endPixels();
     drawUi(scaledView(r), world, screen, frameCount);
     r.present(fx, fy);

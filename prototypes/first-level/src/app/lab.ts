@@ -2,6 +2,7 @@ import { cameraFor, initialCamera, type Camera } from './camera';
 import type { Assets } from '../render/assets';
 import type { Renderer } from '../render/gl';
 import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/hero-anim';
+import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../render/entity-anim';
 import { drawWorld } from '../render/world-draw';
 import { drawUi } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
@@ -68,13 +69,16 @@ export function createLab(cfg: LabConfig): Lab {
   let cam: Camera;
   let replay: Replay | null = null;
   let heroAnim: HeroAnimState = INITIAL_HERO_ANIM;
+  let entities: EntityAnimState = createEntityAnim();
   const animate = (): void => {
+    updateEntityAnim(entities, world, (kind) => cfg.assets.sheets[kind]?.meta);
     heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, cfg.assets.sheets['hero-armour']?.meta);
   };
 
   const adopt = (w: World): void => {
     world = w;
     heroAnim = INITIAL_HERO_ANIM;
+    entities = createEntityAnim();
     cam = initialCamera(w, r.view.w, r.view.h);
   };
   const fresh = (): World => createWorld(parseLevel(cfg.levelText(levelName)), cfg.seed, cfg.options);
@@ -126,7 +130,7 @@ export function createLab(cfg: LabConfig): Lab {
     render() {
       const { ix, iy, fx, fy } = layerCamera(cam.x, cam.y, r.density);
       r.beginPixels();
-      drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox });
+      drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities });
       r.endPixels();
       drawUi(scaledView(r), world, 'play', 0);
       r.present(fx, fy);
