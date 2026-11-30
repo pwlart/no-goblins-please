@@ -495,19 +495,21 @@ describe('the Bell Warden', () => {
       expect(sickle.hits).toEqual([b.id]);
     });
 
-    it('takes a hit from fire on the weak spot every 15 ticks', () => {
+    it('takes no damage from fire, which always burns on the floor, far below the weak spot', () => {
       const w = fresh();
       startFight(w);
       faceBoss(w);
       const b = bossOf(w);
-      const weak = weakSpot(b);
-      const fire = heroShot(w, 'flask', weak.x - px(4), weak.y + px(3), 24, 10);
+      // Fire at the boss's feet, as a flask leaves it: 24x10 px on the floor.
+      const fire = heroShot(w, 'flask', b.body.x + px(8), FLOOR - px(10), 24, 10);
       fire.state = 'burn';
       fire.timer = FLASK_BURN;
-      const hitTicks: number[] = [];
-      for (let i = 1; i <= FLASK_BURN; i++) if (types(tick(w)).includes('bossHit')) hitTicks.push(i);
-      expect(hitTicks).toEqual([15, 30, 45]);
-      expect(b.hp).toBe(BOSS_HP - 3);
+      expect(fire.body.y).toBeGreaterThan(weakSpot(b).y + weakSpot(b).h);
+      const events: SimEventType[] = [];
+      for (let i = 1; i <= FLASK_BURN; i++) events.push(...types(tick(w)));
+      expect(events).not.toContain('bossHit');
+      expect(events).not.toContain('bossBlock');
+      expect(b.hp).toBe(BOSS_HP);
     });
 
     it('staggers for 30 ticks without attacking on every 5th hit', () => {

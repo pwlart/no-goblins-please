@@ -151,7 +151,7 @@ function setGates(w: World, tile: number): void {
   }
 }
 
-/** The 16x16 px weak spot: projectiles that touch the body at its height do damage, and fire on it. */
+/** The 16x16 px weak spot: projectiles that touch the body at its height do damage. */
 export function weakSpot(b: Boss): Rect {
   return {
     x: b.body.x + ((b.body.w - WEAK_SUB) >> 1),
@@ -360,7 +360,8 @@ function approach(hero: Body, body: Body): number {
  * judged when it first touches the body: at the weak spot's height (the core shows through the
  * armour all across the body) it does 1 damage, anywhere else it bounces off with `bossBlock` and
  * is gone. On a hit spears and knives are spent, a flask bursts into fire and a sickle pierces
- * (once per boss, by id). Fire on the weak spot itself hits every FLASK_BURN_INTERVAL ticks.
+ * (once per boss, by id). Fire does not hurt the boss: it burns on the floor, far below the weak
+ * spot (the burn check below only counts fire overlapping the weak spot, which never happens).
  * Before the fight, during the intro and once dying, projectiles pass. The last hit starts `dying`.
  */
 export function hitBoss(w: World): void {
