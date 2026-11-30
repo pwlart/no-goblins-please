@@ -1,6 +1,7 @@
+import { weakSpot } from '../sim/boss';
 import { px, toPx } from '../sim/fixed';
 import { T } from '../sim/level';
-import { isOneWayTile, TILE } from '../sim/physics';
+import { isOneWayTile, TILE, type Rect } from '../sim/physics';
 import { PICKUP_SIZE } from '../sim/tuning';
 import type { World } from '../sim/world';
 import type { Renderer } from './gl';
@@ -28,6 +29,10 @@ const FLASH = 0xffffffff;
 const CENSER_CLOSED = 0x6a5a40ff;
 const CENSER_OPEN = 0xc07a30ff;
 const EMBER = 0xff7a30ff;
+const SHOCKWAVE = 0xd8c8a0ff;
+const SHARD = 0xb08a50ff;
+const BOSS = 0x4a2f3aff;
+const BOSS_WEAK = 0xff6a3aff;
 const PICKUP = 0xf0d060ff;
 const CHICKEN = 0xf0e040ff;
 
@@ -39,10 +44,11 @@ const ONE_WAY_H = 3;
 /**
  * Draws the world as flat boxes into the pixel layer, between `beginPixels` and `endPixels`.
  * `camX`, `camY` are whole world pixels: the world pixel at the layer's top left.
- * One-way surfaces include the top tile of each ladder, as in the physics.
+ * One-way surfaces include the top tile of each ladder, as in the physics. Tiles come from the
+ * world's own copy, so closed arena gates show as solid.
  */
 export function drawGreybox(r: Renderer, world: World, camX: number, camY: number): void {
-  const level = world.level;
+  const map = world.map;
   // The layer is one pixel larger than the grid in each direction.
   const layerW = r.grid.w + 1;
   const layerH = r.grid.h + 1;
@@ -50,11 +56,11 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
 
   const tx0 = Math.max(0, Math.floor(camX / TILE_PX));
   const ty0 = Math.max(0, Math.floor(camY / TILE_PX));
-  const tx1 = Math.min(level.w - 1, Math.floor((camX + layerW - 1) / TILE_PX));
-  const ty1 = Math.min(level.h - 1, Math.floor((camY + layerH - 1) / TILE_PX));
+  const tx1 = Math.min(map.w - 1, Math.floor((camX + layerW - 1) / TILE_PX));
+  const ty1 = Math.min(map.h - 1, Math.floor((camY + layerH - 1) / TILE_PX));
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
-      const t = level.tiles[ty * level.w + tx];
+      const t = map.tiles[ty * map.w + tx];
       if (t === T.Empty) continue;
       const x = tx * TILE_PX - camX;
       const y = ty * TILE_PX - camY;
@@ -67,7 +73,7 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
         r.rect(x + 3, y + 4, 10, 2, RUNG);
         r.rect(x + 3, y + 12, 10, 2, RUNG);
       }
-      if (isOneWayTile(level, tx, ty)) r.rect(x, y, TILE_PX, ONE_WAY_H, ONE_WAY);
+      if (isOneWayTile(map, tx, ty)) r.rect(x, y, TILE_PX, ONE_WAY_H, ONE_WAY);
     }
   }
 
@@ -75,6 +81,12 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
     if (p.taken) continue;
     const size = toPx(PICKUP_SIZE_SUB);
     r.rect(toPx(p.x) - camX, toPx(p.y) - camY, size, size, p.kind === 'chicken' ? CHICKEN : PICKUP);
+  }
+
+  const boss = world.boss;
+  if (boss !== null && boss.state !== 'dead') {
+    drawRect(r, boss.body, camX, camY, BOSS);
+    drawRect(r, weakSpot(boss), camX, camY, boss.flash > 0 ? FLASH : BOSS_WEAK);
   }
 
   for (const p of world.projectiles) {
@@ -109,6 +121,13 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
   );
 }
 
+/** A rectangle in sub-units, snapped to world pixels like the other boxes. */
+function drawRect(r: Renderer, rect: Rect, camX: number, camY: number, rgba: number): void {
+  const x = toPx(rect.x);
+  const y = toPx(rect.y);
+  r.rect(x - camX, y - camY, toPx(rect.x + rect.w) - x, toPx(rect.y + rect.h) - y, rgba);
+}
+
 function enemyColour(kind: string, state: string): number {
   if (kind === 'bellbat') return BELLBAT;
   if (kind === 'fiend') return state === 'windup' ? FIEND_WINDUP : FIEND;
@@ -118,6 +137,8 @@ function enemyColour(kind: string, state: string): number {
 
 function projectileColour(kind: string, state: string): number {
   if (kind === 'ember') return EMBER;
+  if (kind === 'shockwave') return SHOCKWAVE;
+  if (kind === 'shard') return SHARD;
   if (kind === 'knives') return KNIFE;
   if (kind === 'sickle') return SICKLE;
   if (kind === 'flask') return state === 'burn' ? FIRE : FLASK;

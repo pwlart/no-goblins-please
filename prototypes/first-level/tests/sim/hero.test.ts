@@ -172,12 +172,12 @@ describe('crouching', () => {
     run(w, A.Down);
     // With 16 px tiles on a tile-aligned floor, crouched and standing bodies span the
     // same tile rows, so the ceiling closes in over the already crouching hero.
-    level.tiles[1 * level.w + 1] = T.Solid;
+    w.map.tiles[1 * w.map.w + 1] = T.Solid;
     run(w, 0, 10);
     expect(w.hero.state).toBe('crouch');
     expect(w.hero.body.h).toBe(px(HERO_CROUCH_H));
     expect(feet(w)).toBe(3 * TILE);
-    level.tiles[1 * level.w + 1] = T.Empty;
+    w.map.tiles[1 * w.map.w + 1] = T.Empty;
     run(w, 0);
     expect(w.hero.state).toBe('stand');
     expect(w.hero.body.h).toBe(px(HERO_H));

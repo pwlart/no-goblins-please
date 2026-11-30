@@ -2,7 +2,7 @@ import { enemyHitBy, enemyTargetable, sweepDeadEnemies } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
 import type { Hero } from './hero';
-import { T, tileAt, type Level } from './level';
+import { T, tileAt, type TileMap } from './level';
 import { isOneWayTile, overlaps, solidOverlap, TILE, type Body, type Rect } from './physics';
 import {
   FLASK_BURN,
@@ -33,8 +33,8 @@ import type { World } from './world';
 export const WEAPON_KINDS = ['spear', 'knives', 'flask', 'sickle'] as const;
 export type WeaponKind = (typeof WEAPON_KINDS)[number];
 
-/** Everything that flies: the hero's weapons and the Censer's embers. */
-export const PROJECTILE_KINDS = [...WEAPON_KINDS, 'ember'] as const;
+/** Everything that flies: the hero's weapons, the Censer's embers, the Bell Warden's shockwaves and shards. */
+export const PROJECTILE_KINDS = [...WEAPON_KINDS, 'ember', 'shockwave', 'shard'] as const;
 export type ProjectileKind = (typeof PROJECTILE_KINDS)[number];
 
 export const PROJECTILE_STATES = ['fly', 'stuck', 'burn'] as const;
@@ -48,7 +48,7 @@ export interface Projectile {
   /** Ticks left in the current state, where the state has a limit. */
   timer: number;
   owner: 'hero' | 'enemy';
-  /** Ids of the enemies this projectile has hit already (the sickle hits each only once). */
+  /** Ids of the enemies (and the boss) this projectile has hit already (the sickle hits each only once). */
   hits: number[];
 }
 
@@ -151,7 +151,11 @@ export function updateProjectiles(w: World): void {
         alive = updateSpear(w, p);
         break;
       case 'ember':
+      case 'shard':
         alive = updateEmber(w, p);
+        break;
+      case 'shockwave':
+        alive = updateShockwave(w, p);
         break;
       default: {
         // A new kind must be handled above; this fails the typecheck until it is.
@@ -165,31 +169,40 @@ export function updateProjectiles(w: World): void {
 }
 
 /** Overlaps a solid tile. Above the top of the map is open air here, so a high arc does not hit "the ceiling". */
-function touchesSolid(level: Level, b: Body): boolean {
+function touchesSolid(map: TileMap, b: Body): boolean {
   if (b.y + b.h <= 0) return false;
   const y = Math.max(b.y, 0);
-  return solidOverlap(level, b.x, y, b.w, b.h - (y - b.y));
+  return solidOverlap(map, b.x, y, b.w, b.h - (y - b.y));
 }
 
 /** Left, right or below the map (above it is allowed). */
-function leftMap(level: Level, b: Body): boolean {
-  return b.x < 0 || b.x + b.w > level.w * TILE || b.y >= level.h * TILE;
+function leftMap(map: TileMap, b: Body): boolean {
+  return b.x < 0 || b.x + b.w > map.w * TILE || b.y >= map.h * TILE;
 }
 
-/** Falls with gravity; gone on any solid tile or outside the map (above it is open). */
+/** Embers and bell shards fall with gravity; gone on any solid tile or outside the map (above it is open). */
 function updateEmber(w: World, p: Projectile): boolean {
   const b = p.body;
   b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
   b.x += b.vx;
   b.y += b.vy;
-  return !touchesSolid(w.level, b) && !leftMap(w.level, b);
+  return !touchesSolid(w.map, b) && !leftMap(w.map, b);
+}
+
+/** Runs straight along the floor; gone at a wall or a closed gate, or once it is not fully inside the arena. */
+function updateShockwave(w: World, p: Projectile): boolean {
+  const b = p.body;
+  b.x += b.vx;
+  const arena = w.boss?.arena;
+  const inArena = arena !== undefined && b.x >= arena.left && b.x + b.w <= arena.right;
+  return inArena && !touchesSolid(w.map, b);
 }
 
 /** Flies straight; gone on the first wall or at the map edge. */
 function updateKnife(w: World, p: Projectile): boolean {
   const b = p.body;
   b.x += b.vx;
-  return !touchesSolid(w.level, b) && !outsideMap(w.level, b);
+  return !touchesSolid(w.map, b) && !outsideMap(w.map, b);
 }
 
 /** Falls with half gravity and pierces enemies; gone on any solid tile or outside the map. */
@@ -198,7 +211,7 @@ function updateSickle(w: World, p: Projectile): boolean {
   b.vy = Math.min(b.vy + ((GRAVITY / 2) | 0), MAX_FALL);
   b.x += b.vx;
   b.y += b.vy;
-  return !touchesSolid(w.level, b) && !leftMap(w.level, b);
+  return !touchesSolid(w.map, b) && !leftMap(w.map, b);
 }
 
 /** In flight: an arc that turns into fire on a floor or wall. Burning: counts down. */
@@ -207,24 +220,24 @@ function updateFlask(w: World, p: Projectile): boolean {
   const b = p.body;
   b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
   b.x += b.vx;
-  if (touchesSolid(w.level, b)) {
+  if (touchesSolid(w.map, b)) {
     b.x -= b.vx;
     return ignite(w, p);
   }
   const prevBottom = b.y + b.h;
   b.y += b.vy;
-  if (touchesSolid(w.level, b)) {
+  if (touchesSolid(w.map, b)) {
     b.y -= b.vy;
     if (b.vy > 0) return ignite(w, p);
     b.vy = 0;
-  } else if (b.vy > 0 && landsOnOneWay(w.level, b, prevBottom)) {
+  } else if (b.vy > 0 && landsOnOneWay(w.map, b, prevBottom)) {
     return ignite(w, p);
   }
-  return !leftMap(w.level, b);
+  return !leftMap(w.map, b);
 }
 
 /** A one-way surface whose top the flask's bottom just crossed from above. */
-function landsOnOneWay(level: Level, b: Body, prevBottom: number): boolean {
+function landsOnOneWay(map: TileMap, b: Body, prevBottom: number): boolean {
   const bottom = b.y + b.h;
   const first = Math.floor(b.x / TILE);
   const last = Math.floor((b.x + b.w - 1) / TILE);
@@ -232,7 +245,7 @@ function landsOnOneWay(level: Level, b: Body, prevBottom: number): boolean {
     const top = ty * TILE;
     if (prevBottom > top || bottom <= top) continue;
     for (let tx = first; tx <= last; tx++) {
-      if (isOneWayTile(level, tx, ty)) return true;
+      if (isOneWayTile(map, tx, ty)) return true;
     }
   }
   return false;
@@ -242,13 +255,13 @@ function landsOnOneWay(level: Level, b: Body, prevBottom: number): boolean {
  * Turns the flask into fire on the first solid or one-way tile below its centre.
  * Returns false (the flask vanishes) when there is none.
  */
-function ignite(w: World, p: Projectile): boolean {
+export function ignite(w: World, p: Projectile): boolean {
   const b = p.body;
   const cx = b.x + (b.w >> 1);
   const col = Math.floor(cx / TILE);
   let ty = Math.max(Math.floor((b.y + b.h - 1) / TILE), 0);
-  while (ty < w.level.h && tileAt(w.level, col, ty) !== T.Solid && !isOneWayTile(w.level, col, ty)) ty++;
-  if (ty >= w.level.h) return false;
+  while (ty < w.map.h && tileAt(w.map, col, ty) !== T.Solid && !isOneWayTile(w.map, col, ty)) ty++;
+  if (ty >= w.map.h) return false;
   const bw = px(FLASK_BURN_W);
   const bh = px(FLASK_BURN_H);
   p.body = { x: cx - (bw >> 1), y: ty * TILE - bh, w: bw, h: bh, vx: 0, vy: 0, onGround: true, onLadder: false };
@@ -264,45 +277,45 @@ function updateSpear(w: World, p: Projectile): boolean {
   if (p.state !== 'fly') return true;
 
   b.x += b.vx;
-  if (solidOverlap(w.level, b.x, b.y, b.w, b.h)) {
-    b.x = stuckX(w.level, b, p.dir);
+  if (solidOverlap(w.map, b.x, b.y, b.w, b.h)) {
+    b.x = stuckX(w.map, b, p.dir);
     b.vx = 0;
-    if (outsideMap(w.level, b)) return false;
+    if (outsideMap(w.map, b)) return false;
     p.state = 'stuck';
     p.timer = SPEAR_STUCK_TICKS;
     emit(w, 'spearStick', p.dir === 1 ? b.x + b.w : b.x, b.y);
     return true;
   }
-  return !outsideMap(w.level, b);
+  return !outsideMap(w.map, b);
 }
 
 /** X of a spear that touches a wall: the tip reaches TIP_DEPTH into the first solid column. */
-function stuckX(level: Level, b: Body, dir: 1 | -1): number {
+function stuckX(map: TileMap, b: Body, dir: 1 | -1): number {
   const first = Math.floor(b.x / TILE);
   const last = Math.floor((b.x + b.w - 1) / TILE);
   if (dir === 1) {
     for (let col = first; col <= last; col++) {
-      if (solidColumn(level, b, col)) return col * TILE + TIP_DEPTH - b.w;
+      if (solidColumn(map, b, col)) return col * TILE + TIP_DEPTH - b.w;
     }
   } else {
     for (let col = last; col >= first; col--) {
-      if (solidColumn(level, b, col)) return (col + 1) * TILE - TIP_DEPTH;
+      if (solidColumn(map, b, col)) return (col + 1) * TILE - TIP_DEPTH;
     }
   }
   return b.x;
 }
 
-function solidColumn(level: Level, b: Body, col: number): boolean {
+function solidColumn(map: TileMap, b: Body, col: number): boolean {
   const last = Math.floor((b.y + b.h - 1) / TILE);
   for (let ty = Math.floor(b.y / TILE); ty <= last; ty++) {
-    if (tileAt(level, col, ty) === T.Solid) return true;
+    if (tileAt(map, col, ty) === T.Solid) return true;
   }
   return false;
 }
 
 /** Any part of the body is outside the map. */
-function outsideMap(level: Level, b: Body): boolean {
-  return b.x < 0 || b.y < 0 || b.x + b.w > level.w * TILE || b.y + b.h > level.h * TILE;
+function outsideMap(map: TileMap, b: Body): boolean {
+  return b.x < 0 || b.y < 0 || b.x + b.w > map.w * TILE || b.y + b.h > map.h * TILE;
 }
 
 /**
@@ -342,8 +355,13 @@ function hitFlying(w: World, p: Projectile): boolean {
   return true;
 }
 
+/** Fire hits in the tick it starts burning and then every FLASK_BURN_INTERVAL ticks. */
+export function burnStrikes(p: Projectile): boolean {
+  return (FLASK_BURN - p.timer) % FLASK_BURN_INTERVAL === 0;
+}
+
 function hitBurning(w: World, p: Projectile): void {
-  if ((FLASK_BURN - p.timer) % FLASK_BURN_INTERVAL !== 0) return;
+  if (!burnStrikes(p)) return;
   for (let j = 0; j < w.enemies.length; j++) {
     const e = w.enemies[j];
     if (enemyTargetable(e) && overlaps(p.body, e.body)) enemyHitBy(w, e, p);

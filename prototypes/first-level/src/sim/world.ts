@@ -6,11 +6,12 @@ import {
   type Pickup,
   type RespawnState,
 } from './damage';
+import { BOSS_ACTIONS, BOSS_STATES, bossTouchesHero, createBoss, hitBoss, resetBoss, updateBoss, type Boss } from './boss';
 import { createPlaced, createSpawners, spawnPlaced, ENEMY_KINDS, ENEMY_STATES, enemiesTouchHero, updateEnemies, type Enemy, type PlacedEnemy, type Spawner } from './enemies';
 import type { SimEvent } from './events';
 import { Hasher } from './hash';
 import { createHero, HERO_STATES, updateHero, type Hero } from './hero';
-import type { Level } from './level';
+import type { Level, TileMap } from './level';
 import type { Body } from './physics';
 import {
   PROJECTILE_KINDS,
@@ -34,7 +35,13 @@ export type WorldMode = (typeof WORLD_MODES)[number];
 export interface World {
   tick: number;
   rng: Rng;
+  /** Shared and never changed; collision reads `map`. */
   level: Level;
+  /**
+   * The world's own tiles: a copy of the level's, so closing the arena gates changes only this world.
+   * The tiles differ from the level's only while `boss.locked`.
+   */
+  map: TileMap;
   options: SimOptions;
   hero: Hero;
   /** Events of the last tick only. */
@@ -62,17 +69,21 @@ export interface World {
   checkpointsReached: number[];
   /** Level state a respawn returns to; taken at the last checkpoint (or the start). */
   respawn: RespawnState;
+  /** The Bell Warden, when the level has a `W`. */
+  boss: Boss | null;
 }
 
 export function createWorld(level: Level, seed: number, options: SimOptions): World {
   const start = level.entities.find((e) => e.kind === 'P');
   if (!start) throw new Error('Level has no player start "P"');
+  const map: TileMap = { w: level.w, h: level.h, tiles: level.tiles.slice() };
   const w: World = {
     tick: 0,
     rng: createRng(seed),
     level,
+    map,
     options: { ...options },
-    hero: createHero(level, start.tx, start.ty),
+    hero: createHero(map, start.tx, start.ty),
     events: [],
     lives: START_LIVES,
     score: 0,
@@ -90,8 +101,10 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     placed: createPlaced(level),
     checkpointsReached: [],
     respawn: { taken: [], weapon: 'spear', spawners: [], placedKilled: [] },
+    boss: null,
   };
   spawnPlaced(w);
+  w.boss = createBoss(w);
   w.pickups = createPickups(w);
   w.respawn = snapshotRespawn(w);
   return w;
@@ -99,8 +112,8 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
 
 /**
  * Advances the world by one tick. Order while playing: projectiles, hero, triggers (pickups,
- * checkpoints, level end), spawners and enemies, hero projectiles against enemies, then enemies
- * against the hero.
+ * checkpoints, level end), spawners and enemies, the boss, hero projectiles against enemies and then
+ * the boss, then enemies and the boss against the hero.
  */
 export function step(w: World, input: number): void {
   w.events = [];
@@ -111,8 +124,11 @@ export function step(w: World, input: number): void {
     if (w.mode === 'play') updateTriggers(w);
     if (w.mode === 'play') {
       updateEnemies(w);
+      updateBoss(w);
       hitEnemies(w);
+      hitBoss(w);
       enemiesTouchHero(w);
+      bossTouchesHero(w);
     }
     return;
   }
@@ -126,12 +142,18 @@ export function step(w: World, input: number): void {
 function endDying(w: World): void {
   w.lives--;
   if (w.lives > 0) {
-    w.hero = createHero(w.level, w.checkpoint.tx, w.checkpoint.ty);
-    restoreRespawn(w);
+    respawn(w);
     w.mode = 'play';
   } else {
     w.mode = 'gameover';
   }
+}
+
+/** Back to the last checkpoint: its level state, a fresh boss behind open gates, the hero with armour. */
+function respawn(w: World): void {
+  restoreRespawn(w);
+  resetBoss(w);
+  w.hero = createHero(w.map, w.checkpoint.tx, w.checkpoint.ty);
 }
 
 /**
@@ -140,8 +162,7 @@ function endDying(w: World): void {
  */
 export function continueGame(w: World): void {
   w.lives = START_LIVES;
-  w.hero = createHero(w.level, w.checkpoint.tx, w.checkpoint.ty);
-  restoreRespawn(w);
+  respawn(w);
   w.mode = 'play';
   w.modeTimer = 0;
 }
@@ -218,6 +239,27 @@ export function hashWorld(w: World): number {
   hs.add(h.prevInput);
   hs.add(h.throwCooldown);
   hs.add(h.animTick);
+
+  // `map` differs from the level's tiles only by the gates, which are closed exactly while `locked`.
+  const b = w.boss;
+  hs.add(b === null ? 0 : 1);
+  if (b !== null) {
+    hs.add(b.id);
+    addBody(hs, b.body);
+    hs.add(b.hp);
+    hs.add(BOSS_STATES.indexOf(b.state));
+    hs.add(b.timer);
+    hs.add(b.phase);
+    hs.add(b.cycle);
+    hs.add(b.flash);
+    hs.add(BOSS_ACTIONS.indexOf(b.next));
+    hs.add(b.struck ? 1 : 0);
+    hs.add(b.locked ? 1 : 0);
+    hs.add(b.arena.lockX);
+    hs.add(b.arena.left);
+    hs.add(b.arena.right);
+    hs.add(b.arena.top);
+  }
   return hs.get();
 }
 

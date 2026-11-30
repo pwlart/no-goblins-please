@@ -1,5 +1,5 @@
 import { px } from './fixed';
-import { T, tileAt, type Level } from './level';
+import { T, tileAt, type TileMap } from './level';
 
 /** Axis-aligned rectangle in sub-units, `x` and `y` at the top left. */
 export interface Rect {
@@ -41,21 +41,21 @@ function tileSpan(start: number, size: number): [number, number] {
 }
 
 /** True when the rectangle overlaps a solid tile. */
-export function solidOverlap(level: Level, x: number, y: number, w: number, h: number): boolean {
+export function solidOverlap(map: TileMap, x: number, y: number, w: number, h: number): boolean {
   const [x0, x1] = tileSpan(x, w);
   const [y0, y1] = tileSpan(y, h);
   for (let ty = y0; ty <= y1; ty++) {
     for (let tx = x0; tx <= x1; tx++) {
-      if (tileAt(level, tx, ty) === T.Solid) return true;
+      if (tileAt(map, tx, ty) === T.Solid) return true;
     }
   }
   return false;
 }
 
 /** One-way platforms and the top tile of each ladder hold bodies that come from above. */
-export function isOneWayTile(level: Level, tx: number, ty: number): boolean {
-  const t = tileAt(level, tx, ty);
-  return t === T.OneWay || (t === T.Ladder && tileAt(level, tx, ty - 1) !== T.Ladder);
+export function isOneWayTile(map: TileMap, tx: number, ty: number): boolean {
+  const t = tileAt(map, tx, ty);
+  return t === T.OneWay || (t === T.Ladder && tileAt(map, tx, ty - 1) !== T.Ladder);
 }
 
 /**
@@ -64,7 +64,7 @@ export function isOneWayTile(level: Level, tx: number, ty: number): boolean {
  * at or above the surface top before the move.
  */
 function oneWayLanding(
-  level: Level,
+  map: TileMap,
   b: Body,
   prevBottom: number,
   newBottom: number,
@@ -78,7 +78,7 @@ function oneWayLanding(
     const top = ty * TILE;
     if (prevBottom > top || newBottom <= top) continue;
     for (let tx = x0; tx <= x1; tx++) {
-      if (isOneWayTile(level, tx, ty) && (best === null || top < best)) best = top;
+      if (isOneWayTile(map, tx, ty) && (best === null || top < best)) best = top;
     }
   }
   for (const p of opts.platforms) {
@@ -88,13 +88,13 @@ function oneWayLanding(
   return best;
 }
 
-function moveX(level: Level, b: Body): boolean {
+function moveX(map: TileMap, b: Body): boolean {
   let remaining = b.vx;
   while (remaining !== 0) {
     const step = Math.abs(remaining) > MAX_STEP ? Math.sign(remaining) * MAX_STEP : remaining;
     remaining -= step;
     const nx = b.x + step;
-    if (solidOverlap(level, nx, b.y, b.w, b.h)) {
+    if (solidOverlap(map, nx, b.y, b.w, b.h)) {
       if (step > 0) b.x = Math.floor((nx + b.w - 1) / TILE) * TILE - b.w;
       else b.x = (Math.floor(nx / TILE) + 1) * TILE;
       b.vx = 0;
@@ -106,9 +106,9 @@ function moveX(level: Level, b: Body): boolean {
 }
 
 /** Moves the body by its velocity, X first then Y, and sets `onGround`. Gravity is the caller's job. */
-export function moveBody(level: Level, b: Body, opts: MoveOptions): MoveResult {
+export function moveBody(map: TileMap, b: Body, opts: MoveOptions): MoveResult {
   const wasOnGround = b.onGround;
-  const hitWall = moveX(level, b);
+  const hitWall = moveX(map, b);
   let hitCeiling = false;
 
   let remaining = b.vy;
@@ -120,17 +120,17 @@ export function moveBody(level: Level, b: Body, opts: MoveOptions): MoveResult {
       const prevBottom = b.y + b.h;
       const newBottom = ny + b.h;
       let landTop: number | null = null;
-      if (solidOverlap(level, b.x, ny, b.w, b.h)) {
+      if (solidOverlap(map, b.x, ny, b.w, b.h)) {
         landTop = Math.floor((newBottom - 1) / TILE) * TILE;
       }
-      const oneWay = oneWayLanding(level, b, prevBottom, newBottom, opts);
+      const oneWay = oneWayLanding(map, b, prevBottom, newBottom, opts);
       if (oneWay !== null && (landTop === null || oneWay < landTop)) landTop = oneWay;
       if (landTop !== null) {
         b.y = landTop - b.h;
         b.vy = 0;
         break;
       }
-    } else if (solidOverlap(level, b.x, ny, b.w, b.h)) {
+    } else if (solidOverlap(map, b.x, ny, b.w, b.h)) {
       b.y = (Math.floor(ny / TILE) + 1) * TILE;
       b.vy = 0;
       hitCeiling = true;
@@ -144,8 +144,8 @@ export function moveBody(level: Level, b: Body, opts: MoveOptions): MoveResult {
   if (b.vy >= 0) {
     const bottom = b.y + b.h;
     onGround =
-      solidOverlap(level, b.x, b.y + 1, b.w, b.h) ||
-      oneWayLanding(level, b, bottom, bottom + 1, opts) !== null;
+      solidOverlap(map, b.x, b.y + 1, b.w, b.h) ||
+      oneWayLanding(map, b, bottom, bottom + 1, opts) !== null;
   }
   b.onGround = onGround;
   return { hitWall, hitCeiling, landed: !wasOnGround && onGround };

@@ -144,3 +144,37 @@ export const FIEND_DIVE_TICKS = 40;
 
 /** Ticks an enemy flashes after taking a hit. */
 export const HIT_FLASH_TICKS = 6;
+
+/** The Bell Warden: 40x96 px, 20 hits, only through its weak spot. */
+export const BOSS_HP = 20;
+export const BOSS_W = 40;
+export const BOSS_H = 96;
+/** The weak spot: 16x16 px, centred horizontally, its centre BOSS_WEAK_Y px below the top of the body. */
+export const BOSS_WEAK_SIZE = 16;
+export const BOSS_WEAK_Y = 30;
+/** Intro ticks; `bossIntro` fires at tick 0 (lightning), BOSS_INTRO_TOLL (bell toll) and BOSS_INTRO_ROAR (roar). */
+export const BOSS_INTRO = 150;
+export const BOSS_INTRO_TOLL = 40;
+export const BOSS_INTRO_ROAR = 120;
+/** Phase 1 ticks: idle before each action, the slam's windup, the recovery after a slam or the shards. Phase 2 takes 3/4 of each. */
+export const BOSS_IDLE = 50;
+export const BOSS_SLAM_WINDUP = 40;
+export const BOSS_RECOVER = 30;
+/** While idle the boss walks towards the hero at 0.5 px per tick, keeping this many world pixels between them. */
+export const BOSS_SPEED = 128;
+export const BOSS_KEEP_AWAY = 48;
+/** Slam shockwaves: 16x10 px on the floor, 3 px per tick. */
+export const SHOCKWAVE_W = 16;
+export const SHOCKWAVE_H = 10;
+export const SHOCKWAVE_SPEED = 768;
+/** Bell shards: 6x6 px, thrown up at SHARD_VY, one at each of these speeds towards the hero's side. */
+export const SHARD_SIZE = 6;
+export const SHARD_VY = -1024;
+export const SHARD_VX = [384, 640, 896] as const;
+/** Phase 2 (below half HP): every second cycle ends with a summon of two Bellbats, lasting BOSS_SUMMON ticks. */
+export const BOSS_SUMMON = 30;
+/** Every BOSS_STAGGER_HITS-th hit staggers the boss for BOSS_STAGGER ticks without attacks. */
+export const BOSS_STAGGER_HITS = 5;
+export const BOSS_STAGGER = 30;
+/** Ticks from the last hit to the level end. */
+export const BOSS_DYING = 180;

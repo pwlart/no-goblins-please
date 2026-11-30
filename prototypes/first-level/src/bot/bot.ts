@@ -16,7 +16,7 @@ import { enemyEmerging, enemyHittable } from '../sim/enemies';
 import { px, SUB } from '../sim/fixed';
 import type { HeroState } from '../sim/hero';
 import { A } from '../sim/input';
-import { parseLevel, T, tileAt, type Level } from '../sim/level';
+import { parseLevel, T, tileAt, type Level, type TileMap } from '../sim/level';
 import { isOneWayTile, solidOverlap, TILE, type Body } from '../sim/physics';
 import { throwY } from '../sim/projectiles';
 import { SPEAR_H, WALK } from '../sim/tuning';
@@ -164,10 +164,10 @@ function move(w: World, goal: number): number {
   if (h.state !== 'stand' && h.state !== 'walk') return walk;
   if (emergingEnemyAhead(w, dir)) return 0;
   const nx = b.x + dir * WALK;
-  const blocked = solidOverlap(w.level, nx, b.y, b.w, b.h);
-  if (blocked && ladderAtCentre(w.level, b)) return A.Up;
+  const blocked = solidOverlap(w.map, nx, b.y, b.w, b.h);
+  if (blocked && ladderAtCentre(w.map, b)) return A.Up;
   const canJump = (h.prevInput & A.Jump) === 0;
-  if (canJump && (blocked || !supported(w.level, nx, b))) return walk | A.Jump;
+  if (canJump && (blocked || !supported(w.map, nx, b))) return walk | A.Jump;
   return walk;
 }
 
@@ -206,19 +206,19 @@ function overlapsY(b: Body, y: number, h: number): boolean {
 }
 
 /** A solid or one-way tile right below the feet of `b` moved to `x`. Off a tile top, assume yes. */
-function supported(level: Level, x: number, b: Body): boolean {
+function supported(map: TileMap, x: number, b: Body): boolean {
   const feet = b.y + b.h;
   if (feet % TILE !== 0) return true;
   const ty = feet / TILE;
   const last = Math.floor((x + b.w - 1) / TILE);
   for (let tx = Math.floor(x / TILE); tx <= last; tx++) {
-    if (tileAt(level, tx, ty) === T.Solid || isOneWayTile(level, tx, ty)) return true;
+    if (tileAt(map, tx, ty) === T.Solid || isOneWayTile(map, tx, ty)) return true;
   }
   return false;
 }
 
-function ladderAtCentre(level: Level, b: Body): boolean {
-  return tileAt(level, Math.floor(centreX(b) / TILE), Math.floor((b.y + (b.h >> 1)) / TILE)) === T.Ladder;
+function ladderAtCentre(map: TileMap, b: Body): boolean {
+  return tileAt(map, Math.floor(centreX(b) / TILE), Math.floor((b.y + (b.h >> 1)) / TILE)) === T.Ladder;
 }
 
 function centreX(b: Body): number {

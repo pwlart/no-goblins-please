@@ -44,7 +44,7 @@ export function updateHollowSpawner(w: World, s: Spawner, index: number): void {
 
   // Feet on the first solid or one-way tile at or below the spawner row (below the map if none).
   let ty = s.ty;
-  while (ty < w.level.h && tileAt(w.level, s.tx, ty) !== T.Solid && !isOneWayTile(w.level, s.tx, ty)) ty++;
+  while (ty < w.map.h && tileAt(w.map, s.tx, ty) !== T.Solid && !isOneWayTile(w.map, s.tx, ty)) ty++;
   const body: Body = {
     x: sx - (W_SUB >> 1),
     y: ty * TILE - H_SUB,
@@ -74,10 +74,10 @@ export function updateHollow(w: World, e: Enemy): boolean {
   } else {
     b.vx = e.dir * HOLLOW_SPEED;
     b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
-    const r = moveBody(w.level, b, { dropThrough: false, platforms: NO_PLATFORMS });
+    const r = moveBody(w.map, b, { dropThrough: false, platforms: NO_PLATFORMS });
     if (r.hitWall) e.dir = e.dir === 1 ? -1 : 1;
   }
-  if (b.y > w.level.h * TILE) return false;
+  if (b.y > w.map.h * TILE) return false;
   return Math.abs(enemyCentreX(e) - heroCentreX(w)) <= px(HOLLOW_DESPAWN);
 }
 

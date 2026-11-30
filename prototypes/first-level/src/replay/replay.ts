@@ -68,7 +68,7 @@ export function runReplay(
   const w = createWorld(parseLevel(levelText), replay.seed, replay.options);
   if (replay.start) {
     const { tx, ty, lives } = replay.start;
-    w.hero = createHero(w.level, tx, ty);
+    w.hero = createHero(w.map, tx, ty);
     w.checkpoint = { tx, ty };
     w.lives = lives;
   }

@@ -1,4 +1,6 @@
+import { bossFightRunning } from '../sim/boss';
 import { DEATH_LINES } from '../sim/lines';
+import { BOSS_HP } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { drawText, textWidth } from './font';
 import type { Renderer } from './gl';
@@ -8,6 +10,11 @@ const TEXT = 0xe8ecf4ff;
 const ARMOUR_ON = 0xc8ccd8ff;
 const ARMOUR_OFF = 0x4a5068ff;
 const LIFE = 0xd85a5aff;
+const BOSS_HP_ON = 0xff6a3aff;
+/** Boss HP bar: one segment per hit point. */
+const SEGMENT_W = 4;
+const SEGMENT_H = 5;
+const SEGMENT_GAP = 1;
 const LINE_Y = 80;
 const LINE_MAX_W = 300;
 const LINE_HEIGHT = 10;
@@ -30,7 +37,10 @@ function drawIcon(r: Renderer, rows: string[], x: number, y: number, rgba: numbe
   }
 }
 
-/** Top left: armour icon and weapon name. Top right: lives and a 6-digit score. Fixed screen positions. */
+/**
+ * Top left: armour icon and weapon name. Top right: lives and a 6-digit score. Top centre: the boss
+ * HP bar while the fight runs. Fixed screen positions.
+ */
 export function drawHud(r: Renderer, w: World): void {
   drawIcon(r, SHIELD, MARGIN, MARGIN, w.hero.armour ? ARMOUR_ON : ARMOUR_OFF, !w.hero.armour);
   drawText(r, w.weapon.toUpperCase(), MARGIN + 10, MARGIN + 1, TEXT);
@@ -41,7 +51,19 @@ export function drawHud(r: Renderer, w: World): void {
   for (let i = 0; i < w.lives; i++) {
     drawIcon(r, LIFE_ICON, scoreX - 4 - (i + 1) * 7, MARGIN + 1, LIFE);
   }
+  drawBossBar(r, w);
   drawDeathLine(r, w);
+}
+
+/** BOSS_HP segments at the top centre, lit for the HP left. */
+function drawBossBar(r: Renderer, w: World): void {
+  const b = w.boss;
+  if (b === null || !bossFightRunning(b)) return;
+  const step = SEGMENT_W + SEGMENT_GAP;
+  const x0 = (r.grid.w - (BOSS_HP * step - SEGMENT_GAP)) >> 1;
+  for (let i = 0; i < BOSS_HP; i++) {
+    r.rect(x0 + i * step, MARGIN + 2, SEGMENT_W, SEGMENT_H, i < b.hp ? BOSS_HP_ON : ARMOUR_OFF);
+  }
 }
 
 /** Greedy word wrap into lines no wider than `maxW` pixels. */

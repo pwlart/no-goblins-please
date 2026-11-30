@@ -13,7 +13,12 @@ export type SimEventType =
   | 'enemyDie'
   | 'pickup'
   | 'checkpoint'
-  | 'levelEnd';
+  | 'levelEnd'
+  | 'bossIntro'
+  | 'bossHit'
+  | 'bossBlock'
+  | 'bossSlam'
+  | 'bossDie';
 
 /** Something that happened during one tick, for sound, effects and tests. `x` and `y` are in sub-units. */
 export interface SimEvent {

@@ -13,7 +13,12 @@
  *
  * Entity characters are stored as entities and their tile is empty:
  *   P player start, S checkpoint, E level end, h Hollow spawner, v Bellbat, c Censer, F Spire Fiend,
- *   A armour pickup, k knives, f fire flask, s sickle, R rubber chicken.
+ *   A armour pickup, k knives, f fire flask, s sickle, R rubber chicken,
+ *   W boss start (bottom centre of the tile), L arena lock line, G arena gate.
+ *
+ * The boss arena: the hero's centre reaching the `L` column starts the fight, and the `G` tiles
+ * become solid in the world's tile copy (`World.map`). The arena lies to the right of `L`, between
+ * the gate columns left and right of `W`; put `L` at least one tile past the left gate.
  *
  * Optional header keys: `zones: name:startTx, ...` and `rain: tile column`.
  * Later milestones add more letters; any other character is an entity too.
@@ -27,11 +32,16 @@ export interface LevelEntity {
   ty: number;
 }
 
-export interface Level {
-  name: string;
+/** A tile grid: `w` x `h` tile codes, row by row. */
+export interface TileMap {
   w: number;
   h: number;
   tiles: Uint8Array;
+}
+
+/** A parsed level. It is shared and never changed by the simulation; each world copies its tiles. */
+export interface Level extends TileMap {
+  name: string;
   entities: LevelEntity[];
   meta: Record<string, string>;
 }
@@ -74,10 +84,10 @@ export function parseLevel(text: string): Level {
 }
 
 /** Tile code at tile coordinates. Left, right and top outside the map are solid, below is empty. */
-export function tileAt(level: Level, tx: number, ty: number): number {
-  if (tx < 0 || tx >= level.w || ty < 0) return T.Solid;
-  if (ty >= level.h) return T.Empty;
-  return level.tiles[ty * level.w + tx];
+export function tileAt(map: TileMap, tx: number, ty: number): number {
+  if (tx < 0 || tx >= map.w || ty < 0) return T.Solid;
+  if (ty >= map.h) return T.Empty;
+  return map.tiles[ty * map.w + tx];
 }
 
 interface Zone {

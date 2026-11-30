@@ -85,7 +85,7 @@ describe('Bellbat', () => {
   it('flies through tiles', () => {
     // A wall tile in row 2 between bat and hero.
     const w = createWorld(room(4, '#.........v'), 1, FIXED);
-    w.level.tiles[2 * w.level.w + 7] = 1;
+    w.map.tiles[2 * w.map.w + 7] = 1;
     const x0 = bellbats(w)[0].body.x;
     run(w, 0, 50);
     const b = bellbats(w)[0];
