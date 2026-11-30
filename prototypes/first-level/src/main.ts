@@ -16,8 +16,8 @@ const LEVELS = import.meta.glob('/levels/*.txt', { query: '?raw', import: 'defau
 
 const params = new URLSearchParams(location.search);
 const GRID = params.get('grid') === '640' ? { w: 640, h: 360 } : { w: 320, h: 180 };
-// The lab keeps its test room; the game starts in the greybox level.
-const LEVEL = params.get('level') ?? (params.has('lab') ? 'test-room' : 'greybox-gate');
+// The lab keeps its test room; the game starts in the first level.
+const LEVEL = params.get('level') ?? (params.has('lab') ? 'test-room' : 'level1');
 const SIM_OPTIONS = { jumpMode: 'fixed' } as const;
 
 function levelText(name: string): string {

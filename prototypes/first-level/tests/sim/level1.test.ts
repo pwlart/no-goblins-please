@@ -1,0 +1,168 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { px } from '../../src/sim/fixed';
+import { createHero } from '../../src/sim/hero';
+import { A } from '../../src/sim/input';
+import { parseLevel, rainStart, T, tileAt, zoneAt, type Level, type LevelEntity } from '../../src/sim/level';
+import { TILE } from '../../src/sim/physics';
+import { createWorld, step, type SimOptions, type World } from '../../src/sim/world';
+
+const LEVEL = parseLevel(readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8'));
+const PARTS = ['gate', 'cloister', 'shrine', 'cliff', 'bridge', 'arena'] as const;
+type Part = (typeof PARTS)[number];
+
+/** The entities of one kind inside a part. */
+function inPart(part: Part, kind: string): LevelEntity[] {
+  return LEVEL.entities.filter((e) => e.kind === kind && zoneAt(LEVEL, e.tx) === part);
+}
+
+/** First column of a part. */
+function partStart(part: Part): number {
+  let tx = 0;
+  while (zoneAt(LEVEL, tx) !== part) tx++;
+  return tx;
+}
+
+/** Runs of empty columns in row `ty` between columns `from` and `to` (inclusive), as [start, width]. */
+function gaps(level: Level, ty: number, from: number, to: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let tx = from; tx <= to; tx++) {
+    if (tileAt(level, tx, ty) !== T.Empty) continue;
+    const start = tx;
+    while (tx <= to && tileAt(level, tx, ty) === T.Empty) tx++;
+    out.push([start, tx - start]);
+  }
+  return out;
+}
+
+describe('level1', () => {
+  it('is 18 tiles high, with the six parts in order and rain from the cliff path on', () => {
+    expect(LEVEL.h).toBe(18);
+    const starts = PARTS.map(partStart);
+    expect(starts[0]).toBe(0);
+    expect([...starts].sort((a, b) => a - b)).toEqual(starts);
+    expect(zoneAt(LEVEL, LEVEL.w - 1)).toBe('arena');
+    expect(rainStart(LEVEL)).toBe(partStart('cliff'));
+  });
+
+  it('puts the encounters of the design into their parts', () => {
+    expect(inPart('gate', 'P')).toHaveLength(1);
+    expect(inPart('gate', 'h').length).toBeGreaterThan(0);
+    expect(inPart('gate', 'k')).toHaveLength(1);
+    expect(inPart('cloister', 'v').length).toBeGreaterThan(0);
+    expect(inPart('cloister', 'c')).toHaveLength(2);
+    expect(inPart('cloister', 'A')).toHaveLength(1);
+    expect(inPart('cloister', 'R')).toHaveLength(1);
+    const cloister = [partStart('cloister'), partStart('shrine') - 1];
+    let ladders = 0;
+    for (let i = 0; i < LEVEL.tiles.length; i++) {
+      const tx = i % LEVEL.w;
+      if (LEVEL.tiles[i] === T.Ladder && tx >= cloister[0] && tx <= cloister[1]) ladders++;
+    }
+    expect(ladders).toBeGreaterThan(0);
+    expect(inPart('shrine', 'S')).toHaveLength(1);
+    expect(LEVEL.entities.filter((e) => e.kind === 'S')).toHaveLength(1);
+    expect(inPart('cliff', 'F')).toHaveLength(1);
+    expect(inPart('cliff', 'f')).toHaveLength(1);
+    expect(inPart('bridge', 'h').length).toBeGreaterThan(0);
+    expect(inPart('bridge', 's')).toHaveLength(1);
+    expect(inPart('bridge', 'F')).toHaveLength(1);
+    // The boss ends the level; there is no level end `E`.
+    expect(LEVEL.entities.filter((e) => e.kind === 'E')).toEqual([]);
+  });
+
+  it('has a bridge deck with at least three gaps of 2 to 3 tiles', () => {
+    const deckRow = inPart('bridge', 's')[0].ty + 1;
+    const deck = gaps(LEVEL, deckRow, partStart('bridge'), partStart('arena') - 1);
+    expect(deck.length).toBeGreaterThanOrEqual(3);
+    for (const [, width] of deck) {
+      expect(width).toBeGreaterThanOrEqual(2);
+      expect(width).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('has an arena with the lock line, gates on both sides of the boss and a flat floor of at least 20 tiles', () => {
+    const [w] = inPart('arena', 'W');
+    const [lock] = inPart('arena', 'L');
+    const gates = inPart('arena', 'G');
+    const left = Math.max(...gates.filter((g) => g.tx < w.tx).map((g) => g.tx));
+    const right = Math.min(...gates.filter((g) => g.tx > w.tx).map((g) => g.tx));
+    expect(lock.tx).toBeGreaterThan(left + 1);
+    expect(lock.tx).toBeLessThan(w.tx);
+    const floor = w.ty + 1;
+    for (let tx = left + 1; tx < right; tx++) {
+      expect(tileAt(LEVEL, tx, floor)).toBe(T.Solid);
+      expect(tileAt(LEVEL, tx, floor - 1)).not.toBe(T.Solid);
+    }
+    expect(right - left - 1).toBeGreaterThanOrEqual(20);
+  });
+});
+
+describe('the hidden niche in the cloister', () => {
+  const [chicken] = inPart('cloister', 'R');
+  /** The niche floor: the top of the tile row below the chicken, in sub-units. */
+  const NICHE_FLOOR = (chicken.ty + 1) * TILE;
+  /** The reachable floor below: the gallery, whose right end is 5 tiles left of the chicken. */
+  const GALLERY = { tx: chicken.tx - 5, ty: chicken.ty + 3 };
+
+  function onGallery(options: SimOptions, x?: number): World {
+    const w = createWorld(LEVEL, 1, options);
+    w.hero = createHero(w.map, GALLERY.tx, GALLERY.ty);
+    if (x !== undefined) w.hero.body.x = x;
+    return w;
+  }
+
+  /** Plays `inputs`; true if the hero ever stood on the niche floor or took the chicken. */
+  function reachesNiche(w: World, inputs: number[]): boolean {
+    for (const input of inputs) {
+      step(w, input);
+      const b = w.hero.body;
+      if (w.chicken || (b.onGround && b.y + b.h === NICHE_FLOOR)) return true;
+    }
+    return false;
+  }
+
+  it('is 3 to 4 tiles above the gallery, with no ladder nearby', () => {
+    const w = onGallery({ jumpMode: 'fixed' });
+    const feet = w.hero.body.y + w.hero.body.h;
+    expect(w.hero.body.onGround).toBe(true);
+    expect(feet - NICHE_FLOOR).toBeGreaterThanOrEqual(3 * TILE);
+    expect(feet - NICHE_FLOOR).toBeLessThanOrEqual(4 * TILE);
+    for (let ty = 0; ty < LEVEL.h; ty++) {
+      for (let tx = GALLERY.tx - 8; tx <= chicken.tx + 3; tx++) expect(tileAt(LEVEL, tx, ty)).not.toBe(T.Ladder);
+    }
+  });
+
+  it('cannot be reached by a normal jump from anywhere on the gallery, in either jump mode', () => {
+    const jumps = [A.Jump, A.Right | A.Jump, A.Left | A.Jump];
+    for (const jumpMode of ['fixed', 'air'] as const) {
+      const x0 = onGallery({ jumpMode }).hero.body.x;
+      for (let x = x0 - px(8 * 16); x <= x0 + px(2); x += px(2)) {
+        for (const jump of jumps) {
+          const hold = jump & (A.Left | A.Right);
+          const inputs = [jump, ...Array<number>(90).fill(hold)];
+          expect(reachesNiche(onGallery({ jumpMode }, x), inputs), `${jumpMode} jump ${jump} from x ${x}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('is reached by a spear step: throw into the wall below it, jump onto the spear, jump in', () => {
+    const w = onGallery({ jumpMode: 'fixed' });
+    step(w, A.Throw);
+    expect(w.projectiles).toHaveLength(1);
+    // Jump across the shaft; the spear sticks in the wall on the way and catches the hero.
+    step(w, A.Right | A.Jump);
+    for (let i = 0; i < 60 && !(w.hero.body.onGround && w.hero.state !== 'jump'); i++) step(w, A.Right);
+    const spear = w.projectiles[0];
+    expect(spear.state).toBe('stuck');
+    expect(w.hero.body.onGround).toBe(true);
+    expect(w.hero.body.y + w.hero.body.h).toBe(spear.body.y);
+    step(w, 0);
+    step(w, A.Right | A.Jump);
+    for (let i = 0; i < 60; i++) step(w, A.Right);
+    expect(w.chicken).toBe(true);
+    expect(w.pickups.filter((p) => p.taken).map((p) => p.kind)).toEqual(['armour', 'chicken']);
+    expect(w.hero.body.y + w.hero.body.h).toBe(NICHE_FLOOR);
+  });
+});

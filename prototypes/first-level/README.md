@@ -19,7 +19,7 @@ npm run dev
 | `npm run typecheck` | Runs the TypeScript compiler without writing files. |
 | `npm test` | Runs the unit tests (Vitest). |
 | `npm run e2e` | Builds both variants, then runs the browser tests (Playwright: Chromium, Firefox, WebKit). Install the browsers first with `npx playwright install chromium firefox webkit`. |
-| `npm run bot` | Runs the test bot (`tools/run-bot.ts`). |
+| `npm run bot -- <level> [seed]` | Runs the planner bot on `levels/<level>.txt` and stores its replay (`tools/run-bot.ts`). `npm run bot -- level1 --out replays/full-run.json` and `npm run bot -- level1 --from-checkpoint --out replays/boss-only.json` regenerate the golden replays. |
 
 ## Opening the single file
 
@@ -30,5 +30,5 @@ npm run dev
 Add these to the address, for example `index.html?level=test-room&grid=640`.
 
 - `?lab` starts lab mode: no real-time loop, and the tests drive the simulation through `window.lab`.
-- `?level=<name>` loads `levels/<name>.txt` (default `test-room`).
+- `?level=<name>` loads `levels/<name>.txt` (default `level1`, in lab mode `test-room`).
 - `?grid=640` uses a 640x360 pixel grid instead of the default 320x180.
