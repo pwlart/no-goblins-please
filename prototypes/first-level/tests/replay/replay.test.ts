@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Recorder, decodeInputs, encodeInputs, runReplay, type Replay } from '../../src/replay/replay';
+import type { SimEvent } from '../../src/sim/events';
 import { A } from '../../src/sim/input';
+import { parseLevel } from '../../src/sim/level';
 import { createRng, nextInt } from '../../src/sim/rng';
+import { createWorld, step } from '../../src/sim/world';
 
 const LEVEL = readFileSync(new URL('../../levels/test-room.txt', import.meta.url), 'utf8');
 const CHOICES = [0, A.Left, A.Right, A.Right | A.Jump, A.Jump, A.Down, A.Up];
@@ -96,9 +99,27 @@ describe('Recorder and runReplay', () => {
     expect(w.lives).toBe(2);
   });
 
-  it('collects events of the whole run', () => {
-    const replay = record(randomInputs(300, 5));
+  it('collects the events of every tick, as copies', () => {
+    // Settle, jump, then land.
+    const inputs = [...Array<number>(10).fill(0), A.Jump, ...Array<number>(120).fill(0)];
+    const replay = record(inputs);
     const r = runReplay(LEVEL, replay);
-    expect(Array.isArray(r.events)).toBe(true);
+
+    const w = createWorld(parseLevel(LEVEL), replay.seed, replay.options);
+    const expected: SimEvent[] = [];
+    for (const input of inputs) {
+      step(w, input);
+      expected.push(...w.events);
+    }
+    const types = expected.map((e) => e.type);
+    expect(types).toContain('jump');
+    expect(types).toContain('land');
+    expect(r.events).toEqual(expected);
+
+    // Mutating a collected event changes neither the world nor a second run.
+    const before = structuredClone(r.world.events);
+    r.events[0].x += 12345;
+    expect(r.world.events).toEqual(before);
+    expect(runReplay(LEVEL, replay).events).toEqual(expected);
   });
 });
