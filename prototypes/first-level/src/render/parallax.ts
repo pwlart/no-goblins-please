@@ -79,7 +79,7 @@ export function layerBottom(camWorldY: number, mapH: number, viewH: number): num
 /**
  * Draws the parallax layers into the pixel layer, behind tiles and sprites. `camX`, `camY` are the
  * camera in world pixels; `stormShare` is the storm share (0 monastery, 1 storm). Layers that are
- * missing are skipped; `layers` limits which are drawn (tests). Both sets are drawn with alpha weights while they crossfade.
+ * missing are skipped; `layers` limits which are drawn (tests). While they crossfade the monastery layer is opaque and the storm layer is drawn over it with the storm share as alpha.
  */
 export function drawParallax(
   r: Renderer,
@@ -94,9 +94,11 @@ export function drawParallax(
   const bottom = Math.round(layerBottom(camY, mapH, r.view.h) * d);
   const layerW = r.grid.w + 1;
   for (const layer of layers) {
+    // A true crossfade: the outgoing set (monastery) is drawn opaque, the incoming one (storm) on top
+    // with the storm share as alpha. A missing incoming layer leaves the outgoing one at full alpha.
     for (const set of SETS) {
-      const weight = set === 'storm' ? stormShare : 1 - stormShare;
-      if (weight <= 0) continue;
+      const weight = set === 'storm' ? stormShare : 1;
+      if (weight <= 0 || (set === 'monastery' && stormShare >= 1)) continue;
       const sheet = assets.sheets[`bg/${set}-${layer}`];
       const img = sheet?.image;
       if (!sheet?.tex || !img) continue;

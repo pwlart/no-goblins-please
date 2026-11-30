@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CROSSFADE_TILES, layerBottom, stormStart, stormWeight, tileOffset, wrap, zoneBlend } from '../../src/render/parallax';
+import type { Assets } from '../../src/render/assets';
+import type { Renderer } from '../../src/render/gl';
+import { CROSSFADE_TILES, drawParallax, layerBottom, stormStart, stormWeight, tileOffset, wrap, zoneBlend } from '../../src/render/parallax';
 import { blendedSky, hash32, skyGradient, SKY_COLORS, starLevel } from '../../src/render/sky';
 import { parseLevel } from '../../src/sim/level';
 
@@ -51,5 +53,43 @@ describe('sky', () => {
   it('is deterministic for stars', () => {
     expect(hash32(5)).toBe(hash32(5));
     expect(starLevel(3, 100)).toBe(starLevel(3, 100));
+  });
+});
+
+describe('parallax crossfade', () => {
+  const tex = {} as never;
+  const sheet = { tex, image: { width: 100, height: 50 } };
+  const run = (stormShare: number, names: string[]): { name: string; alpha: number }[] => {
+    const calls: { name: string; alpha: number }[] = [];
+    let current = '';
+    const t = (n: string): never => ({ n }) as never;
+    const sheets: Record<string, unknown> = {};
+    for (const n of names) sheets[n] = { tex: t(n), image: sheet.image };
+    const r = {
+      density: 1,
+      grid: { w: 320, h: 180 },
+      view: { w: 320, h: 180 },
+      sprite: (tx: { n: string }, ...a: unknown[]) => {
+        current = tx.n;
+        calls.push({ name: current, alpha: (a[7] as number) & 0xff });
+      },
+    } as unknown as Renderer;
+    drawParallax(r, { density: 1, sheets } as unknown as Assets, stormShare, 0, 0, 12, ['far']);
+    // One call per tile; keep the first of each run.
+    return calls.filter((c, i) => i === 0 || calls[i - 1].name !== c.name);
+  };
+
+  it('draws the monastery opaque, then the storm at the share', () => {
+    expect(run(0.5, ['bg/monastery-far', 'bg/storm-far'])).toEqual([
+      { name: 'bg/monastery-far', alpha: 255 },
+      { name: 'bg/storm-far', alpha: 128 },
+    ]);
+  });
+  it('keeps the outgoing layer opaque when the incoming one is missing', () => {
+    expect(run(0.5, ['bg/monastery-far'])).toEqual([{ name: 'bg/monastery-far', alpha: 255 }]);
+  });
+  it('draws only the storm at share 1 and only the monastery at 0', () => {
+    expect(run(1, ['bg/monastery-far', 'bg/storm-far'])).toEqual([{ name: 'bg/storm-far', alpha: 255 }]);
+    expect(run(0, ['bg/monastery-far', 'bg/storm-far'])).toEqual([{ name: 'bg/monastery-far', alpha: 255 }]);
   });
 });
