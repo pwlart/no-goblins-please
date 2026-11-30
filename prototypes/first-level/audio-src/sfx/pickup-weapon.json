@@ -1,0 +1,44 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A new weapon: a bright rising 8-bit call (A, D, A) with a metal ring.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 380,
+  "nodes": [
+    { "id": "note1", "type": "ngp-osc", "params": { "wave": "square", "freq": 440, "duty": 0.25 } },
+    { "id": "note1Hp", "type": "ngp-filter", "input": "note1", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "note1Lp", "type": "ngp-filter", "input": "note1Hp", "params": { "mode": "lp", "cutoff": 4000 } },
+    { "id": "note1Env", "type": "ngp-env", "input": "note1Lp", "params": { "attackMs": 1, "holdMs": 25, "decayMs": 140 } },
+    { "id": "note2", "type": "ngp-osc", "params": { "wave": "square", "freq": 587.3, "duty": 0.25 } },
+    { "id": "note2Hp", "type": "ngp-filter", "input": "note2", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "note2Lp", "type": "ngp-filter", "input": "note2Hp", "params": { "mode": "lp", "cutoff": 4000 } },
+    { "id": "note2Env", "type": "ngp-env", "input": "note2Lp", "params": { "attackMs": 1, "holdMs": 25, "decayMs": 140 } },
+    { "id": "note3", "type": "ngp-osc", "params": { "wave": "square", "freq": 880, "duty": 0.25 } },
+    { "id": "note3Hp", "type": "ngp-filter", "input": "note3", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "note3Lp", "type": "ngp-filter", "input": "note3Hp", "params": { "mode": "lp", "cutoff": 4000 } },
+    { "id": "note3Env", "type": "ngp-env", "input": "note3Lp", "params": { "attackMs": 1, "holdMs": 25, "decayMs": 140 } },
+    { "id": "ring1", "type": "kick", "params": { "f0": 1760, "fend": 1760, "pitchDecayMs": 1, "ampDecayMs": 110, "gain": 0.1 } },
+    { "id": "ring2", "type": "kick", "params": { "f0": 2636.5, "fend": 2636.5, "pitchDecayMs": 1, "ampDecayMs": 70, "gain": 0.06 } }
+  ],
+  "mixer": {
+    "masterPercent": 80,
+    "inputs": [
+      { "id": "note1Env", "gainPercent": 24 },
+      { "id": "note2Env", "gainPercent": 24 },
+      { "id": "note3Env", "gainPercent": 24 },
+      { "id": "ring1", "gainPercent": 100 },
+      { "id": "ring2", "gainPercent": 100 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "note1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "note1Env", "type": "Trigger" },
+    { "sampleTime": 2880, "nodeId": "note2", "type": "Trigger" },
+    { "sampleTime": 2880, "nodeId": "note2Env", "type": "Trigger" },
+    { "sampleTime": 5760, "nodeId": "note3", "type": "Trigger" },
+    { "sampleTime": 5760, "nodeId": "note3Env", "type": "Trigger" },
+    { "sampleTime": 5760, "nodeId": "ring1", "type": "Trigger" },
+    { "sampleTime": 5760, "nodeId": "ring2", "type": "Trigger" }
+  ]
+}

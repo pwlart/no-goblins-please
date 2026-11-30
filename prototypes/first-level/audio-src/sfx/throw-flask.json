@@ -1,0 +1,42 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A glass flask lobbed: a clink, a liquid bloop and a soft whoosh.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 300,
+  "nodes": [
+    { "id": "clink1", "type": "kick", "params": { "f0": 2489, "fend": 2489, "pitchDecayMs": 1, "ampDecayMs": 60, "gain": 0.16 } },
+    { "id": "clink2", "type": "kick", "params": { "f0": 3950, "fend": 3950, "pitchDecayMs": 1, "ampDecayMs": 40, "gain": 0.1 } },
+    { "id": "clink3", "type": "kick", "params": { "f0": 6210.1, "fend": 6210.1, "pitchDecayMs": 1, "ampDecayMs": 25, "gain": 0.05 } },
+    { "id": "bloop", "type": "ngp-osc", "params": { "wave": "sine", "freq": 260, "freqEnd": 720, "sweepMs": 90 } },
+    { "id": "bloopEnv", "type": "ngp-env", "input": "bloop", "params": { "attackMs": 3, "holdMs": 10, "decayMs": 110 } },
+    { "id": "bubble", "type": "ngp-osc", "params": { "wave": "sine", "freq": 330, "freqEnd": 880, "sweepMs": 70 } },
+    { "id": "bubbleEnv", "type": "ngp-env", "input": "bubble", "params": { "attackMs": 3, "holdMs": 5, "decayMs": 80 } },
+    { "id": "air", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "airF", "type": "ngp-filter", "input": "air", "params": { "mode": "lp", "cutoff": 1800 } },
+    { "id": "airEnv", "type": "ngp-env", "input": "airF", "params": { "attackMs": 30, "decayMs": 140 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "clink1", "gainPercent": 100 },
+      { "id": "clink2", "gainPercent": 100 },
+      { "id": "clink3", "gainPercent": 100 },
+      { "id": "bloopEnv", "gainPercent": 35 },
+      { "id": "bubbleEnv", "gainPercent": 20 },
+      { "id": "airEnv", "gainPercent": 40 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "clink1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clink2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clink3", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bloop", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bloopEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "air", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "airEnv", "type": "Trigger" },
+    { "sampleTime": 3360, "nodeId": "bubble", "type": "Trigger" },
+    { "sampleTime": 3360, "nodeId": "bubbleEnv", "type": "Trigger" }
+  ]
+}

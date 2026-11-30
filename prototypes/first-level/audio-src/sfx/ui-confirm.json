@@ -1,0 +1,34 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A menu confirm: two rising notes (C, G) with a tiny bell.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 280,
+  "nodes": [
+    { "id": "note1", "type": "ngp-osc", "params": { "wave": "square", "freq": 523.3, "duty": 0.25 } },
+    { "id": "note1Hp", "type": "ngp-filter", "input": "note1", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "note1Lp", "type": "ngp-filter", "input": "note1Hp", "params": { "mode": "lp", "cutoff": 4500 } },
+    { "id": "note1Env", "type": "ngp-env", "input": "note1Lp", "params": { "attackMs": 1, "holdMs": 30, "decayMs": 70 } },
+    { "id": "note2", "type": "ngp-osc", "params": { "wave": "square", "freq": 784, "duty": 0.25 } },
+    { "id": "note2Hp", "type": "ngp-filter", "input": "note2", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "note2Lp", "type": "ngp-filter", "input": "note2Hp", "params": { "mode": "lp", "cutoff": 4500 } },
+    { "id": "note2Env", "type": "ngp-env", "input": "note2Lp", "params": { "attackMs": 1, "holdMs": 40, "decayMs": 140 } },
+    { "id": "ting1", "type": "kick", "params": { "f0": 1568, "fend": 1568, "pitchDecayMs": 1, "ampDecayMs": 70, "gain": 0.06 } }
+  ],
+  "mixer": {
+    "masterPercent": 80,
+    "inputs": [
+      { "id": "note1Env", "gainPercent": 24 },
+      { "id": "note2Env", "gainPercent": 24 },
+      { "id": "ting1", "gainPercent": 100 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "note1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "note1Env", "type": "Trigger" },
+    { "sampleTime": 2880, "nodeId": "note2", "type": "Trigger" },
+    { "sampleTime": 2880, "nodeId": "note2Env", "type": "Trigger" },
+    { "sampleTime": 2880, "nodeId": "ting1", "type": "Trigger" }
+  ]
+}

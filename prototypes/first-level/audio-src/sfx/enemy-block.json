@@ -1,0 +1,40 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A throw glances off armour: a bright metal clank and a ricochet.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 240,
+  "nodes": [
+    { "id": "clank1", "type": "kick", "params": { "f0": 1568, "fend": 1568, "pitchDecayMs": 1, "ampDecayMs": 70, "gain": 0.22 } },
+    { "id": "clank2", "type": "kick", "params": { "f0": 2405.3, "fend": 2405.3, "pitchDecayMs": 1, "ampDecayMs": 50, "gain": 0.15 } },
+    { "id": "clank3", "type": "kick", "params": { "f0": 3719.3, "fend": 3719.3, "pitchDecayMs": 1, "ampDecayMs": 35, "gain": 0.1 } },
+    { "id": "clank4", "type": "kick", "params": { "f0": 5130.5, "fend": 5130.5, "pitchDecayMs": 1, "ampDecayMs": 20, "gain": 0.06 } },
+    { "id": "tick", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "tickF", "type": "ngp-filter", "input": "tick", "params": { "mode": "hp", "cutoff": 3500 } },
+    { "id": "tickEnv", "type": "ngp-env", "input": "tickF", "params": { "attackMs": 1, "decayMs": 12 } },
+    { "id": "ricochet", "type": "ngp-osc", "params": { "wave": "sine", "freq": 2600, "freqEnd": 1300, "sweepMs": 160 } },
+    { "id": "ricochetEnv", "type": "ngp-env", "input": "ricochet", "params": { "attackMs": 5, "decayMs": 170 } }
+  ],
+  "mixer": {
+    "masterPercent": 100,
+    "inputs": [
+      { "id": "clank1", "gainPercent": 100 },
+      { "id": "clank2", "gainPercent": 100 },
+      { "id": "clank3", "gainPercent": 100 },
+      { "id": "clank4", "gainPercent": 100 },
+      { "id": "tickEnv", "gainPercent": 40 },
+      { "id": "ricochetEnv", "gainPercent": 12 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "clank1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clank2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clank3", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clank4", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "tick", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "tickEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "ricochet", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "ricochetEnv", "type": "Trigger" }
+  ]
+}

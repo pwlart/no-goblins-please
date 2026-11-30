@@ -1,3 +1,4 @@
+import { createSfxPlayer } from './audio/player';
 import { cameraFor, initialCamera } from './app/camera';
 import { readPad } from './app/gamepad';
 import { nextScreen, type Screen } from './app/flow';
@@ -56,6 +57,8 @@ function start(r: Renderer): void {
   const keyboard = trackKeyboard(window, (code) => {
     if (code === 'KeyF') toggleFullscreen();
   });
+  // Keys and pointers unlock audio through the player's own listeners; lab mode never gets here.
+  const sfx = createSfxPlayer(window, { enabled: !params.has('mute') });
 
   let prevCam = initialCamera(world, GRID.w, GRID.h);
   let cam = prevCam;
@@ -63,6 +66,7 @@ function start(r: Renderer): void {
     const input = keysToActions(keyboard.down) | readPad();
     const pressed = input & ~prevInput;
     prevInput = input;
+    if (pressed !== 0) sfx.unlock(); // a gamepad press has no DOM event
 
     if (screen === 'play') {
       step(world, input);
@@ -80,6 +84,7 @@ function start(r: Renderer): void {
       if (next === 'play') world.hero.prevInput = input;
       screen = next;
     }
+    sfx.tick(world, screen);
   });
 
   // The canvas fills the window.

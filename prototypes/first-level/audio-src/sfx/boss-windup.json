@@ -1,0 +1,37 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The Bell Warden heaves its bell up: a rising, straining metallic swell.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 700,
+  "nodes": [
+    { "id": "strain", "type": "ngp-osc", "params": { "wave": "saw", "freq": 98, "freqEnd": 147, "sweepMs": 600 } },
+    { "id": "strainBp", "type": "ngp-filter", "input": "strain", "params": { "mode": "bp", "cutoff": 400, "cutoffEnd": 1800, "sweepMs": 600, "q": 3 } },
+    { "id": "strainEnv", "type": "ngp-env", "input": "strainBp", "params": { "attackMs": 560, "decayMs": 80 } },
+    { "id": "grit", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "gritF", "type": "ngp-filter", "input": "grit", "params": { "mode": "bp", "cutoff": 3000, "q": 0.8 } },
+    { "id": "gritEnv", "type": "ngp-env", "input": "gritF", "params": { "attackMs": 500, "decayMs": 100 } },
+    { "id": "groan", "type": "ngp-osc", "params": { "wave": "square", "freq": 49, "freqEnd": 55, "sweepMs": 600 } },
+    { "id": "groanHp", "type": "ngp-filter", "input": "groan", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "groanLp", "type": "ngp-filter", "input": "groanHp", "params": { "mode": "lp", "cutoff": 400 } },
+    { "id": "groanEnv", "type": "ngp-env", "input": "groanLp", "params": { "attackMs": 500, "decayMs": 120 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "strainEnv", "gainPercent": 110 },
+      { "id": "gritEnv", "gainPercent": 25 },
+      { "id": "groanEnv", "gainPercent": 18 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "strain", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "strainBp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "strainEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "grit", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "gritEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "groan", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "groanEnv", "type": "Trigger" }
+  ]
+}

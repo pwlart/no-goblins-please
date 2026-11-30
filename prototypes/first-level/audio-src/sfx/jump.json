@@ -1,0 +1,31 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A short 8-bit hop: a thin pulse sweeping up, with a breath of air.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 200,
+  "nodes": [
+    { "id": "hop", "type": "ngp-osc", "params": { "wave": "square", "freq": 185, "freqEnd": 440, "sweepMs": 110, "duty": 0.25 } },
+    { "id": "hopHp", "type": "ngp-filter", "input": "hop", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "hopLp", "type": "ngp-filter", "input": "hopHp", "params": { "mode": "lp", "cutoff": 3200 } },
+    { "id": "hopEnv", "type": "ngp-env", "input": "hopLp", "params": { "attackMs": 1, "holdMs": 25, "decayMs": 120 } },
+    { "id": "air", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "airF", "type": "ngp-filter", "input": "air", "params": { "mode": "bp", "cutoff": 1500, "cutoffEnd": 4500, "sweepMs": 110, "q": 1 } },
+    { "id": "airEnv", "type": "ngp-env", "input": "airF", "params": { "attackMs": 15, "decayMs": 70 } }
+  ],
+  "mixer": {
+    "masterPercent": 90,
+    "inputs": [
+      { "id": "hopEnv", "gainPercent": 28 },
+      { "id": "airEnv", "gainPercent": 38 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "hop", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "hopEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "air", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "airF", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "airEnv", "type": "Trigger" }
+  ]
+}

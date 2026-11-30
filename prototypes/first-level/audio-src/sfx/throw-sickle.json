@@ -1,0 +1,42 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A spinning sickle: a whirring blade that rings as it leaves.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 360,
+  "nodes": [
+    { "id": "whirr", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "whirrBp", "type": "ngp-filter", "input": "whirr", "params": { "mode": "bp", "cutoff": 1600, "q": 3.5 } },
+    { "id": "spin", "type": "ngp-env", "input": "whirrBp", "params": { "attackMs": 12, "decayMs": 40 } },
+    { "id": "fade", "type": "ngp-env", "input": "spin", "params": { "attackMs": 1, "decayMs": 340 } },
+    { "id": "ring1", "type": "kick", "params": { "f0": 1975, "fend": 1975, "pitchDecayMs": 1, "ampDecayMs": 90, "gain": 0.1 } },
+    { "id": "ring2", "type": "kick", "params": { "f0": 2794.6, "fend": 2794.6, "pitchDecayMs": 1, "ampDecayMs": 60, "gain": 0.07 } },
+    { "id": "hum", "type": "ngp-osc", "params": { "wave": "saw", "freq": 110, "freqEnd": 90, "sweepMs": 300 } },
+    { "id": "humLp", "type": "ngp-filter", "input": "hum", "params": { "mode": "lp", "cutoff": 600 } },
+    { "id": "humEnv", "type": "ngp-env", "input": "humLp", "params": { "attackMs": 20, "decayMs": 300 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "fade", "gainPercent": 260 },
+      { "id": "ring1", "gainPercent": 100 },
+      { "id": "ring2", "gainPercent": 100 },
+      { "id": "humEnv", "gainPercent": 20 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "whirr", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "spin", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "fade", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "ring1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "ring2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "hum", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "humEnv", "type": "Trigger" },
+    { "sampleTime": 2640, "nodeId": "spin", "type": "Trigger" },
+    { "sampleTime": 5280, "nodeId": "spin", "type": "Trigger" },
+    { "sampleTime": 7920, "nodeId": "spin", "type": "Trigger" },
+    { "sampleTime": 10560, "nodeId": "spin", "type": "Trigger" },
+    { "sampleTime": 13200, "nodeId": "spin", "type": "Trigger" }
+  ]
+}

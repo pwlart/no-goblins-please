@@ -1,0 +1,46 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A Fiend winds up and dives: a rising demonic shriek over a growl.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 560,
+  "nodes": [
+    { "id": "shriekA", "type": "ngp-osc", "params": { "wave": "saw", "freq": 290, "freqEnd": 920, "sweepMs": 420 } },
+    { "id": "shriekADist", "type": "ngp-dist", "input": "shriekA", "params": { "drive": 2 } },
+    { "id": "shriekABp", "type": "ngp-filter", "input": "shriekADist", "params": { "mode": "bp", "cutoff": 700, "cutoffEnd": 2600, "sweepMs": 420, "q": 2.5 } },
+    { "id": "shriekAEnv", "type": "ngp-env", "input": "shriekABp", "params": { "attackMs": 330, "holdMs": 40, "decayMs": 150 } },
+    { "id": "shriekB", "type": "ngp-osc", "params": { "wave": "saw", "freq": 297, "freqEnd": 940, "sweepMs": 420 } },
+    { "id": "shriekBDist", "type": "ngp-dist", "input": "shriekB", "params": { "drive": 2 } },
+    { "id": "shriekBBp", "type": "ngp-filter", "input": "shriekBDist", "params": { "mode": "bp", "cutoff": 700, "cutoffEnd": 2600, "sweepMs": 420, "q": 2.5 } },
+    { "id": "shriekBEnv", "type": "ngp-env", "input": "shriekBBp", "params": { "attackMs": 330, "holdMs": 40, "decayMs": 150 } },
+    { "id": "growl", "type": "ngp-osc", "params": { "wave": "square", "freq": 70, "freqEnd": 105, "sweepMs": 420 } },
+    { "id": "growlLp", "type": "ngp-filter", "input": "growl", "params": { "mode": "lp", "cutoff": 700 } },
+    { "id": "growlEnv", "type": "ngp-env", "input": "growlLp", "params": { "attackMs": 300, "decayMs": 200 } },
+    { "id": "rush", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "rushF", "type": "ngp-filter", "input": "rush", "params": { "mode": "bp", "cutoff": 500, "cutoffEnd": 3000, "sweepMs": 420, "q": 1.4 } },
+    { "id": "rushEnv", "type": "ngp-env", "input": "rushF", "params": { "attackMs": 380, "decayMs": 130 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "shriekAEnv", "gainPercent": 45 },
+      { "id": "shriekBEnv", "gainPercent": 45 },
+      { "id": "growlEnv", "gainPercent": 22 },
+      { "id": "rushEnv", "gainPercent": 80 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "shriekA", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "shriekABp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "shriekAEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "shriekB", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "shriekBBp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "shriekBEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "growl", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "growlEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "rush", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "rushF", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "rushEnv", "type": "Trigger" }
+  ]
+}

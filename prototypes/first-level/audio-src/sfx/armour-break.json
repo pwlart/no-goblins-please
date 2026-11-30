@@ -1,0 +1,59 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The armour shatters: a crash, a plate clang and metal debris tinkling down.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 580,
+  "nodes": [
+    { "id": "crash", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "crashHp", "type": "ngp-filter", "input": "crash", "params": { "mode": "hp", "cutoff": 1200 } },
+    { "id": "crashEnv", "type": "ngp-env", "input": "crashHp", "params": { "attackMs": 1, "holdMs": 10, "decayMs": 150 } },
+    { "id": "crashRev", "type": "ngp-reverb", "input": "crashEnv", "params": { "size": 0.45, "damp": 0.5, "mix": 0.25 } },
+    { "id": "clang1", "type": "kick", "params": { "f0": 587, "fend": 587, "pitchDecayMs": 1, "ampDecayMs": 140, "gain": 0.32 } },
+    { "id": "clang2", "type": "kick", "params": { "f0": 1340.1, "fend": 1340.1, "pitchDecayMs": 1, "ampDecayMs": 90, "gain": 0.2 } },
+    { "id": "clang3", "type": "kick", "params": { "f0": 2207.1, "fend": 2207.1, "pitchDecayMs": 1, "ampDecayMs": 60, "gain": 0.13 } },
+    { "id": "clang4", "type": "kick", "params": { "f0": 3156.3, "fend": 3156.3, "pitchDecayMs": 1, "ampDecayMs": 40, "gain": 0.07 } },
+    { "id": "bitA1", "type": "kick", "params": { "f0": 2793, "fend": 2793, "pitchDecayMs": 1, "ampDecayMs": 30, "gain": 0.12 } },
+    { "id": "bitB1", "type": "kick", "params": { "f0": 3520, "fend": 3520, "pitchDecayMs": 1, "ampDecayMs": 25, "gain": 0.1 } },
+    { "id": "bitC1", "type": "kick", "params": { "f0": 4430, "fend": 4430, "pitchDecayMs": 1, "ampDecayMs": 20, "gain": 0.08 } },
+    { "id": "bitD1", "type": "kick", "params": { "f0": 2349, "fend": 2349, "pitchDecayMs": 1, "ampDecayMs": 35, "gain": 0.1 } },
+    { "id": "drop", "type": "ngp-osc", "params": { "wave": "square", "freq": 784, "freqEnd": 196, "sweepMs": 180 } },
+    { "id": "dropHp", "type": "ngp-filter", "input": "drop", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "dropLp", "type": "ngp-filter", "input": "dropHp", "params": { "mode": "lp", "cutoff": 2500 } },
+    { "id": "dropEnv", "type": "ngp-env", "input": "dropLp", "params": { "attackMs": 1, "decayMs": 200 } }
+  ],
+  "mixer": {
+    "masterPercent": 86,
+    "inputs": [
+      { "id": "crashRev", "gainPercent": 30 },
+      { "id": "clang1", "gainPercent": 100 },
+      { "id": "clang2", "gainPercent": 100 },
+      { "id": "clang3", "gainPercent": 100 },
+      { "id": "clang4", "gainPercent": 100 },
+      { "id": "bitA1", "gainPercent": 100 },
+      { "id": "bitB1", "gainPercent": 100 },
+      { "id": "bitC1", "gainPercent": 100 },
+      { "id": "bitD1", "gainPercent": 100 },
+      { "id": "dropEnv", "gainPercent": 16 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "crash", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crashEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clang1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clang2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clang3", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clang4", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "drop", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "dropEnv", "type": "Trigger" },
+    { "sampleTime": 3360, "nodeId": "bitA1", "type": "Trigger" },
+    { "sampleTime": 5520, "nodeId": "bitB1", "type": "Trigger" },
+    { "sampleTime": 7680, "nodeId": "bitC1", "type": "Trigger" },
+    { "sampleTime": 9840, "nodeId": "bitD1", "type": "Trigger" },
+    { "sampleTime": 12480, "nodeId": "bitA1", "type": "Trigger" },
+    { "sampleTime": 15840, "nodeId": "bitB1", "type": "Trigger" },
+    { "sampleTime": 18720, "nodeId": "bitC1", "type": "Trigger" },
+    { "sampleTime": 21360, "nodeId": "bitD1", "type": "Trigger" }
+  ]
+}

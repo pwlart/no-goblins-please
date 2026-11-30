@@ -1,0 +1,58 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Armour put on: a solid clank and a rising D-minor arpeggio.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 460,
+  "nodes": [
+    { "id": "clank1", "type": "kick", "params": { "f0": 392, "fend": 392, "pitchDecayMs": 1, "ampDecayMs": 110, "gain": 0.25 } },
+    { "id": "clank2", "type": "kick", "params": { "f0": 925.1, "fend": 925.1, "pitchDecayMs": 1, "ampDecayMs": 70, "gain": 0.15 } },
+    { "id": "clank3", "type": "kick", "params": { "f0": 1560.2, "fend": 1560.2, "pitchDecayMs": 1, "ampDecayMs": 45, "gain": 0.1 } },
+    { "id": "thud", "type": "kick", "params": { "f0": 160, "fend": 80, "pitchDecayMs": 12, "ampDecayMs": 40, "gain": 0.35 } },
+    { "id": "thudHp", "type": "ngp-filter", "input": "thud", "params": { "mode": "hp", "cutoff": 50 } },
+    { "id": "note1", "type": "ngp-osc", "params": { "wave": "square", "freq": 293.7 } },
+    { "id": "note1Hp", "type": "ngp-filter", "input": "note1", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "note1Lp", "type": "ngp-filter", "input": "note1Hp", "params": { "mode": "lp", "cutoff": 2600 } },
+    { "id": "note1Env", "type": "ngp-env", "input": "note1Lp", "params": { "attackMs": 2, "holdMs": 30, "decayMs": 180 } },
+    { "id": "note2", "type": "ngp-osc", "params": { "wave": "square", "freq": 349.2 } },
+    { "id": "note2Hp", "type": "ngp-filter", "input": "note2", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "note2Lp", "type": "ngp-filter", "input": "note2Hp", "params": { "mode": "lp", "cutoff": 2600 } },
+    { "id": "note2Env", "type": "ngp-env", "input": "note2Lp", "params": { "attackMs": 2, "holdMs": 30, "decayMs": 180 } },
+    { "id": "note3", "type": "ngp-osc", "params": { "wave": "square", "freq": 440 } },
+    { "id": "note3Hp", "type": "ngp-filter", "input": "note3", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "note3Lp", "type": "ngp-filter", "input": "note3Hp", "params": { "mode": "lp", "cutoff": 2600 } },
+    { "id": "note3Env", "type": "ngp-env", "input": "note3Lp", "params": { "attackMs": 2, "holdMs": 30, "decayMs": 180 } },
+    { "id": "note4", "type": "ngp-osc", "params": { "wave": "square", "freq": 587.3 } },
+    { "id": "note4Hp", "type": "ngp-filter", "input": "note4", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "note4Lp", "type": "ngp-filter", "input": "note4Hp", "params": { "mode": "lp", "cutoff": 2600 } },
+    { "id": "note4Env", "type": "ngp-env", "input": "note4Lp", "params": { "attackMs": 2, "holdMs": 30, "decayMs": 180 } }
+  ],
+  "mixer": {
+    "masterPercent": 80,
+    "inputs": [
+      { "id": "clank1", "gainPercent": 100 },
+      { "id": "clank2", "gainPercent": 100 },
+      { "id": "clank3", "gainPercent": 100 },
+      { "id": "thudHp", "gainPercent": 100 },
+      { "id": "note1Env", "gainPercent": 18 },
+      { "id": "note2Env", "gainPercent": 18 },
+      { "id": "note3Env", "gainPercent": 18 },
+      { "id": "note4Env", "gainPercent": 18 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "clank1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clank2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clank3", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "thud", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "note1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "note1Env", "type": "Trigger" },
+    { "sampleTime": 2640, "nodeId": "note2", "type": "Trigger" },
+    { "sampleTime": 2640, "nodeId": "note2Env", "type": "Trigger" },
+    { "sampleTime": 5280, "nodeId": "note3", "type": "Trigger" },
+    { "sampleTime": 5280, "nodeId": "note3Env", "type": "Trigger" },
+    { "sampleTime": 7920, "nodeId": "note4", "type": "Trigger" },
+    { "sampleTime": 7920, "nodeId": "note4Env", "type": "Trigger" }
+  ]
+}

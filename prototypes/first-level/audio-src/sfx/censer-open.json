@@ -1,0 +1,42 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A Censer lifts its lid: a hollow wooden thud and a short creak.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 320,
+  "nodes": [
+    { "id": "knock", "type": "kick", "params": { "f0": 210, "fend": 140, "pitchDecayMs": 8, "ampDecayMs": 45, "gain": 0.45 } },
+    { "id": "knockHp", "type": "ngp-filter", "input": "knock", "params": { "mode": "hp", "cutoff": 50 } },
+    { "id": "box", "type": "kick", "params": { "f0": 430, "fend": 410, "pitchDecayMs": 20, "ampDecayMs": 70, "gain": 0.2 } },
+    { "id": "cavity", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "cavityF", "type": "ngp-filter", "input": "cavity", "params": { "mode": "bp", "cutoff": 320, "q": 7 } },
+    { "id": "cavityEnv", "type": "ngp-env", "input": "cavityF", "params": { "attackMs": 1, "decayMs": 160 } },
+    { "id": "grain", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "grainF", "type": "ngp-filter", "input": "grain", "params": { "mode": "bp", "cutoff": 1100, "q": 2 } },
+    { "id": "grainEnv", "type": "ngp-env", "input": "grainF", "params": { "attackMs": 1, "decayMs": 18 } },
+    { "id": "creak", "type": "ngp-osc", "params": { "wave": "saw", "freq": 85, "freqEnd": 95, "sweepMs": 120 } },
+    { "id": "creakBp", "type": "ngp-filter", "input": "creak", "params": { "mode": "bp", "cutoff": 1400, "q": 5 } },
+    { "id": "creakEnv", "type": "ngp-env", "input": "creakBp", "params": { "attackMs": 40, "holdMs": 30, "decayMs": 90 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "knockHp", "gainPercent": 100 },
+      { "id": "box", "gainPercent": 100 },
+      { "id": "cavityEnv", "gainPercent": 320 },
+      { "id": "grainEnv", "gainPercent": 90 },
+      { "id": "creakEnv", "gainPercent": 70 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "knock", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "box", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "cavity", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "cavityEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "grain", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "grainEnv", "type": "Trigger" },
+    { "sampleTime": 1440, "nodeId": "creak", "type": "Trigger" },
+    { "sampleTime": 1440, "nodeId": "creakEnv", "type": "Trigger" }
+  ]
+}

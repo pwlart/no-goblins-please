@@ -1,0 +1,45 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The weak spot is struck: a bright bell ding (F sharp) with a crunch.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 340,
+  "nodes": [
+    { "id": "bell1", "type": "kick", "params": { "f0": 740, "fend": 740, "pitchDecayMs": 1, "ampDecayMs": 110, "gain": 0.2 } },
+    { "id": "bell2", "type": "kick", "params": { "f0": 880.6, "fend": 880.6, "pitchDecayMs": 1, "ampDecayMs": 90, "gain": 0.1 } },
+    { "id": "bell3", "type": "kick", "params": { "f0": 1110, "fend": 1110, "pitchDecayMs": 1, "ampDecayMs": 70, "gain": 0.08 } },
+    { "id": "bell4", "type": "kick", "params": { "f0": 1480, "fend": 1480, "pitchDecayMs": 1, "ampDecayMs": 80, "gain": 0.1 } },
+    { "id": "bell5", "type": "kick", "params": { "f0": 2205.2, "fend": 2205.2, "pitchDecayMs": 1, "ampDecayMs": 40, "gain": 0.05 } },
+    { "id": "crunch", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "crunchF", "type": "ngp-filter", "input": "crunch", "params": { "mode": "bp", "cutoff": 1500, "q": 1.2 } },
+    { "id": "crunchEnv", "type": "ngp-env", "input": "crunchF", "params": { "attackMs": 1, "decayMs": 40 } },
+    { "id": "bite", "type": "ngp-osc", "params": { "wave": "square", "freq": 560, "freqEnd": 280, "sweepMs": 70 } },
+    { "id": "biteHp", "type": "ngp-filter", "input": "bite", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "biteLp", "type": "ngp-filter", "input": "biteHp", "params": { "mode": "lp", "cutoff": 3000 } },
+    { "id": "biteEnv", "type": "ngp-env", "input": "biteLp", "params": { "attackMs": 1, "decayMs": 90 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "bell1", "gainPercent": 100 },
+      { "id": "bell2", "gainPercent": 100 },
+      { "id": "bell3", "gainPercent": 100 },
+      { "id": "bell4", "gainPercent": 100 },
+      { "id": "bell5", "gainPercent": 100 },
+      { "id": "crunchEnv", "gainPercent": 90 },
+      { "id": "biteEnv", "gainPercent": 18 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "bell1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell3", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell4", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell5", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crunch", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crunchEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bite", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "biteEnv", "type": "Trigger" }
+  ]
+}

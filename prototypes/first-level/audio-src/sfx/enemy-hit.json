@@ -1,0 +1,34 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A hit lands on an enemy: a crunchy 8-bit smack.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 150,
+  "nodes": [
+    { "id": "smack", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "smackF", "type": "ngp-filter", "input": "smack", "params": { "mode": "bp", "cutoff": 1300, "q": 1 } },
+    { "id": "smackEnv", "type": "ngp-env", "input": "smackF", "params": { "attackMs": 1, "decayMs": 55 } },
+    { "id": "bite", "type": "ngp-osc", "params": { "wave": "square", "freq": 420, "freqEnd": 150, "sweepMs": 70 } },
+    { "id": "biteHp", "type": "ngp-filter", "input": "bite", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "biteLp", "type": "ngp-filter", "input": "biteHp", "params": { "mode": "lp", "cutoff": 2400 } },
+    { "id": "biteEnv", "type": "ngp-env", "input": "biteLp", "params": { "attackMs": 1, "decayMs": 90 } },
+    { "id": "thump", "type": "kick", "params": { "f0": 200, "fend": 90, "pitchDecayMs": 10, "ampDecayMs": 30, "gain": 0.35 } },
+    { "id": "thumpHp", "type": "ngp-filter", "input": "thump", "params": { "mode": "hp", "cutoff": 50 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "smackEnv", "gainPercent": 100 },
+      { "id": "biteEnv", "gainPercent": 25 },
+      { "id": "thumpHp", "gainPercent": 100 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "smack", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "smackEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bite", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "biteEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "thump", "type": "Trigger" }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The Bell Warden tolls: one huge bronze bell (C) with a slow beat and a bright strike.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1400,
+  "nodes": [
+    { "id": "bell1", "type": "kick", "params": { "f0": 261.6, "fend": 261.6, "pitchDecayMs": 1, "ampDecayMs": 320, "gain": 0.15 } },
+    { "id": "bell2", "type": "kick", "params": { "f0": 263.2, "fend": 263.2, "pitchDecayMs": 1, "ampDecayMs": 320, "gain": 0.1 } },
+    { "id": "bell3", "type": "kick", "params": { "f0": 130.8, "fend": 130.8, "pitchDecayMs": 1, "ampDecayMs": 340, "gain": 0.17 } },
+    { "id": "bell4", "type": "kick", "params": { "f0": 155.7, "fend": 155.7, "pitchDecayMs": 1, "ampDecayMs": 280, "gain": 0.12 } },
+    { "id": "bell5", "type": "kick", "params": { "f0": 196.2, "fend": 196.2, "pitchDecayMs": 1, "ampDecayMs": 240, "gain": 0.09 } },
+    { "id": "bell6", "type": "kick", "params": { "f0": 329.6, "fend": 329.6, "pitchDecayMs": 1, "ampDecayMs": 200, "gain": 0.1 } },
+    { "id": "bell7", "type": "kick", "params": { "f0": 392.4, "fend": 392.4, "pitchDecayMs": 1, "ampDecayMs": 170, "gain": 0.09 } },
+    { "id": "bell8", "type": "kick", "params": { "f0": 549.4, "fend": 549.4, "pitchDecayMs": 1, "ampDecayMs": 110, "gain": 0.08 } },
+    { "id": "bell9", "type": "kick", "params": { "f0": 706.3, "fend": 706.3, "pitchDecayMs": 1, "ampDecayMs": 80, "gain": 0.06 } },
+    { "id": "bell10", "type": "kick", "params": { "f0": 1059.5, "fend": 1059.5, "pitchDecayMs": 1, "ampDecayMs": 50, "gain": 0.05 } },
+    { "id": "bell11", "type": "kick", "params": { "f0": 1478, "fend": 1478, "pitchDecayMs": 1, "ampDecayMs": 35, "gain": 0.04 } },
+    { "id": "bellRev", "type": "ngp-reverb", "input": "bell1", "params": { "size": 0.6, "damp": 0.5, "mix": 0.45 } },
+    { "id": "strike", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "strikeF", "type": "ngp-filter", "input": "strike", "params": { "mode": "bp", "cutoff": 1800, "q": 1.5 } },
+    { "id": "strikeEnv", "type": "ngp-env", "input": "strikeF", "params": { "attackMs": 1, "decayMs": 20 } },
+    { "id": "clapper", "type": "kick", "params": { "f0": 500, "fend": 260, "pitchDecayMs": 5, "ampDecayMs": 12, "gain": 0.2 } }
+  ],
+  "mixer": {
+    "masterPercent": 84,
+    "inputs": [
+      { "id": "bellRev", "gainPercent": 100 },
+      { "id": "bell2", "gainPercent": 100 },
+      { "id": "bell3", "gainPercent": 100 },
+      { "id": "bell4", "gainPercent": 100 },
+      { "id": "bell5", "gainPercent": 100 },
+      { "id": "bell6", "gainPercent": 100 },
+      { "id": "bell7", "gainPercent": 100 },
+      { "id": "bell8", "gainPercent": 100 },
+      { "id": "bell9", "gainPercent": 100 },
+      { "id": "bell10", "gainPercent": 100 },
+      { "id": "bell11", "gainPercent": 100 },
+      { "id": "strikeEnv", "gainPercent": 90 },
+      { "id": "clapper", "gainPercent": 100 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "bell1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell3", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell4", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell5", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell6", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell7", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell8", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell9", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell10", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell11", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "strike", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "strikeEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clapper", "type": "Trigger" }
+  ]
+}

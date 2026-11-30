@@ -1,0 +1,24 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A menu blip.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 100,
+  "nodes": [
+    { "id": "blip", "type": "ngp-osc", "params": { "wave": "square", "freq": 660, "duty": 0.25 } },
+    { "id": "blipHp", "type": "ngp-filter", "input": "blip", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "blipLp", "type": "ngp-filter", "input": "blipHp", "params": { "mode": "lp", "cutoff": 4500 } },
+    { "id": "blipEnv", "type": "ngp-env", "input": "blipLp", "params": { "attackMs": 1, "holdMs": 15, "decayMs": 50 } }
+  ],
+  "mixer": {
+    "masterPercent": 80,
+    "inputs": [
+      { "id": "blipEnv", "gainPercent": 28 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "blip", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "blipEnv", "type": "Trigger" }
+  ]
+}

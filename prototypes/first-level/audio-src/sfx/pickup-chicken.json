@@ -1,0 +1,45 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A rubber chicken: a raspy, comic squee-eak.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 340,
+  "nodes": [
+    { "id": "squee", "type": "ngp-osc", "params": { "wave": "saw", "freq": 900, "freqEnd": 1550, "sweepMs": 110 } },
+    { "id": "squeeBp", "type": "ngp-filter", "input": "squee", "params": { "mode": "bp", "cutoff": 1700, "q": 3.5 } },
+    { "id": "squeeWob", "type": "ngp-env", "input": "squeeBp", "params": { "attackMs": 5, "decayMs": 10, "sustain": 0.35 } },
+    { "id": "squeeEnv", "type": "ngp-env", "input": "squeeWob", "params": { "attackMs": 8, "holdMs": 70, "decayMs": 60 } },
+    { "id": "eak", "type": "ngp-osc", "params": { "wave": "saw", "freq": 1550, "freqEnd": 1050, "sweepMs": 150 } },
+    { "id": "eakBp", "type": "ngp-filter", "input": "eak", "params": { "mode": "bp", "cutoff": 1500, "q": 3.5 } },
+    { "id": "eakWob", "type": "ngp-env", "input": "eakBp", "params": { "attackMs": 5, "decayMs": 10, "sustain": 0.35 } },
+    { "id": "eakEnv", "type": "ngp-env", "input": "eakWob", "params": { "attackMs": 5, "holdMs": 60, "decayMs": 120 } }
+  ],
+  "mixer": {
+    "masterPercent": 80,
+    "inputs": [
+      { "id": "squeeEnv", "gainPercent": 95 },
+      { "id": "eakEnv", "gainPercent": 95 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "squee", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "squeeWob", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "squeeEnv", "type": "Trigger" },
+    { "sampleTime": 1056, "nodeId": "squeeWob", "type": "Trigger" },
+    { "sampleTime": 2112, "nodeId": "squeeWob", "type": "Trigger" },
+    { "sampleTime": 3168, "nodeId": "squeeWob", "type": "Trigger" },
+    { "sampleTime": 4224, "nodeId": "squeeWob", "type": "Trigger" },
+    { "sampleTime": 5280, "nodeId": "squeeWob", "type": "Trigger" },
+    { "sampleTime": 6000, "nodeId": "eak", "type": "Trigger" },
+    { "sampleTime": 6000, "nodeId": "eakWob", "type": "Trigger" },
+    { "sampleTime": 6000, "nodeId": "eakEnv", "type": "Trigger" },
+    { "sampleTime": 7056, "nodeId": "eakWob", "type": "Trigger" },
+    { "sampleTime": 8112, "nodeId": "eakWob", "type": "Trigger" },
+    { "sampleTime": 9168, "nodeId": "eakWob", "type": "Trigger" },
+    { "sampleTime": 10224, "nodeId": "eakWob", "type": "Trigger" },
+    { "sampleTime": 11280, "nodeId": "eakWob", "type": "Trigger" },
+    { "sampleTime": 12336, "nodeId": "eakWob", "type": "Trigger" },
+    { "sampleTime": 13392, "nodeId": "eakWob", "type": "Trigger" }
+  ]
+}

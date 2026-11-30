@@ -1,0 +1,43 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A heavy metal spear leaving the hand: a rising whoosh with a blade glint.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 320,
+  "nodes": [
+    { "id": "wind", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "windF", "type": "ngp-filter", "input": "wind", "params": { "mode": "bp", "cutoff": 450, "cutoffEnd": 2600, "sweepMs": 220, "q": 2.2 } },
+    { "id": "windEnv", "type": "ngp-env", "input": "windF", "params": { "attackMs": 70, "holdMs": 20, "decayMs": 170 } },
+    { "id": "hiss", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "hissF", "type": "ngp-filter", "input": "hiss", "params": { "mode": "hp", "cutoff": 3500 } },
+    { "id": "hissEnv", "type": "ngp-env", "input": "hissF", "params": { "attackMs": 40, "decayMs": 120 } },
+    { "id": "glint1", "type": "kick", "params": { "f0": 2870, "fend": 2870, "pitchDecayMs": 1, "ampDecayMs": 70, "gain": 0.08 } },
+    { "id": "glint2", "type": "kick", "params": { "f0": 4132.8, "fend": 4132.8, "pitchDecayMs": 1, "ampDecayMs": 45, "gain": 0.05 } },
+    { "id": "glint3", "type": "kick", "params": { "f0": 5610.9, "fend": 5610.9, "pitchDecayMs": 1, "ampDecayMs": 30, "gain": 0.03 } },
+    { "id": "heft", "type": "kick", "params": { "f0": 160, "fend": 95, "pitchDecayMs": 20, "ampDecayMs": 25, "gain": 0.3 } },
+    { "id": "heftHp", "type": "ngp-filter", "input": "heft", "params": { "mode": "hp", "cutoff": 60 } }
+  ],
+  "mixer": {
+    "masterPercent": 90,
+    "inputs": [
+      { "id": "windEnv", "gainPercent": 200 },
+      { "id": "hissEnv", "gainPercent": 20 },
+      { "id": "glint1", "gainPercent": 100 },
+      { "id": "glint2", "gainPercent": 100 },
+      { "id": "glint3", "gainPercent": 100 },
+      { "id": "heftHp", "gainPercent": 100 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "wind", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "windF", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "windEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "hiss", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "hissEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "heft", "type": "Trigger" },
+    { "sampleTime": 1440, "nodeId": "glint1", "type": "Trigger" },
+    { "sampleTime": 1440, "nodeId": "glint2", "type": "Trigger" },
+    { "sampleTime": 1440, "nodeId": "glint3", "type": "Trigger" }
+  ]
+}

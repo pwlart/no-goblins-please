@@ -1,0 +1,38 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A Censer spits an ember: a fiery whoosh with crackles and a pop.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 280,
+  "nodes": [
+    { "id": "flame", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "flameF", "type": "ngp-filter", "input": "flame", "params": { "mode": "bp", "cutoff": 700, "cutoffEnd": 2400, "sweepMs": 160, "q": 1.1 } },
+    { "id": "flameEnv", "type": "ngp-env", "input": "flameF", "params": { "attackMs": 25, "decayMs": 180 } },
+    { "id": "crackle", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "crackleF", "type": "ngp-filter", "input": "crackle", "params": { "mode": "hp", "cutoff": 3500 } },
+    { "id": "crackleEnv", "type": "ngp-env", "input": "crackleF", "params": { "attackMs": 1, "decayMs": 7 } },
+    { "id": "pop", "type": "kick", "params": { "f0": 220, "fend": 110, "pitchDecayMs": 10, "ampDecayMs": 25, "gain": 0.3 } },
+    { "id": "popHp", "type": "ngp-filter", "input": "pop", "params": { "mode": "hp", "cutoff": 60 } }
+  ],
+  "mixer": {
+    "masterPercent": 80,
+    "inputs": [
+      { "id": "flameEnv", "gainPercent": 120 },
+      { "id": "crackleEnv", "gainPercent": 60 },
+      { "id": "popHp", "gainPercent": 100 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "flame", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "flameF", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "flameEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "pop", "type": "Trigger" },
+    { "sampleTime": 480, "nodeId": "crackle", "type": "Trigger" },
+    { "sampleTime": 480, "nodeId": "crackleEnv", "type": "Trigger" },
+    { "sampleTime": 2160, "nodeId": "crackleEnv", "type": "Trigger" },
+    { "sampleTime": 4560, "nodeId": "crackleEnv", "type": "Trigger" },
+    { "sampleTime": 6720, "nodeId": "crackleEnv", "type": "Trigger" },
+    { "sampleTime": 9600, "nodeId": "crackleEnv", "type": "Trigger" }
+  ]
+}

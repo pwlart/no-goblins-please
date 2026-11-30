@@ -1,0 +1,54 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The bell slams the floor: a fat boom, a crash and a low, dissonant bell (E).",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1400,
+  "nodes": [
+    { "id": "boom", "type": "kick", "params": { "f0": 140, "fend": 40, "pitchDecayMs": 35, "ampDecayMs": 200, "gain": 0.36 } },
+    { "id": "boomHp", "type": "ngp-filter", "input": "boom", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "crash", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "crashLp", "type": "ngp-filter", "input": "crash", "params": { "mode": "lp", "cutoff": 4000, "cutoffEnd": 600, "sweepMs": 350, "q": 0.9 } },
+    { "id": "crashEnv", "type": "ngp-env", "input": "crashLp", "params": { "attackMs": 1, "holdMs": 20, "decayMs": 360 } },
+    { "id": "crashRev", "type": "ngp-reverb", "input": "crashEnv", "params": { "size": 0.6, "damp": 0.5, "mix": 0.4 } },
+    { "id": "bell1", "type": "kick", "params": { "f0": 82.4, "fend": 82.4, "pitchDecayMs": 1, "ampDecayMs": 320, "gain": 0.1 } },
+    { "id": "bell2", "type": "kick", "params": { "f0": 98.1, "fend": 98.1, "pitchDecayMs": 1, "ampDecayMs": 270, "gain": 0.08 } },
+    { "id": "bell3", "type": "kick", "params": { "f0": 164.8, "fend": 164.8, "pitchDecayMs": 1, "ampDecayMs": 300, "gain": 0.13 } },
+    { "id": "bell4", "type": "kick", "params": { "f0": 207.6, "fend": 207.6, "pitchDecayMs": 1, "ampDecayMs": 180, "gain": 0.1 } },
+    { "id": "bell5", "type": "kick", "params": { "f0": 262, "fend": 262, "pitchDecayMs": 1, "ampDecayMs": 150, "gain": 0.08 } },
+    { "id": "bell6", "type": "kick", "params": { "f0": 337, "fend": 337, "pitchDecayMs": 1, "ampDecayMs": 110, "gain": 0.06 } },
+    { "id": "crunch", "type": "ngp-osc", "params": { "wave": "square", "freq": 165, "freqEnd": 55, "sweepMs": 300 } },
+    { "id": "crunchDist", "type": "ngp-dist", "input": "crunch", "params": { "drive": 3 } },
+    { "id": "crunchLp", "type": "ngp-filter", "input": "crunchDist", "params": { "mode": "lp", "cutoff": 1400 } },
+    { "id": "crunchEnv", "type": "ngp-env", "input": "crunchLp", "params": { "attackMs": 1, "decayMs": 340 } }
+  ],
+  "mixer": {
+    "masterPercent": 70,
+    "inputs": [
+      { "id": "boomHp", "gainPercent": 100 },
+      { "id": "crashRev", "gainPercent": 45 },
+      { "id": "bell1", "gainPercent": 100 },
+      { "id": "bell2", "gainPercent": 100 },
+      { "id": "bell3", "gainPercent": 100 },
+      { "id": "bell4", "gainPercent": 100 },
+      { "id": "bell5", "gainPercent": 100 },
+      { "id": "bell6", "gainPercent": 100 },
+      { "id": "crunchEnv", "gainPercent": 28 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "boom", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crash", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crashLp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crashEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell3", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell4", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell5", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell6", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crunch", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crunchEnv", "type": "Trigger" }
+  ]
+}

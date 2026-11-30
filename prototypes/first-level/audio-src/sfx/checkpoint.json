@@ -1,0 +1,46 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A checkpoint: a gentle chapel bell (E) with a high sparkle.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1000,
+  "nodes": [
+    { "id": "bell1", "type": "kick", "params": { "f0": 659.3, "fend": 659.3, "pitchDecayMs": 1, "ampDecayMs": 260, "gain": 0.22 } },
+    { "id": "bell2", "type": "kick", "params": { "f0": 329.7, "fend": 329.7, "pitchDecayMs": 1, "ampDecayMs": 300, "gain": 0.12 } },
+    { "id": "bell3", "type": "kick", "params": { "f0": 784.6, "fend": 784.6, "pitchDecayMs": 1, "ampDecayMs": 200, "gain": 0.1 } },
+    { "id": "bell4", "type": "kick", "params": { "f0": 989, "fend": 989, "pitchDecayMs": 1, "ampDecayMs": 170, "gain": 0.08 } },
+    { "id": "bell5", "type": "kick", "params": { "f0": 1318.6, "fend": 1318.6, "pitchDecayMs": 1, "ampDecayMs": 160, "gain": 0.1 } },
+    { "id": "bell6", "type": "kick", "params": { "f0": 1648.3, "fend": 1648.3, "pitchDecayMs": 1, "ampDecayMs": 90, "gain": 0.05 } },
+    { "id": "bellRev", "type": "ngp-reverb", "input": "bell1", "params": { "size": 0.65, "damp": 0.5, "mix": 0.45 } },
+    { "id": "spark1", "type": "ngp-osc", "params": { "wave": "sine", "freq": 2637 } },
+    { "id": "spark1Env", "type": "ngp-env", "input": "spark1", "params": { "attackMs": 2, "decayMs": 120 } },
+    { "id": "spark2", "type": "ngp-osc", "params": { "wave": "sine", "freq": 3136 } },
+    { "id": "spark2Env", "type": "ngp-env", "input": "spark2", "params": { "attackMs": 2, "decayMs": 120 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "bellRev", "gainPercent": 100 },
+      { "id": "bell2", "gainPercent": 100 },
+      { "id": "bell3", "gainPercent": 100 },
+      { "id": "bell4", "gainPercent": 100 },
+      { "id": "bell5", "gainPercent": 100 },
+      { "id": "bell6", "gainPercent": 100 },
+      { "id": "spark1Env", "gainPercent": 10 },
+      { "id": "spark2Env", "gainPercent": 10 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "bell1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell3", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell4", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell5", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell6", "type": "Trigger" },
+    { "sampleTime": 7200, "nodeId": "spark1", "type": "Trigger" },
+    { "sampleTime": 7200, "nodeId": "spark1Env", "type": "Trigger" },
+    { "sampleTime": 13440, "nodeId": "spark2", "type": "Trigger" },
+    { "sampleTime": 13440, "nodeId": "spark2Env", "type": "Trigger" }
+  ]
+}

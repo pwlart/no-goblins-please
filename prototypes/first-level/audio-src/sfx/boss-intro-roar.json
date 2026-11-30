@@ -1,0 +1,41 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The Bell Warden roars: two gritty, detuned saws and a rasping breath.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1300,
+  "nodes": [
+    { "id": "roarA", "type": "ngp-osc", "params": { "wave": "saw", "freq": 62, "freqEnd": 88, "sweepMs": 400 } },
+    { "id": "roarADist", "type": "ngp-dist", "input": "roarA", "params": { "drive": 3 } },
+    { "id": "roarALp", "type": "ngp-filter", "input": "roarADist", "params": { "mode": "lp", "cutoff": 2200, "cutoffEnd": 600, "sweepMs": 700, "q": 2 } },
+    { "id": "roarAEnv", "type": "ngp-env", "input": "roarALp", "params": { "attackMs": 140, "holdMs": 300, "decayMs": 750 } },
+    { "id": "roarB", "type": "ngp-osc", "params": { "wave": "saw", "freq": 64.5, "freqEnd": 91, "sweepMs": 400 } },
+    { "id": "roarBDist", "type": "ngp-dist", "input": "roarB", "params": { "drive": 3 } },
+    { "id": "roarBLp", "type": "ngp-filter", "input": "roarBDist", "params": { "mode": "lp", "cutoff": 2200, "cutoffEnd": 600, "sweepMs": 700, "q": 2 } },
+    { "id": "roarBEnv", "type": "ngp-env", "input": "roarBLp", "params": { "attackMs": 140, "holdMs": 300, "decayMs": 750 } },
+    { "id": "breath", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "breathBp", "type": "ngp-filter", "input": "breath", "params": { "mode": "bp", "cutoff": 800, "q": 1 } },
+    { "id": "breathEnv", "type": "ngp-env", "input": "breathBp", "params": { "attackMs": 120, "holdMs": 300, "decayMs": 750 } },
+    { "id": "breathDist", "type": "ngp-dist", "input": "breathEnv", "params": { "drive": 4 } },
+    { "id": "breathRev", "type": "ngp-reverb", "input": "breathDist", "params": { "size": 0.55, "damp": 0.5, "mix": 0.3 } }
+  ],
+  "mixer": {
+    "masterPercent": 76,
+    "inputs": [
+      { "id": "roarAEnv", "gainPercent": 24 },
+      { "id": "roarBEnv", "gainPercent": 24 },
+      { "id": "breathRev", "gainPercent": 40 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "roarA", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "roarALp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "roarAEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "roarB", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "roarBLp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "roarBEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "breath", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "breathEnv", "type": "Trigger" }
+  ]
+}

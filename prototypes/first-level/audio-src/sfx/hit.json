@@ -1,0 +1,35 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A blow to the body: a punchy thump with a crunch and an 8-bit bite.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 180,
+  "nodes": [
+    { "id": "punch", "type": "kick", "params": { "f0": 260, "fend": 80, "pitchDecayMs": 14, "ampDecayMs": 40, "gain": 0.32 } },
+    { "id": "punchDist", "type": "ngp-dist", "input": "punch", "params": { "drive": 1.5 } },
+    { "id": "punchHp", "type": "ngp-filter", "input": "punchDist", "params": { "mode": "hp", "cutoff": 45 } },
+    { "id": "crunch", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "crunchF", "type": "ngp-filter", "input": "crunch", "params": { "mode": "bp", "cutoff": 1400, "q": 0.8 } },
+    { "id": "crunchEnv", "type": "ngp-env", "input": "crunchF", "params": { "attackMs": 1, "decayMs": 50 } },
+    { "id": "bite", "type": "ngp-osc", "params": { "wave": "square", "freq": 360, "freqEnd": 120, "sweepMs": 90 } },
+    { "id": "biteHp", "type": "ngp-filter", "input": "bite", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "biteLp", "type": "ngp-filter", "input": "biteHp", "params": { "mode": "lp", "cutoff": 2200 } },
+    { "id": "biteEnv", "type": "ngp-env", "input": "biteLp", "params": { "attackMs": 1, "decayMs": 100 } }
+  ],
+  "mixer": {
+    "masterPercent": 68,
+    "inputs": [
+      { "id": "punchHp", "gainPercent": 100 },
+      { "id": "crunchEnv", "gainPercent": 90 },
+      { "id": "biteEnv", "gainPercent": 35 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "punch", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crunch", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crunchEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bite", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "biteEnv", "type": "Trigger" }
+  ]
+}

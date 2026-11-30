@@ -1,0 +1,54 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The Bell Warden falls: its bell cracks and the ruin collapses.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1400,
+  "nodes": [
+    { "id": "crack1", "type": "kick", "params": { "f0": 110, "fend": 110, "pitchDecayMs": 1, "ampDecayMs": 300, "gain": 0.09 } },
+    { "id": "crack2", "type": "kick", "params": { "f0": 113.9, "fend": 113.9, "pitchDecayMs": 1, "ampDecayMs": 300, "gain": 0.09 } },
+    { "id": "crack3", "type": "kick", "params": { "f0": 165, "fend": 165, "pitchDecayMs": 1, "ampDecayMs": 240, "gain": 0.07 } },
+    { "id": "crack4", "type": "kick", "params": { "f0": 170, "fend": 170, "pitchDecayMs": 1, "ampDecayMs": 240, "gain": 0.07 } },
+    { "id": "crack5", "type": "kick", "params": { "f0": 261.8, "fend": 261.8, "pitchDecayMs": 1, "ampDecayMs": 260, "gain": 0.08 } },
+    { "id": "crack6", "type": "kick", "params": { "f0": 268, "fend": 268, "pitchDecayMs": 1, "ampDecayMs": 260, "gain": 0.08 } },
+    { "id": "fall", "type": "ngp-osc", "params": { "wave": "square", "freq": 440, "freqEnd": 55, "sweepMs": 800 } },
+    { "id": "fallLp", "type": "ngp-filter", "input": "fall", "params": { "mode": "lp", "cutoff": 2600, "cutoffEnd": 400, "sweepMs": 800 } },
+    { "id": "fallEnv", "type": "ngp-env", "input": "fallLp", "params": { "attackMs": 2, "holdMs": 150, "decayMs": 950 } },
+    { "id": "ruin", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "ruinBp", "type": "ngp-filter", "input": "ruin", "params": { "mode": "bp", "cutoff": 1100, "cutoffEnd": 220, "sweepMs": 700, "q": 0.7 } },
+    { "id": "ruinEnv", "type": "ngp-env", "input": "ruinBp", "params": { "attackMs": 60, "holdMs": 150, "decayMs": 950 } },
+    { "id": "ruinRev", "type": "ngp-reverb", "input": "ruinEnv", "params": { "size": 0.6, "damp": 0.5, "mix": 0.45 } },
+    { "id": "boom", "type": "kick", "params": { "f0": 110, "fend": 34, "pitchDecayMs": 60, "ampDecayMs": 240, "gain": 0.4 } },
+    { "id": "boomHp", "type": "ngp-filter", "input": "boom", "params": { "mode": "hp", "cutoff": 30 } }
+  ],
+  "mixer": {
+    "masterPercent": 84,
+    "inputs": [
+      { "id": "crack1", "gainPercent": 100 },
+      { "id": "crack2", "gainPercent": 100 },
+      { "id": "crack3", "gainPercent": 100 },
+      { "id": "crack4", "gainPercent": 100 },
+      { "id": "crack5", "gainPercent": 100 },
+      { "id": "crack6", "gainPercent": 100 },
+      { "id": "fallEnv", "gainPercent": 22 },
+      { "id": "ruinRev", "gainPercent": 95 },
+      { "id": "boomHp", "gainPercent": 100 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "crack1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crack2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crack3", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crack4", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crack5", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crack6", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "fall", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "fallLp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "fallEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "ruin", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "ruinBp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "ruinEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "boom", "type": "Trigger" }
+  ]
+}

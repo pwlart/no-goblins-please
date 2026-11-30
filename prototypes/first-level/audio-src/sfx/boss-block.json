@@ -1,0 +1,44 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A throw bounces off the bell: a dull, heavy clonk and a ricochet.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 320,
+  "nodes": [
+    { "id": "clonk1", "type": "kick", "params": { "f0": 233, "fend": 233, "pitchDecayMs": 1, "ampDecayMs": 80, "gain": 0.22 } },
+    { "id": "clonk2", "type": "kick", "params": { "f0": 554.1, "fend": 554.1, "pitchDecayMs": 1, "ampDecayMs": 60, "gain": 0.17 } },
+    { "id": "clonk3", "type": "kick", "params": { "f0": 873.1, "fend": 873.1, "pitchDecayMs": 1, "ampDecayMs": 40, "gain": 0.12 } },
+    { "id": "clonk4", "type": "kick", "params": { "f0": 1309.9, "fend": 1309.9, "pitchDecayMs": 1, "ampDecayMs": 25, "gain": 0.07 } },
+    { "id": "thud", "type": "kick", "params": { "f0": 160, "fend": 90, "pitchDecayMs": 10, "ampDecayMs": 30, "gain": 0.3 } },
+    { "id": "thudHp", "type": "ngp-filter", "input": "thud", "params": { "mode": "hp", "cutoff": 50 } },
+    { "id": "tick", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "tickF", "type": "ngp-filter", "input": "tick", "params": { "mode": "hp", "cutoff": 2500 } },
+    { "id": "tickEnv", "type": "ngp-env", "input": "tickF", "params": { "attackMs": 1, "decayMs": 14 } },
+    { "id": "ricochet", "type": "ngp-osc", "params": { "wave": "sine", "freq": 1900, "freqEnd": 950, "sweepMs": 170 } },
+    { "id": "ricochetEnv", "type": "ngp-env", "input": "ricochet", "params": { "attackMs": 5, "decayMs": 180 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "clonk1", "gainPercent": 100 },
+      { "id": "clonk2", "gainPercent": 100 },
+      { "id": "clonk3", "gainPercent": 100 },
+      { "id": "clonk4", "gainPercent": 100 },
+      { "id": "thudHp", "gainPercent": 100 },
+      { "id": "tickEnv", "gainPercent": 40 },
+      { "id": "ricochetEnv", "gainPercent": 10 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "clonk1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clonk2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clonk3", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "clonk4", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "thud", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "tick", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "tickEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "ricochet", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "ricochetEnv", "type": "Trigger" }
+  ]
+}

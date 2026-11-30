@@ -1,0 +1,53 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A Bellbat drops from the ceiling: its small bell rings, wings flutter down.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 600,
+  "nodes": [
+    { "id": "bell1", "type": "kick", "params": { "f0": 988, "fend": 988, "pitchDecayMs": 1, "ampDecayMs": 140, "gain": 0.16 } },
+    { "id": "bell2", "type": "kick", "params": { "f0": 1175.7, "fend": 1175.7, "pitchDecayMs": 1, "ampDecayMs": 110, "gain": 0.09 } },
+    { "id": "bell3", "type": "kick", "params": { "f0": 1482, "fend": 1482, "pitchDecayMs": 1, "ampDecayMs": 90, "gain": 0.07 } },
+    { "id": "bell4", "type": "kick", "params": { "f0": 1976, "fend": 1976, "pitchDecayMs": 1, "ampDecayMs": 100, "gain": 0.1 } },
+    { "id": "bell5", "type": "kick", "params": { "f0": 2944.2, "fend": 2944.2, "pitchDecayMs": 1, "ampDecayMs": 50, "gain": 0.04 } },
+    { "id": "wing", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "wingBp", "type": "ngp-filter", "input": "wing", "params": { "mode": "bp", "cutoff": 2600, "cutoffEnd": 700, "sweepMs": 450, "q": 1.8 } },
+    { "id": "flap", "type": "ngp-env", "input": "wingBp", "params": { "attackMs": 6, "decayMs": 30 } },
+    { "id": "flapFade", "type": "ngp-env", "input": "flap", "params": { "attackMs": 1, "holdMs": 100, "decayMs": 380 } },
+    { "id": "swoop", "type": "ngp-osc", "params": { "wave": "sine", "freq": 1200, "freqEnd": 700, "sweepMs": 400 } },
+    { "id": "swoopEnv", "type": "ngp-env", "input": "swoop", "params": { "attackMs": 60, "decayMs": 350 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "bell1", "gainPercent": 100 },
+      { "id": "bell2", "gainPercent": 100 },
+      { "id": "bell3", "gainPercent": 100 },
+      { "id": "bell4", "gainPercent": 100 },
+      { "id": "bell5", "gainPercent": 100 },
+      { "id": "flapFade", "gainPercent": 200 },
+      { "id": "swoopEnv", "gainPercent": 10 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "bell1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell2", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell3", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell4", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "bell5", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "wing", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "wingBp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "flap", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "flapFade", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "swoop", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "swoopEnv", "type": "Trigger" },
+    { "sampleTime": 2400, "nodeId": "flap", "type": "Trigger" },
+    { "sampleTime": 4800, "nodeId": "flap", "type": "Trigger" },
+    { "sampleTime": 7200, "nodeId": "flap", "type": "Trigger" },
+    { "sampleTime": 9600, "nodeId": "flap", "type": "Trigger" },
+    { "sampleTime": 12000, "nodeId": "flap", "type": "Trigger" },
+    { "sampleTime": 14400, "nodeId": "flap", "type": "Trigger" },
+    { "sampleTime": 16800, "nodeId": "flap", "type": "Trigger" }
+  ]
+}

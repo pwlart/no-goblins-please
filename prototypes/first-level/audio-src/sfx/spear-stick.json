@@ -1,0 +1,37 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The spear bites into stone and wood: a thunk, then the shaft twangs.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 420,
+  "nodes": [
+    { "id": "thunk", "type": "kick", "params": { "f0": 320, "fend": 150, "pitchDecayMs": 6, "ampDecayMs": 30, "gain": 0.5 } },
+    { "id": "thunkHp", "type": "ngp-filter", "input": "thunk", "params": { "mode": "hp", "cutoff": 50 } },
+    { "id": "crack", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "crackF", "type": "ngp-filter", "input": "crack", "params": { "mode": "lp", "cutoff": 3000 } },
+    { "id": "crackEnv", "type": "ngp-env", "input": "crackF", "params": { "attackMs": 1, "decayMs": 25 } },
+    { "id": "shaft", "type": "ngp-osc", "params": { "wave": "saw", "freq": 128, "freqEnd": 118, "sweepMs": 350 } },
+    { "id": "shaftLp", "type": "ngp-filter", "input": "shaft", "params": { "mode": "lp", "cutoff": 2600, "cutoffEnd": 350, "sweepMs": 300, "q": 3 } },
+    { "id": "shaftEnv", "type": "ngp-env", "input": "shaftLp", "params": { "attackMs": 1, "decayMs": 380 } },
+    { "id": "ring1", "type": "kick", "params": { "f0": 1320, "fend": 1320, "pitchDecayMs": 1, "ampDecayMs": 80, "gain": 0.08 } }
+  ],
+  "mixer": {
+    "masterPercent": 80,
+    "inputs": [
+      { "id": "thunkHp", "gainPercent": 100 },
+      { "id": "crackEnv", "gainPercent": 50 },
+      { "id": "shaftEnv", "gainPercent": 45 },
+      { "id": "ring1", "gainPercent": 100 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "thunk", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crack", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crackEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "shaft", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "shaftLp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "shaftEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "ring1", "type": "Trigger" }
+  ]
+}

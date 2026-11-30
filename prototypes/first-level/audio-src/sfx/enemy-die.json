@@ -1,0 +1,36 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "An enemy crumbles to dust: a gritty falling burst.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 400,
+  "nodes": [
+    { "id": "dust", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "dustLp", "type": "ngp-filter", "input": "dust", "params": { "mode": "lp", "cutoff": 4500, "cutoffEnd": 250, "sweepMs": 330, "q": 1.3 } },
+    { "id": "dustEnv", "type": "ngp-env", "input": "dustLp", "params": { "attackMs": 1, "holdMs": 30, "decayMs": 330 } },
+    { "id": "dustDist", "type": "ngp-dist", "input": "dustEnv", "params": { "drive": 2 } },
+    { "id": "fall", "type": "ngp-osc", "params": { "wave": "square", "freq": 520, "freqEnd": 60, "sweepMs": 280, "duty": 0.25 } },
+    { "id": "fallHp", "type": "ngp-filter", "input": "fall", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "fallLp", "type": "ngp-filter", "input": "fallHp", "params": { "mode": "lp", "cutoff": 2800 } },
+    { "id": "fallEnv", "type": "ngp-env", "input": "fallLp", "params": { "attackMs": 1, "holdMs": 20, "decayMs": 300 } },
+    { "id": "thud", "type": "kick", "params": { "f0": 130, "fend": 45, "pitchDecayMs": 25, "ampDecayMs": 70, "gain": 0.45 } },
+    { "id": "thudHp", "type": "ngp-filter", "input": "thud", "params": { "mode": "hp", "cutoff": 35 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "dustDist", "gainPercent": 30 },
+      { "id": "fallEnv", "gainPercent": 20 },
+      { "id": "thudHp", "gainPercent": 100 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "dust", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "dustLp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "dustEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "fall", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "fallEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "thud", "type": "Trigger" }
+  ]
+}

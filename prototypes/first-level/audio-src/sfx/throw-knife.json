@@ -1,0 +1,30 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A quick, light knife flick: a high whip and a tiny metal tick.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 150,
+  "nodes": [
+    { "id": "whip", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "whipF", "type": "ngp-filter", "input": "whip", "params": { "mode": "bp", "cutoff": 2800, "cutoffEnd": 6000, "sweepMs": 90, "q": 2.5 } },
+    { "id": "whipEnv", "type": "ngp-env", "input": "whipF", "params": { "attackMs": 6, "decayMs": 90 } },
+    { "id": "tick1", "type": "kick", "params": { "f0": 3700, "fend": 3700, "pitchDecayMs": 1, "ampDecayMs": 18, "gain": 0.1 } },
+    { "id": "tick2", "type": "kick", "params": { "f0": 5198.5, "fend": 5198.5, "pitchDecayMs": 1, "ampDecayMs": 12, "gain": 0.1 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "whipEnv", "gainPercent": 150 },
+      { "id": "tick1", "gainPercent": 100 },
+      { "id": "tick2", "gainPercent": 100 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "whip", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "whipF", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "whipEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "tick1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "tick2", "type": "Trigger" }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A Hollow claws out of the ground: a swelling gravelly rumble and a ghostly moan.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 500,
+  "nodes": [
+    { "id": "earth", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "earthBp", "type": "ngp-filter", "input": "earth", "params": { "mode": "bp", "cutoff": 300, "cutoffEnd": 1200, "sweepMs": 380, "q": 0.8 } },
+    { "id": "earthEnv", "type": "ngp-env", "input": "earthBp", "params": { "attackMs": 260, "decayMs": 180 } },
+    { "id": "earthDist", "type": "ngp-dist", "input": "earthEnv", "params": { "drive": 3 } },
+    { "id": "moan", "type": "ngp-osc", "params": { "wave": "sine", "freq": 147, "freqEnd": 196, "sweepMs": 400 } },
+    { "id": "moanEnv", "type": "ngp-env", "input": "moan", "params": { "attackMs": 220, "decayMs": 200 } },
+    { "id": "gravel", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "gravelF", "type": "ngp-filter", "input": "gravel", "params": { "mode": "bp", "cutoff": 2500, "q": 2 } },
+    { "id": "gravelEnv", "type": "ngp-env", "input": "gravelF", "params": { "attackMs": 1, "decayMs": 15 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "earthDist", "gainPercent": 60 },
+      { "id": "moanEnv", "gainPercent": 22 },
+      { "id": "gravelEnv", "gainPercent": 160 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "earth", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "earthBp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "earthEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "moan", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "moanEnv", "type": "Trigger" },
+    { "sampleTime": 1920, "nodeId": "gravel", "type": "Trigger" },
+    { "sampleTime": 1920, "nodeId": "gravelEnv", "type": "Trigger" },
+    { "sampleTime": 5280, "nodeId": "gravelEnv", "type": "Trigger" },
+    { "sampleTime": 8160, "nodeId": "gravelEnv", "type": "Trigger" },
+    { "sampleTime": 12480, "nodeId": "gravelEnv", "type": "Trigger" },
+    { "sampleTime": 15840, "nodeId": "gravelEnv", "type": "Trigger" }
+  ]
+}

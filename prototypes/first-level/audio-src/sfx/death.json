@@ -1,0 +1,44 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The hero falls: a thud, a falling 8-bit wail and a death knell.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1300,
+  "nodes": [
+    { "id": "thud", "type": "kick", "params": { "f0": 150, "fend": 45, "pitchDecayMs": 25, "ampDecayMs": 90, "gain": 0.45 } },
+    { "id": "thudHp", "type": "ngp-filter", "input": "thud", "params": { "mode": "hp", "cutoff": 35 } },
+    { "id": "wail", "type": "ngp-osc", "params": { "wave": "square", "freq": 330, "freqEnd": 82, "sweepMs": 700 } },
+    { "id": "wailLp", "type": "ngp-filter", "input": "wail", "params": { "mode": "lp", "cutoff": 2400, "cutoffEnd": 300, "sweepMs": 700, "q": 1.5 } },
+    { "id": "wailEnv", "type": "ngp-env", "input": "wailLp", "params": { "attackMs": 3, "holdMs": 100, "decayMs": 800 } },
+    { "id": "knell1", "type": "kick", "params": { "f0": 110, "fend": 110, "pitchDecayMs": 1, "ampDecayMs": 260, "gain": 0.3 } },
+    { "id": "knell2", "type": "kick", "params": { "f0": 132, "fend": 132, "pitchDecayMs": 1, "ampDecayMs": 220, "gain": 0.15 } },
+    { "id": "knell3", "type": "kick", "params": { "f0": 220, "fend": 220, "pitchDecayMs": 1, "ampDecayMs": 200, "gain": 0.17 } },
+    { "id": "knell4", "type": "kick", "params": { "f0": 262.9, "fend": 262.9, "pitchDecayMs": 1, "ampDecayMs": 150, "gain": 0.11 } },
+    { "id": "knell5", "type": "kick", "params": { "f0": 416.9, "fend": 416.9, "pitchDecayMs": 1, "ampDecayMs": 90, "gain": 0.07 } },
+    { "id": "knellRev", "type": "ngp-reverb", "input": "knell1", "params": { "size": 0.6, "damp": 0.5, "mix": 0.4 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "thudHp", "gainPercent": 100 },
+      { "id": "wailEnv", "gainPercent": 30 },
+      { "id": "knellRev", "gainPercent": 100 },
+      { "id": "knell2", "gainPercent": 100 },
+      { "id": "knell3", "gainPercent": 100 },
+      { "id": "knell4", "gainPercent": 100 },
+      { "id": "knell5", "gainPercent": 100 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "thud", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "wail", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "wailLp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "wailEnv", "type": "Trigger" },
+    { "sampleTime": 12000, "nodeId": "knell1", "type": "Trigger" },
+    { "sampleTime": 12000, "nodeId": "knell2", "type": "Trigger" },
+    { "sampleTime": 12000, "nodeId": "knell3", "type": "Trigger" },
+    { "sampleTime": 12000, "nodeId": "knell4", "type": "Trigger" },
+    { "sampleTime": 12000, "nodeId": "knell5", "type": "Trigger" }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Lightning strikes as the Bell Warden wakes: a crack, a boom and rolling thunder.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1400,
+  "nodes": [
+    { "id": "crack", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "crackHp", "type": "ngp-filter", "input": "crack", "params": { "mode": "hp", "cutoff": 1200 } },
+    { "id": "crackEnv", "type": "ngp-env", "input": "crackHp", "params": { "attackMs": 1, "decayMs": 60 } },
+    { "id": "crackDist", "type": "ngp-dist", "input": "crackEnv", "params": { "drive": 2 } },
+    { "id": "boom", "type": "kick", "params": { "f0": 110, "fend": 36, "pitchDecayMs": 60, "ampDecayMs": 220, "gain": 0.45 } },
+    { "id": "boomHp", "type": "ngp-filter", "input": "boom", "params": { "mode": "hp", "cutoff": 30 } },
+    { "id": "rumble", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "rumbleBp", "type": "ngp-filter", "input": "rumble", "params": { "mode": "bp", "cutoff": 700, "cutoffEnd": 180, "sweepMs": 700, "q": 0.7 } },
+    { "id": "rumbleEnv", "type": "ngp-env", "input": "rumbleBp", "params": { "attackMs": 40, "holdMs": 120, "decayMs": 1000 } },
+    { "id": "rumbleRev", "type": "ngp-reverb", "input": "rumbleEnv", "params": { "size": 0.6, "damp": 0.6, "mix": 0.45 } }
+  ],
+  "mixer": {
+    "masterPercent": 72,
+    "inputs": [
+      { "id": "crackDist", "gainPercent": 38 },
+      { "id": "boomHp", "gainPercent": 100 },
+      { "id": "rumbleRev", "gainPercent": 150 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "crack", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "crackEnv", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "boom", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "rumble", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "rumbleBp", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "rumbleEnv", "type": "Trigger" },
+    { "sampleTime": 1680, "nodeId": "crackEnv", "type": "Trigger" },
+    { "sampleTime": 4320, "nodeId": "crackEnv", "type": "Trigger" }
+  ]
+}
