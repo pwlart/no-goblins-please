@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-single/
+build/
+test-results/
+playwright-report/
+*.tsbuildinfo
