@@ -722,16 +722,289 @@ Every task in this milestone extends `drawGreybox` for what it adds, with a dist
 - [ ] Run `npm run typecheck && npm test && npm run e2e`. Expected: all green. Update `CHANGELOG.md` with version `0.3.0` (full level and boss in greybox).
 - [ ] A fresh reviewer plays the full greybox level by hand through lab stills at fixed ticks of `full-run.json` and checks it against design.md (Gameplay) and the anti-goal "deaths feel unfair". Fix or list the findings.
 
-## Milestones 4 to 6 (outline; detailed tasks are appended when reached)
+## Milestone 4: Art and look
 
-- **M4 Art pipeline and look:**
-  - check for a style document first
-  - Python conversion tools under `tools/art/`; Codex CLI image runs with the prompts stored in `art-src/prompts/`, at most 40 generations, logged in `art-src/generations.md`
-  - background layers for monastery and storm at both densities; hero sheets with and without armour; code-drawn sprites for everything, AI sheets for enemies and boss while budget remains; procedural tiles
-  - sprite renderer with atlas and animation
-  - light, shadow, fog, rain, lightning, bloom and grading passes; the quality levels
-  - easter eggs in the background
-  - `look` script with stills of every part
+The art itself is produced by separate art runs into `assets/` (see `art-src/README.md`):
+
+| What | Files |
+|---|---|
+| Backgrounds | `assets/bg/<zone>-<far\|mid\|near>-x1.png` and `-x2.png` for zones `monastery` and `storm` (RGBA, sky keyed out, tiling horizontally) |
+| Hero | `assets/hero/hero-<armour\|shirt>-x1.png` and `-x2.png`, plus `assets/hero/hero.json` (cells, anchor, grid, animations) |
+| Enemies, boss, items (when present) | `assets/sprites/<name>-x1.png`, `-x2.png` and `<name>.json` in the same format |
+
+Every sprite must also work without its PNG: a code-drawn fallback is used whenever the asset is missing.
+
+**Render rules for the whole milestone:**
+- The world is drawn into the pixel layer at whole art pixels. The camera fraction is applied in `present`, as now.
+- The UI (HUD, texts) goes into a separate UI pixel layer that light and post-processing never touch.
+- Light, fog, weather and post-processing run in full-resolution passes. Only the light buffer may use a lower resolution (High: screen/2, Standard: screen/3, Low: screen/4), upsampled bilinearly.
+- Render-side randomness (particles, lightning timing) uses its own seeded generator seeded from the world tick, never the simulation RNG, so replays look identical every time.
+- Near background layers are drawn behind the playfield, never in front of the hero (ruling from the art review).
+
+### Task 21: Entity ids and interpolated drawing
+
+**Files:**
+- Modify: `src/sim/projectiles.ts`, `src/sim/damage.ts` (pickups), `src/sim/world.ts`
+- Create: `src/render/snapshot.ts`
+- Modify: `src/main.ts`, `src/app/lab.ts`
+- Test: `tests/render/snapshot.test.ts`, `tests/sim/ids.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `id: number` on `Projectile` and `Pickup` from `World.nextId`, like `Enemy.id`, and hashed
+  - `interface DrawState { hero: { x: number; y: number }; byId: Map<number, { x: number; y: number }>; cam: { x: number; y: number } }`, positions in world pixels as floats
+  - `captureDrawState(w: World, cam): DrawState`
+  - `lerpDrawState(prev: DrawState, cur: DrawState, alpha: number): DrawState`. An id missing in `prev` uses its current position.
+  - The game captures the state after every tick and draws `lerp(prev, cur, alpha)`. The lab draws `cur`.
+- [ ] Tests:
+  - ids are unique and stable across ticks, and new ids on respawn
+  - lerp at 0, 0.5 and 1
+  - a missing id falls back to its current position
+  - the hash includes the new ids
+- [ ] Commit: `Give projectiles and pickups ids and interpolate drawing between ticks`.
+
+### Task 22: Asset loading, textured sprite batch, UI layer
+
+**Files:**
+- Create: `src/render/assets.ts`, `src/render/sprites.ts`
+- Modify: `src/render/gl.ts`, `src/render/hud.ts`, `src/main.ts`, `src/app/lab.ts`
+- Test: `tests/render/sprites.test.ts`, `e2e/sprites.spec.ts`
+
+**Interfaces:**
+- Produces:
+  - `loadAssets(density: 1 | 2): Promise<Assets>`
+    - Images come from `import.meta.glob('/assets/**/*.png', { query: '?url', import: 'default', eager: true })`, so the single-file build inlines them.
+    - The JSON comes from `import.meta.glob('/assets/**/*.json', { eager: true })`.
+    - A missing image yields `undefined`, not an error.
+  - `interface SheetMeta { cell: [number, number]; anchor: [number, number]; grid: { columns: number; rows: number }; animations: Record<string, { frames: number[]; fps: number; loop: boolean }> }`, for the chosen density
+  - Renderer additions:
+    - `createTexture(img: ImageBitmap | HTMLImageElement | ImageData): Tex`
+    - `sprite(tex: Tex, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, flipX: boolean, tint?: number)`, batched per texture
+    - `beginUi()` / `endUi()`, a second (grid + 1) layer that `present` composites last, unlit
+  - `frameRect(meta: SheetMeta, frame: number): { sx: number; sy: number }`
+  - `animFrame(anim, tick: number): number`, where `tick` counts 60 Hz ticks since the animation started; looping and clamping
+- [ ] Tests:
+  - `frameRect` for a 8×4 grid
+  - `animFrame` for loop and non-loop at the fps boundaries
+  - **e2e:**
+    - lab renders a sprite from `assets/hero/hero-armour-x1.png` and finds its known opaque pixel colours in the pixel layer
+    - the HUD pixels appear in the UI layer, not the world layer
+    - single-file build still loads the assets
+- [ ] Commit: `Load PNG assets and draw textured sprites and a separate UI layer`.
+
+### Task 23: Hero animation
+
+**Files:**
+- Create: `src/render/hero-anim.ts`, `src/render/fallback-hero.ts`
+- Modify: `src/render/world-draw.ts` (new; replaces `greybox.ts` as the main draw entry, keeping greybox drawing behind `?greybox`), `src/main.ts`
+- Test: `tests/render/hero-anim.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `heroAnimation(h: Hero, events: SimEvent[], prev: HeroAnimState): HeroAnimState`, where `HeroAnimState = { name: string; startTick: number; variant: 'armour' | 'shirt' }`
+  - Mapping:
+
+    | Hero state | Animation |
+    |---|---|
+    | `stand` | `idle` |
+    | `walk` | `run` |
+    | `jump` / `fall` | `jump-up` while `vy < 0`, else `jump-down` |
+    | `crouch` | `crouch` |
+    | `climb` | `climb`; frames advance only while moving |
+    | `hurt` | `hurt` |
+    | `dead` / dying | `death` |
+
+    A `throw` event starts `throw` (standing or airborne) or `crouch-throw` for its duration, then returns. The variant follows `hero.armour`.
+  - The sprite is placed so the sheet anchor sits on the bottom centre of the hero body, flipped by `facing`. If the sheet is missing, `fallback-hero.ts` draws a code-drawn hero in the same poses (simple but intentional: hood, armour, cape).
+- [ ] Tests:
+  - the state-to-animation mapping
+  - the throw overlay and its return
+  - the variant switch on armour loss
+  - the anchor maths for both facings
+- [ ] Commit: `Animate the hero from the sprite sheets`.
+
+### Task 24: Enemy, boss, item and projectile sprites
+
+**Files:**
+- Create: `src/render/entity-draw.ts`, `src/render/fallback-sprites.ts`
+- Test: `tests/render/entity-draw.test.ts`
+
+**Interfaces:**
+- Produces: one draw function per kind (Hollow, Bellbat, Censer, Spire Fiend, Bell Warden, pickups, chicken, every projectile kind). Each picks an animation from the sim state:
+  - Hollow: `rise`, `walk`, `die`
+  - Bellbat: `hang`, `fly`, `die`
+  - Censer: `closed`, `opening`, `open`, `die`
+  - Fiend: `perch`, `hover`, `windup`, `dive`, `die`
+  - Warden: `idle`, `slam`, `throw`, `summon`, `stagger`, `die`
+  - Hit flash: a white tint for the enemy's flash ticks
+  - Dying enemies: a short render-side death animation at their last position, started by the `enemyDie` event
+- `fallback-sprites.ts` holds code-drawn pixel art as palette-indexed strings (our own designs) for every kind. It is used when an asset is missing. Projectiles are always code-drawn:
+  - spear: a shaft with a metal tip
+  - knives: a blade glint
+  - flask: glass with fire
+  - sickle: rotating in 4 steps
+  - ember: a 2-frame flicker
+  - shockwave, shards
+- [ ] Tests:
+  - every enemy state maps to an existing animation name in the asset JSON when present, and in the fallback set always
+  - each fallback sprite string has consistent row lengths and only palette keys
+- [ ] Commit: `Draw enemies, the boss, items and projectiles`.
+
+### Task 25: Tiles, decoration and light sources
+
+**Files:**
+- Create: `src/render/tiles.ts`, `src/render/decor.ts`
+- Modify: `src/sim/level.ts` (documentation of render-only entity letters only), `levels/level1.txt` (add light and decoration markers)
+- Test: `tests/render/tiles.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `buildTileset(zone: string, density: 1 | 2, seed: number): ImageData`, a procedural tileset, deterministic per seed
+    - stone bricks with moss for `gate`, `cloister` and `shrine`
+    - rough rock for `cliff`
+    - stone deck with planks and railing posts for `bridge` and `arena`
+    - wooden ladders
+    - one-way ledges as stone or wooden beams
+    - gate bars for `G`
+  - `autotile(level, tiles, tx, ty): number`, picking variants from the 4 neighbours: top edge, sides, inner, single
+  - Render-only entity letters, which the sim ignores:
+    - `i`: wall torch, with a light
+    - `u`: candles, with a light
+    - `g`: gravestone
+    - `n`: chains
+  - `decorFor(level): Decor[]` places procedural props deterministically from the tile hash: grass tufts on graveyard floors, cracks, puddles on the bridge
+- [ ] Tests:
+  - tileset determinism (same seed, same bytes)
+  - autotile cases
+  - render-only letters do not create sim entities that affect gameplay (the hash of a level with and without them is equal after 600 ticks of the same input)
+- [ ] Commit: `Draw procedural tiles, decoration and light sources`.
+
+### Task 26: Sky and parallax
+
+**Files:**
+- Create: `src/render/sky.ts`, `src/render/parallax.ts`
+
+**Interfaces:**
+- Produces:
+  - `drawSky(r, zone, camX, tick)`: a vertical gradient per zone, a twinkling star field (monastery only), a pixel-art moon at a fixed screen position in the monastery, and slow cloud bands (storm: dark, fast)
+  - `drawParallax(r, assets, zoneBlend, camX, camY)`
+    - Factors: far 0.15, mid 0.35, near 0.6. Layers tile horizontally.
+    - Bottom edges anchor to the level's floor line with a vertical factor of 0.2.
+    - Crossfade between the monastery and storm sets over 12 tiles around the `cliff` zone start.
+    - A missing layer is skipped.
+- [ ] Test: the tiling offset maths and the crossfade weights (unit). Plus an e2e still check that parallax layers move slower than tiles between two camera positions.
+- [ ] Commit: `Add the sky and parallax backgrounds`.
+
+### Task 27: Light
+
+**Files:**
+- Create: `src/render/light.ts`, `src/render/shaders/light.glsl.ts`, `src/render/shaders/composite.glsl.ts`
+- Modify: `src/render/gl.ts`, `src/main.ts`
+- Test: `tests/render/light.test.ts`, `e2e/light.spec.ts`
+
+**Interfaces:**
+- Produces:
+  - `collectLights(w, level, decor, events, tick): Light[]` with `Light = { x: number; y: number; radius: number; color: number; intensity: number; flicker: number }` in world px
+  - **Light sources:**
+    - torches and candles (flickering)
+    - flying fire flask and burning fire
+    - embers
+    - the Censer while open
+    - the boss weak spot
+    - spear sparks on `spearStick` (short)
+    - lightning flashes (global)
+  - **Ambient per zone:**
+    - monastery: cold blue
+    - storm: slate
+    - arena: darker
+  - **Light buffer pass:**
+    - additive point lights with soft shadows from an occlusion texture (one texel per tile, solid tiles opaque), ray-marched in at most 24 steps
+    - shadows only in High and Standard
+  - **Composite pass:**
+    - `lit = base * (ambient + light) + emissive glow`
+    - the moon adds a faint rim on sprite edges facing it (alpha-gradient trick in the shader)
+  - Quality levels `high`, `standard`, `low`, set with `?quality=`. Automatic choice: start at High and step down if the 95th-percentile frame time over the first 120 frames exceeds 16.7 ms.
+- [ ] Tests:
+  - `collectLights` returns the expected lights for a known world state
+  - the auto-quality step-down logic (unit, with fake frame times)
+  - **e2e:** a torch-lit spot is brighter than an unlit spot in the final canvas, and Low has no shadow difference behind a wall
+- [ ] Commit: `Light the scene with point lights, soft shadows and zone ambience`.
+
+### Task 28: Atmosphere, weather and particles
+
+**Files:**
+- Create: `src/render/fog.ts`, `src/render/weather.ts`, `src/render/particles.ts`, `src/render/shaders/fog.glsl.ts`
+
+**Interfaces:**
+- Produces:
+  - **Fog:** 2 to 3 layers of value-noise fog at full resolution, scrolling with parallax, denser near the ground. Ground mist in the graveyard and the bridge.
+  - **Moonbeams:** a screen-space radial blur of the moon through the mid-layer alpha (High only).
+  - **Rain:**
+    - from the `rain` column on, slanted streaks at full resolution, with splashes on tile tops
+    - density by quality: High 600, Standard 300, Low 120 drops on screen
+  - **Lightning:**
+    - render-side, timed by a seeded hash of the tick: every 6 to 14 s in storm zones
+    - a 2-frame white flash, ambient boost, and silhouettes of the far layer
+    - the boss intro event triggers one too
+  - **Particles** in the pixel layer (crisp), triggered by sim events:
+    - `land`: dust
+    - `armourBreak`: armour pieces bursting outward with gravity, the strongest effect in the game
+    - `spearStick`: sparks
+    - `enemyDie`: dust or bone chips
+    - fire flask: embers
+    - Hollow `rise`: soil
+    - the boss slam: debris
+  - **Glow:** additive full-resolution glow particles for sparks and embers
+- [ ] Tests: the particle system is deterministic for a given tick seed (unit), and the lightning schedule from the tick hash (unit).
+- [ ] Commit: `Add fog, moonbeams, rain, lightning and particles`.
+
+### Task 29: Post-processing and impact
+
+**Files:**
+- Create: `src/render/post.ts`, `src/render/shaders/post.glsl.ts`
+- Modify: `src/sim/world.ts`, `src/sim/tuning.ts` (hit stop)
+- Test: `tests/sim/hitstop.test.ts`
+
+**Interfaces:**
+- Produces:
+  - **Bloom:** threshold, 4-level downsample and upsample chain (High), 2 levels (Standard), off (Low)
+  - **Grading per zone:** lift, gamma, gain and saturation. Monastery is cold blue with a warm torch contrast, storm desaturated teal, the arena dark and red-tinged.
+  - Vignette, subtle animated grain
+  - **Screen shake:** render-side, from `armourBreak`, `bossSlam` and `bossDie`, decaying over 12 to 20 frames
+  - **Hit stop:** in the simulation, `World.hitStop`, hashed. 3 ticks on `enemyDie`, 5 on `armourBreak`, 8 on `bossHit` every fifth hit. While `hitStop > 0`, `step` only counts it down. After this, re-run the bot tests and regenerate any committed replays (Task 20's golden replay too).
+- [ ] Tests:
+  - hit stop freezes all entities for the given ticks
+  - replays stay deterministic
+  - the regenerated golden replay passes the full-run test
+- [ ] Commit: `Add bloom, colour grading, vignette, grain, screen shake and hit stop`.
+
+### Task 30: Easter eggs, look script and visual review
+
+**Files:**
+- Create: `src/render/eggs.ts`, `tools/look.ts`
+- Modify: `package.json` (script `look`), `README.md`
+
+**Interfaces:**
+- Produces:
+  - **Easter eggs:**
+    - a faint wireframe cuboctahedron slowly turning high in the monastery night sky (render-side 3D, about 24 px, drawn as pixel lines)
+    - in the storm far background, a row of six tiny figures (3×5 px) marching one by one towards a cliff edge and dropping off, looping every 40 s
+    - the rubber chicken is already a pickup
+  - **`npm run look`:**
+    - builds and starts `vite preview`
+    - plays `replays/full-run.json` in lab mode
+    - writes stills at fixed ticks (title, each zone, the hidden niche, checkpoint, boss intro, boss fight, ending) at 1920×1080 and 3840×2160, in both grids, into `build/look/`
+- [ ] Run `npm run look`.
+- [ ] Visual review: a fresh reviewer compares the stills with `docs/concept/art/chatgpt-concepts/01-moonlit-monastery.jpg`, `05-storm-bridge.jpg` and the design's anti-goals, especially "looks like a tech demo". Fix the findings, or list them as known gaps.
+- [ ] Copy the 4 best stills into `docs/stills/` for the README.
+- [ ] Commit: `Add background easter eggs and the look script`.
+
+### Milestone 4 review
+
+- [ ] All tests green. Update `CHANGELOG.md` with version `0.4.0` (art and look).
+
+## Milestones 5 and 6 (outline; detailed tasks are appended when reached)
+
 - **M5 Sound:**
   - synthesizer (browser and Node) reading MAM's rack layout
   - effect recipes for every event, ambience
