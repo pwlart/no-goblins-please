@@ -90,8 +90,12 @@ function launchOf(kind: WeaponKind, dir: 1 | -1): Launch {
       return { w: px(FLASK_SIZE), h: px(FLASK_SIZE), vx: dir * FLASK_VX, vy: FLASK_VY, cooldown: THROW_COOLDOWN };
     case 'sickle':
       return { w: px(SICKLE_SIZE), h: px(SICKLE_SIZE), vx: dir * SICKLE_VX, vy: SICKLE_VY, cooldown: THROW_COOLDOWN };
-    default:
+    case 'spear':
       return { w: SPEAR_W_SUB, h: SPEAR_H_SUB, vx: dir * SPEAR_SPEED, vy: 0, cooldown: THROW_COOLDOWN };
+    default: {
+      const unreachable: never = kind;
+      throw new Error(`Unhandled weapon kind: ${String(unreachable)}`);
+    }
   }
 }
 
@@ -139,8 +143,14 @@ export function updateProjectiles(w: World): void {
       case 'sickle':
         alive = updateSickle(w, p);
         break;
-      default:
+      case 'spear':
         alive = updateSpear(w, p);
+        break;
+      default: {
+        // A new kind must be handled above; this fails the typecheck until it is.
+        const unreachable: never = p.kind;
+        throw new Error(`Unhandled projectile kind: ${String(unreachable)}`);
+      }
     }
     if (alive) kept.push(p);
   }
