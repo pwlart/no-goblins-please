@@ -167,6 +167,9 @@ export function hashWorld(w: World): number {
     hs.add(e.id);
     hs.add(e.placed);
     hs.add(e.originY);
+    hs.add(e.flash);
+    hs.add(e.aux.length);
+    for (let j = 0; j < e.aux.length; j++) hs.add(e.aux[j]);
   }
   for (let i = 0; i < w.placed.length; i++) {
     hs.add(w.placed[i].killed ? 1 : 0);

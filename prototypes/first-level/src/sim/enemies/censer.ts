@@ -39,7 +39,7 @@ export function createCenser(id: number, tx: number, ty: number, placed: number)
     onGround: true,
     onLadder: false,
   };
-  return { id, kind: 'censer', body, dir: 1, state: 'closed', timer: CENSER_CLOSED, hp: CENSER_HP, spawner: -1, placed, originY: body.y };
+  return { id, kind: 'censer', body, dir: 1, state: 'closed', timer: CENSER_CLOSED, hp: CENSER_HP, spawner: -1, placed, originY: body.y, flash: 0, aux: [] };
 }
 
 /**

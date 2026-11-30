@@ -33,7 +33,7 @@ export function createBellbat(id: number, tx: number, ty: number, placed: number
     onGround: false,
     onLadder: false,
   };
-  return { id, kind: 'bellbat', body, dir: 1, state: 'hang', timer: 0, hp: BELLBAT_HP, spawner: -1, placed, originY: body.y };
+  return { id, kind: 'bellbat', body, dir: 1, state: 'hang', timer: 0, hp: BELLBAT_HP, spawner: -1, placed, originY: body.y, flash: 0, aux: [] };
 }
 
 /**

@@ -91,6 +91,8 @@ describe('the default follow-up', () => {
       spawner: 0,
       placed: -1,
       originY: 0,
+      flash: 0,
+      aux: [],
     };
     w.enemies.push(e);
     w.spawners[0].alive = 1;

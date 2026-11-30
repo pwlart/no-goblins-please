@@ -2,10 +2,11 @@ import { emit } from '../events';
 import type { Level } from '../level';
 import { overlaps, type Body } from '../physics';
 import type { Projectile } from '../projectiles';
-import { BELLBAT_SCORE, CENSER_SCORE, HOLLOW_COOLDOWN, HOLLOW_SCORE } from '../tuning';
+import { BELLBAT_SCORE, CENSER_SCORE, FIEND_SCORE, HIT_FLASH_TICKS, HOLLOW_COOLDOWN, HOLLOW_SCORE } from '../tuning';
 import type { World } from '../world';
 import { createBellbat, touchBellbat, updateBellbat } from './bellbat';
 import { censerVulnerable, createCenser, embersTouchHero, updateCenser } from './censer';
+import { createFiend, touchFiend, updateFiend } from './fiend';
 import {
   hollowHarmful,
   hollowHittable,
@@ -29,11 +30,15 @@ export interface Enemy {
   placed: number;
   /** Start height of a Bellbat, in sub-units (its swoop swings around it). */
   originY: number;
+  /** Ticks of hit flash left; set when a hit damages the enemy. */
+  flash: number;
+  /** Kind-specific integers (the Fiend's timers, target and velocity); hashed. */
+  aux: number[];
 }
 
-/** A level entity that is an enemy from the start (Bellbat `v`, Censer `c`). */
+/** A level entity that is an enemy from the start (Bellbat `v`, Censer `c`, Fiend `F`). */
 export interface PlacedEnemy {
-  kind: 'bellbat' | 'censer';
+  kind: 'bellbat' | 'censer' | 'fiend';
   tx: number;
   ty: number;
   /** Killed since the last respawn; a respawn recreates every placed enemy that is not (see `RespawnState`). */
@@ -49,10 +54,10 @@ export interface Spawner {
   alive: number;
 }
 
-export const ENEMY_KINDS = ['hollow', 'bellbat', 'censer'] as const;
-export const ENEMY_STATES = ['rise', 'walk', 'hang', 'swoop', 'closed', 'opening', 'open', 'closing'] as const;
+export const ENEMY_KINDS = ['hollow', 'bellbat', 'censer', 'fiend'] as const;
+export const ENEMY_STATES = ['rise', 'walk', 'hang', 'swoop', 'closed', 'opening', 'open', 'closing', 'perch', 'hover', 'dodge', 'windup', 'dive', 'recover'] as const;
 
-const PLACED_KINDS: Record<string, PlacedEnemy['kind']> = { v: 'bellbat', c: 'censer' };
+const PLACED_KINDS: Record<string, PlacedEnemy['kind']> = { v: 'bellbat', c: 'censer', F: 'fiend' };
 
 export function createSpawners(level: Level): Spawner[] {
   const spawners: Spawner[] = [];
@@ -82,7 +87,18 @@ export function spawnPlaced(w: World): void {
     const p = w.placed[i];
     if (p.killed) continue;
     const id = w.nextId++;
-    w.enemies.push(p.kind === 'bellbat' ? createBellbat(id, p.tx, p.ty, i) : createCenser(id, p.tx, p.ty, i));
+    w.enemies.push(createPlacedEnemy(p, id, i));
+  }
+}
+
+function createPlacedEnemy(p: PlacedEnemy, id: number, index: number): Enemy {
+  switch (p.kind) {
+    case 'bellbat':
+      return createBellbat(id, p.tx, p.ty, index);
+    case 'censer':
+      return createCenser(id, p.tx, p.ty, index);
+    case 'fiend':
+      return createFiend(id, p.tx, p.ty, index);
   }
 }
 
@@ -98,6 +114,7 @@ export function updateEnemies(w: World): void {
   const kept: Enemy[] = [];
   for (let i = 0; i < w.enemies.length; i++) {
     const e = w.enemies[i];
+    if (e.flash > 0) e.flash--;
     if (i >= before || updateEnemy(w, e)) kept.push(e);
     else removeFromSpawner(w, e);
   }
@@ -113,6 +130,8 @@ function updateEnemy(w: World, e: Enemy): boolean {
       return updateBellbat(w, e);
     case 'censer':
       return updateCenser(w, e);
+    case 'fiend':
+      return updateFiend(w, e);
     default:
       return true;
   }
@@ -144,7 +163,7 @@ export function enemyEmerging(e: Enemy): boolean {
   return e.hp > 0 && e.kind === 'hollow' && !hollowHittable(e);
 }
 
-const SCORES: Record<string, number> = { hollow: HOLLOW_SCORE, bellbat: BELLBAT_SCORE, censer: CENSER_SCORE };
+const SCORES: Record<string, number> = { hollow: HOLLOW_SCORE, bellbat: BELLBAT_SCORE, censer: CENSER_SCORE, fiend: FIEND_SCORE };
 
 /**
  * A hero projectile hits an enemy: one damage, `enemyHit` (data: hp left), and at 0 hp `enemyDie` and
@@ -159,6 +178,7 @@ export function enemyHitBy(w: World, e: Enemy, _p: Projectile): void {
     return;
   }
   e.hp--;
+  e.flash = HIT_FLASH_TICKS;
   emit(w, 'enemyHit', cx, cy, Math.max(e.hp, 0));
   if (e.hp > 0) return;
   w.score += SCORES[e.kind] ?? 0;
@@ -179,6 +199,7 @@ export function enemiesTouchHero(w: World): void {
     if (!overlaps(w.hero.body, e.body)) continue;
     if (e.kind === 'hollow' && hollowHarmful(e)) touchHollow(w, e);
     else if (e.kind === 'bellbat') touchBellbat(w, e);
+    else if (e.kind === 'fiend') touchFiend(w, e);
   }
   embersTouchHero(w);
 }

@@ -113,3 +113,32 @@ export const EMBER_SIZE = 6;
 export const EMBER_VY = -896;
 export const EMBER_FLIGHT = 48;
 export const EMBER_MAX_VX = 768;
+
+/** The Spire Fiend: 16x18 px flier that ignores tiles. Speeds are sub-units per tick. */
+export const FIEND_W = 16;
+export const FIEND_H = 18;
+export const FIEND_HP = 5;
+export const FIEND_SCORE = 1000;
+/** Perched until the hero is within this many world pixels horizontally. */
+export const FIEND_PERCH_RANGE = 160;
+/** Hover target: its centre this far above the hero's top and beside the hero's centre (world pixels). */
+export const FIEND_HOVER_ABOVE = 56;
+export const FIEND_HOVER_BESIDE = 64;
+/** Hover speed cap on each axis. */
+export const FIEND_HOVER_SPEED = 512;
+/** Dodge: a hero projectile within FIEND_DODGE_RANGE px (Chebyshev, centre to centre) and approaching. */
+export const FIEND_DODGE_RANGE = 56;
+export const FIEND_DODGE_SPEED = 1024;
+export const FIEND_DODGE_TICKS = 12;
+/** Minimum ticks between the starts of two dodges. */
+export const FIEND_DODGE_COOLDOWN = 40;
+/** Dive every FIEND_DIVE_MIN + nextInt(FIEND_DIVE_SPREAD) ticks spent hovering. */
+export const FIEND_DIVE_MIN = 100;
+export const FIEND_DIVE_SPREAD = 60;
+export const FIEND_WINDUP = 24;
+/** Dive speed: the larger axis component of the velocity, Chebyshev-normalised. */
+export const FIEND_DIVE_SPEED = 1280;
+export const FIEND_DIVE_TICKS = 40;
+
+/** Ticks an enemy flashes after taking a hit. */
+export const HIT_FLASH_TICKS = 6;
