@@ -26,8 +26,12 @@ export interface Tex {
 }
 
 export interface Renderer {
-  /** Pixel grid size in art pixels, e.g. 320 x 180. The pixel layer is one larger in each direction. */
+  /** Pixel grid size in layer pixels, 320 x 180 or 640 x 360. The pixel layer is one larger in each direction. */
   grid: { w: number; h: number };
+  /** Layer pixels per world pixel: 1 for the 320 x 180 grid, 2 for 640 x 360. */
+  density: 1 | 2;
+  /** The part of the world the grid shows, in world pixels: always 320 x 180. */
+  view: { w: number; h: number };
   /** Sets the canvas backing size to `round(css * dpr)` and recomputes the layout. */
   resize(cssW: number, cssH: number, dpr: number): void;
   /** Starts drawing into the pixel layer and clears it to opaque black. */
@@ -45,7 +49,8 @@ export interface Renderer {
    * Queues the sheet region `sx, sy, sw, sh` at whole pixel position `dx, dy` (rounded), top left,
    * mirrored when `flipX`. Drawn in call order together with `rect`, batched per texture.
    * `tint` (0xRRGGBBAA, default white) multiplies the colour channels; `flash` draws the opaque
-   * pixels of the sprite solid white instead.
+   * pixels of the sprite solid white instead. `scale` (whole, default 1) enlarges it with
+   * NEAREST sampling, for art that only exists at the lower density.
    */
   sprite(
     tex: Tex,
@@ -58,6 +63,7 @@ export interface Renderer {
     flipX: boolean,
     tint?: number,
     flash?: boolean,
+    scale?: number,
   ): void;
   /** Starts drawing into the UI layer and clears it to transparent. */
   beginUi(): void;
@@ -96,6 +102,7 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
   });
   if (!gl) throw new Error('WebGL2 is not available');
 
+  const density: 1 | 2 = grid.w >= 640 ? 2 : 1;
   const layer = createPixelLayer(gl, grid.w + 1, grid.h + 1);
   const uiLayer = createPixelLayer(gl, grid.w + 1, grid.h + 1);
   const quads = new QuadBatch(gl);
@@ -138,6 +145,8 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
 
   return {
     grid: { w: grid.w, h: grid.h },
+    density,
+    view: { w: grid.w / density, h: grid.h / density },
 
     resize(cssW, cssH, dpr) {
       const w = Math.round(cssW * dpr);
@@ -159,10 +168,10 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
       quads.rect(x, y, w, h, rgba);
     },
 
-    sprite(tex, sx, sy, sw, sh, dx, dy, flipX, tint = 0xffffffff, flash = false) {
+    sprite(tex, sx, sy, sw, sh, dx, dy, flipX, tint = 0xffffffff, flash = false, scale = 1) {
       if (last === 'quads') flush();
       last = 'sprites';
-      sprites.add(tex, sx, sy, sw, sh, Math.round(dx), Math.round(dy), flipX, tint, flash);
+      sprites.add(tex, sx, sy, sw, sh, Math.round(dx), Math.round(dy), flipX, tint, flash, scale);
     },
 
     endPixels: end,
@@ -486,6 +495,7 @@ class SpriteBatch {
     flipX: boolean,
     tint: number,
     flash: boolean,
+    scale: number,
   ): void {
     if (sw <= 0 || sh <= 0) return;
     if (this.tex !== tex || this.count === MAX_SPRITES) this.flush();
@@ -494,9 +504,11 @@ class SpriteBatch {
     const u1 = flipX ? sx : sx + sw;
     const v = this.count * 4;
     this.vertex(v, dx, dy, u0, sy, tint, flash);
-    this.vertex(v + 1, dx + sw, dy, u1, sy, tint, flash);
-    this.vertex(v + 2, dx, dy + sh, u0, sy + sh, tint, flash);
-    this.vertex(v + 3, dx + sw, dy + sh, u1, sy + sh, tint, flash);
+    const dw = sw * scale;
+    const dh = sh * scale;
+    this.vertex(v + 1, dx + dw, dy, u1, sy, tint, flash);
+    this.vertex(v + 2, dx, dy + dh, u0, sy + sh, tint, flash);
+    this.vertex(v + 3, dx + dw, dy + dh, u1, sy + sh, tint, flash);
     this.count++;
   }
 

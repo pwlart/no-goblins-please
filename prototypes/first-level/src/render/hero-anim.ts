@@ -78,12 +78,19 @@ export function heroAnimation(
 }
 
 /**
- * Top left of the sprite cell in world pixels: the sheet's anchor sits on the bottom centre of the
- * body. Facing left mirrors the cell around that anchor point.
+ * Top left of the sprite cell in layer pixels: the sheet's anchor sits on the bottom centre of the
+ * body. Facing left mirrors the cell around that anchor point. `density` is the layer pixels per
+ * world pixel; `scale` enlarges a sheet drawn for the lower density (1 when the sheet matches).
  */
-export function heroSpriteOrigin(meta: SheetMeta, body: Body, facing: 1 | -1): { x: number; y: number } {
-  const ax = toPx(body.x + (body.w >> 1));
-  const ay = toPx(body.y + body.h);
-  const anchorX = facing === 1 ? meta.anchor[0] : meta.cell[0] - meta.anchor[0];
-  return { x: ax - anchorX, y: ay - meta.anchor[1] };
+export function heroSpriteOrigin(
+  meta: SheetMeta,
+  body: Body,
+  facing: 1 | -1,
+  density = 1,
+  scale = 1,
+): { x: number; y: number } {
+  const ax = toPx(body.x + (body.w >> 1)) * density;
+  const ay = toPx(body.y + body.h) * density;
+  const anchorX = (facing === 1 ? meta.anchor[0] : meta.cell[0] - meta.anchor[0]) * scale;
+  return { x: ax - anchorX, y: ay - meta.anchor[1] * scale };
 }

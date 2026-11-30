@@ -198,3 +198,75 @@ test('the sprite hero is drawn inside its body rectangle with colours from the s
   const corner = (y0 * pixels.w + x0) * 4;
   expect(pixels.data.slice(corner, corner + 3)).not.toEqual([0xc8, 0xcc, 0xd8]);
 });
+
+const SOLID = [0x3a, 0x3f, 0x55, 0xff];
+/** Greybox colours the hero art must not be confused with. */
+const GREYBOX = new Set([0x0b0e1a, 0x3a3f55, 0x6b7394, 0x8a6a3a]);
+
+/** Draws the start state at the given grid and returns the layer, the camera and the hero's body in world pixels. */
+async function startFrame(
+  page: import('@playwright/test').Page,
+  grid: string,
+): Promise<{ pixels: Layer; w: World; cam: Camera }> {
+  await openLab(page, grid);
+  const pixels = await page.evaluate(() => {
+    window.lab!.render();
+    return window.lab!.pixels();
+  });
+  const w = createWorld(parseLevel(LEVEL_TEXT), 1, OPTIONS);
+  return { pixels, w, cam: initialCamera(w, 320, 180) };
+}
+
+test('at grid=640 the world area is the same and the art is twice as dense', async ({ browser }) => {
+  const sheetColours = new Set<number>();
+  const sheet = readPng('assets/hero/hero-armour-x1.png');
+  for (let i = 0; i < sheet.data.length; i += 4) {
+    const c = (sheet.data[i] << 16) | (sheet.data[i + 1] << 8) | sheet.data[i + 2];
+    if (sheet.data[i + 3] === 255 && !GREYBOX.has(c)) sheetColours.add(c);
+  }
+  const x2 = readPng('assets/hero/hero-armour-x2.png');
+  for (let i = 0; i < x2.data.length; i += 4) {
+    const c = (x2.data[i] << 16) | (x2.data[i + 1] << 8) | x2.data[i + 2];
+    if (x2.data[i + 3] === 255 && !GREYBOX.has(c)) sheetColours.add(c);
+  }
+
+  const heights: number[] = [];
+  for (const [grid, d] of [['', 1], ['&grid=640', 2]] as const) {
+    const page = await browser.newPage();
+    const { pixels, w, cam } = await startFrame(page, grid);
+    await page.close();
+    expect([pixels.w, pixels.h]).toEqual([320 * d + 1, 180 * d + 1]);
+
+    const at = (x: number, y: number): number[] => {
+      const i = (y * pixels.w + x) * 4;
+      return pixels.data.slice(i, i + 4);
+    };
+    // The wall at tile column 12, rows 9 and 10 (world x 192, y 144): its top left corner lands at d times the world position.
+    const wallX = 192 * d - Math.floor(cam.x * d);
+    const wallY = 144 * d - Math.floor(cam.y * d);
+    expect(at(wallX, wallY), 'wall corner').toEqual(SOLID);
+    expect(at(wallX - 1, wallY + 2 * d), 'left of the wall').not.toEqual(SOLID);
+    expect(at(wallX, wallY - 1), 'above the wall').not.toEqual(SOLID);
+
+    // The hero art: rows that hold pixels of the sheet's colours, near the hero.
+    const b = w.hero.body;
+    const cx = toPx(b.x + (b.w >> 1)) * d - Math.floor(cam.x * d);
+    const feet = toPx(b.y + b.h) * d - Math.floor(cam.y * d);
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (let y = feet - 60 * d; y < feet; y++) {
+      for (let x = cx - 24 * d; x < cx + 24 * d; x++) {
+        const i = (y * pixels.w + x) * 4;
+        if (pixels.data[i + 3] !== 255) continue;
+        const c = (pixels.data[i] << 16) | (pixels.data[i + 1] << 8) | pixels.data[i + 2];
+        if (!sheetColours.has(c)) continue;
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    heights.push(bottom - top + 1);
+  }
+  expect(heights[0]).toBeGreaterThan(20);
+  expect(heights[1] / heights[0]).toBeGreaterThan(1.9);
+  expect(heights[1] / heights[0]).toBeLessThan(2.1);
+});

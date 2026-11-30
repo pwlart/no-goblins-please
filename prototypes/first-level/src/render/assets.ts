@@ -9,6 +9,8 @@ export interface Sheet {
   image?: HTMLImageElement;
   /** Set by `uploadTextures` once a renderer exists. */
   tex?: Tex;
+  /** 2 when only the x1 art exists and is shown enlarged at density 2 (the meta is then the x1 one). */
+  scale?: 2;
 }
 
 export interface Assets {
@@ -55,15 +57,25 @@ function loadImage(url: string): Promise<HTMLImageElement | undefined> {
 export async function loadAssets(density: 1 | 2): Promise<Assets> {
   const sheets: Record<string, Sheet> = {};
   const sheet = (name: string): Sheet => (sheets[name] ??= {});
-  const suffix = `-x${density}.png`;
 
-  const loading: Promise<void>[] = [];
+  // Image URLs by sheet name and density. At density 2 a sheet without x2 art uses its x1 art, enlarged.
+  const urls: Record<string, Partial<Record<1 | 2, string>>> = {};
   for (const [path, url] of Object.entries(IMAGES)) {
     const p = splitPath(path);
-    if (!p || !p.file.endsWith(suffix)) continue;
-    const s = sheet(sheetName(p.dir, p.file.slice(0, -suffix.length)));
+    const m = p && /^(.+)-x([12])\.png$/.exec(p.file);
+    if (!p || !m) continue;
+    (urls[sheetName(p.dir, m[1])] ??= {})[Number(m[2]) as 1 | 2] = url;
+  }
+  const used: Record<string, 1 | 2> = {};
+  const loading: Promise<void>[] = [];
+  for (const [name, byDensity] of Object.entries(urls)) {
+    const d = byDensity[density] ? density : density === 2 && byDensity[1] ? 1 : undefined;
+    if (d === undefined) continue;
+    used[name] = d;
+    const s = sheet(name);
+    if (d !== density) s.scale = 2;
     loading.push(
-      loadImage(url).then((image) => {
+      loadImage(byDensity[d]!).then((image) => {
         if (image) s.image = image;
       }),
     );
@@ -72,14 +84,12 @@ export async function loadAssets(density: 1 | 2): Promise<Assets> {
   for (const [path, json] of Object.entries(JSONS)) {
     const p = splitPath(path);
     if (!p) continue;
-    const meta = parseSheetMeta(json, density);
-    if (!meta) continue;
     const base = p.file.replace(/\.json$/, '');
-    if (p.dir === 'hero') {
-      // hero.json describes every hero variant sheet (`hero-armour`, `hero-shirt`).
-      for (const name of Object.keys(sheets)) if (name.startsWith(`${base}-`)) sheets[name].meta = meta;
-    } else {
-      sheet(sheetName(p.dir, base)).meta = meta;
+    const names = p.dir === 'hero' ? Object.keys(sheets).filter((n) => n.startsWith(`${base}-`)) : [sheetName(p.dir, base)];
+    // hero.json describes every hero variant sheet (`hero-armour`, `hero-shirt`).
+    for (const name of names) {
+      const meta = parseSheetMeta(json, used[name] ?? density);
+      if (meta) sheet(name).meta = meta;
     }
   }
 

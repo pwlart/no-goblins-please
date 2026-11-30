@@ -5,6 +5,7 @@ import { isOneWayTile, TILE, type Rect } from '../sim/physics';
 import { PICKUP_SIZE } from '../sim/tuning';
 import type { World } from '../sim/world';
 import type { Renderer } from './gl';
+import { scaledView } from './view';
 
 /** Tile size in world pixels. */
 const TILE_PX = toPx(TILE);
@@ -43,11 +44,22 @@ const ONE_WAY_H = 3;
 
 /**
  * Draws the world as flat boxes into the pixel layer, between `beginPixels` and `endPixels`.
- * `camX`, `camY` are whole world pixels: the world pixel at the layer's top left.
+ * `camX`, `camY` are whole layer pixels (world pixels times `r.density`): the layer pixel at the
+ * world's view top left. Everything else is in world pixels and drawn `density` times larger.
  * One-way surfaces include the top tile of each ladder, as in the physics. Tiles come from the
  * world's own copy, so closed arena gates show as solid. `withHero: false` leaves the hero box out.
  */
-export function drawGreybox(r: Renderer, world: World, camX: number, camY: number, withHero = true): void {
+export function drawGreybox(
+  layerRenderer: Renderer,
+  world: World,
+  layerCamX: number,
+  layerCamY: number,
+  withHero = true,
+): void {
+  const r = scaledView(layerRenderer);
+  // The camera in world pixels, a multiple of 1 / density.
+  const camX = layerCamX / layerRenderer.density;
+  const camY = layerCamY / layerRenderer.density;
   const map = world.map;
   // The layer is one pixel larger than the grid in each direction.
   const layerW = r.grid.w + 1;

@@ -10,6 +10,7 @@ import { drawText } from './render/font';
 import { heroAnimation, INITIAL_HERO_ANIM } from './render/hero-anim';
 import { drawWorld } from './render/world-draw';
 import { drawUi } from './render/hud';
+import { layerCamera, scaledView } from './render/view';
 import { parseLevel } from './sim/level';
 import { continueGame, createWorld, step } from './sim/world';
 
@@ -69,7 +70,7 @@ function start(r: Renderer, assets: Assets): void {
     if (code === 'KeyF') toggleFullscreen();
   });
 
-  let prevCam = initialCamera(world, GRID.w, GRID.h);
+  let prevCam = initialCamera(world, r.view.w, r.view.h);
   let cam = prevCam;
   const loop = new FixedLoop(() => {
     const input = keysToActions(keyboard.down) | readPad();
@@ -80,7 +81,7 @@ function start(r: Renderer, assets: Assets): void {
       step(world, input);
       heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, assets.sheets['hero-armour']?.meta);
       prevCam = cam;
-      cam = cameraFor(world, cam, GRID.w, GRID.h);
+      cam = cameraFor(world, cam, r.view.w, r.view.h);
     }
     const next = nextScreen(screen, world, pressed);
     if (next !== screen) {
@@ -88,7 +89,7 @@ function start(r: Renderer, assets: Assets): void {
       if (screen === 'ending' && next === 'title') {
         world = newWorld();
         heroAnim = INITIAL_HERO_ANIM;
-        prevCam = cam = initialCamera(world, GRID.w, GRID.h);
+        prevCam = cam = initialCamera(world, r.view.w, r.view.h);
       }
       // A button still held from the menu is not a new press in the game.
       if (next === 'play') world.hero.prevInput = input;
@@ -112,13 +113,12 @@ function start(r: Renderer, assets: Assets): void {
     // the pixel layer, the fraction shifts the layer when it is presented.
     const x = prevCam.x + (cam.x - prevCam.x) * loop.alpha;
     const y = prevCam.y + (cam.y - prevCam.y) * loop.alpha;
-    const ix = Math.floor(x);
-    const iy = Math.floor(y);
+    const { ix, iy, fx, fy } = layerCamera(x, y, r.density);
     r.beginPixels();
     drawWorld(r, world, assets, heroAnim, ix, iy, { greybox: params.has('greybox') });
     r.endPixels();
-    drawUi(r, world, screen, frameCount);
-    r.present(x - ix, y - iy);
+    drawUi(scaledView(r), world, screen, frameCount);
+    r.present(fx, fy);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

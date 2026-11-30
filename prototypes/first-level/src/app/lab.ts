@@ -4,6 +4,7 @@ import type { Renderer } from '../render/gl';
 import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/hero-anim';
 import { drawWorld } from '../render/world-draw';
 import { drawUi } from '../render/hud';
+import { layerCamera, scaledView } from '../render/view';
 import { frameRect } from '../render/sprites';
 import { decodeInputs, runReplay, type Replay } from '../replay/replay';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
@@ -74,7 +75,7 @@ export function createLab(cfg: LabConfig): Lab {
   const adopt = (w: World): void => {
     world = w;
     heroAnim = INITIAL_HERO_ANIM;
-    cam = initialCamera(w, r.grid.w, r.grid.h);
+    cam = initialCamera(w, r.view.w, r.view.h);
   };
   const fresh = (): World => createWorld(parseLevel(cfg.levelText(levelName)), cfg.seed, cfg.options);
   adopt(fresh());
@@ -84,7 +85,7 @@ export function createLab(cfg: LabConfig): Lab {
       for (let i = 0; i < n; i++) {
         step(world, input);
         animate();
-        cam = cameraFor(world, cam, r.grid.w, r.grid.h);
+        cam = cameraFor(world, cam, r.view.w, r.view.h);
       }
     },
     hash: () => hashWorld(world),
@@ -116,20 +117,19 @@ export function createLab(cfg: LabConfig): Lab {
       for (const input of decodeInputs(replay.inputs)) {
         step(world, input);
         animate();
-        cam = cameraFor(world, cam, r.grid.w, r.grid.h);
+        cam = cameraFor(world, cam, r.view.w, r.view.h);
         if (world.tick % 60 === 0) hashes.push(hashWorld(world));
         if (world.tick >= ticks) break;
       }
       return hashes;
     },
     render() {
-      const ix = Math.floor(cam.x);
-      const iy = Math.floor(cam.y);
+      const { ix, iy, fx, fy } = layerCamera(cam.x, cam.y, r.density);
       r.beginPixels();
       drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox });
       r.endPixels();
-      drawUi(r, world, 'play', 0);
-      r.present(cam.x - ix, cam.y - iy);
+      drawUi(scaledView(r), world, 'play', 0);
+      r.present(fx, fy);
     },
     pixels() {
       return { w: r.grid.w + 1, h: r.grid.h + 1, data: Array.from(r.readPixels()) };

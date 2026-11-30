@@ -4,6 +4,7 @@ import { drawFallbackHero, fallbackPose } from './fallback-hero';
 import type { Renderer } from './gl';
 import { drawGreybox } from './greybox';
 import { heroSpriteOrigin, type HeroAnimState } from './hero-anim';
+import { scaledView } from './view';
 import { toPx } from '../sim/fixed';
 import type { World } from '../sim/world';
 
@@ -13,8 +14,8 @@ export interface WorldDrawOptions {
 }
 
 /**
- * Draws the world into the pixel layer, between `beginPixels` and `endPixels`, at whole camera
- * pixels. Tiles, enemies, projectiles and pickups are still greybox boxes; the hero is a sprite
+ * Draws the world into the pixel layer, between `beginPixels` and `endPixels`. `camX`, `camY` are
+ * whole layer pixels (the world camera times `r.density`). Tiles, enemies, projectiles and pickups are still greybox boxes; the hero is a sprite
  * from its sheet, or the code-drawn fallback when the sheet is missing.
  */
 export function drawWorld(
@@ -41,12 +42,15 @@ function drawHero(r: Renderer, world: World, assets: Assets, anim: HeroAnimState
   const meta = sheet?.meta;
   const def = meta?.animations[anim.name];
   if (sheet?.tex && meta && def) {
-    const { x, y } = heroSpriteOrigin(meta, h.body, h.facing);
+    // A sheet that only exists at the lower density is enlarged.
+    const scale = sheet.scale ?? 1;
+    const { x, y } = heroSpriteOrigin(meta, h.body, h.facing, r.density, scale);
     const { sx, sy } = frameRect(meta, animFrame(def, Math.max(0, elapsed)));
-    r.sprite(sheet.tex, sx, sy, meta.cell[0], meta.cell[1], x - camX, y - camY, h.facing === -1);
+    const flip = h.facing === -1;
+    r.sprite(sheet.tex, sx, sy, meta.cell[0], meta.cell[1], x - camX, y - camY, flip, 0xffffffff, false, scale);
     return;
   }
-  const ax = toPx(h.body.x + (h.body.w >> 1)) - camX;
-  const ay = toPx(h.body.y + h.body.h) - camY;
-  drawFallbackHero(r, fallbackPose(anim.name, Math.max(0, elapsed)), anim.variant, h.facing, ax, ay);
+  const ax = toPx(h.body.x + (h.body.w >> 1)) - camX / r.density;
+  const ay = toPx(h.body.y + h.body.h) - camY / r.density;
+  drawFallbackHero(scaledView(r), fallbackPose(anim.name, Math.max(0, elapsed)), anim.variant, h.facing, ax, ay);
 }
