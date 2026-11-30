@@ -1,5 +1,6 @@
 import { cameraFor, initialCamera } from './app/camera';
 import { readPad } from './app/gamepad';
+import { createLab } from './app/lab';
 import { keysToActions, trackKeyboard } from './app/keyboard';
 import { FixedLoop } from './app/loop';
 import { createRenderer, type Renderer } from './render/gl';
@@ -10,7 +11,10 @@ import { createWorld, step } from './sim/world';
 /** Level files by path, e.g. `/levels/test-room.txt`. Eager, so the single-file build contains them. */
 const LEVELS = import.meta.glob('/levels/*.txt', { query: '?raw', import: 'default', eager: true });
 
-const GRID = { w: 320, h: 180 };
+const params = new URLSearchParams(location.search);
+const GRID = params.get('grid') === '640' ? { w: 640, h: 360 } : { w: 320, h: 180 };
+const LEVEL = params.get('level') ?? 'test-room';
+const SIM_OPTIONS = { jumpMode: 'fixed' } as const;
 
 function levelText(name: string): string {
   const text = LEVELS[`/levels/${name}.txt`];
@@ -27,10 +31,18 @@ try {
   document.body.textContent = 'This prototype needs a browser with WebGL2.';
 }
 
-if (renderer) start(renderer);
+if (renderer) {
+  if (params.has('lab')) {
+    // Lab mode: no real-time loop, tests drive the simulation through window.lab.
+    renderer.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
+    window.lab = createLab({ renderer, levelText, level: LEVEL, seed: 1, options: SIM_OPTIONS });
+  } else {
+    start(renderer);
+  }
+}
 
 function start(r: Renderer): void {
-  const world = createWorld(parseLevel(levelText('test-room')), 1, { jumpMode: 'fixed' });
+  const world = createWorld(parseLevel(levelText(LEVEL)), 1, SIM_OPTIONS);
   const keyboard = trackKeyboard(window, (code) => {
     if (code === 'KeyF') toggleFullscreen();
   });

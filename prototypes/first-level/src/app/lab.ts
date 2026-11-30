@@ -1,0 +1,107 @@
+import { cameraFor, initialCamera, type Camera } from './camera';
+import type { Renderer } from '../render/gl';
+import { drawGreybox } from '../render/greybox';
+import { runReplay, type Replay } from '../replay/replay';
+import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
+import { parseLevel } from '../sim/level';
+
+/** Test hook on `window.lab` (only with `?lab` in the address): drives the simulation by hand. */
+export interface Lab {
+  /** Advances `n` ticks with the same input bitmask each tick. */
+  step(n: number, input?: number): void;
+  hash(): number;
+  /** The hero position is in sub-units (`SUB` per world pixel). */
+  state(): {
+    tick: number;
+    mode: string;
+    hero: { x: number; y: number; armour: boolean };
+    lives: number;
+    score: number;
+  };
+  loadLevel(name: string): void;
+  /** Resets the world from a replay (JSON), without playing it. */
+  loadReplay(json: string): void;
+  /** Plays the loaded replay from its start, up to `ticks` ticks. Returns the hashes every 60 ticks. */
+  playReplay(ticks?: number): number[];
+  /** Draws the current state immediately. */
+  render(): void;
+  /** The pixel layer, top-down RGBA bytes. */
+  pixels(): { w: number; h: number; data: number[] };
+}
+
+declare global {
+  interface Window {
+    lab?: Lab;
+  }
+}
+
+export interface LabConfig {
+  renderer: Renderer;
+  /** Returns the text of a level file, or throws for an unknown name. */
+  levelText(name: string): string;
+  level: string;
+  seed: number;
+  options: SimOptions;
+}
+
+export function createLab(cfg: LabConfig): Lab {
+  const { renderer: r } = cfg;
+  let levelName = cfg.level;
+  let world: World;
+  let cam: Camera;
+  let replay: Replay | null = null;
+
+  const adopt = (w: World): void => {
+    world = w;
+    cam = initialCamera(w, r.grid.w, r.grid.h);
+  };
+  const fresh = (): World => createWorld(parseLevel(cfg.levelText(levelName)), cfg.seed, cfg.options);
+  adopt(fresh());
+
+  return {
+    step(n, input = 0) {
+      for (let i = 0; i < n; i++) {
+        step(world, input);
+        cam = cameraFor(world, cam, r.grid.w, r.grid.h);
+      }
+    },
+    hash: () => hashWorld(world),
+    state: () => ({
+      tick: world.tick,
+      mode: world.mode,
+      hero: { x: world.hero.body.x, y: world.hero.body.y, armour: world.hero.armour },
+      lives: world.lives,
+      score: world.score,
+    }),
+    loadLevel(name) {
+      cfg.levelText(name);
+      levelName = name;
+      replay = null;
+      adopt(fresh());
+    },
+    loadReplay(json) {
+      const loaded = JSON.parse(json) as Replay;
+      levelName = loaded.level;
+      replay = loaded;
+      // No inputs: the run only builds the starting world, including the replay's start override.
+      adopt(runReplay(cfg.levelText(levelName), { ...loaded, inputs: [] }).world);
+    },
+    playReplay(ticks = Infinity) {
+      if (!replay) throw new Error('No replay loaded');
+      const run = runReplay(cfg.levelText(levelName), replay, { until: (w) => w.tick >= ticks });
+      adopt(run.world);
+      return run.hashes;
+    },
+    render() {
+      const ix = Math.floor(cam.x);
+      const iy = Math.floor(cam.y);
+      r.beginPixels();
+      drawGreybox(r, world, ix, iy);
+      r.endPixels();
+      r.present(cam.x - ix, cam.y - iy);
+    },
+    pixels() {
+      return { w: r.grid.w + 1, h: r.grid.h + 1, data: Array.from(r.readPixels()) };
+    },
+  };
+}
