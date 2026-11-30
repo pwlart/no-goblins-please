@@ -106,6 +106,26 @@ describe('moveBody', () => {
       expect(b.x + b.w).toBeLessThanOrEqual(TILE * 5);
     }
   });
+
+  it('does not tunnel through a one-tile wall at vx = px(40)', () => {
+    const level = parseLevel(['---', '.....#....', '.....#....', '##########'].join('\n'));
+    const b = body(px(40), TILE - b0h(), px(40), 0);
+    const r = moveBody(level, b, NONE);
+    expect(r.hitWall).toBe(true);
+    expect(b.x + b.w).toBe(TILE * 5);
+    const left = body(px(120), TILE - b0h(), -px(60), 0);
+    expect(moveBody(level, left, NONE).hitWall).toBe(true);
+    expect(left.x).toBe(TILE * 6);
+  });
+
+  it('does not fall through a one-tile floor at vy = px(60)', () => {
+    const level = parseLevel(['---', '....', '....', '....', '####', '....'].join('\n'));
+    const b = body(TILE, px(4), 0, px(60));
+    const r = moveBody(level, b, NONE);
+    expect(r.landed).toBe(true);
+    expect(b.y + b.h).toBe(TILE * 3);
+    expect(b.vy).toBe(0);
+  });
 });
 
 describe('overlaps', () => {
