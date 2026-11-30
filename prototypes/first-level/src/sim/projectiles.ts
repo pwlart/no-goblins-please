@@ -1,6 +1,7 @@
 import { enemyHitBy, enemyHittable, sweepDeadEnemies } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
+import type { Hero } from './hero';
 import { T, tileAt, type Level } from './level';
 import { overlaps, solidOverlap, TILE, type Body, type Rect } from './physics';
 import {
@@ -49,6 +50,11 @@ export function stuckSpearPlatforms(w: World): Rect[] {
   return rects;
 }
 
+/** Top of a projectile the hero throws now: his chest, standing or crouching. In sub-units. */
+export function throwY(h: Hero): number {
+  return h.body.y + (h.state === 'crouch' ? CROUCH_CHEST : CHEST);
+}
+
 /** Throws the hero's spear if the cooldown and the limit allow it. Returns whether it was thrown. */
 export function throwSpear(w: World): boolean {
   const h = w.hero;
@@ -62,7 +68,7 @@ export function throwSpear(w: World): boolean {
   const b = h.body;
   const body: Body = {
     x: h.facing === 1 ? b.x + b.w : b.x - SPEAR_W_SUB,
-    y: b.y + (h.state === 'crouch' ? CROUCH_CHEST : CHEST),
+    y: throwY(h),
     w: SPEAR_W_SUB,
     h: SPEAR_H_SUB,
     vx: h.facing * SPEAR_SPEED,
