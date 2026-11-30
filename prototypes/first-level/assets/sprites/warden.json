@@ -1,0 +1,67 @@
+{
+  "cell": {
+    "x1": [138, 118],
+    "x2": [276, 236]
+  },
+  "anchor": {
+    "x1": [69, 116],
+    "x2": [138, 232]
+  },
+  "grid": {
+    "columns": 8,
+    "rows": 3
+  },
+  "animations": {
+    "idle": {
+      "frames": [0, 1, 2, 3],
+      "fps": 4,
+      "loop": true
+    },
+    "stagger": {
+      "frames": [4, 5],
+      "fps": 6,
+      "loop": false
+    },
+    "summon": {
+      "frames": [6, 7],
+      "fps": 4,
+      "loop": false
+    },
+    "slam-windup": {
+      "frames": [8, 9, 10],
+      "fps": 6,
+      "loop": false
+    },
+    "slam": {
+      "frames": [11, 12],
+      "fps": 10,
+      "loop": false
+    },
+    "throw": {
+      "frames": [13, 14, 15],
+      "fps": 8,
+      "loop": false,
+      "spawnFrame": 2
+    },
+    "die": {
+      "frames": [16, 17, 18, 19, 20, 21],
+      "fps": 5,
+      "loop": false
+    }
+  },
+  "weakSpot": {
+    "x1": [5, -58],
+    "x2": [11, -114]
+  },
+  "notes": [
+    "Frame indices count cells left-to-right, top-to-bottom (8 per row).",
+    "anchor is in pixel-edge coordinates: a frame placed by its feet has its lowest row at anchor.y - 1.",
+    "Every frame faces right; mirror for facing left.",
+    "Row 1: idle, stagger, summon (raw a); row 2: slam-windup, slam, throw (raw b); row 3: die (raw c).",
+    "spawnFrame: index inside throw at whose start the game spawns the bell shards (the hand is empty from that frame on). The sheet never draws flying shards.",
+    "slam: the bell hits the ground in frame 1 of slam (index 1): spawn the shockwave there.",
+    "The simulation hitbox is 40x96 px (x1); anchor is its bottom centre.",
+    "weakSpot: centre of the glowing core in the idle frames, relative to the anchor (y up is negative); mirror its x together with the sprite. The core moves a little in the other animations.",
+    "The Warden is drawn in a front three-quarter view turned to the right (the chest core stays visible); slam and throw go to the right."
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "cell": {
+    "x1": [40, 35],
+    "x2": [80, 70]
+  },
+  "anchor": {
+    "x1": [20, 33],
+    "x2": [40, 66]
+  },
+  "grid": {
+    "columns": 5,
+    "rows": 2
+  },
+  "animations": {
+    "closed": {
+      "frames": [0, 1],
+      "fps": 4,
+      "loop": true
+    },
+    "opening": {
+      "frames": [2, 3, 4],
+      "fps": 10,
+      "loop": false
+    },
+    "open": {
+      "frames": [5, 6],
+      "fps": 6,
+      "loop": true
+    },
+    "die": {
+      "frames": [7, 8, 9],
+      "fps": 8,
+      "loop": false
+    }
+  },
+  "notes": [
+    "Frame indices count cells left-to-right, top-to-bottom (5 per row).",
+    "anchor is in pixel-edge coordinates: a frame placed by its feet has its lowest row at anchor.y - 1.",
+    "Every frame faces right; mirror for facing left.",
+    "The simulation hitbox is 16x20 px (x1); anchor is its bottom centre (the feet).",
+    "Vulnerable only in open; opening plays once, then open loops."
+  ]
+}

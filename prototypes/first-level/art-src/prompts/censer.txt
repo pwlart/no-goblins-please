@@ -1,0 +1,34 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+The attached image is ONE idle frame of the hero of our 2D side-scrolling arcade platformer (dark gothic fantasy, our own original world). It is a reference for STYLE and SCALE only: do NOT draw the hero anywhere. The hero is 40 art pixels tall. Draw a completely NEW, clean, production-ready pixel-art sprite sheet of one ENEMY of this game, in exactly the hero's pixel-art style: same chunky pixels, same 1-art-pixel dark navy outline, same light from the upper left, same simple 2 to 3 step shading per material, same flat colours. Our own original design, not taken from any existing game.
+
+THE ENEMY: the Censer
+A living cast-iron incense brazier that stands on the floor of a ruined monastery and spits embers. A round, pot-bellied iron bowl on three short, bent iron legs with clawed feet. On top a domed iron lid with a small knob. The lid is hinged at the back (left side) and opens upward like a jaw: the rims of the lid and of the bowl carry rows of jagged iron teeth, and the mouth faces right. Riveted iron bands around the belly, a short chain dangling from the lid knob. A row of small round vent holes in the belly shows the embers inside as flat bright orange pixels. When the lid is open, a heap of bright embers fills the bowl (flat yellow and orange pixels with a few dark red ones). No face, no eyes.
+Colours: dark cool blue-grey iron (3 shades), rust brown (2 shades), ember yellow, ember orange, dark ember red, dark navy outline. At most 16 colours.
+Closed, the Censer is exactly 24 art pixels tall (from the feet to the lid knob) and about 18 art pixels wide.
+
+IMAGE FORMAT
+- Canvas exactly 1280 x 512 px.
+- Background: one single flat colour, pure magenta #FF00FF, everywhere. No texture, no gradient, no ground, no floor line, no shadows, no smoke, no flying sparks, no labels, no text, no numbers, no grid lines.
+- The canvas is an invisible grid of 5 columns x 2 rows. Every cell is exactly 256 x 256 px.
+- Exactly one figure per cell, the bowl centred horizontally in the cell at the same place in every frame, never crossing into a neighbouring cell. The lowest point (the feet, or the lowest broken piece) touches the same baseline in every cell: 24 px above the bottom edge of the cell.
+
+PIXEL-ART RULES (most important)
+- True low-resolution pixel art, upscaled with nearest neighbour: every art pixel is a crisp, solid 5 x 5 px square. Closed, the Censer is 24 art pixels = 120 px tall.
+- Same bowl size, same proportions and same colours in every frame.
+- Flat fills only. No anti-aliasing, no blur, no soft gradients, no dithering noise, no painterly texture, no motion blur.
+- The embers are flat pixels of bright colours. Do NOT paint any glow, halo, light rays or orange light on the iron or the surroundings: the game adds the glow itself.
+- A 1-art-pixel dark outline (very dark navy, not pure black) around the whole silhouette.
+- Light comes from the upper left. Simple 2 to 3 step shading per material.
+- Side view, the mouth always faces RIGHT.
+
+FRAMES (columns counted 1 to 5 from the left)
+- Row 1, columns 1 and 2: closed, a 2-frame idle loop. Lid shut, the embers visible only through the vent holes; frame 2 has a different ember pattern in the holes and the lid lifted by 1 art pixel (rattling).
+- Row 1, columns 3 to 5: opening. 3 the lid lifts a little, a thin gap with the teeth showing; 4 the lid half open (about 45 degrees), embers visible in the gap; 5 the lid almost fully open.
+- Row 2, columns 1 and 2: open, a 2-frame loop. The lid wide open (tilted back about 100 degrees, standing up behind the bowl), the heap of embers filling the bowl; the two frames differ only in the ember pattern.
+- Row 2, columns 3 to 5: die.
+  3: hit, a big crack across the bowl, the lid knocked crooked, a few embers spilling over the rim.
+  4: the bowl splits apart, one leg buckles, the whole thing tips to the side.
+  5: a broken heap of iron pieces with the lid lying on the ground, the embers dead (dark grey and dull red, nothing bright).
+
+The goal is a sheet a game engine can slice into 256 x 256 cells and play directly, without any manual cleanup.

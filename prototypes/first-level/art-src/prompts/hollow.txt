@@ -1,0 +1,41 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+The attached image is ONE idle frame of the hero of our 2D side-scrolling arcade platformer (dark gothic fantasy, our own original world). It is a reference for STYLE and SCALE only: do NOT draw the hero anywhere. The hero is 40 art pixels tall. Draw a completely NEW, clean, production-ready pixel-art sprite sheet of one ENEMY of this game, in exactly the hero's pixel-art style: same chunky pixels, same 1-art-pixel dark navy outline, same light from the upper left, same simple 2 to 3 step shading per material, same flat colours. Our own original design, not taken from any existing game.
+
+THE ENEMY: the Hollow
+The walking corpse of a starved monk that digs itself out of graveyard soil. Emaciated and hunched forward. A deep, ragged hood hides the whole face in black shadow; inside it only two tiny glowing eyes (flat pale cyan-white, 1 art pixel each). A long ragged robe in dull grey-brown with a torn, uneven hem and a frayed rope belt. Thin bony arms and long-fingered bony hands in pale ashen grey-green skin, bare bony feet. No weapon.
+Colours: grey-brown robe (3 shades), pale ashen skin (2 to 3 shades), black hood shadow, dark rope, pale cyan-white eyes, dark brown soil (2 shades), dark navy outline. At most 16 colours.
+Standing, the Hollow is exactly 30 art pixels tall (three quarters of the hero) and about 14 art pixels wide.
+
+IMAGE FORMAT
+- Canvas exactly 1536 x 768 px.
+- Background: one single flat colour, pure magenta #FF00FF, everywhere. No texture, no gradient, no ground, no floor line, no shadows, no labels, no text, no numbers, no grid lines.
+- The canvas is an invisible grid of 6 columns x 3 rows. Every cell is exactly 256 x 256 px.
+- Exactly one figure per cell, centred horizontally in the cell, never crossing into a neighbouring cell. The lowest point of the figure (soles, knee, soil heap or dust pile) touches the same baseline in every cell: 32 px above the bottom edge of the cell.
+
+PIXEL-ART RULES (most important)
+- True low-resolution pixel art, upscaled with nearest neighbour: every art pixel is a crisp, solid 6 x 6 px square. Standing, the Hollow is 30 art pixels = 180 px tall.
+- Same proportions, same head size and same colours in every frame.
+- Flat fills only. No anti-aliasing, no blur, no soft gradients, no dithering noise, no painterly texture, no motion blur, no speed lines.
+- The eyes are tiny flat pixels of one bright colour. Do NOT paint any glow, halo or light on the surroundings: the game adds the glow itself.
+- A 1-art-pixel dark outline (very dark navy, not pure black) around the whole silhouette.
+- Light comes from the upper left. Simple 2 to 3 step shading per material.
+- Side view, the Hollow always faces RIGHT.
+
+FRAMES (columns counted 1 to 6 from the left)
+- Row 1, columns 1 to 6: rise, the Hollow digs itself out of the ground. The ground itself is NOT drawn: the baseline is the ground surface, and nothing of the body is drawn below it. In columns 1 to 5 a small heap of loose dark-brown soil clods sits on the baseline (about 14 art pixels wide and 2 to 3 art pixels high), always at the same place, and the Hollow breaks out of it.
+  1: only one bony hand with clawed fingers sticks up out of the soil heap (about 8 art pixels above the baseline).
+  2: the hand and forearm, and the top of the hood breaking through next to it (about 12 art pixels).
+  3: hood, eyes and shoulders are out, one arm planted on the soil to pull (about 17 art pixels).
+  4: out to the waist, both arms pushing down on the soil (about 22 art pixels).
+  5: kneeling on one knee on the heap, one foot out, about to stand up (about 25 art pixels).
+  6: standing in the hunched walk pose (30 art pixels), no soil heap any more.
+- Row 2, columns 1 to 6: walk, a slow shambling 6-frame loop. Hunched forward, head hanging, both bony arms dangling forward and a little raised as if reaching for someone, the ragged hem swaying, bare feet shuffling. 1 front foot contact, 2 down, 3 passing, 4 other foot contact, 5 down, 6 passing. Body bob of at most 1 art pixel.
+- Row 3, columns 1 to 4: die, the Hollow crumbles to dust.
+  1: hit, jerked backward, arms flung up, eyes wide.
+  2: the body crumbles: the hood caves in, the hands and forearms break off into grey dust clumps, the eyes still lit.
+  3: collapsing into a heap of robe rags and grey dust (about 10 art pixels high), the eyes gone.
+  4: only a low pile of grey dust and a torn rag on the baseline (about 4 art pixels high, 14 wide).
+- Row 3, columns 5 and 6: empty magenta.
+
+The goal is a sheet a game engine can slice into 256 x 256 cells and play directly, without any manual cleanup.

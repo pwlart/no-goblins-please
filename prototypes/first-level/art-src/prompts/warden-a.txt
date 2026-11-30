@@ -1,0 +1,30 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+The attached image is ONE idle frame of the hero of our 2D side-scrolling arcade platformer (dark gothic fantasy, our own original world). It is a reference for STYLE and SCALE only: do NOT draw the hero anywhere. The hero is 40 art pixels tall. Draw a completely NEW, clean, production-ready pixel-art sprite sheet of the END BOSS of this game, in exactly the hero's pixel-art style: same 1-art-pixel dark navy outline, same light from the upper left, same simple 2 to 3 step shading per material, same flat colours. Our own original design, not taken from any existing game.
+
+THE BOSS: the Bell Warden
+A giant, heavy armoured warden, two and a half times as tall as the hero, slow and massive. Full plate armour of dark iron (cool near-black blue-grey, 3 shades) with tarnished bronze trims, rivets and big rounded bronze pauldrons (dull bronze, 3 shades). A heavy, tattered dark-grey cloth hood worn over a round iron helm whose only opening is one narrow horizontal eye slit, glowing flat pale yellow. The chest plate has a jagged vertical gap in its centre, through which a glowing core is visible: flat bright ember orange with a small yellow centre, about 6 art pixels wide and 8 tall, its centre about 30 art pixels below the top of the hood. Thick gauntlets, heavy greaves and sabatons, a long tattered dark cloth tabard hanging down between the legs. In his front hand he holds a heavy iron chain, and on the chain hangs a huge cracked bronze bell (about 28 art pixels tall and 26 wide, tarnished bronze with dark verdigris-green streaks and one big jagged crack). No cape, no shield, no sword.
+Colours: dark iron (3 shades), bronze (3 shades), verdigris green, dark cloth grey (2 shades), ember orange, ember yellow, pale yellow eye slit, dark navy outline. At most 16 colours.
+Standing, the Warden is exactly 100 art pixels tall from the soles to the top of the hood, and about 50 art pixels wide at the pauldrons.
+
+IMAGE FORMAT
+- Canvas exactly 2048 x 1024 px.
+- Background: one single flat colour, pure magenta #FF00FF, everywhere. No texture, no gradient, no ground, no floor line, no shadows, no labels, no text, no numbers, no grid lines.
+- The canvas is an invisible grid of 4 columns x 2 rows. Every cell is exactly 512 x 512 px.
+- Exactly one Warden per cell, his body centred horizontally in the cell, never crossing into a neighbouring cell; the bell and the chain stay inside the cell too. The soles (or the lowest point of the figure) touch the same baseline in every cell: 32 px above the bottom edge of the cell.
+
+PIXEL-ART RULES (most important)
+- True low-resolution pixel art, upscaled with nearest neighbour: every art pixel is a crisp, solid 3 x 3 px square. Standing, the Warden is 100 art pixels = 300 px tall.
+- Same proportions, same head size, same bell size and same colours in every frame.
+- Flat fills only. No anti-aliasing, no blur, no soft gradients, no dithering noise, no painterly texture, no motion blur, no speed lines.
+- The core and the eye slit are flat areas of bright colour. Do NOT paint any glow, halo, light rays or coloured light on the armour or the surroundings: the game adds the glow itself.
+- A 1-art-pixel dark outline (very dark navy, not pure black) around the whole silhouette.
+- Light comes from the upper left. Simple 2 to 3 step shading per material.
+- Side view (a slight three-quarter turn is fine so the chest gap and core stay visible), the Warden always faces RIGHT.
+
+FRAMES (columns counted 1 to 4 from the left)
+- Row 1, columns 1 to 4: idle, a slow 4-frame breathing loop. Standing heavy and still, legs apart, the chain wrapped once around the front fist, the bell hanging from it in front of his front leg with its rim a few art pixels above the baseline. Only small changes: the shoulders rise and fall 1 art pixel, the bell sways 1 to 2 art pixels on its chain, the core changes its shape slightly.
+- Row 2, columns 1 and 2: stagger. 1 knocked backward: hunched, head thrown back, the free hand clutching the gap in the chest plate, the bell dropped so it rests on the ground at his front foot, the chain slack. 2 still hunched forward, one knee bent, starting to straighten up, the bell still on the ground.
+- Row 2, columns 3 and 4: summon. 3 the free hand raised high above the head, the head tilted up, the bell lifted to chest height on its chain and tilted as if it is ringing. 4 the free arm fully stretched up with the fingers spread, the bell swung to the other side, still ringing.
+
+The goal is a sheet a game engine can slice into 512 x 512 cells and play directly, without any manual cleanup.

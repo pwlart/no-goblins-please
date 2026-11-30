@@ -1,0 +1,38 @@
+{
+  "cell": {
+    "x1": [28, 21],
+    "x2": [56, 42]
+  },
+  "anchor": {
+    "x1": [14, 16],
+    "x2": [28, 32]
+  },
+  "grid": {
+    "columns": 4,
+    "rows": 3
+  },
+  "animations": {
+    "hang": {
+      "frames": [0, 1],
+      "fps": 3,
+      "loop": true
+    },
+    "fly": {
+      "frames": [4, 5, 6, 7],
+      "fps": 12,
+      "loop": true
+    },
+    "die": {
+      "frames": [8, 9, 10],
+      "fps": 10,
+      "loop": false
+    }
+  },
+  "notes": [
+    "Frame indices count cells left-to-right, top-to-bottom (4 per row).",
+    "anchor is in pixel-edge coordinates: a frame placed by its feet has its lowest row at anchor.y - 1.",
+    "Every frame faces right; mirror for facing left.",
+    "Every frame is placed by the centre of the bell body: the hitbox (12x10 px at x1) is centred on it, anchor is the hitbox bottom centre.",
+    "hang is upside down; the claws at the top grip the ceiling."
+  ]
+}

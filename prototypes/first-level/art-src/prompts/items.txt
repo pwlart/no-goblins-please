@@ -1,0 +1,35 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+The attached image is ONE idle frame of the hero of our 2D side-scrolling arcade platformer (dark gothic fantasy, our own original world). It is a reference for STYLE only: do NOT draw the hero anywhere. The hero is 40 art pixels tall. Draw a completely NEW, clean, production-ready pixel-art sheet of small pickups and props of this game, in exactly the hero's pixel-art style: same chunky pixels, same 1-art-pixel dark navy outline, same light from the upper left, same simple 2 to 3 step shading per material, same flat colours. Our own original designs.
+
+IMAGE FORMAT
+- Canvas exactly 1536 x 1152 px.
+- Background: one single flat colour, pure magenta #FF00FF, everywhere. No texture, no gradient, no ground, no shadows, no labels, no text, no numbers, no grid lines.
+- The canvas is an invisible grid of 4 columns x 3 rows. Every cell is exactly 384 x 384 px.
+- Exactly one object per cell (or nothing), centred in the cell, never crossing into a neighbouring cell.
+
+PIXEL-ART RULES (most important)
+- True low-resolution pixel art, upscaled with nearest neighbour: every art pixel is a crisp, solid 16 x 16 px square.
+- Every object fits inside a square of 14 x 14 art pixels (224 x 224 px); the biggest objects use the full 14 art pixels in their longest direction. All objects share the same art pixel size.
+- Flat fills only. No anti-aliasing, no blur, no soft gradients, no dithering noise, no painterly texture, no sparkles.
+- Fire is flat pixels of bright colour. Do NOT paint any glow, halo, light rays or coloured light on the surroundings: the game adds the glow itself. Candles and the torch are UNLIT: no flames (the game draws the flames).
+- A 1-art-pixel dark outline (very dark navy, not pure black) around every object.
+- Light comes from the upper left. Simple 2 to 3 step shading per material.
+- Side view or a slight three-quarter view, as objects lying on or standing on the ground of a side-scrolling game.
+- At most 24 colours for the whole sheet.
+
+OBJECTS (columns counted 1 to 4 from the left)
+- Row 1, column 1: armour pickup: a shiny silver-grey steel breastplate with rounded shoulder edges and a few rivets (the same cool silver-grey as the hero's armour).
+- Row 1, column 2: knives pickup: two short throwing knives crossed in an X, steel blades, dark brown leather grips.
+- Row 1, column 3: fire flask pickup: a round glass flask with a short neck and a cork stopper, filled with bright orange and yellow fire (flat colours), pale blue glass highlights.
+- Row 1, column 4: sickle pickup: a sharp curved steel sickle blade on a short wooden handle.
+- Row 2, column 1: rubber chicken: a comic yellow rubber chicken lying on its back, orange beak, red comb, closed X eyes, plucked and floppy. Funny.
+- Row 2, column 2: shrine candles: three ivory wax candles of different heights standing on a flat grey stone block, wax drips running down, short black UNLIT wicks, no flames.
+- Row 2, column 3: small treasure chest, CLOSED: dark wooden planks, iron bands and corners, a small gold lock.
+- Row 2, column 4: the same treasure chest, OPEN: the lid tilted back, a few gold coins visible inside.
+- Row 3, column 1: gravestone 1: a weathered grey headstone with a rounded top, a small carved cross, a chipped corner, a little moss at the bottom. Standing upright.
+- Row 3, column 2: gravestone 2: a leaning, cracked stone cross on a small base, darker grey stone with moss.
+- Row 3, column 3: wall torch: an iron wall bracket (a small mounting plate with a ring) holding a short wooden torch, its wrapped top charred black, UNLIT, no flame.
+- Row 3, column 4: empty magenta.
+
+The goal is a sheet a game engine can slice into 384 x 384 cells and use directly, without any manual cleanup.

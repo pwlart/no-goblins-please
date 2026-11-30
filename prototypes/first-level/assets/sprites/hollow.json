@@ -1,0 +1,38 @@
+{
+  "cell": {
+    "x1": [34, 36],
+    "x2": [68, 72]
+  },
+  "anchor": {
+    "x1": [17, 34],
+    "x2": [34, 68]
+  },
+  "grid": {
+    "columns": 6,
+    "rows": 3
+  },
+  "animations": {
+    "rise": {
+      "frames": [0, 1, 2, 3, 4, 5],
+      "fps": 8,
+      "loop": false
+    },
+    "walk": {
+      "frames": [6, 7, 8, 9, 10, 11],
+      "fps": 8,
+      "loop": true
+    },
+    "die": {
+      "frames": [12, 13, 14, 15],
+      "fps": 8,
+      "loop": false
+    }
+  },
+  "notes": [
+    "Frame indices count cells left-to-right, top-to-bottom (6 per row).",
+    "anchor is in pixel-edge coordinates: a frame placed by its feet has its lowest row at anchor.y - 1.",
+    "Every frame faces right; mirror for facing left.",
+    "rise: the lowest row (soil heap or the cut-off body) is the ground surface; nothing below the ground is drawn, so draw the sprite at the ground line.",
+    "The simulation hitbox is 12x28 px (x1); anchor is its bottom centre."
+  ]
+}

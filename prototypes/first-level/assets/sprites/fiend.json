@@ -1,0 +1,47 @@
+{
+  "cell": {
+    "x1": [36, 31],
+    "x2": [72, 62]
+  },
+  "anchor": {
+    "x1": [18, 22],
+    "x2": [36, 44]
+  },
+  "grid": {
+    "columns": 4,
+    "rows": 4
+  },
+  "animations": {
+    "perch": {
+      "frames": [4, 5],
+      "fps": 3,
+      "loop": true
+    },
+    "hover": {
+      "frames": [0, 1, 2, 3],
+      "fps": 10,
+      "loop": true
+    },
+    "windup": {
+      "frames": [6, 7],
+      "fps": 8,
+      "loop": false
+    },
+    "dive": {
+      "frames": [8, 9],
+      "fps": 10,
+      "loop": true
+    },
+    "die": {
+      "frames": [12, 13, 14, 15],
+      "fps": 8,
+      "loop": false
+    }
+  },
+  "notes": [
+    "Frame indices count cells left-to-right, top-to-bottom (4 per row).",
+    "anchor is in pixel-edge coordinates: a frame placed by its feet has its lowest row at anchor.y - 1.",
+    "Every frame faces right; mirror for facing left.",
+    "perch is placed by the feet (they stand on the anchor row); all flying frames by the centre of the body, with the hitbox (16x18 px at x1) centred on it. anchor is the hitbox bottom centre in both cases."
+  ]
+}

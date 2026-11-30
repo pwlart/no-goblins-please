@@ -1,0 +1,37 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+The attached image is ONE idle frame of the hero of our 2D side-scrolling arcade platformer (dark gothic fantasy, our own original world). It is a reference for STYLE and SCALE only: do NOT draw the hero anywhere. The hero is 40 art pixels tall. Draw a completely NEW, clean, production-ready pixel-art sprite sheet of one flying ENEMY of this game, in exactly the hero's pixel-art style: same chunky pixels, same 1-art-pixel dark navy outline, same light from the upper left, same simple 2 to 3 step shading per material, same flat colours. Our own original design, not taken from any existing game.
+
+THE ENEMY: the Spire Fiend
+A lean, agile winged fiend of weathered stone that has come alive on a storm-battered tower. Cool stone-grey skin (3 shades) with a few darker cracks. A narrow, wolfish head with two curved horns swept back, a small mouth with fangs, two glowing eyes (flat bright red, 1 art pixel each). Long thin arms that reach below the knees, ending in long hooked claws. Bent, digitigrade legs with clawed feet. A thin whip tail with a spade-shaped tip. Large bat-like wings with stone-grey bones and dark slate membranes.
+Colours: stone grey (3 shades), dark slate membrane (2 shades), bone-ivory horns and claws (2 shades), bright red eyes, dark navy outline. At most 16 colours.
+Size: hovering upright, the body is 22 art pixels tall from the foot claws to the horn tips; with the wings spread level it is about 32 art pixels wide.
+
+IMAGE FORMAT
+- Canvas exactly 1024 x 1024 px.
+- Background: one single flat colour, pure magenta #FF00FF, everywhere. No texture, no gradient, no ground, no ledge, no shadows, no labels, no text, no numbers, no grid lines.
+- The canvas is an invisible grid of 4 columns x 4 rows. Every cell is exactly 256 x 256 px.
+- Exactly one figure per cell (or nothing), never crossing into a neighbouring cell. In the perch cells the feet stand on a baseline 40 px above the bottom edge of the cell. In all other cells the centre of the body (the chest) sits at the centre of the cell.
+
+PIXEL-ART RULES (most important)
+- True low-resolution pixel art, upscaled with nearest neighbour: every art pixel is a crisp, solid 6 x 6 px square. Hovering, the body is 22 art pixels = 132 px tall, the spread wings 32 art pixels = 192 px wide.
+- Same proportions, same head size, same wing size and same colours in every frame.
+- Flat fills only. No anti-aliasing, no blur, no soft gradients, no dithering noise, no painterly texture, no motion blur, no speed lines.
+- The eyes are flat pixels of one bright colour. Do NOT paint any glow, halo or light on the surroundings: the game adds the glow itself.
+- A 1-art-pixel dark outline (very dark navy, not pure black) around the whole silhouette.
+- Light comes from the upper left. Simple 2 to 3 step shading per material.
+- Side view, the Fiend always faces RIGHT.
+
+FRAMES (columns counted 1 to 4 from the left)
+- Row 1, columns 1 to 4: hover, a smooth 4-frame wing-flap loop. Body upright and leaning slightly forward, the long arms hanging with the claws ready, the tail curling. 1 wings fully raised, 2 wings spread level, 3 wings fully lowered, 4 wings half raised on the way back up. The body stays at the same place (bob of at most 1 art pixel).
+- Row 2, columns 1 and 2: perch, a 2-frame loop. Crouched like a gargoyle statue on an (undrawn) ledge, the feet on the baseline, wings folded behind the back, the long arms resting between the knees, about 18 art pixels tall. In frame 2 the head turns slightly and the tail tip moves.
+- Row 2, columns 3 and 4: windup in the air before a dive. 3 pulling back: body coiled, wings raised high, arms drawn back, head down, glaring forward. 4 full tension: wings raised to the top, legs tucked under the body, leaning forward.
+- Row 3, columns 1 and 2: dive, diving diagonally forward and down (towards the lower right) like a hawk. 1 wings swept back tight along the body, the body stretched out, both arms reaching forward with the claws open. 2 the same with the wing tips flicked a little and the body even more stretched.
+- Row 3, columns 3 and 4: empty magenta.
+- Row 4, columns 1 to 4: die.
+  1: hit in the air, thrown backward, wings jerked up, mouth open.
+  2: turning to stone: the body stiffens, cracks spread over it, the eyes go dark grey.
+  3: breaking apart into four or five big stone chunks (head, wings, body) drifting apart.
+  4: only a few smaller rubble stones falling, nothing glowing.
+
+The goal is a sheet a game engine can slice into 256 x 256 cells and play directly, without any manual cleanup.

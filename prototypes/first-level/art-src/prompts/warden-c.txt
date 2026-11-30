@@ -1,0 +1,29 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+The attached image shows the END BOSS of our 2D side-scrolling arcade platformer (dark gothic fantasy, our own original world), the Bell Warden, on the left, and the hero of the game on the right, at the correct relative size. Do NOT draw the hero anywhere. Draw a NEW, clean, production-ready pixel-art sprite sheet of this same Bell Warden in new poses, every frame drawn from scratch. Keep his design, colours, proportions, pixel size and view EXACTLY as in the reference: a giant in dark iron plate armour with big rounded bronze pauldrons and bronze trims, a tattered dark-grey hood over a round iron helm with one narrow pale-yellow eye slit, a jagged gap in the chest plate showing the glowing ember-orange core with a yellow centre, a brown belt, a long tattered dark cloth tabard, huge iron boots, and a heavy iron chain with a huge cracked bronze bell (green verdigris streaks, one big black crack), held in his front hand (on the right side of the picture). Same front three-quarter view as the reference, body turned slightly to the right.
+Standing, the Warden is exactly 100 art pixels tall; the hero is 40.
+
+IMAGE FORMAT
+- Canvas exactly 2048 x 1024 px.
+- Background: one single flat colour, pure magenta #FF00FF, everywhere. No texture, no gradient, no ground, no floor line, no shadows, no dust, no smoke, no sparks, no labels, no text, no numbers, no grid lines.
+- The canvas is an invisible grid of 4 columns x 2 rows. Every cell is exactly 512 x 512 px.
+- Exactly one Warden per cell (or nothing), centred horizontally in the cell, never crossing into a neighbouring cell; the bell, the chain and all loose armour pieces stay inside the cell too. The soles (or the lowest point of the figure) touch the same baseline in every cell: 32 px above the bottom edge of the cell.
+
+PIXEL-ART RULES (most important)
+- True low-resolution pixel art, upscaled with nearest neighbour: every art pixel is a crisp, solid 3 x 3 px square, the same pixel size as the Warden in the reference. Standing, he is 100 art pixels = 300 px tall.
+- Same proportions, same head size, same bell size and same colours in every frame. At most 16 colours.
+- Flat fills only. No anti-aliasing, no blur, no soft gradients, no dithering noise, no painterly texture, no motion blur, no speed lines.
+- The core, the eye slit and the cracks of light are flat areas of bright colour. Do NOT paint any glow, halo, light rays or coloured light: the game adds the glow itself.
+- A 1-art-pixel dark outline (very dark navy, not pure black) around the whole silhouette.
+- Light comes from the upper left. Simple 2 to 3 step shading per material.
+
+FRAMES (columns counted 1 to 4 from the left): his death, a 6-frame sequence.
+- Row 1, column 1: 1 hit hard, staggering backward, head thrown back, the core bigger and brighter (still flat colour), the bell slipping out of his hand.
+- Row 1, column 2: 2 falling to one knee, the bell dropped on the ground beside him on the right, one hand on the ground.
+- Row 1, column 3: 3 kneeling on both knees, thin bright orange cracks (flat lines) running through the armour plates from the core, the head sagging.
+- Row 1, column 4: 4 the armour bursting apart: the pauldrons, the chest plate and the helm jump a few art pixels away from the body, the core at its brightest.
+- Row 2, column 1: 5 the empty armour collapsing into a heap, the hood and the helm falling, the core dark grey.
+- Row 2, column 2: 6 a still, low heap of dark iron plates with the hood on top, lying on the ground next to the cracked bell, which lies on its side; nothing glows any more (about 30 art pixels high and 70 wide).
+- Row 2, columns 3 and 4: empty magenta.
+
+The goal is a sheet a game engine can slice into 512 x 512 cells and play directly, without any manual cleanup.

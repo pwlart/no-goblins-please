@@ -1,0 +1,35 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+The attached image is ONE idle frame of the hero of our 2D side-scrolling arcade platformer (dark gothic fantasy, our own original world). It is a reference for STYLE and SCALE only: do NOT draw the hero anywhere. The hero is 40 art pixels tall. Draw a completely NEW, clean, production-ready pixel-art sprite sheet of one small flying ENEMY of this game, in exactly the hero's pixel-art style: same chunky pixels, same 1-art-pixel dark navy outline, same light from the upper left, same simple 2 to 3 step shading per material, same flat colours. Our own original design, not taken from any existing game.
+
+THE ENEMY: the Bellbat
+A small bat whose whole body is a small cracked bronze church bell. The bell IS the body: a rounded crown on top with a little iron loop, a flared rim at the bottom, one jagged dark crack running down its side, tarnished bronze in 3 shades with two or three small verdigris-green spots. Two narrow glowing eye slits (flat bright yellow-orange, each 2 art pixels wide and 1 high) on the front of the bell, facing right. Two leathery bat wings grow from the upper sides of the bell: dark brown-grey membrane (2 shades) with darker finger bones. Two tiny hooked iron claws (its feet) stick out under the rim. No fur, no mouth, no other face.
+Colours: bronze (3 shades), verdigris green, wing membrane (2 shades), dark bone lines, iron grey, yellow-orange eyes, dark navy outline. At most 16 colours.
+Size: the bell body is 9 art pixels tall and 8 art pixels wide; with the claws the Bellbat is 12 art pixels tall. With the wings spread level it is 22 art pixels wide. It is small next to the 40-art-pixel hero.
+
+IMAGE FORMAT
+- Canvas exactly 1024 x 768 px.
+- Background: one single flat colour, pure magenta #FF00FF, everywhere. No texture, no gradient, no ceiling, no ground, no shadows, no labels, no text, no numbers, no grid lines.
+- The canvas is an invisible grid of 4 columns x 3 rows. Every cell is exactly 256 x 256 px.
+- Exactly one figure per cell (or nothing), never crossing into a neighbouring cell. In every frame the centre of the bell body sits at the centre of the cell.
+
+PIXEL-ART RULES (most important)
+- True low-resolution pixel art, upscaled with nearest neighbour: every art pixel is a crisp, solid 8 x 8 px square. The bell body is 9 art pixels = 72 px tall, the spread wings 22 art pixels = 176 px wide.
+- Same bell size, same wing size and same colours in every frame.
+- Flat fills only. No anti-aliasing, no blur, no soft gradients, no dithering noise, no painterly texture, no motion blur, no speed lines.
+- The eye slits are flat pixels of one bright colour. Do NOT paint any glow, halo or light on the surroundings: the game adds the glow itself.
+- A 1-art-pixel dark outline (very dark navy, not pure black) around the whole silhouette.
+- Light comes from the upper left. Simple 2 to 3 step shading per material.
+- Side view, the Bellbat always faces RIGHT (eye slits on the right side of the bell).
+
+FRAMES (columns counted 1 to 4 from the left)
+- Row 1, columns 1 and 2: hang, a 2-frame loop. The Bellbat hangs UPSIDE DOWN like a sleeping bat: its tiny claws at the top grip an (undrawn) ceiling, the bell is upside down (rim up, crown pointing down), the wings are folded tightly around the bell like a cloak, the eye slits are thin and almost closed. Frame 2 is the same, swaying 1 art pixel sideways.
+- Row 1, columns 3 and 4: empty magenta.
+- Row 2, columns 1 to 4: fly, a smooth 4-frame wing-flap loop. The bell is upright (crown up, rim down), claws tucked under the rim. 1 wings fully raised above the bell, 2 wings spread level (full 22 art pixel span), 3 wings fully lowered below the bell, 4 wings half raised on the way back up. The bell stays at the same place (bob of at most 1 art pixel).
+- Row 3, columns 1 to 3: die.
+  1: hit, the crack bursts open wider, the wings jerk up, the eye slits go dark.
+  2: the bell splits into two bronze halves drifting apart, the wings crumpled and torn.
+  3: only a few small bronze shards and torn wing scraps falling, scattered within about 16 art pixels.
+- Row 3, column 4: empty magenta.
+
+The goal is a sheet a game engine can slice into 256 x 256 cells and play directly, without any manual cleanup.

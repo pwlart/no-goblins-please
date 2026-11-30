@@ -1,0 +1,78 @@
+{
+  "cell": {
+    "x1": [16, 16],
+    "x2": [32, 32]
+  },
+  "anchor": {
+    "x1": [8, 16],
+    "x2": [16, 32]
+  },
+  "grid": {
+    "columns": 4,
+    "rows": 3
+  },
+  "animations": {
+    "armour": {
+      "frames": [0],
+      "fps": 1,
+      "loop": false
+    },
+    "knives": {
+      "frames": [1],
+      "fps": 1,
+      "loop": false
+    },
+    "flask": {
+      "frames": [2],
+      "fps": 1,
+      "loop": false
+    },
+    "sickle": {
+      "frames": [3],
+      "fps": 1,
+      "loop": false
+    },
+    "chicken": {
+      "frames": [4],
+      "fps": 1,
+      "loop": false
+    },
+    "candles": {
+      "frames": [5],
+      "fps": 1,
+      "loop": false
+    },
+    "chest-closed": {
+      "frames": [6],
+      "fps": 1,
+      "loop": false
+    },
+    "chest-open": {
+      "frames": [7],
+      "fps": 1,
+      "loop": false
+    },
+    "grave-1": {
+      "frames": [8],
+      "fps": 1,
+      "loop": false
+    },
+    "grave-2": {
+      "frames": [9],
+      "fps": 1,
+      "loop": false
+    },
+    "torch": {
+      "frames": [10],
+      "fps": 1,
+      "loop": false
+    }
+  },
+  "notes": [
+    "Frame indices count cells left-to-right, top-to-bottom (4 per row).",
+    "anchor is in pixel-edge coordinates: a frame placed by its feet has its lowest row at anchor.y - 1.",
+    "Every frame faces right; mirror for facing left.",
+    "One item per cell. The pickups armour, knives, flask and sickle and the torch are centred in the cell; chicken, candles, chests and gravestones lie or stand on the bottom row (anchor = bottom centre of the cell).",
+    "candles and torch are unlit: the flames are drawn in code."
+  ]
+}

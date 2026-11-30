@@ -1,0 +1,32 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. Just generate the image.
+
+The attached image shows the END BOSS of our 2D side-scrolling arcade platformer (dark gothic fantasy, our own original world), the Bell Warden, on the left, and the hero of the game on the right, at the correct relative size. Do NOT draw the hero anywhere. Draw a NEW, clean, production-ready pixel-art sprite sheet of this same Bell Warden in new poses, every frame drawn from scratch. Keep his design, colours, proportions, pixel size and view EXACTLY as in the reference: a giant in dark iron plate armour with big rounded bronze pauldrons and bronze trims, a tattered dark-grey hood over a round iron helm with one narrow pale-yellow eye slit, a jagged gap in the chest plate showing the glowing ember-orange core with a yellow centre, a brown belt, a long tattered dark cloth tabard, huge iron boots, and a heavy iron chain with a huge cracked bronze bell (green verdigris streaks, one big black crack), held in his front hand (on the right side of the picture). Same front three-quarter view as the reference, body turned slightly to the right; he swings and throws towards the RIGHT.
+Standing, the Warden is exactly 100 art pixels tall; the hero is 40.
+
+IMAGE FORMAT
+- Canvas exactly 2048 x 1024 px.
+- Background: one single flat colour, pure magenta #FF00FF, everywhere. No texture, no gradient, no ground, no floor line, no shadows, no dust, no shockwave, no flying shards, no labels, no text, no numbers, no grid lines.
+- The canvas is an invisible grid of 4 columns x 2 rows. Every cell is exactly 512 x 512 px.
+- Exactly one Warden per cell, his body centred horizontally in the cell, never crossing into a neighbouring cell; the bell and the chain stay inside the cell too. The soles (or the lowest point of the figure) touch the same baseline in every cell: 32 px above the bottom edge of the cell.
+
+PIXEL-ART RULES (most important)
+- True low-resolution pixel art, upscaled with nearest neighbour: every art pixel is a crisp, solid 3 x 3 px square, the same pixel size as the Warden in the reference. Standing, he is 100 art pixels = 300 px tall.
+- Same proportions, same head size, same bell size and same colours in every frame. At most 16 colours.
+- Flat fills only. No anti-aliasing, no blur, no soft gradients, no dithering noise, no painterly texture, no motion blur, no speed lines.
+- The core and the eye slit are flat areas of bright colour. Do NOT paint any glow, halo, light rays or coloured light: the game adds the glow itself.
+- A 1-art-pixel dark outline (very dark navy, not pure black) around the whole silhouette.
+- Light comes from the upper left. Simple 2 to 3 step shading per material.
+
+FRAMES (columns counted 1 to 4 from the left)
+- Row 1, columns 1 to 3: slam windup.
+  1: both hands grip the chain, the bell swung back to his left (the left side of the picture) at knee height, knees bending, body turning back.
+  2: the bell swinging up behind his back to shoulder height on the left, chain taut, body twisting.
+  3: the bell at the top of the swing, high above his head, chain taut, both arms raised, body arched back.
+- Row 1, column 4: slam 1: the bell crashing down in a big arc in front of him on the RIGHT, at chest height, body leaning forward to the right, chain taut.
+- Row 2, column 1: slam 2: the bell smashed onto the ground on the RIGHT side of the cell, mouth down, its rim standing on the baseline, his body bent forward over it, both hands on the chain, knees bent. Nothing else around it.
+- Row 2, columns 2 to 4: throw bell shards (the bell stays hanging from the front hand).
+  2: the free hand (on the left side of the picture) pulled back high above the shoulder, holding three jagged bronze shards broken from the bell.
+  3: the throwing arm whipping forward towards the right at head height, the shards still in the hand.
+  4: follow-through: the throwing arm fully extended forward to the right, hand open and EMPTY, body leaning forward.
+
+The goal is a sheet a game engine can slice into 512 x 512 cells and play directly, without any manual cleanup.
