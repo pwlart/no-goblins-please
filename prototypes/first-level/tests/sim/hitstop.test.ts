@@ -7,7 +7,7 @@ import { A } from '../../src/sim/input';
 import { parseLevel } from '../../src/sim/level';
 import type { Projectile } from '../../src/sim/projectiles';
 import { BOSS_HP, BOSS_INTRO, HIT_STOP_ARMOUR_BREAK, HIT_STOP_BOSS_HIT, HIT_STOP_ENEMY_DIE } from '../../src/sim/tuning';
-import { createWorld, hashWorld, step, type World } from '../../src/sim/world';
+import { continueGame, createWorld, hashWorld, step, type World } from '../../src/sim/world';
 
 const FIXED = { jumpMode: 'fixed' } as const;
 const BOSS_LEVEL = readFileSync(new URL('../../levels/boss-test.txt', import.meta.url), 'utf8');
@@ -101,9 +101,11 @@ describe('hit stop', () => {
     expect(died).toBe(true);
     expect(w.hitStop).toBe(HIT_STOP_ENEMY_DIE);
     const hero = { ...w.hero.body };
+    const others = JSON.stringify([w.enemies.map((e) => [e.body, e.timer, e.state]), w.projectiles.map((p) => [p.body, p.timer])]);
     for (let i = 0; i < HIT_STOP_ENEMY_DIE; i++) {
       tick(w, A.Right);
       expect(w.hero.body).toEqual(hero);
+      expect(JSON.stringify([w.enemies.map((e) => [e.body, e.timer, e.state]), w.projectiles.map((p) => [p.body, p.timer])])).toBe(others);
     }
     expect(w.hitStop).toBe(0);
     tick(w, A.Right);
@@ -122,9 +124,10 @@ describe('hit stop', () => {
     expect(frozenFor(w, HIT_STOP_ARMOUR_BREAK, A.Right | A.Jump)).toBe(true);
     expect(w.tick).toBe(tickBefore + HIT_STOP_ARMOUR_BREAK);
     expect(w.hitStop).toBe(0);
-    // The next tick plays again.
-    tick(w, 0);
-    expect(bodies(w)).not.toBe('');
+    // The next tick plays again: the boss and the hero move on.
+    const frozen = bodies(w);
+    for (let i = 0; i < 10; i++) tick(w, A.Right);
+    expect(bodies(w)).not.toBe(frozen);
   });
 
   it('stops 8 ticks on every fifth boss hit only', () => {
@@ -156,11 +159,38 @@ describe('hit stop', () => {
     expect(w.hero.body.x).not.toBe(x0);
   });
 
-  it('is part of the hash and does not survive a respawn', () => {
+  it('is part of the hash', () => {
     const a = fresh();
     const b = fresh();
     expect(hashWorld(a)).toBe(hashWorld(b));
     b.hitStop = 2;
     expect(hashWorld(a)).not.toBe(hashWorld(b));
+    const c = fresh();
+    c.pressLatch = A.Jump;
+    expect(hashWorld(a)).not.toBe(hashWorld(c));
+  });
+
+  it('does not survive a respawn', () => {
+    const w = fresh();
+    w.hitStop = 6;
+    w.pressLatch = A.Jump;
+    continueGame(w);
+    expect(w.hitStop).toBe(0);
+    expect(w.pressLatch).toBe(0);
+  });
+
+  it('latches a tap that starts and ends inside the freeze', () => {
+    const w = createWorld(hollowRoom(), 1, FIXED);
+    for (let i = 0; i < 30; i++) tick(w);
+    w.hitStop = 4;
+    tick(w, A.Jump); // down inside the freeze
+    tick(w, 0); // up again
+    tick(w, 0);
+    tick(w, 0);
+    expect(w.hitStop).toBe(0);
+    expect(w.hero.state).not.toBe('jump');
+    tick(w, 0); // first playing tick: the latched press jumps
+    expect(w.hero.state).toBe('jump');
+    expect(w.pressLatch).toBe(0);
   });
 });

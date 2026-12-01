@@ -80,6 +80,8 @@ export interface World {
   boss: Boss | null;
   /** Ticks left of the freeze after an impact (see `hitStopOf`): while above 0, `step` only counts it down. */
   hitStop: number;
+  /** Buttons that went down during a freeze: they count as a press on the first tick that plays again. */
+  pressLatch: number;
 }
 
 export function createWorld(level: Level, seed: number, options: SimOptions): World {
@@ -112,6 +114,7 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     respawn: { taken: [], weapon: 'spear', spawners: [], placedKilled: [] },
     boss: null,
     hitStop: 0,
+    pressLatch: 0,
   };
   spawnPlaced(w);
   w.boss = createBoss(w);
@@ -130,6 +133,9 @@ export function step(w: World, input: number): void {
   w.tick++;
   if (w.hitStop > 0) {
     w.hitStop--;
+    // Latch presses that start and end inside the freeze, so a short tap is not lost.
+    w.pressLatch |= input & ~w.hero.prevInput;
+    w.hero.prevInput = input;
     return;
   }
   if (w.mode === 'play') {
@@ -184,6 +190,7 @@ function respawn(w: World): void {
   restoreRespawn(w);
   resetBoss(w);
   w.hitStop = 0;
+  w.pressLatch = 0;
   w.hero = createHero(w.map, w.checkpoint.tx, w.checkpoint.ty);
 }
 
@@ -209,6 +216,7 @@ export function hashWorld(w: World): number {
   hs.add(w.chicken ? 1 : 0);
   hs.add(w.deathLine);
   hs.add(w.hitStop);
+  hs.add(w.pressLatch);
   hs.add(w.checkpoint.tx);
   hs.add(w.checkpoint.ty);
   hs.add(WEAPON_KINDS.indexOf(w.weapon));

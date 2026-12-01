@@ -80,7 +80,8 @@ export function createHero(map: TileMap, tx: number, ty: number): Hero {
 export function updateHero(w: World, buttons: number): void {
   const h = w.hero;
   const input = w.boss !== null && w.boss.state === 'intro' ? 0 : buttons;
-  const pressed = input & ~h.prevInput;
+  const pressed = (input & ~h.prevInput) | (w.boss !== null && w.boss.state === 'intro' ? 0 : w.pressLatch);
+  w.pressLatch = 0;
   h.prevInput = buttons;
   if (h.throwCooldown > 0) h.throwCooldown--;
   if (h.invuln > 0) h.invuln--;
