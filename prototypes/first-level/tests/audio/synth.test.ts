@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { renderRack } from '../../src/audio/synth/render';
 import type { Rack, RackNode } from '../../src/audio/synth/rack';
+import { renderFilter, renderOsc } from '../../src/audio/synth/nodes';
 import { encodeWav } from '../../src/audio/synth/wav';
 
 const SR = 48000;
@@ -211,5 +212,45 @@ describe('encodeWav', () => {
     expect(v.getInt16(44 + 6, true)).toBe(-32767);
     expect(v.getInt16(44 + 8, true)).toBe(-32767);
     expect(v.getInt16(44 + 12 + 2, true)).toBe(32767); // clipped 2 -> 1
+  });
+});
+
+describe('triangle oscillator level (before the master limiter)', () => {
+  for (const sr of [44100, 48000]) {
+    test(`is zero-mean and bounded by +-gain from the first sample at ${sr} Hz`, () => {
+      const node: RackNode = { id: 'tri', type: 'ngp-osc', params: { wave: 'triangle', freq: 220, gain: 1 } };
+      const { l } = renderOsc(node, [{ t: 0, type: 'Trigger' }], { sampleRate: sr, length: sr, seed: 1 });
+      let max = -Infinity;
+      let min = Infinity;
+      for (const v of l) {
+        max = Math.max(max, v);
+        min = Math.min(min, v);
+      }
+      expect(max).toBeLessThanOrEqual(1.001);
+      expect(min).toBeGreaterThanOrEqual(-1.001);
+      expect(max).toBeGreaterThan(0.95);
+      expect(min).toBeLessThan(-0.95);
+      let sum = 0;
+      for (let i = 0; i < 2000; i++) sum += l[i];
+      expect(Math.abs(sum / 2000)).toBeLessThan(0.02);
+      expect(Math.abs(l[0])).toBeLessThan(0.01);
+    });
+  }
+});
+
+describe('filter stability', () => {
+  test('stays finite at extreme cutoff and q at 44.1 kHz', () => {
+    const ctx = { sampleRate: 44100, length: 4410, seed: 1 };
+    const osc: RackNode = { id: 'n', type: 'ngp-osc', params: { wave: 'noise', gain: 1 } };
+    const input = renderOsc(osc, [{ t: 0, type: 'Trigger' }], ctx);
+    for (const mode of ['lp', 'hp', 'bp']) {
+      for (const cutoff of [1, 20, 19845, 22050, 1e6]) {
+        for (const q of [0.001, 0.707, 50, 1000]) {
+          const node: RackNode = { id: 'f', type: 'filter', params: { mode, cutoff, q, cutoffEnd: 20, sweepMs: 50 } };
+          const out = renderFilter(node, input, [{ t: 0, type: 'Trigger' }], ctx);
+          expect(out.l.every(Number.isFinite)).toBe(true);
+        }
+      }
+    }
   });
 });

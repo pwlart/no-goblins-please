@@ -104,6 +104,22 @@ const polyBlep = (t: number, dt: number): number => {
   return 0;
 };
 
+/** Signed distance to a corner, wrapped into [-0.5, 0.5). */
+const wrapHalf = (d: number): number => d - Math.floor(d + 0.5);
+
+/** Band-limiting residual for a slope discontinuity, `d` phase units after the corner. */
+const polyBlamp = (d: number, dt: number): number => {
+  if (d >= 0 && d < dt) {
+    const x = d / dt - 1;
+    return (-x * x * x) / 3;
+  }
+  if (d < 0 && d > -dt) {
+    const x = d / dt + 1;
+    return (x * x * x) / 3;
+  }
+  return 0;
+};
+
 /** Oscillator with an exponential glide freq -> freqEnd over sweepMs. Silent until triggered. */
 export function renderOsc(node: RackNode, events: NodeEvent[], ctx: RenderContext): Signal {
   const wave = String(node.params?.wave ?? 'sine');
@@ -121,12 +137,10 @@ export function renderOsc(node: RackNode, events: NodeEvent[], ctx: RenderContex
   let next = 0;
   let age = -1;
   let phase = 0;
-  let tri = 0;
   for (let i = 0; i < ctx.length; i++) {
     while (next < starts.length && starts[next] <= i) {
       age = 0;
       phase = 0;
-      tri = 0;
       next++;
     }
     if (age < 0) continue;
@@ -144,10 +158,10 @@ export function renderOsc(node: RackNode, events: NodeEvent[], ctx: RenderContex
         v = 2 * phase - 1 - polyBlep(phase, dt);
         break;
       case 'triangle': {
-        // Leaky integral of a band-limited square gives a clean triangle.
-        const sq = (phase < 0.5 ? 1 : -1) + polyBlep(phase, dt) - polyBlep((phase + 0.5) % 1, dt);
-        tri = (tri + 2 * dt * sq) * 0.9995;
-        v = tri * 2;
+        // Analytic triangle (zero at phase 0, +-1 peaks, zero mean) with PolyBLAMP-rounded corners.
+        const p = phase;
+        v = p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
+        v += -8 * dt * polyBlamp(wrapHalf(p - 0.25), dt) + 8 * dt * polyBlamp(wrapHalf(p - 0.75), dt);
         break;
       }
       default:
