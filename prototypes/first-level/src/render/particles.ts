@@ -6,7 +6,8 @@ import { T, tileAt, type TileMap } from '../sim/level';
 /**
  * Crisp effect particles in the world pixel layer, spawned from simulation events and stepped once
  * per tick. Positions are world pixels (floats; this is render-side), velocities world pixels per
- * tick. Sparks and embers also glow in a full-resolution additive pass.
+ * tick. Sparks and embers also glow in a full-resolution additive pass. Drawing interpolates between
+ * the position before and after the last step, like the camera.
  *
  * Randomness comes from `FxRng`, seeded from the world tick, never from the simulation's RNG: the
  * same ticks with the same events give the same particles, so replays look the same every time.
@@ -44,7 +45,104 @@ function side(r: FxRng): number {
   return fxRandom(r) < 0.5 ? -1 : 1;
 }
 
-/** Most particles alive at once; a new one replaces the oldest. */
+// ---------------------------------------------------------------------------
+// Shapes
+
+/**
+ * A small pixel-art piece in its four quarter turns. Mask rows use '.' for empty and a digit `k`
+ * for colour `k` of the particle's palette (1 the lightest). Sizes are world pixels.
+ */
+export interface Shape {
+  name: string;
+  /** Rows of each quarter turn, 0 to 3 (clockwise). */
+  turns: readonly (readonly string[])[];
+}
+
+function quarterTurn(rows: readonly string[]): string[] {
+  const h = rows.length;
+  const w = rows[0].length;
+  const out: string[] = [];
+  for (let c = 0; c < w; c++) {
+    let line = '';
+    for (let r = h - 1; r >= 0; r--) line += rows[r][c];
+    out.push(line);
+  }
+  return out;
+}
+
+function shape(name: string, rows: readonly string[]): Shape {
+  const turns: string[][] = [[...rows]];
+  for (let i = 1; i < 4; i++) turns.push(quarterTurn(turns[i - 1]));
+  return { name, turns };
+}
+
+function mirror(name: string, s: Shape): Shape {
+  return shape(name, s.turns[0].map((row) => [...row].reverse().join('')));
+}
+
+const BREASTPLATE = shape('breastplate', ['1122', '1223', '1223', '2234', '2334', '.34.']);
+
+/**
+ * The armour's pieces as they fly off, in the hero sheet's steel (palette `ARMOUR_COLORS`): a
+ * helmet with its visor slit, two pauldrons, the two breastplate halves, greaves and vambraces.
+ */
+export const ARMOUR_PIECES = {
+  helmet: shape('helmet', ['.1122.', '112223', '1.2.33', '122334', '.2..4.']),
+  pauldron: shape('pauldron', ['.112.', '11223', '22334', '3...4']),
+  breastplateLeft: BREASTPLATE,
+  breastplateRight: mirror('breastplate', BREASTPLATE),
+  greave: shape('greave', ['12.', '123', '123', '123', '234', '.4.']),
+  vambrace: shape('vambrace', ['1122', '1223', '.34.']),
+} as const;
+
+/** Smaller plate fragments that fill out the burst. */
+const FRAGMENTS: readonly Shape[] = [
+  shape('fragment', ['12', '23']),
+  shape('fragment', ['122', '234']),
+  shape('fragment', ['12.', '123', '.34']),
+  shape('fragment', ['1', '2', '3']),
+];
+
+/** The glint: a four-pointed star. */
+const STAR = shape('star', ['..1..', '..2..', '12121', '..2..', '..1..']);
+
+/** Runs of one row of a mask: `[row, from, to)` with the palette index, or -1 for an outline run. */
+type Run = readonly [row: number, from: number, to: number, tone: number];
+
+const runCache = new WeakMap<readonly string[], { outline: Run[]; fill: Run[] }>();
+
+/** The outline runs (every non-empty run of a row) and the fill runs (one per colour) of a mask. */
+function maskRuns(rows: readonly string[]): { outline: Run[]; fill: Run[] } {
+  let hit = runCache.get(rows);
+  if (hit) return hit;
+  hit = { outline: [], fill: [] };
+  for (let y = 0; y < rows.length; y++) {
+    const row = rows[y];
+    for (let x = 0; x < row.length; ) {
+      if (row[x] === '.') {
+        x++;
+        continue;
+      }
+      let end = x;
+      while (end < row.length && row[end] !== '.') end++;
+      hit.outline.push([y, x, end, -1]);
+      for (let f = x; f < end; ) {
+        let g = f;
+        while (g < end && row[g] === row[f]) g++;
+        hit.fill.push([y, f, g, Number(row[f]) - 1]);
+        f = g;
+      }
+      x = end;
+    }
+  }
+  runCache.set(rows, hit);
+  return hit;
+}
+
+// ---------------------------------------------------------------------------
+// Pool
+
+/** Most particles alive at once. */
 export const MAX_PARTICLES = 400;
 
 export interface Particle {
@@ -52,6 +150,9 @@ export interface Particle {
   /** Bottom centre, world pixels. */
   x: number;
   y: number;
+  /** Where it was before the last step: drawing interpolates from there. */
+  px: number;
+  py: number;
   vx: number;
   vy: number;
   /** Added to `vy` every tick. */
@@ -62,10 +163,10 @@ export interface Particle {
   wobble: number;
   age: number;
   life: number;
-  /** Size in world pixels; 0.5 is one layer pixel at the 640 x 360 grid. */
+  /** Size in world pixels; 0.5 is one layer pixel at the 640 x 360 grid. A shape sets it to its own size. */
   w: number;
   h: number;
-  /** Colour ramp over the life, 0xRRGGBB. */
+  /** Colour ramp over the life, 0xRRGGBB. A shaped particle uses it as its palette instead. */
   colors: readonly number[];
   alpha: number;
   /** Share of the life at its end over which the particle fades out. */
@@ -73,26 +174,31 @@ export interface Particle {
   /** Bounces left on tiles; -1 flies through tiles. With none left it comes to rest on the next one. */
   bounces: number;
   resting: boolean;
-  /** Swaps width and height every few ticks in flight: a tumbling chip. */
+  /** Turns a quarter (and swaps width and height) every few ticks in flight: a tumbling chip. */
   tumble: boolean;
+  /** Pixel-art shape (null: a filled rectangle), the quarter turn it shows and its turning direction. */
+  shape: Shape | null;
+  turn: number;
+  spin: number;
   /** Drawn with a dark one-pixel outline, like the sprites, so it reads in front of them. */
   outline: boolean;
-  /** Glow radius in world pixels (0: no glow) and its colour. */
+  /** Glow radius in world pixels (0: no glow), its colour and its strength at full opacity. */
   glow: number;
   glowColor: number;
+  glowAlpha: number;
 }
 
 export interface Particles {
   pool: Particle[];
-  /** The slot the next particle goes to: the oldest one. */
+  /** Where the search for a free slot starts: just after the last slot used. */
   next: number;
 }
 
 function deadParticle(): Particle {
   return {
-    alive: false, x: 0, y: 0, vx: 0, vy: 0, gravity: 0, drag: 1, wobble: 0, age: 0, life: 1, w: 1, h: 1,
-    colors: [0xffffff], alpha: 1, fade: 1, bounces: -1, resting: false, tumble: false, outline: false, glow: 0,
-    glowColor: 0,
+    alive: false, x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, gravity: 0, drag: 1, wobble: 0, age: 0, life: 1, w: 1,
+    h: 1, colors: [0xffffff], alpha: 1, fade: 1, bounces: -1, resting: false, tumble: false, shape: null, turn: 0,
+    spin: 1, outline: false, glow: 0, glowColor: 0, glowAlpha: 0.55,
   };
 }
 
@@ -113,11 +219,36 @@ export function liveParticles(ps: Particles): number {
 
 type Spawn = Pick<Particle, 'x' | 'y' | 'vx' | 'vy' | 'life' | 'colors'> & Partial<Particle>;
 
-/** Writes a particle into the oldest slot. */
+/**
+ * The slot for a new particle: the first free one from `next` on. Only a full pool recycles a live
+ * particle, the one closest to the end of its life (the lowest slot on a tie), so short-lived rain
+ * splashes and dust go before an armour plate in mid-flight.
+ */
+function freeSlot(ps: Particles): number {
+  const pool = ps.pool;
+  const n = pool.length;
+  for (let i = 0; i < n; i++) {
+    const j = (ps.next + i) % n;
+    if (!pool[j].alive) return j;
+  }
+  let best = 0;
+  for (let j = 1; j < n; j++) if (pool[j].life - pool[j].age < pool[best].life - pool[best].age) best = j;
+  return best;
+}
+
+/** Starts a particle in a free slot (see `freeSlot`). */
 export function spawn(ps: Particles, s: Spawn): void {
-  const p = ps.pool[ps.next];
-  ps.next = (ps.next + 1) % ps.pool.length;
+  const slot = freeSlot(ps);
+  ps.next = (slot + 1) % ps.pool.length;
+  const p = ps.pool[slot];
   Object.assign(p, deadParticle(), s, { alive: true, age: 0, resting: false, life: Math.max(1, Math.round(s.life)) });
+  p.px = p.x;
+  p.py = p.y;
+  if (p.shape) {
+    const rows = p.shape.turns[p.turn & 3];
+    p.w = rows[0].length;
+    p.h = rows.length;
+  }
 }
 
 const TILE = 16;
@@ -139,6 +270,8 @@ function landsOn(map: TileMap, x: number, y0: number, y1: number): boolean {
 export function stepParticles(ps: Particles, map: TileMap, rng: FxRng): void {
   for (const p of ps.pool) {
     if (!p.alive) continue;
+    p.px = p.x;
+    p.py = p.y;
     if (++p.age >= p.life) {
       p.alive = false;
       continue;
@@ -147,7 +280,10 @@ export function stepParticles(ps: Particles, map: TileMap, rng: FxRng): void {
     p.vy = (p.vy + p.gravity) * p.drag;
     p.vx *= p.drag;
     if (p.wobble > 0) p.vx += (fxRandom(rng) - 0.5) * p.wobble;
-    if (p.tumble && p.age % 4 === 0) [p.w, p.h] = [p.h, p.w];
+    if (p.tumble && p.age % 4 === 0) {
+      [p.w, p.h] = [p.h, p.w];
+      p.turn = (p.turn + p.spin + 4) & 3;
+    }
     const nx = p.x + p.vx;
     const ny = p.y + p.vy;
     if (p.bounces < 0) {
@@ -190,7 +326,7 @@ function particleColor(p: Particle): number {
 // ---------------------------------------------------------------------------
 // Effects. `x`, `y` in world pixels.
 
-/** The armour plates, from light to dark (the hero sheet's steel). */
+/** The armour's steel, from light to dark (the hero sheet's colours). */
 export const ARMOUR_COLORS = [0xdddfe0, 0xb3b7c6, 0x9d9fb6, 0x737794, 0x4e5071] as const;
 const DUST = [0x9a9488, 0x7a756c, 0x5e5a54];
 const EMBER = [0xffe080, 0xffa040, 0xe05a20, 0x802818];
@@ -199,6 +335,7 @@ const BONE = [0xe0d8c0, 0xc8bea4, 0xa89e86];
 const SOIL = [0x5a4630, 0x3e3022, 0x7a6040];
 const STONE = [0x8a8ea0, 0x5a5e70, 0x3a3f55];
 const RAIN = [0xc8d8f0];
+const GLINT = [0xffffff, 0xdfe8ff];
 /** Dust of each enemy kind when it dies (the Hollow breaks into bones instead). */
 const DEATH_DUST: Record<string, readonly number[]> = {
   bellbat: [0x6a5a7a, 0x4a3e58],
@@ -206,7 +343,8 @@ const DEATH_DUST: Record<string, readonly number[]> = {
   fiend: [0x8a8a98, 0x5a5a68],
 };
 const CHIP_SIZES: readonly (readonly [number, number])[] = [[2, 1], [1, 2], [2, 2], [1, 1], [2, 1]];
-const PLATE_SIZES: readonly (readonly [number, number])[] = [[3, 2], [2, 3], [2, 2], [3, 1], [2, 1]];
+/** Stone chips of the boss slam: all smaller than any armour piece. */
+const PEBBLE_SIZES: readonly (readonly [number, number])[] = [[1, 1], [2, 1], [1, 2], [1, 1]];
 /** The sprites' outline colour. */
 const OUTLINE = 0x141228;
 
@@ -226,33 +364,55 @@ export function landDust(ps: Particles, r: FxRng, x: number, y: number): void {
   puff(ps, r, x, y, 6, DUST, 0.7);
 }
 
+/** The named pieces of every armour burst, in spawn order. */
+const BURST_PIECES: readonly Shape[] = [
+  ARMOUR_PIECES.helmet,
+  ARMOUR_PIECES.pauldron,
+  ARMOUR_PIECES.pauldron,
+  ARMOUR_PIECES.breastplateLeft,
+  ARMOUR_PIECES.breastplateRight,
+  ARMOUR_PIECES.greave,
+  ARMOUR_PIECES.greave,
+  ARMOUR_PIECES.vambrace,
+  ARMOUR_PIECES.vambrace,
+];
+
 /**
- * The armour breaking, the strongest effect in the game: 12 to 20 outlined plate chips in the
- * armour's colours (the first two are the large breastplate halves) burst outward and up, tumble,
- * bounce once on the tiles and fade, with glowing white glints and dust.
+ * The armour breaking, the strongest effect in the game: 14 to 20 outlined armour pieces (helmet,
+ * pauldrons, the breastplate halves, greaves, vambraces and fragments, 2 to 6 world pixels) burst
+ * wide to both sides and up, tumble, bounce once on the tiles and fade. A star glint with a large
+ * glow lights up at the chest, with smaller glints and dust around it. (The hero's body flashes white
+ * at the same time, see `heroFlash` in `atmosphere.ts`.)
  */
 export function armourBurst(ps: Particles, r: FxRng, x: number, y: number): void {
-  const n = 12 + Math.floor(fxRandom(r) * 9);
+  const n = 14 + Math.floor(fxRandom(r) * 7);
   for (let i = 0; i < n; i++) {
-    const [w, h] = i < 2 ? ([4, 3] as const) : pick(r, PLATE_SIZES);
-    // Mostly sideways and up, both sides alike.
-    const dir = i % 2 === 0 ? -1 : 1;
+    const piece = i < BURST_PIECES.length ? BURST_PIECES[i] : pick(r, FRAGMENTS);
+    // The breastplate halves fly to their own sides; the rest alternates.
+    const dir = piece === ARMOUR_PIECES.breastplateLeft ? -1 : piece === ARMOUR_PIECES.breastplateRight ? 1 : i % 2 === 0 ? -1 : 1;
+    const helmet = piece === ARMOUR_PIECES.helmet;
     spawn(ps, {
-      x: x + range(r, -3, 3), y: y + range(r, -4, 4),
-      vx: dir * range(r, 0.6, 3.2), vy: -range(r, 1.6, 3.6),
-      gravity: 0.14, drag: 0.99, life: range(r, 70, 100), colors: [ARMOUR_COLORS[i % ARMOUR_COLORS.length]],
-      w, h, fade: 0.3, bounces: 1, tumble: true, outline: true,
+      x: x + range(r, -4, 4), y: y + range(r, -6, 6),
+      vx: helmet ? range(r, -1.2, 1.2) : dir * range(r, 1.0, 4.4), vy: helmet ? -range(r, 4.2, 5.0) : -range(r, 1.8, 4.4),
+      gravity: 0.15, drag: 0.99, life: range(r, 80, 110), colors: ARMOUR_COLORS,
+      shape: piece, turn: Math.floor(fxRandom(r) * 4), spin: side(r),
+      fade: 0.3, bounces: 1, tumble: true, outline: true,
     });
   }
-  for (let i = 0; i < 8; i++) {
+  // The glint: a white star at the chest with a large glow, gone in a few frames.
+  spawn(ps, {
+    x, y: y + 2, vx: 0, vy: 0, life: 8, colors: GLINT, shape: STAR, fade: 0.6,
+    glow: 22, glowColor: 0xe8f0ff, glowAlpha: 0.95,
+  });
+  for (let i = 0; i < 10; i++) {
     spawn(ps, {
-      x, y: y + range(r, -4, 4),
-      vx: range(r, -3.5, 3.5), vy: -range(r, 0.5, 3),
-      gravity: 0.05, drag: 0.9, life: range(r, 10, 20), colors: [0xffffff, 0xdfe8ff], w: 0.5, h: 0.5,
-      glow: 4, glowColor: 0xdfe8ff,
+      x, y: y + range(r, -5, 5),
+      vx: range(r, -4.5, 4.5), vy: -range(r, 0.5, 3.5),
+      gravity: 0.05, drag: 0.9, life: range(r, 10, 22), colors: GLINT, w: 0.5, h: 0.5,
+      glow: 4.5, glowColor: 0xdfe8ff,
     });
   }
-  puff(ps, r, x, y + 6, 6, DUST, 1.1);
+  puff(ps, r, x, y + 6, 8, DUST, 1.4);
 }
 
 /** Sparks where a spear sticks in a wall, spraying back from it (`dir`: the spear's direction). */
@@ -310,15 +470,18 @@ export function soil(ps: Particles, r: FxRng, x: number, y: number, n: number): 
   }
 }
 
-/** The bell striking the floor: stone debris to both sides and a wide dust cloud. */
+/**
+ * The bell striking the floor: a few small stone chips kicked up to both sides and a wide dust cloud.
+ * Kept clearly smaller than the armour burst (fewer, smaller, slower pieces).
+ */
 export function slamDebris(ps: Particles, r: FxRng, x: number, y: number): void {
-  const n = 18 + Math.floor(fxRandom(r) * 7);
+  const n = 8 + Math.floor(fxRandom(r) * 5);
   for (let i = 0; i < n; i++) {
-    const [w, h] = pick(r, CHIP_SIZES);
+    const [w, h] = pick(r, PEBBLE_SIZES);
     spawn(ps, {
       x: x + range(r, -10, 10), y: y - 1,
-      vx: side(r) * range(r, 0.5, 2.4), vy: -range(r, 1.0, 2.6),
-      gravity: 0.14, life: range(r, 45, 70), colors: [pick(r, STONE)], w: w + (i % 4 === 0 ? 1 : 0), h,
+      vx: side(r) * range(r, 0.4, 1.6), vy: -range(r, 0.8, 1.9),
+      gravity: 0.14, life: range(r, 35, 55), colors: [pick(r, STONE)], w, h,
       fade: 0.35, bounces: 1, tumble: true, outline: true,
     });
   }
@@ -344,10 +507,12 @@ function rgba(rgb: number, alpha: number): number {
 }
 
 /**
- * Draws the particles into the pixel layer as crisp rectangles, after the entities. `camX`, `camY`
- * are the camera in whole layer pixels. Opacity is stepped in quarters, like hand-made pixel art.
+ * Draws the particles into the pixel layer as crisp rectangles and shapes, after the entities.
+ * `camX`, `camY` are the camera in whole layer pixels; `alpha` the drawn moment between the previous
+ * (0) and the current (1) tick, as for the camera. Opacity is stepped in quarters, like hand-made
+ * pixel art.
  */
-export function drawParticles(r: Renderer, ps: Particles, camX: number, camY: number): void {
+export function drawParticles(r: Renderer, ps: Particles, camX: number, camY: number, alpha = 1): void {
   const d = r.density;
   const maxX = r.grid.w + 1;
   const maxY = r.grid.h + 1;
@@ -355,21 +520,55 @@ export function drawParticles(r: Renderer, ps: Particles, camX: number, camY: nu
     if (!p.alive) continue;
     const a = Math.ceil(particleAlpha(p) * 4) / 4;
     if (a <= 0) continue;
+    const px = p.px + (p.x - p.px) * alpha;
+    const py = p.py + (p.y - p.py) * alpha;
+    if (p.shape) {
+      drawShape(r, p, p.shape.turns[p.turn & 3], px, py, a, camX, camY, maxX, maxY);
+      continue;
+    }
     const w = Math.max(1, Math.round(p.w * d));
     const h = Math.max(1, Math.round(p.h * d));
-    const x = Math.floor(p.x * d - w / 2) - camX;
-    const y = Math.floor(p.y * d) + 1 - h - camY;
+    const x = Math.floor(px * d - w / 2) - camX;
+    const y = Math.floor(py * d) + 1 - h - camY;
     if (x > maxX || y > maxY || x + w < 0 || y + h < 0) continue;
     if (p.outline) r.rect(x - 1, y - 1, w + 2, h + 2, rgba(OUTLINE, a));
     r.rect(x, y, w, h, rgba(particleColor(p), a));
   }
 }
 
-/** Adds the glow of sparks and embers at full resolution: a soft disc around each. */
-export function drawGlow(q: SoftQuads, ps: Particles, v: WorldView): void {
+/** A shaped particle: its mask at `density` layer pixels per world pixel, outlined like the sprites. */
+function drawShape(
+  r: Renderer,
+  p: Particle,
+  rows: readonly string[],
+  px: number,
+  py: number,
+  a: number,
+  camX: number,
+  camY: number,
+  maxX: number,
+  maxY: number,
+): void {
+  const d = r.density;
+  const w = rows[0].length * d;
+  const h = rows.length * d;
+  const x = Math.floor(px * d - w / 2) - camX;
+  const y = Math.floor(py * d) + 1 - h - camY;
+  if (x > maxX || y > maxY || x + w < 0 || y + h < 0) return;
+  const runs = maskRuns(rows);
+  // Every run grown by one layer pixel on each side: a closed outline that also fills slits (the visor).
+  if (p.outline) for (const [row, from, to] of runs.outline) r.rect(x + from * d - 1, y + row * d - 1, (to - from) * d + 2, d + 2, rgba(OUTLINE, a));
+  for (const [row, from, to, tone] of runs.fill) {
+    r.rect(x + from * d, y + row * d, (to - from) * d, d, rgba(p.colors[Math.min(tone, p.colors.length - 1)], a));
+  }
+}
+
+/** Adds the glow of sparks, embers and glints at full resolution: a soft disc around each. */
+export function drawGlow(q: SoftQuads, ps: Particles, v: WorldView, alpha = 1): void {
   for (const p of ps.pool) {
     if (!p.alive || p.glow <= 0) continue;
-    const a = particleAlpha(p) * 0.55;
-    q.glow(v.x0 + p.x * v.ppw, v.y0 + (p.y - p.h / 2) * v.ppw, p.glow * v.ppw, rgba(p.glowColor, a));
+    const x = p.px + (p.x - p.px) * alpha;
+    const y = p.py + (p.y - p.py) * alpha;
+    q.glow(v.x0 + x * v.ppw, v.y0 + (y - p.h / 2) * v.ppw, p.glow * v.ppw, rgba(p.glowColor, particleAlpha(p) * p.glowAlpha));
   }
 }

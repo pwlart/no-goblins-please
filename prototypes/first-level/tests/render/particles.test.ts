@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { createAtmosphere, updateAtmosphere } from '../../src/render/atmosphere';
+import type { Renderer } from '../../src/render/gl';
 import {
   ARMOUR_COLORS,
+  ARMOUR_PIECES,
   armourBurst,
   createParticles,
+  drawParticles,
   fxRng,
   liveParticles,
   MAX_PARTICLES,
   particleAlpha,
+  slamDebris,
   spawn,
   stepParticles,
+  type Particle,
   type Particles,
 } from '../../src/render/particles';
 import { SUB } from '../../src/sim/fixed';
@@ -21,6 +26,10 @@ const ROOM = parseLevel(
   ['name: room', '---', ...Array.from({ length: 6 }, () => '#..................#'), '#P.................#', '####################'].join('\n'),
 );
 const FLOOR = 7 * 16;
+/** The same room, all of it in the rain. */
+const RAINY = parseLevel(
+  ['name: rainy room', 'zones: bridge:0', 'rain: 0', '---', ...Array.from({ length: 6 }, () => '#..................#'), '#P.................#', '####################'].join('\n'),
+);
 
 function world(): World {
   return createWorld(ROOM, 1, { jumpMode: 'fixed' });
@@ -62,20 +71,70 @@ describe('particles', () => {
     expect(snapshot(one.particles)).toEqual(snapshot(two.particles));
   });
 
-  it('the armour bursts into 12 to 20 tumbling plate chips in its colours, plus glints and dust', () => {
+  it('the armour bursts into 14 to 20 tumbling armour pieces in its colours, plus a glint and dust', () => {
     for (let seed = 0; seed < 60; seed++) {
       const ps = createParticles();
       armourBurst(ps, fxRng(seed), 100, 80);
       const chips = ps.pool.filter((p) => p.alive && p.tumble);
-      expect(chips.length).toBeGreaterThanOrEqual(12);
+      expect(chips.length).toBeGreaterThanOrEqual(14);
       expect(chips.length).toBeLessThanOrEqual(20);
       for (const c of chips) {
-        expect(ARMOUR_COLORS).toContain(c.colors[0]);
+        expect(c.colors).toEqual(ARMOUR_COLORS);
+        expect(c.shape).not.toBeNull();
+        expect(c.outline).toBe(true);
         expect(c.bounces).toBe(1);
         expect(c.vy).toBeLessThan(0);
       }
-      expect(ps.pool.some((p) => p.alive && p.glow > 0)).toBe(true);
+      // One star glint with a large glow.
+      const glints = ps.pool.filter((p) => p.alive && p.shape?.name === 'star');
+      expect(glints).toHaveLength(1);
+      expect(glints[0].glow).toBeGreaterThanOrEqual(16);
     }
+  });
+
+  it('the burst throws recognisable pieces: a helmet, two pauldrons and the breastplate halves, 3 to 6 px', () => {
+    const ps = createParticles();
+    armourBurst(ps, fxRng(7), 100, 80);
+    const names = ps.pool.filter((p) => p.alive && p.tumble).map((p) => p.shape!.name);
+    expect(names.filter((n) => n === 'helmet')).toHaveLength(1);
+    expect(names.filter((n) => n === 'pauldron')).toHaveLength(2);
+    expect(names.filter((n) => n === 'breastplate')).toHaveLength(2);
+    for (const piece of Object.values(ARMOUR_PIECES)) {
+      for (const rows of piece.turns) {
+        const size = Math.max(rows.length, rows[0].length);
+        expect(size, piece.name).toBeGreaterThanOrEqual(3);
+        expect(size, piece.name).toBeLessThanOrEqual(6);
+        for (const row of rows) expect(row).toHaveLength(rows[0].length);
+      }
+    }
+  });
+
+  it('the boss slam throws clearly less, smaller and slower debris than the armour burst', () => {
+    for (let seed = 0; seed < 60; seed++) {
+      const burst = createParticles();
+      const slam = createParticles();
+      armourBurst(burst, fxRng(seed), 100, 80);
+      slamDebris(slam, fxRng(seed), 100, 112);
+      const pieces = burst.pool.filter((p) => p.alive && p.tumble);
+      const chips = slam.pool.filter((p) => p.alive && p.tumble);
+      expect(chips.length).toBeLessThan(pieces.length);
+      const area = (p: Particle): number => p.w * p.h;
+      const named = pieces.filter((p) => p.shape?.name !== 'fragment');
+      expect(Math.max(...chips.map(area))).toBeLessThan(Math.min(...named.map(area)));
+      const spread = (list: Particle[]): number => Math.max(...list.map((p) => Math.abs(p.vx)));
+      expect(spread(chips)).toBeLessThan(spread(pieces));
+    }
+  });
+
+  it('draw between the position before and after the last step', () => {
+    const ps = createParticles();
+    spawn(ps, { x: 100, y: 50, vx: 2, vy: 0, life: 100, colors: [0xffffff], w: 1, h: 1 });
+    stepParticles(ps, ROOM, fxRng(1));
+    const xs: number[] = [];
+    const fake = { density: 1, grid: { w: 320, h: 180 }, rect: (x: number) => xs.push(x) } as unknown as Renderer;
+    for (const alpha of [0, 0.5, 1]) drawParticles(fake, ps, 0, 0, alpha);
+    // Left edge of a 1 px particle whose bottom centre is at 100, 101 and 102.
+    expect(xs).toEqual([99, 100, 101]);
   });
 
   it('a chip falls, bounces once on the floor, comes to rest on it and fades out', () => {
@@ -98,14 +157,45 @@ describe('particles', () => {
     expect(p.alive).toBe(false);
   });
 
-  it('never holds more than MAX_PARTICLES: a new one replaces the oldest', () => {
+  it('a long-lived particle survives many short-lived ones that come and go', () => {
     const ps = createParticles();
-    const n = MAX_PARTICLES + 50;
-    for (let i = 0; i < n; i++) spawn(ps, { x: i, y: 10, vx: 0, vy: 0, life: 1000, colors: [0xffffff] });
+    spawn(ps, { x: -7, y: 10, vx: 0, vy: 0, life: 5000, colors: [0xffffff] });
+    for (let i = 0; i < MAX_PARTICLES * 3; i++) {
+      spawn(ps, { x: i, y: 10, vx: 0, vy: 0, life: 1, colors: [0xffffff] });
+      // The short one dies in this step: its slot is free again.
+      stepParticles(ps, ROOM, fxRng(i));
+    }
+    expect(ps.pool.filter((p) => p.alive).map((p) => p.x)).toEqual([-7]);
+  });
+
+  it('a full pool never grows and recycles the particle closest to its end', () => {
+    const ps = createParticles();
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      spawn(ps, { x: i, y: 10, vx: 0, vy: 0, life: i === 123 ? 30 : 1000 + i, colors: [0xffffff] });
+    }
+    run(ps, 0, 10);
+    spawn(ps, { x: -1, y: 10, vx: 0, vy: 0, life: 1000, colors: [0xffffff] });
     expect(liveParticles(ps)).toBe(MAX_PARTICLES);
     const xs = new Set(ps.pool.map((p) => p.x));
-    for (let i = 0; i < 50; i++) expect(xs.has(i)).toBe(false);
-    for (let i = 50; i < n; i++) expect(xs.has(i)).toBe(true);
+    expect(xs.has(123)).toBe(false);
+    expect(xs.has(-1)).toBe(true);
+    for (let i = 0; i < MAX_PARTICLES; i++) if (i !== 123) expect(xs.has(i), `particle ${i}`).toBe(true);
+  });
+
+  it('armour plates live their whole life in heavy rain', () => {
+    const a = createAtmosphere({ quality: 'high', rain: true });
+    const w = createWorld(RAINY, 1, { jumpMode: 'fixed' });
+    const burstAt = 5;
+    let plates = 0;
+    for (let t = 1; t <= burstAt + 60; t++) {
+      w.tick = t;
+      w.events = t === burstAt ? [{ type: 'armourBreak', x: 80 * SUB, y: 96 * SUB, data: 0 }] : [];
+      updateAtmosphere(a, w, 0, 0, 320, 180);
+      if (t === burstAt) plates = a.particles.pool.filter((p) => p.alive && p.tumble).length;
+    }
+    expect(plates).toBeGreaterThanOrEqual(12);
+    // 60 ticks of splashes later every plate is still flying or resting (they live 80 ticks or more).
+    expect(a.particles.pool.filter((p) => p.alive && p.tumble).length).toBe(plates);
   });
 
   it('a dying Hollow breaks into bone chips, other kinds into dust', () => {
