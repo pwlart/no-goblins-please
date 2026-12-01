@@ -1,5 +1,5 @@
 import { createProgram, uniform } from './gl';
-import type { Layout } from './layout';
+import { viewScissor, type Layout } from './layout';
 import { SOFT_FS, SOFT_VS } from './shaders/stage.glsl';
 
 /**
@@ -10,6 +10,9 @@ import { SOFT_FS, SOFT_VS } from './shaders/stage.glsl';
  *   2. `behind` passes: fog and moonbeams (aerial perspective: they lie between the background and the playfield)
  *   3. the playfield layer (tiles, sprites, crisp particles), upscaled with NEAREST over it
  *   4. `front` passes: a thin foreground mist, rain, glow, the lightning flash
+ *
+ * With the stage's `light`, its light buffer is rendered first, and steps 1 and 3 draw the layers
+ * lit instead of plain (the lit composite, see `LitFrame`).
  *
  * Then it copies the scene to the canvas and draws the UI layer on top, so post-processing (Task 29)
  * can read the composed scene without the HUD, by replacing the copy step.
@@ -68,12 +71,70 @@ export interface ScreenPass {
   draw(frame: ScreenFrame): void;
 }
 
+/** RGB, 0 to 1 per channel (more where light adds up). */
+export type Rgb = readonly [number, number, number];
+
+/**
+ * What the lit composite needs from the light pass for one frame. With it, `present` draws the
+ * background as `bg * (ambientBg + bgLight * light)` and the playfield as
+ * `pf * (ambient + light) + rim + glow`, instead of plain copies.
+ */
+export interface LitFrame {
+  /**
+   * The light and the glow cores over the view (`layout`), at reduced resolution: GL orientation (row
+   * 0 the bottom of the view), LINEAR, so they are upsampled bilinearly. Their values are the light
+   * divided by `range`.
+   */
+  light: WebGLTexture;
+  glow: WebGLTexture;
+  range: number;
+  ambient: Rgb;
+  ambientBg: Rgb;
+  /** The share of the point light the background takes. */
+  bgLight: number;
+  /** The moon rim on the playfield's edges that face the moon: colour times strength (all 0: none). */
+  rim: Rgb;
+  /** The moon, device px. */
+  moonX: number;
+  moonY: number;
+  /** How far the rim looks for open space, layer px. */
+  rimOffset: number;
+}
+
+/** The light of a frame. */
+export interface StageLight {
+  /**
+   * Renders the light buffer for the frame and returns what the composite needs. `present` calls it
+   * first, before anything is drawn into the scene, under the pass contract (it draws elsewhere, so
+   * it restores the target with `bindTarget`).
+   */
+  prepare(frame: ScreenFrame): LitFrame;
+}
+
 /** The passes of one frame, by where they go in the composition. */
 export interface ScreenStage {
   /** Between the background and the playfield. */
   behind?: readonly ScreenPass[];
   /** Over the playfield, under the UI. */
   front?: readonly ScreenPass[];
+  /** The light: without it the layers are composed unlit. */
+  light?: StageLight;
+}
+
+/**
+ * Restores what a pass that drew elsewhere must restore (see the contract above): the scene bound,
+ * the viewport on the whole target, the scissor on the view, TEXTURE0 the active unit.
+ */
+export function bindTarget(f: ScreenFrame): void {
+  const gl = f.gl;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f.target);
+  gl.viewport(0, 0, f.canvasW, f.canvasH);
+  const box = viewScissor(f.layout, f.canvasW, f.canvasH);
+  if (box) {
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(box[0], box[1], box[2], box[3]);
+  }
+  gl.activeTexture(gl.TEXTURE0);
 }
 
 /** Sets a `RECT_VS` program's rectangle (device pixels) and target size. */

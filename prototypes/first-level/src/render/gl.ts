@@ -1,5 +1,6 @@
-import { computeLayout, type Layout } from './layout';
-import type { ScreenFrame, ScreenPass, ScreenStage } from './screen';
+import { computeLayout, viewScissor, type Layout } from './layout';
+import type { LitFrame, Rgb, ScreenFrame, ScreenPass, ScreenStage, StageLight } from './screen';
+import { COMPOSITE_FS } from './shaders/composite.glsl';
 import { COPY_FS, FULL_VS, LAYER_FS, LAYER_VS } from './shaders/stage.glsl';
 
 /**
@@ -14,8 +15,10 @@ import { COPY_FS, FULL_VS, LAYER_FS, LAYER_VS } from './shaders/stage.glsl';
  *   present       composes the frame at device resolution into a canvas-sized scene framebuffer:
  *                 the background scaled by a whole factor with NEAREST sampling, the `behind`
  *                 passes (fog, moonbeams), the playfield the same way, the `front` passes (mist,
- *                 rain, glow, flash), all clipped to the centred view on a #05060c frame. Then it
- *                 copies the scene to the canvas and puts the UI layer on top, so light and
+ *                 rain, glow, flash), all clipped to the centred view on a #05060c frame. With the
+ *                 stage's light, the background and the playfield are drawn lit instead (the lit
+ *                 composite: base times ambient plus light, the playfield's moon rim and glow).
+ *                 Then it copies the scene to the canvas and puts the UI layer on top, so light and
  *                 post-processing never touch it. See `screen.ts` for the passes and their contract.
  *
  * A frame: `beginBackground()`, any number of `rect(...)` / `sprite(...)`, `endBackground()`, then
@@ -646,6 +649,8 @@ class PresentPass {
   private readonly uLayer: WebGLUniformLocation;
   private readonly copyProgram: WebGLProgram;
   private readonly uScene: WebGLUniformLocation;
+  private readonly litProgram: WebGLProgram;
+  private readonly uLit: Record<string, WebGLUniformLocation>;
   /** Empty: the vertices come from gl_VertexID. */
   private readonly vao: WebGLVertexArrayObject;
 
@@ -655,6 +660,9 @@ class PresentPass {
     this.uLayer = uniform(gl, this.layerProgram, 'u_layer');
     this.copyProgram = createProgram(gl, FULL_VS, COPY_FS);
     this.uScene = uniform(gl, this.copyProgram, 'u_scene');
+    this.litProgram = createProgram(gl, FULL_VS, COMPOSITE_FS);
+    const names = ['layer', 'light', 'glow', 'layerOrigin', 'layerScale', 'canvasH', 'view', 'ambient', 'lightGain', 'glowGain', 'rim', 'moon', 'rimOffset'];
+    this.uLit = Object.fromEntries(names.map((n) => [n, uniform(gl, this.litProgram, `u_${n}`)]));
     this.vao = gl.createVertexArray();
   }
 
@@ -679,15 +687,12 @@ class PresentPass {
     gl.clearColor(FRAME[0], FRAME[1], FRAME[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    // Clip to the view, intersected with the canvas. GL scissor y counts from the bottom.
-    const x0 = Math.max(0, l.offX);
-    const y0 = Math.max(0, l.offY);
-    const x1 = Math.min(canvasW, l.offX + l.viewW);
-    const y1 = Math.min(canvasH, l.offY + l.viewH);
-    const visible = x1 > x0 && y1 > y0;
-    if (visible) {
+    // Clip to the view, intersected with the canvas.
+    const box = viewScissor(l, canvasW, canvasH);
+    const visible = box !== null;
+    if (box) {
       gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(x0, canvasH - y1, x1 - x0, y1 - y0);
+      gl.scissor(box[0], box[1], box[2], box[3]);
       // Whole device pixels, so every art pixel covers exactly scale x scale device pixels.
       const left = l.offX - Math.round(fracX * l.scale);
       const top = l.offY - Math.round(fracY * l.scale);
@@ -706,14 +711,18 @@ class PresentPass {
         layerH: layers.background.h,
         scene: scene.tex,
       };
-      this.drawLayer(layers.background, toClip(left, top, layers.background, l.scale, canvasW, canvasH));
+      // The light buffer first: it draws elsewhere and binds the scene again.
+      const lit = stage.light ? this.prepareLight(stage.light, frame) : null;
+      if (lit) this.drawLit(frame, layers.background, lit, false);
+      else this.drawLayer(layers.background, toClip(left, top, layers.background, l.scale, canvasW, canvasH));
       // As the pass contract promises: no vertex array bound on entry.
       gl.bindVertexArray(null);
       this.runPasses(stage.behind, frame);
       // The playfield is premultiplied: it lies over the background and the fog where it has art.
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      this.drawLayer(layers.playfield, toClip(left, top, layers.playfield, l.scale, canvasW, canvasH));
+      if (lit) this.drawLit(frame, layers.playfield, lit, true);
+      else this.drawLayer(layers.playfield, toClip(left, top, layers.playfield, l.scale, canvasW, canvasH));
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
       this.runPasses(stage.front, frame);
@@ -760,6 +769,56 @@ class PresentPass {
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** Renders the light buffer under the pass contract, then resets blending as after a pass. */
+  private prepareLight(light: StageLight, frame: ScreenFrame): LitFrame {
+    const gl = this.gl;
+    const lit = light.prepare(frame);
+    gl.disable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.bindVertexArray(null);
+    return lit;
+  }
+
+  /**
+   * Draws a layer lit (`COMPOSITE_FS`) over the view: the background with the background's ambient and
+   * share of the light, or the playfield with its ambient, the whole light, the moon rim and the glow
+   * cores. Blending is the caller's: off for the opaque background, premultiplied for the playfield.
+   */
+  private drawLit(f: ScreenFrame, layer: PixelLayer, lit: LitFrame, playfield: boolean): void {
+    const gl = this.gl;
+    const u = this.uLit;
+    const l = f.layout;
+    const rgb = (loc: WebGLUniformLocation, c: Rgb): void => gl.uniform3f(loc, c[0], c[1], c[2]);
+    gl.useProgram(this.litProgram);
+    gl.bindVertexArray(this.vao);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, lit.light);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, lit.glow);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, layer.tex);
+    gl.uniform1i(u.layer, 0);
+    gl.uniform1i(u.light, 1);
+    gl.uniform1i(u.glow, 2);
+    gl.uniform2f(u.layerOrigin, f.originX, f.originY);
+    gl.uniform1f(u.layerScale, l.scale);
+    gl.uniform1f(u.canvasH, f.canvasH);
+    gl.uniform4f(u.view, l.offX, l.offY, l.viewW, l.viewH);
+    rgb(u.ambient, playfield ? lit.ambient : lit.ambientBg);
+    gl.uniform1f(u.lightGain, lit.range * (playfield ? 1 : lit.bgLight));
+    gl.uniform1f(u.glowGain, playfield ? lit.range : 0);
+    rgb(u.rim, playfield ? lit.rim : [0, 0, 0]);
+    gl.uniform2f(u.moon, lit.moonX, lit.moonY);
+    gl.uniform1i(u.rimOffset, lit.rimOffset);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // Nothing later samples the light buffers by accident.
+    for (const unit of [gl.TEXTURE1, gl.TEXTURE2]) {
+      gl.activeTexture(unit);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   /** Runs passes under the contract in `screen.ts`: blending is reset after each. */

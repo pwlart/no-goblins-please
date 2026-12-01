@@ -67,8 +67,12 @@ const MOON_GLOW = 60;
 /** Distance from the moon, world pixels, at which the beams have faded out. */
 export const MOONBEAM_REACH = 220;
 
-/** The fog colour at the centre of the view: the zone tints of the columns around it, averaged. */
-export function fogTint(level: Level, camX: number, viewW: number): number {
+/**
+ * A colour per zone (0xRRGGBB) at the centre of the view: the colours of the columns within
+ * `TINT_BLEND_TILES` of it, averaged channel by channel, so it crossfades between zones. Zones
+ * missing from `colours` get `fallback`.
+ */
+export function zoneColour(level: Level, camX: number, viewW: number, colours: Readonly<Record<string, number>>, fallback: number): number {
   const cols = zoneColumns(level);
   const centre = Math.floor((camX + viewW / 2) / TILE);
   let r = 0;
@@ -76,12 +80,17 @@ export function fogTint(level: Level, camX: number, viewW: number): number {
   let b = 0;
   const n = 2 * TINT_BLEND_TILES + 1;
   for (let tx = centre - TINT_BLEND_TILES; tx <= centre + TINT_BLEND_TILES; tx++) {
-    const tint = FOG_TINTS[cols[Math.min(cols.length - 1, Math.max(0, tx))]] ?? DEFAULT_TINT;
-    r += (tint >> 16) & 0xff;
-    g += (tint >> 8) & 0xff;
-    b += tint & 0xff;
+    const c = colours[cols[Math.min(cols.length - 1, Math.max(0, tx))]] ?? fallback;
+    r += (c >> 16) & 0xff;
+    g += (c >> 8) & 0xff;
+    b += c & 0xff;
   }
   return (Math.round(r / n) << 16) | (Math.round(g / n) << 8) | Math.round(b / n);
+}
+
+/** The fog colour at the centre of the view: the zone tints of the columns around it, averaged. */
+export function fogTint(level: Level, camX: number, viewW: number): number {
+  return zoneColour(level, camX, viewW, FOG_TINTS, DEFAULT_TINT);
 }
 
 /** Ground mist at the centre of the view (0 to 1): the share of mist-zone columns around it. */

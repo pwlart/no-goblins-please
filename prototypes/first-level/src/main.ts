@@ -10,7 +10,8 @@ import { drawText } from './render/font';
 import { heroAnimation, INITIAL_HERO_ANIM } from './render/hero-anim';
 import { createEntityAnim, resetEntityAnim, updateEntityAnim } from './render/entity-anim';
 import { createAtmosphere, createAtmosphereFx, resetAtmosphere, updateAtmosphere } from './render/atmosphere';
-import { parseQuality } from './render/quality';
+import type { LightDecor } from './render/light';
+import { AutoQuality, qualityParam } from './render/quality';
 import { drawWorld } from './render/world-draw';
 import { drawUi } from './render/hud';
 import { layerCamera, scaledView } from './render/view';
@@ -25,8 +26,10 @@ const GRID = params.get('grid') === '640' ? { w: 640, h: 360 } : { w: 320, h: 18
 // The lab keeps its test room; the game starts in the greybox level.
 const LEVEL = params.get('level') ?? (params.has('lab') ? 'test-room' : 'greybox-gate');
 const SIM_OPTIONS = { jumpMode: 'fixed' } as const;
-/** Render quality and weather; read here only. */
-const FX_OPTIONS = { quality: parseQuality(params.get('quality')), rain: !params.has('norain') };
+/** The render quality the address asks for; without one the game chooses it (see `AutoQuality`). Read here only. */
+const QUALITY = qualityParam(params.get('quality'));
+/** Render quality and weather. */
+const FX_OPTIONS = { quality: QUALITY ?? 'high', rain: !params.has('norain') };
 
 function levelText(name: string): string {
   const text = LEVELS[`/levels/${name}.txt`];
@@ -83,6 +86,10 @@ function start(r: Renderer, assets: Assets): void {
   const entities = createEntityAnim();
   const atmosphere = createAtmosphere(FX_OPTIONS);
   const atmosphereFx = createAtmosphereFx(r, assets);
+  // The torches and candles that light the level: Task 25 places them from its `i` and `u`.
+  const decor: LightDecor[] = [];
+  // Without `?quality=`: High, stepping down while the first frames are too slow.
+  const auto = QUALITY === null ? new AutoQuality(FX_OPTIONS.quality) : null;
   const greybox = params.has('greybox');
   const entityMeta = (kind: string) => assets.sheets[kind]?.meta;
   const keyboard = trackKeyboard(window, (code) => {
@@ -132,6 +139,7 @@ function start(r: Renderer, assets: Assets): void {
   let last = performance.now();
   let frameCount = 0;
   const frame = (now: number): void => {
+    const begin = performance.now();
     loop.advance(now - last);
     last = now;
     frameCount++;
@@ -145,7 +153,14 @@ function start(r: Renderer, assets: Assets): void {
     const { ix, iy, fx, fy } = layerCamera(x, y, r.density);
     drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time });
     drawUi(scaledView(r), world, screen, frameCount);
-    r.present(fx, fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, time));
+    r.present(fx, fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, time, decor));
+    if (auto?.measuring) {
+      // The frame's whole cost, the GPU's work included, whatever the display's refresh rate: wait for
+      // the GPU, but only while measuring.
+      r.gl.finish();
+      const lower = auto.record(performance.now() - begin);
+      if (lower) atmosphere.quality = lower;
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
