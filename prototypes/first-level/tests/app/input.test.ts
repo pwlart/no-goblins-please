@@ -13,7 +13,7 @@ describe('keysToActions', () => {
       ['ArrowUp', A.Up], ['KeyW', A.Up],
       ['ArrowDown', A.Down], ['KeyS', A.Down],
       ['KeyZ', A.Jump], ['Space', A.Jump], ['KeyK', A.Jump],
-      ['KeyX', A.Throw], ['KeyJ', A.Throw], ['ControlLeft', A.Throw],
+      ['KeyX', A.Throw], ['KeyJ', A.Throw],
       ['Escape', A.Pause], ['KeyP', A.Pause],
     ];
     for (const [code, bit] of table) expect(keys(code), code).toBe(bit);

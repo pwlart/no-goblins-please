@@ -63,7 +63,7 @@ export function drawOptions(r: Renderer, options: Options, cursor: number): void
 const CONTROLS: readonly (readonly [string, string, string])[] = [
   ['MOVE', 'ARROWS, A D', 'D-PAD, STICK'],
   ['JUMP', 'Z, K, SPACE', 'A'],
-  ['THROW', 'X, J, CTRL', 'B, X'],
+  ['THROW', 'X, J', 'B, X'],
   ['PAUSE', 'ESC, P', 'START'],
   ['FULLSCREEN', 'F', ''],
 ];

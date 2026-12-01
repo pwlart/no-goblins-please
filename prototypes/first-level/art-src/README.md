@@ -20,7 +20,7 @@ Raw AI images, prompts, conversion scripts and review previews for the converted
 | `previews/` | Review images only: `<zone>-<layer>-tile-x3.png` (two copies side by side, yellow tick = seam), `<zone>-mockup-x3.png` (x1 layers over a stand-in night gradient), `<zone>-mockup-hero-x3.png` (same with the hero for scale), `hero-<variant>-x1-x4.png` (all cells, x4, red line = feet row), `hero-<variant>-<anim>.gif`, `grid-check.txt`; `<name>-x1-x4.png` (enemy, boss or item sheet x4, red line = anchor row, faint vertical line = anchor column), `<name>-x2-x2.png` (the x2 sheet at x2), `<name>-<anim>.gif`, `enemies-mockup-x3.png` (scale composite) |
 | `generations.md` | Log of every image generation with verdict |
 
-`bg_convert.py` and `hero_convert.py` are adapted from `docs/concept/tools/pixelize.py` and `sprites.py` and from `pixelize_sheet.py` / `build_strip.py` of the local sprite toolkit (`no-goblins-please.local/docs/konzeptbilder/realistisch/sprite-werkzeug/`).
+`bg_convert.py` and `hero_convert.py` are adapted from `docs/concept/tools/pixelize.py` and `sprites.py` and from `pixelize_sheet.py` / `build_strip.py` of the team's local sprite toolkit (not in the repository).
 
 ## AI-generated assets (for ASSETS.md)
 

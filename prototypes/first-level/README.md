@@ -22,7 +22,7 @@ Needs a browser with WebGL2 (a current Chrome, Edge, Firefox or Safari). Develop
 | --- | --- | --- |
 | Move, climb ladders, crouch | Arrow keys or A, D, W, S | D-pad or left stick |
 | Jump | Z, K or Space | A |
-| Throw the spear or the weapon in hand | X, J or Left Ctrl | B or X |
+| Throw the spear or the weapon in hand | X or J | B or X |
 | Pause | Esc or P | Start |
 | Fullscreen | F | |
 
@@ -72,7 +72,7 @@ All commands run in this folder.
 | Wav: render a sound recipe or the music to WAV files | `npm run wav -- audio-src/sfx/jump.json build/jump.wav`, `npm run wav -- --music build/music` |
 | Single file | `npm run build:single` |
 
-On a machine where the Playwright browsers are not in their default folder, set `PLAYWRIGHT_BROWSERS_PATH`. The simulation is deterministic: the golden replays run as tests and give the same state hashes in Node and in the three browsers. The workflow `.github/workflows/first-level.yml` runs type check, unit tests, build and a browser smoke test on Windows, macOS and Linux.
+On a machine where the Playwright browsers are not in their default folder, set `PLAYWRIGHT_BROWSERS_PATH`. The simulation is deterministic: the golden replays run as unit tests in Node, and `e2e/golden.spec.ts` plays the full run in Chromium, Firefox and WebKit, checks the same state hashes as Node, the win and no console error. The workflow `.github/workflows/first-level.yml` runs type check, unit tests and both builds on Windows, macOS and Linux, and the browser tests (three browsers, software WebGL) on Linux only.
 
 ## Architecture
 
@@ -94,18 +94,22 @@ Everything the run knew about and left open.
 - **Performance on the integrated GPU.** At 1080p on High and at any 4K canvas the Intel Iris Xe misses 60 fps. The automatic quality steps down (and only down); a 4K canvas stays out of reach even at Low. The dedicated GPU meets its target. The table in the Performance section was measured once, on one laptop that was busy with other work, so it carries noise.
 - **Audio.** Browsers start audio only after a key, click or touch, so a player who uses only a gamepad hears nothing until one of those. Nobody has tuned the music, sound and ambience levels by ear, and the sounds are recipes of our own synthesizer, not final recordings. The music needs a few seconds to render at start-up.
 - **Platforms.** Everything was tested on Windows only (Chromium, Firefox and WebKit through Playwright). Safari on macOS and Linux have not been tried on real machines, and the CI workflow for three operating systems has not run on GitHub yet.
-- **No recovery from a lost WebGL context.** If the browser drops the GPU context, the game stays dead until the page is reloaded. A browser without WebGL2 shows a one-line message.
-- **Art.** 17 of the 40 allowed image generations were used (`art-src/generations.md`). Whatever the images do not cover is drawn in code: tiles, decoration, sky, weather and the fallback sprites. The item icons (knives, chicken) and the sickle animation are crude. Every image is a placeholder, and the team has not chosen final art. Per the cut list there are no 4K videos, only stills.
+- **No recovery from a lost WebGL context.** If the browser drops the GPU context, the game stays dead until the page is reloaded. A browser without WebGL2 shows a one-line message. Other start-up failures (a missing asset, a shader error) leave "LOADING" on screen or show the WebGL2 message.
+- **Art.** 17 of the 40 allowed image generations were used (`art-src/generations.md`). Whatever the images do not cover is drawn in code: tiles, decoration, sky, weather and the fallback sprites. The item icons (knives, chicken) and the sickle animation are crude. Every image is a placeholder, and the team has not chosen final art. Per the cut list there are no videos, only stills.
 - **Easter eggs.** They are deliberately subtle and easy to miss; the marching creatures show only in the storm zones, for about 10 s of each 40 s lap.
 - **Level and bot details.** The bot farms enemy spawners. A few Hollows rise behind take-off edges. The Bell Warden's weak spot in the art sits a few pixels off the simulation's hit band; hits are judged by height, and the band contains the art's core.
-- **Look (from the visual review).** A fresh reviewer compared the stills with the two favourite concepts (moonlit monastery, storm bridge). The polish round added a moon with a halo, a lightning bolt and wet highlights on the bridge, crimson ivy and banners, backed title menus and a cooler hero under torches. Still open:
-  - The storm bridge has no sea, waterfalls or lit distant castles, so it stays short of the storm-bridge concept.
+- **Gameplay against the design.** The HUD shows the score but no run time, and the ending shows no result of the run. Hollows rise at one speed everywhere and do not climb over the bridge railing. Nobody has played the level yet: the bot needs 2:57, so the 3 to 5 minutes for a player are an estimate.
+- **Tests.** Browser tests check rules on read-back pixels (positions, colours, edges), not stored reference images.
+- **Look (from the visual review).** A fresh reviewer compared the stills with the two favourite concepts (moonlit monastery, storm bridge). The polish round added a moon with a halo, a lightning bolt and wet highlights on the bridge, crimson ivy and banners, backed title menus and a cooler hero under torches; the polish was checked by its implementer and the controller, not by a second fresh reviewer. The camera now frames the boss arena from the intro on. Still open:
+  - The storm bridge has no sea, waterfalls or lit distant castles, so it stays short of the storm-bridge concept. The lightning bolt is drawn in the sky layer, so towers and chains partly hide it.
   - The moon is greyer than the concept's near-white moon, and its colour still drifts slightly between zones.
   - There is no foreground silhouette layer. The monastery's lower half is one brick pattern under ivy, banners and a haze, and the ivy reads as crimson-magenta bushes at 1080p.
   - The ending and credits screens show no result of the run (time, score), only the text over the scene.
   - `npm run look` renders 4K stills through software WebGL here and is slow; after the polish only the 1080p stills were rendered again.
 
 ## Performance
+
+The numbers below were measured on 1 December 2026, before the final look polish (moon, lightning bolt, ivy and banners) and the boss-arena camera. The dedicated-GPU table is the second of two runs; the first, on a busy machine, had p95 27.7 ms at 1080p Standard and Low and 13.9 ms at 4K High.
 
 `npm run measure` builds the game, opens a headed Chromium and plays the bridge storm and the start of the boss fight of `replays/full-run.json` (ticks 6600 to 9300, 45 s, after a 3 s warm-up) in real time through `window.lab.realtime`. It records the `requestAnimationFrame` intervals at a 1920x1080 and a 3840x2160 canvas (a 1920x1080 window at device scale factor 2) for each quality, and writes `build/measure/report.md` and `report.json`. Options such as `--sizes`, `--qualities`, `--from` and `--ticks` are listed in the header of `tools/measure.ts`.
 

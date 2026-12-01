@@ -14,7 +14,6 @@ const KEY_ACTIONS: Record<string, number> = {
   KeyK: A.Jump,
   KeyX: A.Throw,
   KeyJ: A.Throw,
-  ControlLeft: A.Throw,
   Escape: A.Pause,
   KeyP: A.Pause,
 };

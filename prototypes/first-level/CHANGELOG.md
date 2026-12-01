@@ -4,6 +4,9 @@
 - The automatic quality choice looks at frame intervals (p90 of about 3 s above 18 ms steps down, never up). `npm run measure` records frame times at 1080p and 4K on both GPUs.
 - Background easter eggs and `npm run look` for stills at fixed ticks of the golden replay.
 - Look polish: torch light that keeps the hero readable, bridge colours, a tone-mapped light shoulder.
+- Look polish from the visual review: a moon with a halo, a lightning bolt and wet highlights on the storm bridge, crimson ivy and banners, backed title menus, a crimson cape, visible marchers.
+- The camera frames the boss arena from the intro on. Left Ctrl no longer throws (it collided with browser shortcuts such as Ctrl+W).
+- `e2e/golden.spec.ts` plays the full golden run in Chromium, Firefox and WebKit with the Node hashes.
 
 ## 0.5.0 – sound and music
 
