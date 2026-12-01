@@ -102,6 +102,7 @@ const DIM = 0x000000b0;
 
 /** What the screens over the world need besides the world: the frame counter, the menus and the options. */
 export interface UiState {
+  /** Loop ticks since the page started: drives the blinking, independent of the display's refresh rate. */
   frame: number;
   /** Ticks since the screen was entered. */
   age: number;

@@ -3,7 +3,7 @@ import { CREDITS_TICKS } from '../../src/app/flow';
 import { CREDITS, creditsTop, layoutCredits } from '../../src/render/ending';
 import { drawText, textWidth } from '../../src/render/font';
 import type { Renderer } from '../../src/render/gl';
-import { DRIFT_FRAMES, DRIFT_PX, titleDrift } from '../../src/render/title';
+import { DRIFT_TICKS, DRIFT_PX, titleDrift } from '../../src/render/title';
 
 function recorder(): { r: Renderer; rects: number[][] } {
   const rects: number[][] = [];
@@ -14,15 +14,15 @@ function recorder(): { r: Renderer; rects: number[][] } {
 describe('title camera drift', () => {
   it('starts and ends at the level start and reaches the far point at the half', () => {
     expect(titleDrift(0)).toBe(0);
-    expect(titleDrift(DRIFT_FRAMES)).toBe(0);
-    expect(titleDrift(DRIFT_FRAMES / 2)).toBeCloseTo(DRIFT_PX);
+    expect(titleDrift(DRIFT_TICKS)).toBe(0);
+    expect(titleDrift(DRIFT_TICKS / 2)).toBeCloseTo(DRIFT_PX);
   });
 
   it('only moves right, and the same frame always gives the same place', () => {
-    for (let f = 0; f < DRIFT_FRAMES; f += 37) {
+    for (let f = 0; f < DRIFT_TICKS; f += 37) {
       expect(titleDrift(f)).toBeGreaterThanOrEqual(0);
       expect(titleDrift(f)).toBeLessThanOrEqual(DRIFT_PX);
-      expect(titleDrift(f)).toBe(titleDrift(f + DRIFT_FRAMES));
+      expect(titleDrift(f)).toBe(titleDrift(f + DRIFT_TICKS));
     }
   });
 });
@@ -49,6 +49,10 @@ describe('credits', () => {
       expect(text).toContain(part);
     }
     expect(text).toContain('A prototype by the No Goblins Please team');
+  });
+
+  it('names no person', () => {
+    expect(CREDITS.map((c) => c.text).join(' ')).not.toMatch(/Justin|Matthias/i);
   });
 
   it('wraps every line to the screen and rolls from below the screen to above it', () => {

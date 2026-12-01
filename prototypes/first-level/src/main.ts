@@ -46,6 +46,15 @@ function storage(): Storage | null {
 
 /** The player's options; the address (`?grid=`, `?quality=`) wins over them for the grid and the quality. */
 let options: Options = loadOptions(storage());
+/** `?debug` (or `?screen=`) exposes the current screen and menu state on `window.__ui`, for the e2e. */
+const DEBUG = params.has('debug') || params.has('screen');
+
+declare global {
+  interface Window {
+    __ui?: { screen: Screen; cursor: number; optionsCursor: number; grid: 320 | 640; layer: { w: number; h: number } };
+  }
+}
+
 const GRID_W = params.has('grid') ? (params.get('grid') === '640' ? 640 : 320) : options.grid;
 const GRID = GRID_W === 640 ? { w: 640, h: 360 } : { w: 320, h: 180 };
 // The lab keeps its test room; the game starts in the first level.
@@ -189,7 +198,10 @@ function start(r: Renderer, assets: Assets): void {
       optionsCursor = cursor;
     }
   };
+  /** Loop ticks since the page started: the title's drift and the blinking follow them, not display frames. */
+  let ticks = 0;
   const loop = new FixedLoop(() => {
+    ticks++;
     const input = keysToActions(keyboard.down) | readPad();
     const pressed = input & ~prevInput;
     prevInput = input;
@@ -239,6 +251,7 @@ function start(r: Renderer, assets: Assets): void {
     }
     // Options and controls sound like the screen behind them.
     const heard = screen === 'options' || screen === 'controls' ? menu.back : screen;
+    if (DEBUG) window.__ui = { screen, cursor: menu.cursor, optionsCursor, grid: options.grid, layer: { w: r.grid.w + 1, h: r.grid.h + 1 } };
     sfx.tick(world, heard);
     music.tick(world, heard);
     ambience.tick(world, atmosphere.lightning, heard);
@@ -266,7 +279,7 @@ function start(r: Renderer, assets: Assets): void {
     let draw = lerpDrawState(prevDraw, curDraw, time.alpha);
     // The title scene's camera drifts right and back, behind its menus too.
     if (screen === 'title' || ((screen === 'options' || screen === 'controls') && menu.back === 'title')) {
-      draw = { ...draw, cam: { x: draw.cam.x + titleDrift(frameCount), y: draw.cam.y } };
+      draw = { ...draw, cam: { x: draw.cam.x + titleDrift(ticks), y: draw.cam.y } };
     }
     // The playfield sits on whole pixels, locked to the hero; only the background keeps the fraction.
     const pf = playfieldCamera(draw.hero, draw.cam);
@@ -276,7 +289,7 @@ function start(r: Renderer, assets: Assets): void {
     const backdrop = { x: bg.ix, y: bg.iy };
     drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time, draw, backdrop });
     drawUi(scaledView(r), world, screen, {
-      frame: frameCount,
+      frame: ticks,
       age,
       cursor: menu.cursor,
       optionsCursor,

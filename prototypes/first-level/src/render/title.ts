@@ -12,17 +12,17 @@ const MENU_Y = 98;
 const MENU_STEP = 12;
 const MARGIN = 4;
 
-/** Frames of one drift of the camera to the right and back. */
-export const DRIFT_FRAMES = 1800;
+/** Simulation ticks (60 per second, whatever the display's refresh rate) of one drift of the camera to the right and back. */
+export const DRIFT_TICKS = 1800;
 /** How far the title camera drifts to the right, world pixels. */
 export const DRIFT_PX = 96;
 
 /**
- * The title camera's offset from the level start, world pixels, for the frame counter: it eases to
- * the right and back in `DRIFT_FRAMES`, slowest at both ends. Deterministic, render-side only.
+ * The title camera's offset from the level start, world pixels, for the tick counter: it eases to
+ * the right and back in `DRIFT_TICKS`, slowest at both ends. Deterministic, render-side only.
  */
-export function titleDrift(frame: number): number {
-  const t = (frame % DRIFT_FRAMES) / DRIFT_FRAMES;
+export function titleDrift(tick: number): number {
+  const t = (tick % DRIFT_TICKS) / DRIFT_TICKS;
   const tri = t < 0.5 ? t * 2 : 2 - t * 2;
   return DRIFT_PX * tri * tri * (3 - 2 * tri);
 }
@@ -55,7 +55,7 @@ export function drawMenu(r: Renderer, items: readonly string[], cursor: number, 
 
 /**
  * The title over the monastery scene (which the caller drew with `titleDrift`): a soft band behind
- * the logo, the logo, the menu, "PRESS JUMP" blinking every 30 frames and the version in a corner.
+ * the logo, the logo, the menu, "PRESS JUMP" blinking every 30 ticks and the version in a corner.
  */
 export function drawTitle(r: Renderer, frame: number, cursor: number, items: readonly string[], version: string): void {
   r.rect(0, LOGO_Y - 10, r.grid.w + 1, 34, 0x00000060);
