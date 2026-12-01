@@ -48,10 +48,33 @@ function storage(): Storage | null {
 let options: Options = loadOptions(storage());
 /** `?debug` (or `?screen=`) exposes the current screen and menu state on `window.__ui`, for the e2e. */
 const DEBUG = params.has('debug') || params.has('screen');
+/** Page loads of this tab so far, counted only while debugging. */
+const LOADS = DEBUG ? countLoad() : 0;
+
+function countLoad(): number {
+  try {
+    const n = Number(sessionStorage.getItem('ngp.loads') ?? 0) + 1;
+    sessionStorage.setItem('ngp.loads', String(n));
+    return n;
+  } catch {
+    return 0;
+  }
+}
 
 declare global {
   interface Window {
-    __ui?: { screen: Screen; cursor: number; optionsCursor: number; grid: 320 | 640; layer: { w: number; h: number } };
+    __ui?: {
+      screen: Screen;
+      cursor: number;
+      optionsCursor: number;
+      grid: 320 | 640;
+      /** Loop ticks since this page load. */
+      ticks: number;
+      /** How many times this tab loaded the page (`sessionStorage`): a second reload shows. */
+      loads: number;
+      /** Pixels of the renderer's pixel layer as read back now: (grid.w + 1) x (grid.h + 1). */
+      layerPixels(): number;
+    };
   }
 }
 
@@ -251,7 +274,7 @@ function start(r: Renderer, assets: Assets): void {
     }
     // Options and controls sound like the screen behind them.
     const heard = screen === 'options' || screen === 'controls' ? menu.back : screen;
-    if (DEBUG) window.__ui = { screen, cursor: menu.cursor, optionsCursor, grid: options.grid, layer: { w: r.grid.w + 1, h: r.grid.h + 1 } };
+    if (DEBUG) window.__ui = { screen, cursor: menu.cursor, optionsCursor, grid: options.grid, ticks, loads: LOADS, layerPixels: () => r.readPixels().length / 4 };
     sfx.tick(world, heard);
     music.tick(world, heard);
     ambience.tick(world, atmosphere.lightning, heard);

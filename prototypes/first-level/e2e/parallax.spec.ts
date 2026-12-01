@@ -25,7 +25,8 @@ function row(l: Layer, y: number): string[] {
   return out;
 }
 
-test('the far layer moves slower than the tiles between two camera positions', async ({ page }) => {
+test('the far layer moves slower than the tiles between two camera positions', async ({ page, browserName }) => {
+  test.slow(browserName === 'chromium', 'SwiftShader renders the lit scene on the CPU; times out under parallel load');
   const errors = await openLab(page);
   expect(await page.evaluate(() => window.lab!.sheets())).toContain('bg/monastery-far');
 

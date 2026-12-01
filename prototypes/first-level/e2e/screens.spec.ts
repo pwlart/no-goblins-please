@@ -17,19 +17,25 @@ function collectErrors(page: Page): string[] {
 
 type Ui = NonNullable<Window['__ui']>;
 
+const uiNow = (page: Page): Promise<Ui | undefined> => page.evaluate(() => window.__ui).catch(() => undefined);
+
 /**
- * Presses `key` until the page's debug state (`window.__ui`, with `?debug`) satisfies `done`. A press
- * between two slow software-GL frames can go unseen, so it is repeated until the state changes.
+ * Presses `key` once the debug state (`window.__ui`, with `?debug`) is `before`, and waits for `after`.
+ * A press between two slow software-GL frames can go unseen, so it is tried again, but only after
+ * the state is read again: a state that already is `after` ends it, one that is neither fails. No
+ * blind repeats of a key that toggles or moves something.
  */
-async function pressUntil(page: Page, key: string, done: (ui: Ui) => boolean): Promise<void> {
+async function pressStep(page: Page, key: string, before: (ui: Ui) => boolean, after: (ui: Ui) => boolean): Promise<void> {
   for (let attempt = 0; attempt < 12; attempt++) {
-    await page.keyboard.press(key, { delay: 120 });
-    try {
-      await page.waitForFunction(`(${done.toString()})(window.__ui)`, null, { timeout: 1500 });
-      return;
-    } catch {
-      // not seen yet: press again
+    const ui = await uiNow(page);
+    if (ui !== undefined && after(ui)) return;
+    if (ui === undefined) {
+      await page.waitForTimeout(200); // the page is loading
+      continue;
     }
+    if (!before(ui)) throw new Error(`"${key}": unexpected state ${JSON.stringify(ui)}`);
+    await page.keyboard.press(key, { delay: 120 });
+    await page.waitForFunction(`((ui) => ui !== undefined && (${after.toString()})(ui))(window.__ui)`, null, { timeout: 1500 }).catch(() => {});
   }
   throw new Error(`"${key}" never produced the expected state`);
 }
@@ -48,21 +54,21 @@ test('changing the grid in the title options loads the page again once with the 
   const errors = collectErrors(page);
   await page.goto('/?mute&greybox&debug');
   await page.waitForFunction(() => window.__ui?.screen === 'title', null, { timeout: 60_000 });
-  await pressUntil(page, 'ArrowDown', (ui) => ui.cursor === 1); // OPTIONS
-  await pressUntil(page, 'Space', (ui) => ui.screen === 'options');
-  await pressUntil(page, 'Space', (ui) => ui.grid === 640); // GRID: 640 x 360
-  // Back to the title: the page reloads with the grid (the press is repeated until it did).
-  for (let attempt = 0; attempt < 12 && !/grid=640/.test(page.url()); attempt++) {
-    await page.keyboard.press('Escape', { delay: 120 });
-    await page.waitForURL(/grid=640/, { timeout: 1500 }).catch(() => {});
-  }
-  await page.waitForURL(/grid=640/);
-  // The new page is the title at the new grid, once: the address stays put and the layer is 641 x 361.
-  const url = page.url();
-  await page.waitForFunction(() => window.__ui?.screen === 'title' && window.__ui.layer.w === 641, null, { timeout: 60_000 });
-  await page.waitForTimeout(1500);
-  expect(page.url()).toBe(url);
-  expect(await page.evaluate(() => [window.__ui!.layer.w, window.__ui!.layer.h])).toEqual([641, 361]);
+  expect((await uiNow(page))!.loads).toBe(1);
+  await pressStep(page, 'ArrowDown', (ui) => ui.screen === 'title' && ui.cursor === 0, (ui) => ui.cursor === 1); // OPTIONS
+  await pressStep(page, 'Space', (ui) => ui.screen === 'title', (ui) => ui.screen === 'options');
+  await pressStep(page, 'Space', (ui) => ui.screen === 'options' && ui.grid === 320, (ui) => ui.grid === 640); // GRID: 640 x 360
+  // Back to the title: the page loads again with the grid (a second load of this tab).
+  await pressStep(page, 'Escape', (ui) => ui.screen === 'options', (ui) => ui.loads === 2 || ui.screen === 'title');
+  await page.waitForFunction(() => window.__ui?.loads === 2 && window.__ui.screen === 'title', null, { timeout: 60_000 });
+  expect(page.url()).toContain('grid=640');
+  // It stays loaded once: 180 ticks later it is the same load, and the layer read back is 641 x 361.
+  const start = (await uiNow(page))!.ticks;
+  await page.waitForFunction((t) => window.__ui!.ticks >= t + 180, start, { timeout: 60_000 });
+  const ui = (await uiNow(page))!;
+  expect(ui.loads).toBe(2);
+  expect(ui.ticks).toBeGreaterThanOrEqual(start + 180);
+  expect(await page.evaluate(() => window.__ui!.layerPixels())).toBe(641 * 361);
   expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{}').grid, OPTIONS_KEY)).toBe(640);
   expect(errors).toEqual([]);
 });
