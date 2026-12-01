@@ -242,3 +242,51 @@ describe('the hidden niche in the cloister', () => {
     expect(w.hero.body.y + w.hero.body.h).toBe(NICHE_FLOOR);
   });
 });
+
+describe('the knives crypt', () => {
+  const [knives] = inPart('gate', 'k');
+  /** The crypt is the pit the knives lie in: its open columns, with the floor row below the knives. */
+  const FLOOR_ROW = knives.ty;
+  const OPEN = [knives.tx, knives.tx + 1];
+  const SURFACE = (FLOOR_ROW - 1) * TILE;
+
+  function inCrypt(options: SimOptions, x: number): World {
+    const w = createWorld(LEVEL, 1, options);
+    w.hero = createHero(w.map, OPEN[0], FLOOR_ROW);
+    w.hero.body.x = x;
+    return w;
+  }
+
+  /** True when the hero stands on the surface outside the crypt, at the side the input holds, within 3 seconds. */
+  function climbsOut(w: World, dir: number): boolean {
+    const inputs = [dir | A.Jump, ...Array<number>(180).fill(dir)];
+    for (const input of inputs) {
+      step(w, input);
+      const b = w.hero.body;
+      const outside = dir === A.Left ? b.x + b.w <= OPEN[0] * TILE : b.x >= (OPEN[1] + 1) * TILE;
+      if (outside && b.onGround && b.y + b.h === SURFACE) return true;
+    }
+    return false;
+  }
+
+  it('is a pit two tiles wide whose rim is one tile above the knives', () => {
+    expect(tileAt(LEVEL, OPEN[0] - 1, FLOOR_ROW)).toBe(T.Solid);
+    expect(tileAt(LEVEL, OPEN[1] + 1, FLOOR_ROW)).toBe(T.Solid);
+    expect(tileAt(LEVEL, OPEN[0], FLOOR_ROW + 1)).toBe(T.Solid);
+    expect(tileAt(LEVEL, OPEN[0], FLOOR_ROW - 1)).toBe(T.Empty);
+    expect(tileAt(LEVEL, OPEN[0] - 1, FLOOR_ROW - 1)).toBe(T.Solid);
+  });
+
+  it('can be left to the left and to the right by a jump from every x inside, in both jump modes', () => {
+    for (const jumpMode of ['fixed', 'air'] as const) {
+      const lo = OPEN[0] * TILE;
+      const hi = (OPEN[1] + 1) * TILE - inCrypt({ jumpMode }, lo).hero.body.w;
+      expect(hi, 'the hero fits into the crypt').toBeGreaterThanOrEqual(lo);
+      for (let x = lo; x <= hi; x += px(1)) {
+        for (const dir of [A.Left, A.Right]) {
+          expect(climbsOut(inCrypt({ jumpMode }, x), dir), `${jumpMode} from x ${x} towards ${dir}`).toBe(true);
+        }
+      }
+    }
+  });
+});
