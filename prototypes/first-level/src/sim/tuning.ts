@@ -178,3 +178,9 @@ export const BOSS_STAGGER_HITS = 5;
 export const BOSS_STAGGER = 30;
 /** Ticks from the last hit to the level end. */
 export const BOSS_DYING = 180;
+
+/** Hit stop: ticks the simulation freezes after an `enemyDie`, an `armourBreak` and every HIT_STOP_BOSS_EVERY-th `bossHit`. */
+export const HIT_STOP_ENEMY_DIE = 3;
+export const HIT_STOP_ARMOUR_BREAK = 5;
+export const HIT_STOP_BOSS_HIT = 8;
+export const HIT_STOP_BOSS_EVERY = 5;

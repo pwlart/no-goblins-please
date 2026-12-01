@@ -23,7 +23,14 @@ import {
   type WeaponKind,
 } from './projectiles';
 import { createRng, type Rng } from './rng';
-import { START_LIVES } from './tuning';
+import {
+  BOSS_HP,
+  HIT_STOP_ARMOUR_BREAK,
+  HIT_STOP_BOSS_EVERY,
+  HIT_STOP_BOSS_HIT,
+  HIT_STOP_ENEMY_DIE,
+  START_LIVES,
+} from './tuning';
 
 export interface SimOptions {
   jumpMode: 'fixed' | 'air';
@@ -71,6 +78,8 @@ export interface World {
   respawn: RespawnState;
   /** The Bell Warden, when the level has a `W`. */
   boss: Boss | null;
+  /** Ticks left of the freeze after an impact (see `hitStopOf`): while above 0, `step` only counts it down. */
+  hitStop: number;
 }
 
 export function createWorld(level: Level, seed: number, options: SimOptions): World {
@@ -102,6 +111,7 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     checkpointsReached: [],
     respawn: { taken: [], weapon: 'spear', spawners: [], placedKilled: [] },
     boss: null,
+    hitStop: 0,
   };
   spawnPlaced(w);
   w.boss = createBoss(w);
@@ -118,6 +128,10 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
 export function step(w: World, input: number): void {
   w.events = [];
   w.tick++;
+  if (w.hitStop > 0) {
+    w.hitStop--;
+    return;
+  }
   if (w.mode === 'play') {
     updateProjectiles(w);
     updateHero(w, input);
@@ -130,12 +144,28 @@ export function step(w: World, input: number): void {
       enemiesTouchHero(w);
       bossTouchesHero(w);
     }
+    if (w.mode === 'play') w.hitStop = hitStopOf(w.events);
     return;
   }
   if (w.mode === 'won') return;
   if (w.mode === 'dying' && --w.modeTimer <= 0) endDying(w);
   // Keep tracking held buttons, so a button held through a respawn is no new press.
   w.hero.prevInput = input;
+}
+
+/**
+ * The freeze, in ticks, that this tick's events cause: 3 for an `enemyDie`, 5 for an `armourBreak`, 8
+ * for every fifth `bossHit` (the boss's hits taken, `BOSS_HP` minus the HP left in the event); the longest wins.
+ */
+function hitStopOf(events: readonly SimEvent[]): number {
+  let ticks = 0;
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    if (ev.type === 'enemyDie') ticks = Math.max(ticks, HIT_STOP_ENEMY_DIE);
+    else if (ev.type === 'armourBreak') ticks = Math.max(ticks, HIT_STOP_ARMOUR_BREAK);
+    else if (ev.type === 'bossHit' && (BOSS_HP - ev.data) % HIT_STOP_BOSS_EVERY === 0) ticks = Math.max(ticks, HIT_STOP_BOSS_HIT);
+  }
+  return ticks;
 }
 
 /** One life fewer, then a respawn at the checkpoint with armour, or game over. */
@@ -153,6 +183,7 @@ function endDying(w: World): void {
 function respawn(w: World): void {
   restoreRespawn(w);
   resetBoss(w);
+  w.hitStop = 0;
   w.hero = createHero(w.map, w.checkpoint.tx, w.checkpoint.ty);
 }
 
@@ -177,6 +208,7 @@ export function hashWorld(w: World): number {
   hs.add(w.score);
   hs.add(w.chicken ? 1 : 0);
   hs.add(w.deathLine);
+  hs.add(w.hitStop);
   hs.add(w.checkpoint.tx);
   hs.add(w.checkpoint.ty);
   hs.add(WEAPON_KINDS.indexOf(w.weapon));

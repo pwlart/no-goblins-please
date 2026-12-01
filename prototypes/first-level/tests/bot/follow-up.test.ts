@@ -77,7 +77,11 @@ describe('the default follow-up', () => {
     const w = worldWithEnemy('statue', 'idle');
     const x0 = w.hero.body.x;
     expect(followUp(w, GOAL) & A.Right).toBe(A.Right);
-    for (let t = 0; t < 60; t++) step(w, followUp(w, GOAL));
+    for (let t = 0; t < 60; t++) {
+      step(w, followUp(w, GOAL));
+      // The test stand-in dies to the follow-up's throw; its hit stop is not what is measured here.
+      w.hitStop = 0;
+    }
     expect(w.hero.body.x - x0).toBe(60 * WALK);
   });
 
