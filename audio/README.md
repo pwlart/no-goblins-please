@@ -20,7 +20,7 @@ Open `build/audio/landing.wav` to hear the cue. Use a fresh output filename when
 
 ## Use MAM during play
 
-For the greybox, the game can play the rendered WAV on each landing. The simulation owns ground contact and emits one event per landing. A headless test can count those events with audio disabled.
+The greybox can play the rendered WAV when it receives the landing event. The design draft defines the event and its playtest. [First playable section](../docs/game-design-draft.md#the-first-playable-section)
 
 For variable impacts, the game can link the C++20 `mam_dsp` library, pass a normalized impact strength to `KickSynth::trigger(velocity)` and mix the samples returned by `process()`. A standalone macOS caller linked this library and rendered the same patch at velocities 0.25 and 1.0. Its sample peaks were 0.117 and 0.467 respectively, before mixing. In-game playback and runtime synthesis on other platforms remain open. [MAM percussion API](https://github.com/pwlart/mam/blob/655647d867c974477fefe0acd4fb8b6dfd3614a1/src/instruments/kick/KickSynth.hpp)
 
