@@ -21,6 +21,15 @@ const FAR: [number, number] = [300, FLOOR_Y];
 type Px = number[];
 const sum = (px: Px): number => px[0] + px[1] + px[2];
 
+/**
+ * The floor is textured (flagstones, mortar), so two spots differ without any light: the shadow test
+ * compares how much the light multiplies each spot, per channel, over five pixels in a row.
+ */
+const row = ([x, y]: [number, number]): [number, number][] => [-2, -1, 0, 1, 2].map((d) => [x + d, y]);
+function gain(lit: Px[], dark: Px[]): number[] {
+  return [0, 1, 2].map((c) => lit.reduce((s, p) => s + p[c], 0) / dark.reduce((s, p) => s + p[c], 0));
+}
+
 /** Renders the room with the torch (or none) at `quality` and reads the canvas at `points`, in the same task. */
 async function look(page: Page, torch: boolean, quality: Quality, points: [number, number][]): Promise<Px[]> {
   return page.evaluate(
@@ -39,8 +48,6 @@ test('a torch-lit spot is brighter than an unlit spot in the final canvas', asyn
   const errors = await openLab(page, LEVEL);
   const [under, far] = await look(page, true, 'high', [UNDER, FAR]);
   const [dark, darkFar] = await look(page, false, 'high', [UNDER, FAR]);
-  // The same floor, lit and unlit.
-  expect(dark).toEqual(darkFar);
   expect(sum(under)).toBeGreaterThan(sum(far) + 60);
   expect(sum(under)).toBeGreaterThan(sum(dark) + 60);
   // Warm light: it raises red more than blue.
@@ -52,18 +59,23 @@ test('a torch-lit spot is brighter than an unlit spot in the final canvas', asyn
 
 test('the pillar casts a shadow in High and Standard, and Low has no shadow difference behind it', async ({ page }) => {
   const errors = await openLab(page, LEVEL);
-  // Without light both sides are the same floor.
-  const [openDark, behindDark] = await look(page, false, 'high', [OPEN, BEHIND]);
-  expect(openDark).toEqual(behindDark);
+  const points = [...row(OPEN), ...row(BEHIND)];
+  const dark = await look(page, false, 'high', points);
+  const gains = async (quality: Quality): Promise<{ open: number[]; behind: number[] }> => {
+    const lit = await look(page, true, quality, points);
+    return { open: gain(lit.slice(0, 5), dark.slice(0, 5)), behind: gain(lit.slice(5), dark.slice(5)) };
+  };
   for (const quality of ['high', 'standard'] as const) {
-    const [open, behind] = await look(page, true, quality, [OPEN, BEHIND]);
-    expect(sum(open), quality).toBeGreaterThan(sum(openDark) + 30);
-    // Behind the pillar, the torch hardly reaches the floor.
-    expect(sum(open) - sum(behind), quality).toBeGreaterThan(30);
+    const { open, behind } = await gains(quality);
+    // The open side is lit (red at least 1.5 times) ...
+    expect(open[0], quality).toBeGreaterThan(1.5);
+    // ... and behind the pillar the torch hardly reaches the floor.
+    expect(behind[0], quality).toBeLessThan(1.15);
   }
-  const [open, behind] = await look(page, true, 'low', [OPEN, BEHIND]);
-  expect(sum(open)).toBeGreaterThan(sum(openDark) + 30);
-  for (let i = 0; i < 3; i++) expect(Math.abs(open[i] - behind[i]), `channel ${i}`).toBeLessThanOrEqual(4);
+  // Low: no shadow, both sides 48 px from the torch take the same light.
+  const { open, behind } = await gains('low');
+  expect(open[0]).toBeGreaterThan(1.5);
+  for (let c = 0; c < 3; c++) expect(Math.abs(open[c] - behind[c]), `channel ${c}`).toBeLessThanOrEqual(0.04 * open[c]);
   expect(errors).toEqual([]);
 });
 

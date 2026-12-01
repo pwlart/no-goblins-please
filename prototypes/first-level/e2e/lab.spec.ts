@@ -219,7 +219,9 @@ async function startFrame(
   return { pixels, w, cam: initialCamera(w, 320, 180) };
 }
 
-test('at grid=640 the world area is the same and the art is twice as dense', async ({ browser }) => {
+test('at grid=640 the world area is the same and the art is twice as dense', async ({ browser, browserName }) => {
+  // Two lit pages in software GL (SwiftShader): about 7 s alone, close to 30 s beside three other workers.
+  test.slow(browserName === 'chromium', 'SwiftShader renders the lit scene on the CPU');
   const sheetColours = new Set<number>();
   const sheet = readPng('assets/hero/hero-armour-x1.png');
   for (let i = 0; i < sheet.data.length; i += 4) {

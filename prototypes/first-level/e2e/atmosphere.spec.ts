@@ -20,12 +20,17 @@ async function drawn(page: Page, ticks: number): Promise<{ mean: number; hash: n
 test('rain streaks change the canvas in a rain zone; ?norain draws none', async ({ page }) => {
   const errors = await openLab(page, LEVEL);
   const wet = await drawn(page, 30);
-  const again = await page.evaluate(() => {
-    window.lab!.render();
-    return window.lab!.canvas().hash;
+  const [once, again] = await page.evaluate(() => {
+    const hash = (): number => {
+      window.lab!.render();
+      return window.lab!.canvas().hash;
+    };
+    return [hash(), hash()];
   });
-  // Drawing the same tick twice gives the same picture.
-  expect(again).toBe(wet.hash);
+  // Drawing the same tick again gives the same picture. Two later frames are compared: ANGLE's D3D11
+  // backend (Firefox and WebKit on Windows) draws the first lit frame of this scene one bit off in a
+  // single pixel, from the same GL calls, buffers and uniforms.
+  expect(again).toBe(once);
   expect(errors).toEqual([]);
 
   const dryErrors = await openLab(page, `${LEVEL}&norain`);

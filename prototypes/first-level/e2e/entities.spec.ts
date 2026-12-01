@@ -77,7 +77,9 @@ function centroid(layer: Layer, minX: number): { x: number; y: number; n: number
   return { x: sx / n, y: sy / n, n };
 }
 
-test('at grid=640 the enemy sprites sit at twice the layer position of the 320 render', async ({ page, browser }) => {
+test('at grid=640 the enemy sprites sit at twice the layer position of the 320 render', async ({ page, browser, browserName }) => {
+  // Two lit pages in software GL (SwiftShader): about 10 s alone, close to 30 s beside three other workers.
+  test.slow(browserName === 'chromium', 'SwiftShader renders the lit scene on the CPU');
   await openLab(page, '&level=sprite-test');
   const one = centroid(await drawnAt(page, 150), 48);
   const page2 = await browser.newPage();
