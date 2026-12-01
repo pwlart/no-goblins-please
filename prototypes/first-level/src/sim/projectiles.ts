@@ -41,6 +41,8 @@ export const PROJECTILE_STATES = ['fly', 'stuck', 'burn'] as const;
 export type ProjectileState = (typeof PROJECTILE_STATES)[number];
 
 export interface Projectile {
+  /** From `World.nextId`, so the renderer can follow a projectile from tick to tick. */
+  id: number;
   kind: ProjectileKind;
   body: Body;
   dir: 1 | -1;
@@ -130,7 +132,7 @@ export function throwWeapon(w: World): boolean {
   if (count >= MAX_HERO_PROJECTILES) return false;
 
   const body = launchBody(h, w.weapon);
-  w.projectiles.push({ kind: w.weapon, body, dir: h.facing, state: 'fly', timer: 0, owner: 'hero', hits: [] });
+  w.projectiles.push({ id: w.nextId++, kind: w.weapon, body, dir: h.facing, state: 'fly', timer: 0, owner: 'hero', hits: [] });
   h.throwCooldown = launchOf(w.weapon, h.facing).cooldown;
   emit(w, 'throw', h.facing === 1 ? body.x : body.x + body.w, body.y);
   return true;

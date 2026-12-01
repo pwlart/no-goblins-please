@@ -76,6 +76,7 @@ function faceBoss(w: World): void {
 /** A hero projectile resting in flight at (x, y), size in world pixels. */
 function heroShot(w: World, kind: ProjectileKind, x: number, y: number, wPx: number, hPx: number): Projectile {
   const p: Projectile = {
+    id: w.nextId++,
     kind,
     body: { x, y, w: px(wPx), h: px(hPx), vx: 0, vy: 0, onGround: false, onLadder: false },
     dir: 1,
@@ -125,6 +126,7 @@ function enterPhase2(w: World): void {
 
 function enemyShard(w: World, x: number, y: number): void {
   w.projectiles.push({
+    id: w.nextId++,
     kind: 'shard',
     body: { x, y, w: px(6), h: px(6), vx: 0, vy: 0, onGround: false, onLadder: false },
     dir: 1,

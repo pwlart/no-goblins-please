@@ -154,7 +154,7 @@ describe('the follow-up in the boss fight', () => {
         onGround: false,
         onLadder: false,
       };
-      w.projectiles = [{ kind: 'shockwave', body, dir: -1, state: 'fly', timer: 0, owner: 'enemy', hits: [] }];
+      w.projectiles = [{ id: w.nextId++, kind: 'shockwave', body, dir: -1, state: 'fly', timer: 0, owner: 'enemy', hits: [] }];
     };
     wave(60);
     expect(followUp(w, 0) & A.Jump).toBe(0);

@@ -5,6 +5,7 @@ import { isOneWayTile, TILE, type Rect } from '../sim/physics';
 import { PICKUP_SIZE } from '../sim/tuning';
 import type { World } from '../sim/world';
 import type { Renderer } from './gl';
+import { entityShift, heroShift, type DrawState } from './snapshot';
 import { scaledView } from './view';
 
 /** Tile size in world pixels. */
@@ -49,7 +50,8 @@ const ONE_WAY_H = 3;
  * One-way surfaces include the top tile of each ladder, as in the physics. Tiles come from the
  * world's own copy, so closed arena gates show as solid. `parts` leaves the hero box and the boxes
  * of pickups, boss, projectiles and enemies out when the sprite path draws them; `backdrop: false`
- * leaves the flat backdrop out when a sky is drawn first.
+ * leaves the flat backdrop out when a sky is drawn first. With `ds` the boxes of the hero and of
+ * everything with an id are drawn where it has them (between two ticks).
  */
 export function drawGreybox(
   layerRenderer: Renderer,
@@ -57,6 +59,7 @@ export function drawGreybox(
   layerCamX: number,
   layerCamY: number,
   parts: { hero?: boolean; entities?: boolean; backdrop?: boolean } = {},
+  ds?: DrawState,
 ): void {
   const { hero: withHero = true, entities: withEntities = true, backdrop = true } = parts;
   const r = scaledView(layerRenderer);
@@ -93,52 +96,57 @@ export function drawGreybox(
   }
 
   if (!withEntities) {
-    if (withHero) drawHeroBox(r, world, camX, camY);
+    if (withHero) drawHeroBox(r, world, camX, camY, ds);
     return;
   }
 
   for (const p of world.pickups) {
     if (p.taken) continue;
     const size = toPx(PICKUP_SIZE_SUB);
-    r.rect(toPx(p.x) - camX, toPx(p.y) - camY, size, size, p.kind === 'chicken' ? CHICKEN : PICKUP);
+    const { dx, dy } = entityShift(ds, p.id, p.x, p.y);
+    r.rect(toPx(p.x) + dx - camX, toPx(p.y) + dy - camY, size, size, p.kind === 'chicken' ? CHICKEN : PICKUP);
   }
 
   const boss = world.boss;
   if (boss !== null && boss.state !== 'dead') {
-    drawRect(r, boss.body, camX, camY, BOSS);
-    drawRect(r, weakSpot(boss), camX, camY, boss.flash > 0 ? FLASH : BOSS_WEAK);
+    const { dx, dy } = entityShift(ds, boss.id, boss.body.x, boss.body.y);
+    drawRect(r, boss.body, camX - dx, camY - dy, BOSS);
+    drawRect(r, weakSpot(boss), camX - dx, camY - dy, boss.flash > 0 ? FLASH : BOSS_WEAK);
   }
 
   for (const p of world.projectiles) {
     const pb = p.body;
+    const { dx, dy } = entityShift(ds, p.id, pb.x, pb.y);
     const sx = toPx(pb.x);
     const sy = toPx(pb.y);
-    r.rect(sx - camX, sy - camY, toPx(pb.x + pb.w) - sx, toPx(pb.y + pb.h) - sy, projectileColour(p.kind, p.state));
+    r.rect(sx + dx - camX, sy + dy - camY, toPx(pb.x + pb.w) - sx, toPx(pb.y + pb.h) - sy, projectileColour(p.kind, p.state));
   }
 
   for (const e of world.enemies) {
     const eb = e.body;
+    const { dx, dy } = entityShift(ds, e.id, eb.x, eb.y);
     const ex = toPx(eb.x);
     const ey = toPx(eb.y);
     const ew = toPx(eb.x + eb.w) - ex;
     const eh = toPx(eb.y + eb.h) - ey;
     // A rising Hollow shows half its height, standing on the same feet.
     const drawH = e.state === 'rise' ? eh >> 1 : eh;
-    r.rect(ex - camX, ey + eh - drawH - camY, ew, drawH, e.flash > 0 ? FLASH : enemyColour(e.kind, e.state));
+    r.rect(ex + dx - camX, ey + dy + eh - drawH - camY, ew, drawH, e.flash > 0 ? FLASH : enemyColour(e.kind, e.state));
   }
 
-  if (withHero) drawHeroBox(r, world, camX, camY);
+  if (withHero) drawHeroBox(r, world, camX, camY, ds);
 }
 
-function drawHeroBox(r: Renderer, world: World, camX: number, camY: number): void {
+function drawHeroBox(r: Renderer, world: World, camX: number, camY: number, ds: DrawState | undefined): void {
   // The body's height already shrinks while crouching.
   const hero = world.hero;
   const b = hero.body;
+  const { dx, dy } = heroShift(ds, b.x, b.y);
   const x0 = toPx(b.x);
   const y0 = toPx(b.y);
   r.rect(
-    x0 - camX,
-    y0 - camY,
+    x0 + dx - camX,
+    y0 + dy - camY,
     toPx(b.x + b.w) - x0,
     toPx(b.y + b.h) - y0,
     hero.armour ? HERO_ARMOUR : HERO_BARE,

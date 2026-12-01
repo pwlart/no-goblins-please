@@ -60,7 +60,7 @@ export interface World {
   weapon: WeaponKind;
   pickups: Pickup[];
   enemies: Enemy[];
-  /** Id for the next enemy spawned. */
+  /** Id for the next enemy, boss, projectile or pickup created. */
   nextId: number;
   spawners: Spawner[];
   /** Enemies the level places (Bellbats, Censers), in entity order. */
@@ -181,7 +181,10 @@ export function hashWorld(w: World): number {
   hs.add(w.checkpoint.ty);
   hs.add(WEAPON_KINDS.indexOf(w.weapon));
   hs.add(w.pickups.length);
-  for (let i = 0; i < w.pickups.length; i++) hs.add(w.pickups[i].taken ? 1 : 0);
+  for (let i = 0; i < w.pickups.length; i++) {
+    hs.add(w.pickups[i].id);
+    hs.add(w.pickups[i].taken ? 1 : 0);
+  }
   hs.add(w.nextId);
   hs.add(w.enemies.length);
   for (let i = 0; i < w.enemies.length; i++) {
@@ -219,6 +222,7 @@ export function hashWorld(w: World): number {
   hs.add(w.projectiles.length);
   for (let i = 0; i < w.projectiles.length; i++) {
     const p = w.projectiles[i];
+    hs.add(p.id);
     hs.add(PROJECTILE_KINDS.indexOf(p.kind));
     addBody(hs, p.body);
     hs.add(p.dir);

@@ -32,6 +32,7 @@ import { ENEMY_KINDS, ENEMY_STATES } from '../../src/sim/enemies';
 import { PROJECTILE_KINDS, PROJECTILE_STATES } from '../../src/sim/projectiles';
 import { parseLevel } from '../../src/sim/level';
 import { createWorld, step } from '../../src/sim/world';
+import { captureDrawState, lerpDrawState } from '../../src/render/snapshot';
 import { BOSS_H, BOSS_WEAK_Y } from '../../src/sim/tuning';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -203,6 +204,7 @@ describe('drawing without assets', () => {
     expect(rects.length).toBeGreaterThan(20);
     rects.length = 0;
     w.projectiles.push({
+      id: 1,
       kind: 'spear',
       body: { x: 256 * 20, y: 256 * 20, w: 256 * 16, h: 256 * 3, vx: 0, vy: 0, onGround: false, onLadder: false },
       dir: 1,
@@ -214,6 +216,25 @@ describe('drawing without assets', () => {
     drawProjectiles(r, w, 0, 0);
     expect(rects.length).toBeGreaterThan(3);
     expect(Math.min(...rects.map((x) => x[0]))).toBeGreaterThanOrEqual(20);
+  });
+
+  it('draws bodies between two ticks when it is given a draw state, and at the tick without or at alpha 1', () => {
+    const w = createWorld(parseLevel(ROOM), 1, SIM);
+    for (let i = 0; i < 3; i++) step(w, 0);
+    const st = createEntityAnim();
+    updateEntityAnim(st, w);
+    const prev = captureDrawState(w, { x: 0, y: 0 });
+    for (const e of w.enemies) e.body.x += 8 * 256;
+    const cur = captureDrawState(w, { x: 0, y: 0 });
+    const minX = (ds?: ReturnType<typeof captureDrawState>): number => {
+      const { r, rects } = recorder();
+      drawEnemies(r, w, noAssets(), st, 0, 0, ds);
+      return Math.min(...rects.map((x) => x[0]));
+    };
+    const now = minX();
+    expect(minX(lerpDrawState(prev, cur, 1))).toBe(now);
+    expect(minX(lerpDrawState(prev, cur, 0))).toBe(now - 8);
+    expect(minX(lerpDrawState(prev, cur, 0.5))).toBe(now - 4);
   });
 
   it('starts a corpse where an enemy dies and removes it after the death animation', () => {
@@ -327,6 +348,7 @@ describe('stuck spears', () => {
   it('are drawn shifted while quivering and still afterwards', () => {
     const w = createWorld(parseLevel(ROOM), 1, SIM);
     const spear = (timer: number) => ({
+      id: 2,
       kind: 'spear' as const,
       body: { x: 256 * 40, y: 256 * 40, w: 256 * 16, h: 256 * 3, vx: 0, vy: 0, onGround: false, onLadder: false },
       dir: 1 as const,

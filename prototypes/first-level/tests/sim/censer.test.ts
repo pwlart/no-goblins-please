@@ -39,6 +39,7 @@ function tick(w: World, input = 0): string[] {
 
 function emberAt(w: World, body: Partial<Projectile['body']>): Projectile {
   return {
+    id: w.nextId++,
     kind: 'ember',
     body: { x: 0, y: 0, w: px(6), h: px(6), vx: 0, vy: 0, onGround: false, onLadder: false, ...body },
     dir: 1,

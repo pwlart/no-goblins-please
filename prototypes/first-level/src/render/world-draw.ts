@@ -9,6 +9,7 @@ import { drawGreybox } from './greybox';
 import { heroSpriteOrigin, type HeroAnimState } from './hero-anim';
 import { drawParallax, zoneBlend } from './parallax';
 import { drawParticles } from './particles';
+import { heroShift, type DrawState } from './snapshot';
 import { drawSky } from './sky';
 import { scaledView } from './view';
 import { toPx } from '../sim/fixed';
@@ -23,6 +24,12 @@ export interface WorldDrawOptions {
   atmosphere?: Atmosphere;
   /** The moment the frame shows (default: the current tick, live). */
   time?: FrameTime;
+  /**
+   * Where the hero and every body with an id are drawn, between two ticks (see `lerpDrawState`);
+   * without it everything is at the world's current tick. Its camera is not read here: the caller
+   * turns it into `camX`, `camY`.
+   */
+  draw?: DrawState;
 }
 
 const NO_ENTITIES = createEntityAnim();
@@ -46,7 +53,7 @@ export function drawWorld(
 ): void {
   if (opts.greybox) {
     r.beginPixels();
-    drawGreybox(r, world, camX, camY);
+    drawGreybox(r, world, camX, camY, {}, opts.draw);
     r.endPixels();
     return;
   }
@@ -63,20 +70,30 @@ export function drawWorld(
   r.endBackground();
 
   r.beginPixels();
-  drawGreybox(r, world, camX, camY, { hero: false, entities: false, backdrop: false });
+  drawGreybox(r, world, camX, camY, { hero: false, entities: false, backdrop: false }, opts.draw);
   const st = opts.entities ?? NO_ENTITIES;
-  drawPickups(r, world, assets, camX, camY);
-  drawBoss(r, world, assets, st, camX, camY);
-  drawEnemies(r, world, assets, st, camX, camY);
+  drawPickups(r, world, assets, camX, camY, opts.draw);
+  drawBoss(r, world, assets, st, camX, camY, opts.draw);
+  drawEnemies(r, world, assets, st, camX, camY, opts.draw);
   drawCorpses(r, world, assets, st, camX, camY);
-  drawProjectiles(r, world, camX, camY);
-  drawHero(r, world, assets, anim, camX, camY, a ? heroFlash(a, world.tick, t) : false);
+  drawProjectiles(r, world, camX, camY, opts.draw);
+  drawHero(r, world, assets, anim, camX, camY, a ? heroFlash(a, world.tick, t) : false, opts.draw);
   if (a) drawParticles(r, a.particles, camX, camY, t.alpha);
   r.endPixels();
 }
 
-function drawHero(r: Renderer, world: World, assets: Assets, anim: HeroAnimState, camX: number, camY: number, flash: boolean): void {
+function drawHero(
+  r: Renderer,
+  world: World,
+  assets: Assets,
+  anim: HeroAnimState,
+  camX: number,
+  camY: number,
+  flash: boolean,
+  ds: DrawState | undefined,
+): void {
   const h = world.hero;
+  const { dx, dy } = heroShift(ds, h.body.x, h.body.y);
   const elapsed = world.tick - anim.startTick;
   const sheet = assets.sheets[`hero-${anim.variant}`];
   const meta = sheet?.meta;
@@ -87,10 +104,10 @@ function drawHero(r: Renderer, world: World, assets: Assets, anim: HeroAnimState
     const { x, y } = heroSpriteOrigin(meta, h.body, h.facing, r.density, scale);
     const { sx, sy } = frameRect(meta, animFrame(def, Math.max(0, elapsed)));
     const flip = h.facing === -1;
-    r.sprite(sheet.tex, sx, sy, meta.cell[0], meta.cell[1], x - camX, y - camY, flip, 0xffffffff, flash, scale);
+    r.sprite(sheet.tex, sx, sy, meta.cell[0], meta.cell[1], x + dx * r.density - camX, y + dy * r.density - camY, flip, 0xffffffff, flash, scale);
     return;
   }
-  const ax = toPx(h.body.x + (h.body.w >> 1)) - camX / r.density;
-  const ay = toPx(h.body.y + h.body.h) - camY / r.density;
+  const ax = toPx(h.body.x + (h.body.w >> 1)) + dx - camX / r.density;
+  const ay = toPx(h.body.y + h.body.h) + dy - camY / r.density;
   drawFallbackHero(scaledView(r), fallbackPose(anim.name, Math.max(0, elapsed)), anim.variant, h.facing, ax, ay);
 }

@@ -4,6 +4,7 @@ import { atmosphereLightning, createAtmosphere, createAtmosphereFx, updateAtmosp
 import type { Renderer } from '../render/gl';
 import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/hero-anim';
 import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../render/entity-anim';
+import { captureDrawState } from '../render/snapshot';
 import { drawWorld } from '../render/world-draw';
 import { drawUi } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
@@ -110,7 +111,9 @@ export function createLab(cfg: LabConfig): Lab {
   };
   /** Draws the world with the camera at layer pixel (ix, iy) and presents it with the atmosphere's passes. */
   const draw = (ix: number, iy: number, fracX: number, fracY: number, ui: boolean): void => {
-    drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere });
+    // The lab shows the current tick, not a blend of two.
+    const draw = captureDrawState(world, cam);
+    drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere, draw });
     if (ui) drawUi(scaledView(r), world, 'play', 0);
     r.present(fracX, fracY, cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy));
   };

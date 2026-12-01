@@ -170,8 +170,8 @@ describe('cue tracker', () => {
   test('pickups sound by kind', () => {
     const { w, next } = setup();
     w.pickups = [
-      { kind: 'armour', x: 0, y: 0, taken: true },
-      { kind: 'knives', x: 0, y: 0, taken: true },
+      { id: 1, kind: 'armour', x: 0, y: 0, taken: true },
+      { id: 2, kind: 'knives', x: 0, y: 0, taken: true },
     ];
     expect(next([ev('pickup', 0)])).toEqual(['pickup-armour']);
     expect(next([ev('pickup', 1)])).toEqual(['pickup-weapon']);
@@ -229,6 +229,7 @@ describe('cue tracker', () => {
     w.enemies = [createSummonedBellbat(w, 7, 3, 1), createSummonedBellbat(w, 8, 9, 1)];
     expect(next([])).toEqual(['bellbat-swoop']);
     const ember = (): Projectile => ({
+      id: 3,
       kind: 'ember',
       body: { x: 0, y: 0, w: 1, h: 1, vx: 0, vy: 0, onGround: false, onLadder: false },
       dir: 1,

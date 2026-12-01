@@ -15,6 +15,7 @@ import {
   type FallbackSet,
 } from './fallback-sprites';
 import type { Renderer } from './gl';
+import { entityShift, type DrawState } from './snapshot';
 import { scaledView } from './view';
 import { px, toPx } from '../sim/fixed';
 import type { Enemy } from '../sim/enemies';
@@ -27,7 +28,8 @@ import type { World } from '../sim/world';
  * Sprites for enemies, the boss, pickups and projectiles. Positions are world pixels; `camX`,
  * `camY` are whole layer pixels (the world camera times `r.density`). A sheet is drawn in layer
  * pixels like the hero (an x1-only sheet is enlarged at density 2); the code-drawn fallbacks go
- * through `scaledView`, so both look the same at either density.
+ * through `scaledView`, so both look the same at either density. With a `DrawState` (the `ds` of the
+ * draw functions) bodies are drawn where it has them, between two ticks, instead of at the world's tick.
  */
 
 const PICKUP_HALF = px(PICKUP_SIZE >> 1);
@@ -99,8 +101,9 @@ export function drawEnemies(
   st: EntityAnimState,
   camX: number,
   camY: number,
+  ds?: DrawState,
 ): void {
-  for (const e of world.enemies) drawEnemy(r, world, assets, st, e, camX, camY);
+  for (const e of world.enemies) drawEnemy(r, world, assets, st, e, camX, camY, ds);
 }
 
 function drawEnemy(
@@ -111,7 +114,9 @@ function drawEnemy(
   e: Enemy,
   camX: number,
   camY: number,
+  ds: DrawState | undefined,
 ): void {
+  const { dx, dy } = entityShift(ds, e.id, e.body.x, e.body.y);
   const tracked = st.enemies.get(e.id);
   const anim = enemyAnimation(e.kind, e.state);
   // An enemy the renderer has not seen yet (drawn before the first update) starts now.
@@ -123,8 +128,8 @@ function drawEnemy(
       sheet: e.kind,
       anim,
       elapsed: world.tick - start,
-      ax: toPx(e.body.x + (e.body.w >> 1)),
-      ay: toPx(e.body.y + e.body.h),
+      ax: toPx(e.body.x + (e.body.w >> 1)) + dx,
+      ay: toPx(e.body.y + e.body.h) + dy,
       facing: e.dir,
       flash: e.flash > 0,
     },
@@ -149,9 +154,18 @@ function drawCorpse(r: Renderer, world: World, assets: Assets, c: Corpse, camX: 
 }
 
 /** The Bell Warden: anchor on the bottom centre of its body, turned towards the hero. Nothing once dead. */
-export function drawBoss(r: Renderer, world: World, assets: Assets, st: EntityAnimState, camX: number, camY: number): void {
+export function drawBoss(
+  r: Renderer,
+  world: World,
+  assets: Assets,
+  st: EntityAnimState,
+  camX: number,
+  camY: number,
+  ds?: DrawState,
+): void {
   const b = world.boss;
   if (b === null || st.boss.anim === null) return;
+  const { dx, dy } = entityShift(ds, b.id, b.body.x, b.body.y);
   const lead = leadTicks(assets, 'warden', st.boss.anim);
   drawPose(
     r,
@@ -160,8 +174,8 @@ export function drawBoss(r: Renderer, world: World, assets: Assets, st: EntityAn
       sheet: 'warden',
       anim: st.boss.anim,
       elapsed: world.tick - st.boss.start + lead,
-      ax: toPx(b.body.x + (b.body.w >> 1)),
-      ay: toPx(b.body.y + b.body.h),
+      ax: toPx(b.body.x + (b.body.w >> 1)) + dx,
+      ay: toPx(b.body.y + b.body.h) + dy,
       facing: st.boss.facing,
       flash: b.flash > 0,
     },
@@ -171,11 +185,11 @@ export function drawBoss(r: Renderer, world: World, assets: Assets, st: EntityAn
 }
 
 /** Pickups from the items sheet, bobbing by one pixel; the chicken too. */
-export function drawPickups(r: Renderer, world: World, assets: Assets, camX: number, camY: number): void {
+export function drawPickups(r: Renderer, world: World, assets: Assets, camX: number, camY: number, ds?: DrawState): void {
   for (let i = 0; i < world.pickups.length; i++) {
     const p = world.pickups[i];
     if (p.taken) continue;
-    drawPickup(r, world, assets, p, i, camX, camY);
+    drawPickup(r, world, assets, p, i, camX, camY, ds);
   }
 }
 
@@ -184,7 +198,17 @@ export function pickupBob(tick: number, index: number): number {
   return ((tick + index * 21) >> 5) & 1;
 }
 
-function drawPickup(r: Renderer, world: World, assets: Assets, p: Pickup, index: number, camX: number, camY: number): void {
+function drawPickup(
+  r: Renderer,
+  world: World,
+  assets: Assets,
+  p: Pickup,
+  index: number,
+  camX: number,
+  camY: number,
+  ds: DrawState | undefined,
+): void {
+  const { dx, dy } = entityShift(ds, p.id, p.x, p.y);
   drawPose(
     r,
     assets,
@@ -192,8 +216,8 @@ function drawPickup(r: Renderer, world: World, assets: Assets, p: Pickup, index:
       sheet: 'items',
       anim: p.kind,
       elapsed: 0,
-      ax: toPx(p.x + PICKUP_HALF),
-      ay: toPx(p.y + PICKUP_BOX) - pickupBob(world.tick, index),
+      ax: toPx(p.x + PICKUP_HALF) + dx,
+      ay: toPx(p.y + PICKUP_BOX) - pickupBob(world.tick, index) + dy,
       facing: 1,
       flash: false,
     },
@@ -203,11 +227,11 @@ function drawPickup(r: Renderer, world: World, assets: Assets, p: Pickup, index:
 }
 
 /** Frames of a projectile are as large as its body; the animation runs on the world tick. */
-export function drawProjectiles(r: Renderer, world: World, camX: number, camY: number): void {
+export function drawProjectiles(r: Renderer, world: World, camX: number, camY: number, ds?: DrawState): void {
   const v = scaledView(r);
   const cx = camX / r.density;
   const cy = camY / r.density;
-  for (const p of world.projectiles) drawProjectile(v, p, world.tick, cx, cy);
+  for (const p of world.projectiles) drawProjectile(v, p, world.tick, cx, cy, ds);
 }
 
 /** The animation of a projectile in its state: a flask on the ground burns, everything else flies. */
@@ -224,7 +248,8 @@ export function spearQuiver(sinceStuck: number): number {
   return sinceStuck < QUIVER_TICKS ? (sinceStuck >> 1) & 1 : 0;
 }
 
-function drawProjectile(v: Renderer, p: Projectile, tick: number, camX: number, camY: number): void {
+function drawProjectile(v: Renderer, p: Projectile, tick: number, camX: number, camY: number, ds: DrawState | undefined): void {
+  const { dx, dy } = entityShift(ds, p.id, p.body.x, p.body.y);
   const set: FallbackSet | undefined = PROJECTILE_FALLBACK[p.kind];
   const anim = set?.anims[projectileAnimation(p.kind, p.state)];
   if (!set || !anim) return;
@@ -232,5 +257,5 @@ function drawProjectile(v: Renderer, p: Projectile, tick: number, camX: number, 
   const x = toPx(p.body.x) + ((toPx(p.body.x + p.body.w) - toPx(p.body.x) - frame[0].length) >> 1);
   const y = toPx(p.body.y) + ((toPx(p.body.y + p.body.h) - toPx(p.body.y) - frame.length) >> 1);
   const quiver = p.kind === 'spear' && p.state === 'stuck' ? spearQuiver(SPEAR_STUCK_TICKS - p.timer) : 0;
-  drawFallbackFrame(v, frame, set.palette, p.dir === -1, x - camX, y - camY + quiver);
+  drawFallbackFrame(v, frame, set.palette, p.dir === -1, x + dx - camX, y + dy - camY + quiver);
 }

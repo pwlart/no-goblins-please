@@ -14,6 +14,7 @@ import { heroAnimation, INITIAL_HERO_ANIM } from './render/hero-anim';
 import { createEntityAnim, resetEntityAnim, updateEntityAnim } from './render/entity-anim';
 import { createAtmosphere, createAtmosphereFx, resetAtmosphere, updateAtmosphere } from './render/atmosphere';
 import { parseQuality } from './render/quality';
+import { captureDrawState, lerpDrawState } from './render/snapshot';
 import { drawWorld } from './render/world-draw';
 import { drawUi } from './render/hud';
 import { layerCamera, scaledView } from './render/view';
@@ -97,8 +98,10 @@ function start(r: Renderer, assets: Assets): void {
   const sfx = createSfxPlayer(window, { enabled: audio, render: render?.sfx });
   const music = createMusicPlayer({ enabled: audio, render, context: sfx.context });
 
-  let prevCam = initialCamera(world, r.view.w, r.view.h);
-  let cam = prevCam;
+  let cam = initialCamera(world, r.view.w, r.view.h);
+  // The hero, every body with an id and the camera after the previous and the latest tick.
+  let prevDraw = captureDrawState(world, cam);
+  let curDraw = prevDraw;
   // Whether the world stepped in the latest tick; otherwise frames show it still (see `FrameTime`).
   let stepped = false;
   const loop = new FixedLoop(() => {
@@ -112,9 +115,10 @@ function start(r: Renderer, assets: Assets): void {
       step(world, input);
       heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, assets.sheets['hero-armour']?.meta);
       updateEntityAnim(entities, world, entityMeta);
-      prevCam = cam;
       cam = cameraFor(world, cam, r.view.w, r.view.h);
       updateAtmosphere(atmosphere, world, cam.x, cam.y, r.view.w, r.view.h);
+      prevDraw = curDraw;
+      curDraw = captureDrawState(world, cam);
     }
     const next = nextScreen(screen, world, pressed);
     if (next !== screen) {
@@ -124,10 +128,12 @@ function start(r: Renderer, assets: Assets): void {
         heroAnim = INITIAL_HERO_ANIM;
         resetEntityAnim(entities);
         resetAtmosphere(atmosphere);
-        prevCam = cam = initialCamera(world, r.view.w, r.view.h);
+        cam = initialCamera(world, r.view.w, r.view.h);
       }
       // A button still held from the menu is not a new press in the game.
       if (next === 'play') world.hero.prevInput = input;
+      // The hero or the whole world is somewhere else now: no frame blends from where it was.
+      if (next === 'play' || (screen === 'ending' && next === 'title')) prevDraw = curDraw = captureDrawState(world, cam);
       screen = next;
     }
     sfx.tick(world, screen);
@@ -146,15 +152,15 @@ function start(r: Renderer, assets: Assets): void {
     loop.advance(now - last);
     last = now;
     frameCount++;
-    // Draw between the previous and the current tick's camera. The whole part goes to
+    // Draw between the previous and the current tick: the hero, the bodies and the camera by the
+    // same alpha, so nothing jitters against the camera. The whole part of the camera goes to
     // the pixel layer, the fraction shifts the layer when it is presented. While the world
     // stands still (pause, game over, ending, title) the frame shows its current tick: no
     // interpolation jitter, and a lightning flash or the armour's flash does not hang on screen.
     const time = stepped ? { alpha: loop.alpha, still: false } : { alpha: 1, still: true };
-    const x = prevCam.x + (cam.x - prevCam.x) * time.alpha;
-    const y = prevCam.y + (cam.y - prevCam.y) * time.alpha;
-    const { ix, iy, fx, fy } = layerCamera(x, y, r.density);
-    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time });
+    const draw = lerpDrawState(prevDraw, curDraw, time.alpha);
+    const { ix, iy, fx, fy } = layerCamera(draw.cam.x, draw.cam.y, r.density);
+    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time, draw });
     drawUi(scaledView(r), world, screen, frameCount);
     r.present(fx, fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, time));
     requestAnimationFrame(frame);

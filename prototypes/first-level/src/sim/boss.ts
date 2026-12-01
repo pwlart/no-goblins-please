@@ -293,8 +293,8 @@ function strike(w: World, b: Boss): void {
   const y = body.y + body.h - SHOCKWAVE_H_SUB;
   emit(w, 'bossSlam', centreX(body), body.y + body.h);
   w.projectiles.push(
-    enemyProjectile('shockwave', body.x - SHOCKWAVE_W_SUB, y, SHOCKWAVE_W_SUB, SHOCKWAVE_H_SUB, -SHOCKWAVE_SPEED, 0),
-    enemyProjectile('shockwave', body.x + body.w, y, SHOCKWAVE_W_SUB, SHOCKWAVE_H_SUB, SHOCKWAVE_SPEED, 0),
+    enemyProjectile(w, 'shockwave', body.x - SHOCKWAVE_W_SUB, y, SHOCKWAVE_W_SUB, SHOCKWAVE_H_SUB, -SHOCKWAVE_SPEED, 0),
+    enemyProjectile(w, 'shockwave', body.x + body.w, y, SHOCKWAVE_W_SUB, SHOCKWAVE_H_SUB, SHOCKWAVE_SPEED, 0),
   );
 }
 
@@ -303,12 +303,22 @@ function throwShards(w: World, b: Boss): void {
   const dir = centreX(w.hero.body) >= centreX(b.body) ? 1 : -1;
   const x = centreX(b.body) - (SHARD_SUB >> 1);
   for (let i = 0; i < SHARD_VX.length; i++) {
-    w.projectiles.push(enemyProjectile('shard', x, b.body.y, SHARD_SUB, SHARD_SUB, dir * SHARD_VX[i], SHARD_VY));
+    w.projectiles.push(enemyProjectile(w, 'shard', x, b.body.y, SHARD_SUB, SHARD_SUB, dir * SHARD_VX[i], SHARD_VY));
   }
 }
 
-function enemyProjectile(kind: 'shockwave' | 'shard', x: number, y: number, w: number, h: number, vx: number, vy: number): Projectile {
+function enemyProjectile(
+  world: World,
+  kind: 'shockwave' | 'shard',
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  vx: number,
+  vy: number,
+): Projectile {
   return {
+    id: world.nextId++,
     kind,
     body: { x, y, w, h, vx, vy, onGround: false, onLadder: false },
     dir: vx < 0 ? -1 : 1,

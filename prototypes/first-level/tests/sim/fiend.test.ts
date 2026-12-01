@@ -37,6 +37,7 @@ function run(w: World, n: number): void {
 
 function spear(w: World, x: number, y: number, vx: number): Projectile {
   const p: Projectile = {
+    id: w.nextId++,
     kind: 'spear',
     body: { x, y, w: px(16), h: px(3), vx, vy: 0, onGround: false, onLadder: false },
     dir: vx > 0 ? 1 : -1,

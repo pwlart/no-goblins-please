@@ -8,6 +8,8 @@ import { CHICKEN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE } 
 import type { World } from './world';
 
 export interface Pickup {
+  /** From `World.nextId`, like an enemy's. */
+  id: number;
   kind: 'armour' | 'chicken' | WeaponKind;
   /** Top left of the 12x12 px box, in sub-units. */
   x: number;
@@ -51,6 +53,7 @@ export function createPickups(w: World): Pickup[] {
     const kind = PICKUP_KINDS[e.kind];
     if (kind === undefined) continue;
     pickups.push({
+      id: w.nextId++,
       kind,
       x: e.tx * TILE + ((TILE - PICKUP_SIZE_SUB) >> 1),
       y: (e.ty + 1) * TILE - PICKUP_SIZE_SUB,
