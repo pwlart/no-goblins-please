@@ -9,6 +9,10 @@
  * brightest channel is compressed towards 1 and the others keep their ratio to it, so a sprite next to
  * a torch gets brighter in its own hue instead of clipping to cream. Only the glow cores (the flames
  * themselves) may rise above 1, which the scene's float target and the bloom use.
+ *
+ * Characters (the unlit mask's green channel) get the light capped and cooled: the light's brightness is
+ * compressed towards `ACTOR_CAP` and mostly stripped of its colour, so next to a torch the hero stays
+ * cool silver against the warm stone instead of turning peach.
  */
 export const COMPOSITE_FS = `#version 300 es
 precision highp float;
@@ -35,6 +39,19 @@ vec3 shoulder(vec3 c) {
   float room = 1.0 - SHOULDER_KNEE;
   return c * ((SHOULDER_KNEE + room * (1.0 - exp(-(m - SHOULDER_KNEE) / room))) / m);
 }
+// The most light an actor takes (its luminance), the share of the light's colour it loses, and the cool
+// tint of what is left (a counterweight to the warm highlights of the grade).
+const float ACTOR_CAP = 0.42;
+const float ACTOR_GREY = 0.8;
+// The share of the emissive glow an actor does not take.
+const float ACTOR_GLOW_CUT = 0.85;
+const vec3 ACTOR_TINT = vec3(0.9, 0.98, 1.12);
+vec3 actorLight(vec3 light) {
+  float lum = dot(light, vec3(0.299, 0.587, 0.114));
+  if (lum <= 1e-4) return light;
+  float capped = ACTOR_CAP * (1.0 - exp(-lum / ACTOR_CAP));
+  return mix(light * (capped / lum), vec3(capped) * ACTOR_TINT, ACTOR_GREY);
+}
 vec4 layerTexel(ivec2 t) {
   return texelFetch(u_layer, clamp(t, ivec2(0), textureSize(u_layer, 0) - 1), 0);
 }
@@ -44,7 +61,10 @@ void main() {
   ivec2 t = ivec2(floor((dev - u_layerOrigin) / u_layerScale));
   vec4 base = layerTexel(t);
   vec2 uv = vec2((dev.x - u_view.x) / u_view.z, 1.0 - (dev.y - u_view.y) / u_view.w);
-  vec3 rgb = base.rgb * (u_ambient + texture(u_light, uv).rgb * u_lightGain);
+  vec4 mask = texelFetch(u_unlit, clamp(t, ivec2(0), textureSize(u_unlit, 0) - 1), 0);
+  vec3 light = texture(u_light, uv).rgb * u_lightGain;
+  light = mix(light, actorLight(light), clamp(mask.g * u_unlitGain, 0.0, 1.0));
+  vec3 rgb = base.rgb * (u_ambient + light);
   if (base.a > 0.0 && max(u_rim.r, max(u_rim.g, u_rim.b)) > 0.0) {
     // How open the layer is next to this pixel, towards the moon: the alpha's step across the edge,
     // looked at horizontally and vertically and weighted by the moon's direction. Per layer pixel, so
@@ -57,7 +77,8 @@ void main() {
     rgb += u_rim * base.a * open;
   }
   rgb = shoulder(rgb);
-  rgb = mix(rgb, base.rgb, clamp(texelFetch(u_unlit, clamp(t, ivec2(0), textureSize(u_unlit, 0) - 1), 0).r * u_unlitGain, 0.0, 1.0));
-  rgb += texture(u_glow, uv).rgb * u_glowGain;
+  rgb = mix(rgb, base.rgb, clamp(mask.r * u_unlitGain, 0.0, 1.0));
+  // A flame behind a character does not make the character shine.
+  rgb += texture(u_glow, uv).rgb * u_glowGain * (1.0 - ACTOR_GLOW_CUT * clamp(mask.g * u_unlitGain, 0.0, 1.0));
   o_color = vec4(rgb, base.a);
 }`;

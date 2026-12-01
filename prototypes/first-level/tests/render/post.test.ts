@@ -38,8 +38,10 @@ describe('grading', () => {
   it('has its own grade in every zone, and the arena is the darkest', () => {
     expect(new Set(ZONES.map((z) => JSON.stringify(ZONE_GRADES[z]))).size).toBe(ZONES.length);
     expect(ZONE_GRADES.arena.vignette).toBeGreaterThan(ZONE_GRADES.gate.vignette);
-    // The storm is a little desaturated, the monastery is not.
-    expect(ZONE_GRADES.bridge.saturation).toBeLessThan(1);
+    // The cliff is a little desaturated, the monastery is not; the bridge is a deep blue, rich in colour (concept 05).
+    expect(ZONE_GRADES.cliff.saturation).toBeLessThan(1);
+    expect(ZONE_GRADES.bridge.saturation).toBeGreaterThan(1);
+    expect(ZONE_GRADES.bridge.gain[2]).toBeGreaterThan(ZONE_GRADES.bridge.gain[0]);
     expect(ZONE_GRADES.gate.saturation).toBeGreaterThan(1);
     // The monastery is cold: blue lifted in the shadows; the arena is red-tinged.
     expect(ZONE_GRADES.gate.lift[2]).toBeGreaterThan(ZONE_GRADES.gate.lift[0]);

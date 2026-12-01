@@ -116,7 +116,7 @@ function drawHero(
     const { x, y } = heroSpriteOrigin(meta, h.body, h.facing, r.density, scale);
     const { sx, sy } = frameRect(meta, animFrame(def, Math.max(0, elapsed)));
     const flip = h.facing === -1;
-    r.sprite(sheet.tex, sx, sy, meta.cell[0], meta.cell[1], x + dx * r.density - camX, y + dy * r.density - camY, flip, 0xffffffff, flash, scale);
+    r.sprite(sheet.tex, sx, sy, meta.cell[0], meta.cell[1], x + dx * r.density - camX, y + dy * r.density - camY, flip, 0xffffffff, flash, scale, true);
     return;
   }
   const ax = toPx(h.body.x + (h.body.w >> 1)) + dx - camX / r.density;

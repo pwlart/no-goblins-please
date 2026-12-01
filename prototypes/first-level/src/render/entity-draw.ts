@@ -71,7 +71,7 @@ function drawPose(r: Renderer, assets: Assets, p: Pose, camX: number, camY: numb
     const scale = sheet.scale ?? 1;
     const { x, y } = cellOrigin(meta.anchor, meta.cell, p.ax, p.ay, p.facing, r.density, scale);
     const { sx, sy } = frameRect(meta, animFrame(def, Math.max(0, p.elapsed)));
-    r.sprite(sheet.tex, sx, sy, meta.cell[0], meta.cell[1], x - camX, y - camY, p.facing === -1, 0xffffffff, p.flash, scale);
+    r.sprite(sheet.tex, sx, sy, meta.cell[0], meta.cell[1], x - camX, y - camY, p.facing === -1, 0xffffffff, p.flash, scale, true);
     return;
   }
   const set = FALLBACK_SETS[p.sheet];

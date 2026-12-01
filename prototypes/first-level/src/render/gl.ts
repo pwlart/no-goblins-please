@@ -77,7 +77,9 @@ export interface Renderer {
    * `tint` (0xRRGGBBAA, default white) multiplies the colour channels and the alpha; `flash` draws the opaque
    * pixels of the sprite solid white instead, and in the playfield the light leaves them white (they
    * shine; see the unlit mask). `scale` (whole, default 1) enlarges it with
-   * NEAREST sampling, for art that only exists at the lower density.
+   * NEAREST sampling, for art that only exists at the lower density. `actor` marks a character
+   * (hero, enemy, boss, pickup, projectile): in the playfield the light that falls on it is capped and
+   * cooled, so it keeps its own colours next to a torch (see `COMPOSITE_FS`).
    */
   sprite(
     tex: Tex,
@@ -91,6 +93,7 @@ export interface Renderer {
     tint?: number,
     flash?: boolean,
     scale?: number,
+    actor?: boolean,
   ): void;
   /** Starts drawing into the UI layer and clears it to transparent. */
   beginUi(): void;
@@ -235,10 +238,10 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
       quads.rect(x, y, w, h, rgba);
     },
 
-    sprite(tex, sx, sy, sw, sh, dx, dy, flipX, tint = 0xffffffff, flash = false, scale = 1) {
+    sprite(tex, sx, sy, sw, sh, dx, dy, flipX, tint = 0xffffffff, flash = false, scale = 1, actor = false) {
       if (last === 'quads') flush();
       last = 'sprites';
-      sprites.add(tex, sx, sy, sw, sh, Math.round(dx), Math.round(dy), flipX, tint, flash, scale);
+      sprites.add(tex, sx, sy, sw, sh, Math.round(dx), Math.round(dy), flipX, tint, flash, scale, actor);
     },
 
     endPixels: end,
@@ -493,19 +496,21 @@ in vec2 v_texel;
 flat in vec4 v_tint;
 flat in float v_flash;
 layout(location = 0) out vec4 o_color;
-// The unlit mask (playfield only): a flashing sprite stays white under the light.
+// The unlit mask (playfield only): a flashing sprite stays white under the light (red); an actor's
+// light is capped and cooled (green).
 layout(location = 1) out vec4 o_unlit;
 void main() {
   // Fetch by whole texel: at a pixel centre the interpolated coordinate is the texel plus one half.
   vec4 c = texelFetch(u_tex, ivec2(floor(v_texel)), 0);
-  if (v_flash > 0.5) c.rgb = vec3(1.0);
+  bool flash = v_flash > 0.5 && v_flash < 1.5;
+  if (flash) c.rgb = vec3(1.0);
   float a = c.a * v_tint.a;
   o_color = vec4(c.rgb * v_tint.rgb, a);
-  o_unlit = vec4(v_flash > 0.5 ? 1.0 : 0.0, 0.0, 0.0, a);
+  o_unlit = vec4(flash ? 1.0 : 0.0, v_flash > 1.5 ? 1.0 : 0.0, 0.0, a);
 }`;
 
 const MAX_SPRITES = 1024;
-/** x, y, texel x, texel y as float32; r, g, b, a as normalised bytes; flash as float32. */
+/** x, y, texel x, texel y as float32; r, g, b, a as normalised bytes; the mark as float32 (0 plain, 1 flash, 2 actor). */
 const SPRITE_VERTEX_BYTES = 24;
 
 /** Collects textured quads of one texture at a time; a different texture flushes first. */
@@ -574,6 +579,7 @@ class SpriteBatch {
     tint: number,
     flash: boolean,
     scale: number,
+    actor: boolean,
   ): void {
     if (sw <= 0 || sh <= 0) return;
     if (this.tex !== tex || this.count === MAX_SPRITES) this.flush();
@@ -581,12 +587,13 @@ class SpriteBatch {
     const u0 = flipX ? sx + sw : sx;
     const u1 = flipX ? sx : sx + sw;
     const v = this.count * 4;
-    this.vertex(v, dx, dy, u0, sy, tint, flash);
+    const mark = flash ? 1 : actor ? 2 : 0;
+    this.vertex(v, dx, dy, u0, sy, tint, mark);
     const dw = sw * scale;
     const dh = sh * scale;
-    this.vertex(v + 1, dx + dw, dy, u1, sy, tint, flash);
-    this.vertex(v + 2, dx, dy + dh, u0, sy + sh, tint, flash);
-    this.vertex(v + 3, dx + dw, dy + dh, u1, sy + sh, tint, flash);
+    this.vertex(v + 1, dx + dw, dy, u1, sy, tint, mark);
+    this.vertex(v + 2, dx, dy + dh, u0, sy + sh, tint, mark);
+    this.vertex(v + 3, dx + dw, dy + dh, u1, sy + sh, tint, mark);
     this.count++;
   }
 
@@ -606,7 +613,7 @@ class SpriteBatch {
     this.count = 0;
   }
 
-  private vertex(i: number, x: number, y: number, u: number, v: number, tint: number, flash: boolean): void {
+  private vertex(i: number, x: number, y: number, u: number, v: number, tint: number, mark: number): void {
     const f = i * (SPRITE_VERTEX_BYTES / 4);
     this.f32[f] = x;
     this.f32[f + 1] = y;
@@ -617,7 +624,7 @@ class SpriteBatch {
     this.u8[c + 1] = (tint >>> 16) & 0xff;
     this.u8[c + 2] = (tint >>> 8) & 0xff;
     this.u8[c + 3] = tint & 0xff;
-    this.f32[f + 5] = flash ? 1 : 0;
+    this.f32[f + 5] = mark;
   }
 }
 
