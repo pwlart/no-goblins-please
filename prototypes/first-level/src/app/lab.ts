@@ -308,16 +308,24 @@ export function createLab(cfg: LabConfig): Lab {
       const loop = new FixedLoop(() => {
         if (cursor < to) advance(inputs[cursor++]);
       });
-      return new Promise<RealtimeResult>((resolve) => {
+      return new Promise<RealtimeResult>((resolve, reject) => {
         let last = performance.now();
         const frame = (now: number): void => {
+          // A frame that throws (a lost WebGL context) would stop the chain and leave the promise pending.
+          try {
+            step(now);
+          } catch (e) {
+            reject(e);
+          }
+        };
+        const step = (now: number): void => {
           const begin = performance.now();
           loop.advance(now - last);
           renderFrame(loop.alpha);
           if (finish) r.gl.finish();
           const cost = performance.now() - begin;
           auto.enter(world.boss?.locked ? 'arena lock' : zoneInView(world.level, cam.x, r.view.w));
-          if (auto.measuring) firstStep ??= auto.record(now - last);
+          if (cursor >= from && auto.measuring) firstStep ??= auto.record(now - last);
           if (cursor >= from) {
             frameMs.push(now - last);
             costMs.push(cost);

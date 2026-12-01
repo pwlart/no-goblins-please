@@ -9,6 +9,7 @@
  * keys). The ticks before the window, minus a warm-up that is drawn but not recorded, pass without
  * drawing. The quality is pinned to the requested one: the automatic step-down runs on the side and is
  * only reported. Each frame also calls `gl.finish` for the cost column (under ANGLE it does not wait for the GPU); the automatic choice decides on the intervals.
+ * A combination that fails (the browser does not start, the frame loop stops, no result after three times real time plus 60 s) becomes a "Failed" line in the report and the others go on; the exit code is then 1.
  *
  * Options (all `--name=value`):
  *   --from=6600       first recorded tick. Default: the bridge storm (the bridge starts at tick 6579).
@@ -38,7 +39,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '@playwright/test';
+import { type Browser, chromium } from '@playwright/test';
 import { build, preview } from 'vite';
 import { QUALITIES, type Quality } from '../src/render/quality';
 import type { RealtimeResult } from '../src/app/lab';
@@ -128,13 +129,13 @@ function summarise(size: SizeName, r: RealtimeResult): Row {
   };
 }
 
-function markdown(rows: Row[], meta: Record<string, unknown>): string {
+function markdown(rows: Row[], errors: { size: SizeName; quality: Quality; error: string }[], meta: Record<string, unknown>): string {
   const lines = [
     '| Size | Canvas | Quality | GPU | Frames | p50 ms | p95 ms | p99 ms | max ms | Over 16.7 ms | Cost p95 ms | Auto step-down |',
     '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
     ...rows.map(
       (r) =>
-        `| ${r.size} | ${r.canvas} | ${r.quality} | ${r.gpu} | ${r.frames} | ${r.p50} | ${r.p95} | ${r.p99} | ${r.max} | ${r.over} (${r.overPct} %) | ${r.costP95} | ${r.wouldStepDown ? `to ${r.autoQuality}` : 'no'} |`,
+        `| ${r.size} | ${r.canvas} | ${r.quality} | ${r.gpu === 'unknown' ? 'unknown (not reported)' : r.gpu} | ${r.frames} | ${r.p50} | ${r.p95} | ${r.p99} | ${r.max} | ${r.over} (${r.overPct} %) | ${r.costP95} | ${r.wouldStepDown ? `to ${r.autoQuality}` : 'no'} |`,
     ),
   ];
   return [
@@ -144,6 +145,8 @@ function markdown(rows: Row[], meta: Record<string, unknown>): string {
     '',
     ...lines,
     '',
+    ...errors.map((e) => `Failed: ${e.size} ${e.quality}: ${e.error}`),
+    ...(errors.length ? [''] : []),
   ].join('\n');
 }
 
@@ -151,43 +154,71 @@ if (!args.has('no-build')) await build({ root: rootPath, logLevel: 'warn' });
 const server = await preview({ root: rootPath, preview: { port, strictPort: true, open: false }, logLevel: 'warn' });
 
 const launchArgs = gpuMode === 'high' ? ['--force_high_performance_gpu', '--use-angle=d3d11'] : [];
-const browser = await chromium.launch({ headless: false, args: launchArgs });
 const replayJson = readFileSync(new URL(`replays/${replayName}.json`, root), 'utf8');
 const rows: Row[] = [];
+const errors: { size: SizeName; quality: Quality; error: string }[] = [];
 const raw: Record<string, RealtimeResult> = {};
+let browser: Browser | undefined;
+let version = 'unknown';
+/** Real time of the run plus a margin: past three times that, a frame loop has stopped (a lost context) and the combination fails. */
+const timeoutMs = (full ? 600_000 : (ticks / 60) * 1000) * 3 + 60_000;
 try {
   for (const size of sizes) {
     for (const quality of qualities) {
       const { w, h, scale } = SIZES[size];
-      const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale });
-      const page = await context.newPage();
-      page.on('pageerror', (e) => console.error(String(e)));
-      await page.goto(`http://localhost:${port}/?lab&quality=${quality}${query ? `&${query}` : ''}`);
-      await page.waitForFunction(() => window.lab !== undefined, undefined, { timeout: 60_000 });
-      const result = await page.evaluate(
-        ([json, o]) => {
-          window.lab!.loadReplay(json);
-          return window.lab!.realtime(o);
-        },
-        [replayJson, { from, to: from + ticks, warmup, finish }] as const,
-      );
-      const row = summarise(size, result);
-      rows.push(row);
-      raw[`${size}-${quality}`] = result;
-      console.log(
-        `${size} ${quality} ${row.gpu}: p50 ${row.p50}, p95 ${row.p95}, p99 ${row.p99}, over ${row.over}/${row.frames}, auto ${row.wouldStepDown ? row.autoQuality : 'stays'}`,
-      );
-      await context.close();
+      try {
+        browser ??= await chromium.launch({ headless: false, args: launchArgs });
+        version = browser.version();
+        const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale });
+        const page = await context.newPage();
+        page.on('pageerror', (e) => console.error(String(e)));
+        await page.goto(`http://localhost:${port}/?lab&quality=${quality}${query ? `&${query}` : ''}`);
+        await page.waitForFunction(() => window.lab !== undefined, undefined, { timeout: 60_000 });
+        let timer: NodeJS.Timeout | undefined;
+        const watchdog = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`no result after ${Math.round(timeoutMs / 1000)} s: the frame loop stopped`)), timeoutMs);
+        });
+        let result: RealtimeResult;
+        try {
+          result = await Promise.race([
+            page.evaluate(
+              ([json, o]) => {
+                window.lab!.loadReplay(json);
+                return window.lab!.realtime(o);
+              },
+              [replayJson, { from, to: from + ticks, warmup, finish }] as const,
+            ),
+            watchdog,
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
+        const row = summarise(size, result);
+        rows.push(row);
+        raw[`${size}-${quality}`] = result;
+        console.log(
+          `${size} ${quality} ${row.gpu}: p50 ${row.p50}, p95 ${row.p95}, p99 ${row.p99}, over ${row.over}/${row.frames}, auto ${row.wouldStepDown ? row.autoQuality : 'stays'}`,
+        );
+        await context.close();
+      } catch (e) {
+        const error = e instanceof Error ? e.message : String(e);
+        console.error(`${size} ${quality}: FAILED, ${error}`);
+        errors.push({ size, quality, error });
+        // The browser may hang or be gone: close it and start a new one for the next combination.
+        const dead = browser;
+        browser = undefined;
+        await Promise.race([dead?.close().catch(() => undefined), new Promise((r) => setTimeout(r, 10_000))]);
+      }
     }
   }
 } finally {
-  const version = browser.version();
-  await browser.close();
+  await Promise.race([browser?.close().catch(() => undefined), new Promise((r) => setTimeout(r, 10_000))]);
   await new Promise((resolve) => server.httpServer.close(resolve));
   const meta = { browser: `Chromium ${version}`, gpuMode, args: launchArgs, from, ticks: full ? 'all' : ticks, warmup, replay: replayName, query, finish };
-  if (rows.length) {
+  if (rows.length || errors.length) {
     mkdirSync(outDir, { recursive: true });
-    writeFileSync(new URL('report.json', outDir), JSON.stringify({ meta, rows, raw: args.has('raw') ? raw : undefined }, null, 2));
-    writeFileSync(new URL('report.md', outDir), markdown(rows, meta));
+    writeFileSync(new URL('report.json', outDir), JSON.stringify({ meta, rows, errors, raw: args.has('raw') ? raw : undefined }, null, 2));
+    writeFileSync(new URL('report.md', outDir), markdown(rows, errors, meta));
   }
+  if (errors.length) process.exitCode = 1;
 }
