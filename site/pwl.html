@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Play the first level of No Goblins Please and help test its jumps, storm bridge and Bell Warden encounter.">
+  <title>No Goblins Please · Pandi Wolf Love</title>
+  <link rel="icon" href="/assets/img/favicon-32.png" sizes="32x32">
+  <link rel="stylesheet" href="/assets/css/awareness.css?v=4.0">
+  <style>
+    .header-inner { justify-content: space-between; flex-wrap: wrap; }
+    .header-inner nav, .site-footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+    .hero { min-height: auto; }
+    .hero h1 { text-transform: uppercase; }
+    .hero h1 em { color: var(--pink-ink); font-style: normal; }
+    .edition, .platforms, .hero figcaption { font: .78rem/1.6 var(--mono); color: var(--muted); }
+    .edition { text-transform: uppercase; letter-spacing: .08em; }
+    .lead { max-width: 46ch; font-size: 1.12rem; }
+    .platforms, .feedback .actions { margin-top: 1.5rem; }
+    main .button { background: var(--pink-ink); color: var(--white); box-shadow: 4px 4px 0 #f5b9dc; }
+    main .button:hover { background: var(--ink); }
+    .minor { font-size: .9rem; font-weight: 600; text-underline-offset: .3em; }
+    figure img { display: block; width: 100%; border-radius: 5px; background: var(--ink); }
+    .hero figure img { border: 1px solid var(--ink); box-shadow: 6px 6px 0 var(--pink); }
+    .hero figcaption { display: flex; justify-content: space-between; gap: 1rem; margin-top: .9rem; }
+    .briefing { background: #eaf2f5; border-block: 1px solid var(--line); }
+    .briefing-inner, .feedback, .scenes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 5vw, 4rem); }
+    .briefing-inner, .field, .feedback { padding-block: clamp(2.5rem, 6vw, 5rem); }
+    main h2 { font-size: clamp(2.1rem, 4vw, 3.4rem); margin-bottom: 1rem; }
+    main h3 { font: 400 1.7rem/1.2 var(--heading); margin-bottom: .6rem; }
+    ol { padding-left: 1.4rem; margin: 0; }
+    li { padding-left: .35rem; margin-bottom: .65rem; }
+    li::marker { color: var(--pink-ink); font-weight: 700; }
+    .briefing table { min-width: 0; width: 100%; border-collapse: collapse; overflow-wrap: anywhere; }
+    th, td { padding: .5rem .3rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+    thead th { color: var(--blue-ink); }
+    .scenes { gap: 1.5rem; margin-top: 1.5rem; }
+    .scene { border-top: 3px solid var(--blue); padding-top: .65rem; }
+    .scene:nth-child(even) { border-color: var(--pink); }
+    .scene figcaption { padding-top: 1rem; }
+    .feedback { border-top: 1px solid var(--line); align-items: start; }
+    .native { border-left: 3px solid var(--pink); padding-left: 1.25rem; }
+    .site-footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2rem; }
+    .site-footer nav a { text-underline-offset: .25em; }
+    @media (max-width: 48rem) {
+      .hero, .briefing-inner, .feedback, .scenes { grid-template-columns: 1fr; }
+      .hero { gap: 2rem; }
+      main h2[id] { scroll-margin-top: 2rem; }
+      th, td { font-size: .88rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to playtest</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/en/" aria-label="Pandi Wolf Love home">
+        <span>PANDI<span class="asterisk">*</span>WOLF<span class="asterisk">*</span>LOVE</span>
+        <small>An awareness project</small>
+      </a>
+      <nav aria-label="Playtest navigation">
+        <a class="text-link" href="#controls">Controls</a>
+        <a class="text-link" href="#test">What to test</a>
+        <a class="text-link" href="#feedback">Feedback</a>
+      </nav>
+    </div>
+  </header>
+@@PLAYTEST_MAIN@@
+  <footer class="site-footer">
+    <div class="wrap">
+      <a href="/en/"><img src="/assets/img/pandi-wolf-love-logo.svg" width="72" height="82" loading="lazy" alt="Pandi Wolf Love home"></a>
+      <nav aria-label="Project links">
+        <a href="https://github.com/pwlart/no-goblins-please/tree/@@TAG@@">Release source</a>
+        <a href="ASSETS.md">Art and audio credits</a>
+        <a href="LICENSE.txt">MIT licence</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

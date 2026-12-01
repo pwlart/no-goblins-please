@@ -11,8 +11,11 @@ The browser prototype already reached 1.0.0. The first community handover is 1.0
 
 The tag pipeline runs the three-platform build and browser checks before attaching the ZIP and its SHA-256 checksum to a GitHub pre-release. If a check fails, inspect the run. Changes to the tagged contents need a new candidate. Promote a final version after the outstanding hardware and player checks have been reviewed.
 
-## Serve the same build on pwl.art
+## Preview on MAMP PRO and publish to pwl.art
 
-The ZIP under `build/releases/vVERSION/` contains one top-level directory, `no-goblins-please/`. Verify the adjacent checksum, extract to a staging directory and preview `index.html`. The package contains the landing page, the offline game, three screenshots, licence and asset credits.
+Run `python3 tools/package_playtest.py --pwl-site` from the repository root. The resulting `-pwl.zip` contains one directory, `no-goblins-please/`, with the same game, three screenshots and tester instructions as the standalone ZIP. Its landing page loads the parent site's stylesheet, fonts and logo from `/assets/`. Verify the adjacent SHA-256 checksum before upload.
 
-Use the site's existing transfer method to publish that directory under the document root at `/no-goblins-please/`. Keep a copy of the previous directory for rollback and preserve neighbouring site assets. On the public URL, check Play, offline download, all three images and the issue link. No server-side runtime is required.
+1. In MAMP PRO, select `www.pwl.test` and open its document root. Extract the PWL ZIP there so the entry point is `no-goblins-please/index.html`. Start the host and visit [the local playtest](http://www.pwl.test:8888/no-goblins-please/).
+2. Compare the wordmark, headings and primary button with the [local English home page](http://www.pwl.test:8888/en/). Try Play, download and open the offline HTML, check the three images, and follow the feedback link. At a narrow width, check the controls table and keyboard navigation.
+3. Back up the existing production subdirectory. Scope the site's transfer account to `/httpdocs/no-goblins-please` in Plesk. Using FTPS, copy the **contents** of the extracted directory into that account's root. Preserve any unrelated files. Upload the game and images first, then the landing page.
+4. Repeat the checks at [the public playtest](https://www.pwl.art/no-goblins-please/). If the bare directory URL opens an older page, check the host's default index file. To roll back, restore the previous files from the backup.

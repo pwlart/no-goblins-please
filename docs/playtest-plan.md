@@ -20,6 +20,8 @@ Ask for one hands-on session per desktop OS, including Safari on macOS. Open the
 
 **RC1 handover, 1 December 2026.** On macOS with Node 22.23.5, type checking, 687 tests in 57 files and both production builds passed. The local Playwright browser binaries were unavailable and the installed Chrome exited before loading the game. Hosted browser checks and hands-on sessions on all three platforms are pending.
 
+The PWL page was also checked in a local browser preview against the parent site's stylesheet. The controls table fitted at 375 CSS pixels. Play opened the RC1 title screen and keyboard confirmation entered the cloister. The game file matched the standalone RC1 byte for byte.
+
 For frame pacing, run `npm run measure` on hardware. Compare p95 with 16.7 ms at 1080p Standard on integrated graphics and 4K High on dedicated graphics. Record the actual GPU and display refresh rate. [Measurement procedure](../prototypes/first-level/README.md#performance)
 
 ## Port one C++20 slice at a time

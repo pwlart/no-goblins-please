@@ -1,5 +1,6 @@
 """Build the offline playtest and the static directory served at /no-goblins-please/."""
 
+import argparse
 import hashlib
 import json
 import shutil
@@ -13,12 +14,18 @@ GAME = ROOT / "prototypes/first-level"
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pwl-site", action="store_true", help="use the host site's shared design")
+    args = parser.parse_args()
     version = json.loads((GAME / "package.json").read_text())["version"]
     npm = shutil.which("npm")
     if not npm:
         raise SystemExit("Install Node.js 22 with npm, then run npm ci in prototypes/first-level.")
     subprocess.run([npm, "run", "build:single"], cwd=GAME, check=True)
-    landing = (ROOT / "site/playtest.html").read_text(encoding="utf-8")
+    template = "pwl.html" if args.pwl_site else "playtest.html"
+    shell = (ROOT / "site" / template).read_text(encoding="utf-8")
+    main_content = (ROOT / "site/playtest-main.html").read_text(encoding="utf-8")
+    landing = shell.replace("@@PLAYTEST_MAIN@@", main_content.rstrip("\n"))
     files = {
         "index.html": landing.replace("@@VERSION@@", version).replace("@@TAG@@", f"v{version}").encode(),
         "play/index.html": (GAME / "dist-single/no-goblins-please-first-level.html").read_bytes(),
@@ -30,7 +37,8 @@ def main():
 
     output = ROOT / "build/releases" / f"v{version}"
     output.mkdir(parents=True, exist_ok=True)
-    archive = output / f"no-goblins-please-{version}.zip"
+    suffix = "-pwl" if args.pwl_site else ""
+    archive = output / f"no-goblins-please-{version}{suffix}.zip"
     with TemporaryDirectory(dir=output) as temp:
         work = Path(temp)
         with ZipFile(work / archive.name, "w") as bundle:

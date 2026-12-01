@@ -6,13 +6,13 @@ on:
     tags: ['v*.*.*-rc.*']
     paths:
       - 'prototypes/first-level/**'
-      - 'site/playtest.html'
+      - 'site/**'
       - 'tools/package_playtest.py'
       - '.github/workflows/first-level.yml'
   pull_request:
     paths:
       - 'prototypes/first-level/**'
-      - 'site/playtest.html'
+      - 'site/**'
       - 'tools/package_playtest.py'
       - '.github/workflows/first-level.yml'
 
@@ -42,6 +42,12 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:single
+      - name: Build both playtest pages
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          python3 tools/package_playtest.py
+          python3 tools/package_playtest.py --pwl-site
 
   e2e:
     needs: test
