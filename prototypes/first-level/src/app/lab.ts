@@ -7,6 +7,7 @@ import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../ren
 import { drawWorld } from '../render/world-draw';
 import { drawUi } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
+import { computeLayout } from '../render/layout';
 import { drawParallax } from '../render/parallax';
 import { liveParticles } from '../render/particles';
 import type { Quality } from '../render/quality';
@@ -42,12 +43,19 @@ export interface Lab {
   renderAt(x: number, y: number, what: 'far' | 'all'): void;
   /** Live effect particles and the lightning level now. */
   fx(): { particles: number; lightning: number };
+  /** Changes the render quality from the next tick and frame on, as the automatic step-down will. */
+  setQuality(quality: Quality): void;
   /**
    * A digest of the canvas as last presented: size, mean channel value (0 to 255) and an FNV-1a hash
    * of its RGBA bytes. Call it in the same task as `render` or `renderAt`: the drawing buffer is not kept.
    */
   canvas(): { w: number; h: number; mean: number; hash: number };
-  /** The world pixel layer, top-down RGBA bytes. */
+  /**
+   * The canvas colour (RGBA) at the centre of each layer pixel `[x, y]` of a frame presented without a
+   * camera fraction (`renderAt`). Call it in the same task as the render, like `canvas`.
+   */
+  canvasAt(points: [number, number][]): number[][];
+  /** The world as drawn (the playfield layer over the background layer, no full-resolution pass), top-down RGBA bytes. */
   pixels(): { w: number; h: number; data: number[] };
   /** The UI layer (HUD and texts), top-down RGBA bytes; transparent where nothing was drawn. */
   uiPixels(): { w: number; h: number; data: number[] };
@@ -89,7 +97,8 @@ export function createLab(cfg: LabConfig): Lab {
   let replay: Replay | null = null;
   let heroAnim: HeroAnimState = INITIAL_HERO_ANIM;
   let entities: EntityAnimState = createEntityAnim();
-  let atmosphere: Atmosphere = createAtmosphere(cfg);
+  let quality = cfg.quality;
+  let atmosphere: Atmosphere = createAtmosphere({ quality, rain: cfg.rain });
   const fx = createAtmosphereFx(r, cfg.assets);
   /** One simulation tick, then the camera and the render-side state, as in the game loop. */
   const advance = (input: number): void => {
@@ -101,18 +110,16 @@ export function createLab(cfg: LabConfig): Lab {
   };
   /** Draws the world with the camera at layer pixel (ix, iy) and presents it with the atmosphere's passes. */
   const draw = (ix: number, iy: number, fracX: number, fracY: number, ui: boolean): void => {
-    r.beginPixels();
     drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere });
-    r.endPixels();
     if (ui) drawUi(scaledView(r), world, 'play', 0);
-    r.present(fracX, fracY, cfg.greybox ? [] : fx.passes(world, atmosphere, ix, iy));
+    r.present(fracX, fracY, cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy));
   };
 
   const adopt = (w: World): void => {
     world = w;
     heroAnim = INITIAL_HERO_ANIM;
     entities = createEntityAnim();
-    atmosphere = createAtmosphere(cfg);
+    atmosphere = createAtmosphere({ quality, rain: cfg.rain });
     cam = initialCamera(w, r.view.w, r.view.h);
   };
   const fresh = (): World => createWorld(parseLevel(cfg.levelText(levelName)), cfg.seed, cfg.options);
@@ -165,12 +172,18 @@ export function createLab(cfg: LabConfig): Lab {
         draw(ix, iy, 0, 0, false);
         return;
       }
-      r.beginPixels();
+      r.beginBackground();
       drawParallax(r, cfg.assets, 0, ix / r.density, iy / r.density, world.map.h, ['far']);
+      r.endBackground();
+      r.beginPixels();
       r.endPixels();
       r.present(0, 0);
     },
     fx: () => ({ particles: liveParticles(atmosphere.particles), lightning: atmosphereLightning(atmosphere, world.tick) }),
+    setQuality(q) {
+      quality = q;
+      atmosphere.quality = q;
+    },
     canvas() {
       const gl = r.gl;
       const w = gl.drawingBufferWidth;
@@ -185,6 +198,19 @@ export function createLab(cfg: LabConfig): Lab {
         hash = Math.imul(hash ^ px[i], 0x01000193);
       }
       return { w, h, mean: sum / (w * h * 3), hash: hash >>> 0 };
+    },
+    canvasAt(points) {
+      const gl = r.gl;
+      const h = gl.drawingBufferHeight;
+      const l = computeLayout(gl.drawingBufferWidth, h, r.grid.w, r.grid.h);
+      const px = new Uint8Array(4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return points.map(([x, y]) => {
+        const dx = Math.floor(l.offX + (x + 0.5) * l.scale);
+        const dy = Math.floor(l.offY + (y + 0.5) * l.scale);
+        gl.readPixels(dx, h - 1 - dy, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return Array.from(px);
+      });
     },
     pixels() {
       return { w: r.grid.w + 1, h: r.grid.h + 1, data: Array.from(r.readPixels()) };

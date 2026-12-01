@@ -1,12 +1,38 @@
 import { createProgram, uniform } from './gl';
 import type { Layout } from './layout';
-import { SOFT_FS, SOFT_VS } from './shaders/fog.glsl';
+import { SOFT_FS, SOFT_VS } from './shaders/stage.glsl';
 
 /**
- * The full-resolution stage: passes that `present` runs after it has drawn the upscaled pixel layer
- * and before the UI layer. They draw into the canvas at device resolution, clipped to the view.
- * Fog, moonbeams, rain, glow and the lightning flash are passes now; the light composite and
- * post-processing plug in here later.
+ * The full-resolution stage. `present` composes the frame in device pixels into a canvas-sized scene
+ * framebuffer, in this order:
+ *
+ *   1. the background layer (sky, parallax), upscaled with NEAREST
+ *   2. `behind` passes: fog and moonbeams (aerial perspective: they lie between the background and the playfield)
+ *   3. the playfield layer (tiles, sprites, crisp particles), upscaled with NEAREST over it
+ *   4. `front` passes: a thin foreground mist, rain, glow, the lightning flash
+ *
+ * Then it copies the scene to the canvas and draws the UI layer on top, so post-processing (Task 29)
+ * can read the composed scene without the HUD, by replacing the copy step.
+ *
+ * ## The pass contract
+ *
+ * On entry to `draw(frame)`:
+ * - the bound framebuffer is `frame.target` (the scene) and the viewport is the whole target,
+ *   `0, 0, canvasW, canvasH`
+ * - the scissor test is on, with the box on the view (`frame.layout`)
+ * - blending is off, with the FUNC_ADD equation
+ * - the active texture unit is TEXTURE0; no vertex array is bound
+ *
+ * A pass may change freely: its program, vertex arrays, buffers, uniforms, the textures bound to any
+ * unit, and blending (enable, function, equation): `present` turns blending off and resets the
+ * equation after every pass, so a pass never relies on another pass's blending.
+ *
+ * A pass that draws elsewhere (its own framebuffer, say a light buffer at half resolution) must,
+ * before it returns: bind `frame.target` again, restore the viewport to the whole target, turn the
+ * scissor test back on with the box on the view, and leave TEXTURE0 the active unit.
+ *
+ * A pass must never sample `frame.scene` while drawing into it (it is the bound target in both pass
+ * lists: a feedback loop). The layer textures may be sampled at any time.
  */
 
 /** What a pass knows about the frame it draws into. Device pixels, y down from the canvas top. */
@@ -21,11 +47,65 @@ export interface ScreenFrame {
   originY: number;
   /** Layer pixels per world pixel. */
   density: 1 | 2;
+  /** The framebuffer the pass draws into: the scene. */
+  target: WebGLFramebuffer;
+  /**
+   * The pixel layers of this frame, `layerW` x `layerH` (the grid plus one), RGBA8, NEAREST, texture
+   * row 0 the top row. The background is opaque; the playfield is premultiplied and transparent
+   * where nothing was drawn.
+   */
+  background: WebGLTexture;
+  playfield: WebGLTexture;
+  layerW: number;
+  layerH: number;
+  /** The composed scene, `canvasW` x `canvasH`, RGBA8, NEAREST, GL orientation (row 0 the bottom row). */
+  scene: WebGLTexture;
 }
 
 export interface ScreenPass {
-  /** Draws into the bound canvas framebuffer. Sets its own program, buffers and blending. */
+  /** Draws into `frame.target` following the pass contract above. */
   draw(frame: ScreenFrame): void;
+}
+
+/** The passes of one frame, by where they go in the composition. */
+export interface ScreenStage {
+  /** Between the background and the playfield. */
+  behind?: readonly ScreenPass[];
+  /** Over the playfield, under the UI. */
+  front?: readonly ScreenPass[];
+}
+
+/** Sets a `RECT_VS` program's rectangle (device pixels) and target size. */
+export function setRect(
+  gl: WebGL2RenderingContext,
+  rect: WebGLUniformLocation,
+  canvas: WebGLUniformLocation,
+  f: ScreenFrame,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+): void {
+  gl.uniform4f(rect, left, top, right, bottom);
+  gl.uniform2f(canvas, f.canvasW, f.canvasH);
+}
+
+/** The view rectangle on the canvas (device pixels) intersected with `left, top, right, bottom`; null when empty. */
+export function clipToView(
+  f: ScreenFrame,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+): { left: number; top: number; right: number; bottom: number } | null {
+  const l = f.layout;
+  const r = {
+    left: Math.max(left, l.offX),
+    top: Math.max(top, l.offY),
+    right: Math.min(right, l.offX + l.viewW),
+    bottom: Math.min(bottom, l.offY + l.viewH),
+  };
+  return r.right > r.left && r.bottom > r.top ? r : null;
 }
 
 /** World pixels to device pixels for one frame. */

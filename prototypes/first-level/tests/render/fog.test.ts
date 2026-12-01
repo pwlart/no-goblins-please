@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { FOG_QUALITY, FOG_TINTS, fogTint, mistAmount } from '../../src/render/fog';
+import { floorLine, FOG_QUALITY, FOG_TINTS, fogTint, mistAmount } from '../../src/render/fog';
 import { parseQuality } from '../../src/render/quality';
 import { parseLevel } from '../../src/sim/level';
 
+const ZONES = ['gate', 'cloister', 'shrine', 'cliff', 'bridge', 'arena'];
 const LEVEL = parseLevel(
   ['name: zones', 'zones: gate:0, cloister:40, shrine:80, cliff:100, bridge:140, arena:180', '---', '#P'.padEnd(220, '.'), '#'.repeat(220)].join(
     '\n',
@@ -28,18 +29,59 @@ describe('fog', () => {
     expect(across[2]).toBeCloseTo(6 / 13);
   });
 
-  it('is cold blue-grey in the monastery and slate-teal in the storm', () => {
-    expect(fogTint(0)).toBe(FOG_TINTS.monastery);
-    expect(fogTint(1)).toBe(FOG_TINTS.storm);
-    const mid = fogTint(0.5);
-    expect(mid).not.toBe(FOG_TINTS.monastery);
-    expect(mid).not.toBe(FOG_TINTS.storm);
+  it('has its own colour in every zone', () => {
+    expect(new Set(ZONES.map((z) => FOG_TINTS[z])).size).toBe(ZONES.length);
+    // Deep inside each zone the fog has exactly that zone's colour.
+    const inside: Record<string, number> = { gate: 20, cloister: 60, shrine: 90, cliff: 120, bridge: 160, arena: 200 };
+    for (const z of ZONES) expect(fogTint(LEVEL, at(inside[z]), 320), z).toBe(FOG_TINTS[z]);
   });
 
-  it('scales its layers with the quality', () => {
-    expect(FOG_QUALITY.high.layers).toBe(3);
-    expect(FOG_QUALITY.standard.layers).toBe(2);
-    expect(FOG_QUALITY.low.layers).toBe(1);
+  it('crossfades its colour across a zone border, channel by channel', () => {
+    const tints = [130, 136, 140, 144, 150].map((tx) => fogTint(LEVEL, at(tx), 320));
+    expect(tints[0]).toBe(FOG_TINTS.cliff);
+    expect(tints[4]).toBe(FOG_TINTS.bridge);
+    for (const shift of [16, 8, 0]) {
+      const ch = tints.map((t) => (t >> shift) & 0xff);
+      const rising = ch[4] >= ch[0];
+      for (let i = 1; i < ch.length; i++) {
+        if (rising) expect(ch[i]).toBeGreaterThanOrEqual(ch[i - 1]);
+        else expect(ch[i]).toBeLessThanOrEqual(ch[i - 1]);
+      }
+    }
+    expect(tints[2]).not.toBe(FOG_TINTS.cliff);
+    expect(tints[2]).not.toBe(FOG_TINTS.bridge);
+  });
+
+  it('uses the gate colour, the default zone, without zones or for an unknown zone', () => {
+    const plain = parseLevel(['name: plain', '---', '#P......', '########'].join('\n'));
+    expect(fogTint(plain, 0, 320)).toBe(FOG_TINTS.gate);
+    const odd = parseLevel(['name: odd', 'zones: crypt:0', '---', '#P......', '########'].join('\n'));
+    expect(fogTint(odd, 0, 320)).toBe(FOG_TINTS.gate);
+  });
+
+  it('hangs on the most common top of the ground, not the bottom of the map or the view', () => {
+    // Three rows of ground, a pit, a wall and a raised block: the floor line is the top of the ground.
+    const level = parseLevel(
+      [
+        'name: floor',
+        '---',
+        '#............#',
+        '#............#',
+        '#.......##...#',
+        '#P......##...#',
+        '#####..#######',
+        '#####..#######',
+        '#####..#######',
+      ].join('\n'),
+    );
+    expect(floorLine(level)).toBe(4 * 16);
+    expect(floorLine(LEVEL)).toBe(1 * 16);
+  });
+
+  it('keeps two layers on Low with cheaper noise, three on High', () => {
+    expect(FOG_QUALITY.high).toEqual({ layers: 3, octaves: 3 });
+    expect(FOG_QUALITY.standard).toEqual({ layers: 2, octaves: 2 });
+    expect(FOG_QUALITY.low).toEqual({ layers: 2, octaves: 1 });
   });
 });
 

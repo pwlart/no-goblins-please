@@ -1,26 +1,27 @@
 import { computeLayout, type Layout } from './layout';
-import type { ScreenPass } from './screen';
+import type { ScreenFrame, ScreenPass, ScreenStage } from './screen';
+import { COPY_FS, FULL_VS, LAYER_FS, LAYER_VS } from './shaders/stage.glsl';
 
 /**
  * WebGL2 renderer with two resolutions:
  *
- *   pixel layer   an RGBA8 framebuffer at art resolution, (grid.w + 1) x (grid.h + 1).
- *                 The extra column and row cover the gap when `present` shifts the
- *                 layer by the fractional camera position.
- *   present       draws the layer to the canvas, scaled by a whole factor with NEAREST
- *                 sampling, clipped to the centred view on a #05060c frame.
+ *   pixel layers  RGBA8 framebuffers at art resolution, (grid.w + 1) x (grid.h + 1). The extra
+ *                 column and row cover the gap when `present` shifts a layer by the fractional
+ *                 camera position. There are three:
+ *                   background  sky and parallax, opaque
+ *                   playfield   tiles, sprites and crisp particles, transparent elsewhere
+ *                   UI          HUD and texts, transparent elsewhere, never shifted
+ *   present       composes the frame at device resolution into a canvas-sized scene framebuffer:
+ *                 the background scaled by a whole factor with NEAREST sampling, the `behind`
+ *                 passes (fog, moonbeams), the playfield the same way, the `front` passes (mist,
+ *                 rain, glow, flash), all clipped to the centred view on a #05060c frame. Then it
+ *                 copies the scene to the canvas and puts the UI layer on top, so light and
+ *                 post-processing never touch it. See `screen.ts` for the passes and their contract.
  *
- * A second layer of the same size, the UI layer, holds the HUD and texts. It starts transparent
- * every frame and `present` composites it last, unshifted, so light and post-processing never
- * touch it.
- *
- * Between the two, `present` runs an ordered list of full-resolution passes (fog, weather, glow;
- * later light and post-processing) that draw straight into the canvas over the upscaled world, at
- * device resolution, clipped to the view (see `screen.ts`).
- *
- * A frame: `beginPixels()`, any number of `rect(...)` / `sprite(...)`, `endPixels()`, optionally
- * `beginUi()`, more `rect` / `sprite` calls, `endUi()`, then `present(fracX, fracY, passes)`. `rect`
- * and `sprite` draw into the layer that was begun last.
+ * A frame: `beginBackground()`, any number of `rect(...)` / `sprite(...)`, `endBackground()`, then
+ * `beginPixels()`, more calls, `endPixels()`, optionally `beginUi()`, more calls, `endUi()`, then
+ * `present(fracX, fracY, stage)`. `rect` and `sprite` draw into the layer that was begun last. A
+ * frame without `beginBackground` has a black background.
  */
 
 /** A texture on the GPU. Sheet pixel (0, 0) is the top left of the image. */
@@ -41,7 +42,14 @@ export interface Renderer {
   view: { w: number; h: number };
   /** Sets the canvas backing size to `round(css * dpr)` and recomputes the layout. */
   resize(cssW: number, cssH: number, dpr: number): void;
-  /** Starts drawing into the pixel layer and clears it to opaque black. */
+  /** Starts drawing into the background layer (sky, parallax) and clears it to opaque black. */
+  beginBackground(): void;
+  /** Draws the queued background rectangles and sprites. */
+  endBackground(): void;
+  /**
+   * Starts drawing into the playfield layer (tiles, sprites, particles) and clears it to transparent.
+   * When the frame has no background yet, the background becomes opaque black.
+   */
   beginPixels(): void;
   /**
    * Queues a solid rectangle in pixel-layer pixels, origin at the top left, y down.
@@ -77,18 +85,19 @@ export interface Renderer {
   /** Draws the queued UI rectangles and sprites. */
   endUi(): void;
   /**
-   * Draws the pixel layer to the canvas, shifted left and up by `frac * scale` device
-   * pixels (rounded to whole device pixels). `fracX` and `fracY` are the fractional
-   * camera position in art pixels, in [0, 1). Then `passes` draw in order over the world, at full
-   * resolution and clipped to the view. The UI layer, if drawn this frame, goes on top of everything
+   * Composes the frame (see the top of this file) and shows it. The background and the playfield are
+   * shifted left and up by `frac * scale` device pixels (rounded to whole device pixels); `fracX` and
+   * `fracY` are the fractional camera position in art pixels, in [0, 1). The stage's passes draw at
+   * full resolution, clipped to the view. The UI layer, if drawn this frame, goes on top of everything
    * without the shift.
    */
-  present(fracX: number, fracY: number, passes?: readonly ScreenPass[]): void;
+  present(fracX: number, fracY: number, stage?: ScreenStage): void;
   /**
-   * The pixel layer as RGBA bytes, (grid.w + 1) x (grid.h + 1) pixels, rows from the TOP
-   * down: pixel (x, y) starts at index ((y * (grid.w + 1)) + x) * 4, with y = 0 the top row
-   * as drawn by `rect`. (The layer texture is stored top row first, so GL's bottom-up
-   * `readPixels` order already is top-down image order.)
+   * The world as drawn this frame, the playfield over the background, as RGBA bytes,
+   * (grid.w + 1) x (grid.h + 1) pixels, rows from the TOP down: pixel (x, y) starts at index
+   * ((y * (grid.w + 1)) + x) * 4, with y = 0 the top row as drawn by `rect`. (The layers are stored
+   * top row first, so GL's bottom-up `readPixels` order already is top-down image order.) No
+   * full-resolution pass is in it.
    */
   readPixels(): Uint8Array;
   /**
@@ -111,25 +120,44 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
   if (!gl) throw new Error('WebGL2 is not available');
 
   const density: 1 | 2 = grid.w >= 640 ? 2 : 1;
-  const layer = createPixelLayer(gl, grid.w + 1, grid.h + 1);
+  const background = createPixelLayer(gl, grid.w + 1, grid.h + 1);
+  const playfield = createPixelLayer(gl, grid.w + 1, grid.h + 1);
   const uiLayer = createPixelLayer(gl, grid.w + 1, grid.h + 1);
+  // The world for `readPixels`: the playfield over the background, made on demand.
+  let world: PixelLayer | null = null;
+  // The composed scene, canvas-sized, made (again) when the canvas size changes.
+  let scene: PixelLayer | null = null;
   const quads = new QuadBatch(gl);
   const sprites = new SpriteBatch(gl);
   // Which batch holds the newest draw call: a call to the other one flushes first, so the
   // draw order is the call order.
   let last: 'quads' | 'sprites' | null = null;
+  // Per frame: the first `begin*` after a `present` starts a new frame.
+  let frameDone = true;
+  let backgroundDrawn = false;
   let uiDrawn = false;
   const flush = (): void => {
     quads.flush();
     sprites.flush();
     last = null;
   };
-  const begin = (target: PixelLayer, alpha: number): void => {
+  const startFrame = (): void => {
+    if (!frameDone) return;
+    frameDone = false;
+    backgroundDrawn = false;
+    uiDrawn = false;
+  };
+  const clear = (target: PixelLayer, alpha: number): void => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
     gl.viewport(0, 0, target.w, target.h);
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, alpha);
     gl.clear(gl.COLOR_BUFFER_BIT);
+  };
+  const begin = (target: PixelLayer, alpha: number): void => {
+    clear(target, alpha);
+    // Straight-alpha sources over a premultiplied target: over a transparent clear the layer stays
+    // premultiplied, over an opaque one it stays opaque.
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     quads.begin(target.w, target.h);
@@ -166,9 +194,21 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
       layout = computeLayout(w, h, grid.w, grid.h);
     },
 
+    beginBackground() {
+      startFrame();
+      backgroundDrawn = true;
+      begin(background, 1);
+    },
+
+    endBackground: end,
+
     beginPixels() {
-      uiDrawn = false;
-      begin(layer, 1);
+      startFrame();
+      if (!backgroundDrawn) {
+        clear(background, 1);
+        backgroundDrawn = true;
+      }
+      begin(playfield, 0);
     },
 
     rect(x, y, w, h, rgba) {
@@ -201,17 +241,30 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
     },
 
     beginUi() {
+      startFrame();
       uiDrawn = true;
       begin(uiLayer, 0);
     },
 
     endUi: end,
 
-    present(fracX, fracY, passes = []) {
-      presentPass.draw(layer, uiDrawn ? uiLayer : null, layout, canvas.width, canvas.height, fracX, fracY, density, passes);
+    present(fracX, fracY, stage = {}) {
+      const sceneW = Math.max(1, canvas.width);
+      const sceneH = Math.max(1, canvas.height);
+      if (!scene || scene.w !== sceneW || scene.h !== sceneH) {
+        if (scene) deletePixelLayer(gl, scene);
+        scene = createPixelLayer(gl, sceneW, sceneH);
+      }
+      const layers = { background, playfield, ui: uiDrawn ? uiLayer : null, scene };
+      presentPass.draw(layers, layout, canvas.width, canvas.height, fracX, fracY, density, stage);
+      frameDone = true;
     },
 
-    readPixels: () => read(layer),
+    readPixels() {
+      world ??= createPixelLayer(gl, background.w, background.h);
+      presentPass.compose(world, background, playfield);
+      return read(world);
+    },
     readUiPixels: () => read(uiLayer),
   };
 }
@@ -258,12 +311,18 @@ export function uniform(gl: WebGL2RenderingContext, program: WebGLProgram, name:
 // ---------------------------------------------------------------------------
 // Pixel layer
 
+/** An RGBA8 texture with its framebuffer: a pixel layer, the composed scene or the world readback. */
 interface PixelLayer {
-  /** RGBA8, NEAREST, row 0 is the TOP row of the image. */
+  /** RGBA8, NEAREST. A pixel layer stores the TOP row of the image as row 0; the scene is in GL orientation. */
   tex: WebGLTexture;
   fbo: WebGLFramebuffer;
   w: number;
   h: number;
+}
+
+function deletePixelLayer(gl: WebGL2RenderingContext, layer: PixelLayer): void {
+  gl.deleteFramebuffer(layer.fbo);
+  gl.deleteTexture(layer.tex);
 }
 
 function createPixelLayer(gl: WebGL2RenderingContext, w: number, h: number): PixelLayer {
@@ -555,60 +614,53 @@ class SpriteBatch {
 // ---------------------------------------------------------------------------
 // Present pass
 
-const PRESENT_VS = `#version 300 es
-// left, top, right, bottom in clip space
-uniform vec4 u_rect;
-out vec2 v_uv;
-void main() {
-  // Triangle strip: top left, top right, bottom left, bottom right.
-  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  v_uv = corner;
-  gl_Position = vec4(mix(u_rect.xy, u_rect.zw, corner), 0.0, 1.0);
-}`;
-
-const PRESENT_FS = `#version 300 es
-precision highp float;
-uniform sampler2D u_layer;
-in vec2 v_uv;
-out vec4 o_color;
-void main() {
-  o_color = texture(u_layer, v_uv);
-}`;
+interface FrameLayers {
+  background: PixelLayer;
+  playfield: PixelLayer;
+  ui: PixelLayer | null;
+  scene: PixelLayer;
+}
 
 /**
- * Draws the pixel layer to the canvas at the layout's whole-number scale, then the full-resolution
- * passes, then the UI layer.
+ * Composes the frame into the scene framebuffer (background, `behind` passes, playfield, `front`
+ * passes), copies it to the canvas and draws the UI layer on top (see the top of this file).
  */
 class PresentPass {
-  private readonly program: WebGLProgram;
+  private readonly layerProgram: WebGLProgram;
   private readonly uRect: WebGLUniformLocation;
   private readonly uLayer: WebGLUniformLocation;
+  private readonly copyProgram: WebGLProgram;
+  private readonly uScene: WebGLUniformLocation;
   /** Empty: the vertices come from gl_VertexID. */
   private readonly vao: WebGLVertexArrayObject;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
-    this.program = createProgram(gl, PRESENT_VS, PRESENT_FS);
-    this.uRect = uniform(gl, this.program, 'u_rect');
-    this.uLayer = uniform(gl, this.program, 'u_layer');
+    this.layerProgram = createProgram(gl, LAYER_VS, LAYER_FS);
+    this.uRect = uniform(gl, this.layerProgram, 'u_rect');
+    this.uLayer = uniform(gl, this.layerProgram, 'u_layer');
+    this.copyProgram = createProgram(gl, FULL_VS, COPY_FS);
+    this.uScene = uniform(gl, this.copyProgram, 'u_scene');
     this.vao = gl.createVertexArray();
   }
 
   draw(
-    layer: PixelLayer,
-    ui: PixelLayer | null,
+    layers: FrameLayers,
     l: Layout,
     canvasW: number,
     canvasH: number,
     fracX: number,
     fracY: number,
     density: 1 | 2,
-    passes: readonly ScreenPass[],
+    stage: ScreenStage,
   ): void {
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const scene = layers.scene;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fbo);
     gl.viewport(0, 0, canvasW, canvasH);
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.activeTexture(gl.TEXTURE0);
     gl.clearColor(FRAME[0], FRAME[1], FRAME[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
@@ -617,49 +669,115 @@ class PresentPass {
     const y0 = Math.max(0, l.offY);
     const x1 = Math.min(canvasW, l.offX + l.viewW);
     const y1 = Math.min(canvasH, l.offY + l.viewH);
-    if (x1 <= x0 || y1 <= y0) return;
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(x0, canvasH - y1, x1 - x0, y1 - y0);
-
-    // Whole device pixels, so every art pixel covers exactly scale x scale device pixels.
-    gl.useProgram(this.program);
-    gl.bindVertexArray(this.vao);
-    const left = l.offX - Math.round(fracX * l.scale);
-    const top = l.offY - Math.round(fracY * l.scale);
-    this.drawLayer(layer, l, canvasW, canvasH, left, top);
-    if (passes.length > 0) {
-      const frame = { gl, canvasW, canvasH, layout: l, originX: left, originY: top, density };
-      // Each pass sets its own program, buffers and blending; the scissor stays on the view.
-      for (const pass of passes) pass.draw(frame);
-      gl.disable(gl.BLEND);
-      gl.useProgram(this.program);
-      gl.bindVertexArray(this.vao);
-    }
-    if (ui) {
-      // The UI layer stays fixed to the view. Its colours are premultiplied, so it lies over the world.
+    const visible = x1 > x0 && y1 > y0;
+    if (visible) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(x0, canvasH - y1, x1 - x0, y1 - y0);
+      // Whole device pixels, so every art pixel covers exactly scale x scale device pixels.
+      const left = l.offX - Math.round(fracX * l.scale);
+      const top = l.offY - Math.round(fracY * l.scale);
+      const frame: ScreenFrame = {
+        gl,
+        canvasW,
+        canvasH,
+        layout: l,
+        originX: left,
+        originY: top,
+        density,
+        target: scene.fbo,
+        background: layers.background.tex,
+        playfield: layers.playfield.tex,
+        layerW: layers.background.w,
+        layerH: layers.background.h,
+        scene: scene.tex,
+      };
+      this.drawLayer(layers.background, toClip(left, top, layers.background, l.scale, canvasW, canvasH));
+      this.runPasses(stage.behind, frame);
+      // The playfield is premultiplied: it lies over the background and the fog where it has art.
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      this.drawLayer(ui, l, canvasW, canvasH, l.offX, l.offY);
+      this.drawLayer(layers.playfield, toClip(left, top, layers.playfield, l.scale, canvasW, canvasH));
+      gl.disable(gl.BLEND);
+      this.runPasses(stage.front, frame);
+    }
+
+    // The scene to the canvas, pixel for pixel. Post-processing replaces this step.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvasW, canvasH);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.useProgram(this.copyProgram);
+    gl.bindVertexArray(this.vao);
+    gl.bindTexture(gl.TEXTURE_2D, scene.tex);
+    gl.uniform1i(this.uScene, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    if (layers.ui && visible) {
+      // The UI layer stays fixed to the view. Its colours are premultiplied, so it lies over the world.
+      gl.enable(gl.SCISSOR_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.drawLayer(layers.ui, toClip(l.offX, l.offY, layers.ui, l.scale, canvasW, canvasH));
       gl.disable(gl.BLEND);
     }
+    gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindVertexArray(null);
     gl.disable(gl.SCISSOR_TEST);
   }
 
-  private drawLayer(layer: PixelLayer, l: Layout, canvasW: number, canvasH: number, left: number, top: number): void {
+  /** The playfield over the background into `out`, a layer of the same size (for `readPixels`). */
+  compose(out: PixelLayer, background: PixelLayer, playfield: PixelLayer): void {
     const gl = this.gl;
-    const right = left + layer.w * l.scale;
-    const bottom = top + layer.h * l.scale;
-    gl.uniform4f(
-      this.uRect,
-      (left / canvasW) * 2 - 1,
-      1 - (top / canvasH) * 2,
-      (right / canvasW) * 2 - 1,
-      1 - (bottom / canvasH) * 2,
-    );
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out.fbo);
+    gl.viewport(0, 0, out.w, out.h);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
     gl.activeTexture(gl.TEXTURE0);
+    // Layer row 0 to framebuffer row 0: both are stored top row first.
+    const same = [-1, -1, 1, 1] as const;
+    this.drawLayer(background, same);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.drawLayer(playfield, same);
+    gl.disable(gl.BLEND);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** Runs passes under the contract in `screen.ts`: blending is reset after each. */
+  private runPasses(passes: readonly ScreenPass[] | undefined, frame: ScreenFrame): void {
+    if (!passes) return;
+    const gl = this.gl;
+    for (const pass of passes) {
+      pass.draw(frame);
+      gl.disable(gl.BLEND);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.bindVertexArray(null);
+    }
+  }
+
+  /** Draws a layer as a quad at `rect` (left, top, right, bottom in clip space). */
+  private drawLayer(layer: PixelLayer, rect: readonly [number, number, number, number]): void {
+    const gl = this.gl;
+    gl.useProgram(this.layerProgram);
+    gl.bindVertexArray(this.vao);
+    gl.uniform4f(this.uRect, rect[0], rect[1], rect[2], rect[3]);
     gl.bindTexture(gl.TEXTURE_2D, layer.tex);
     gl.uniform1i(this.uLayer, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
+}
+
+/** The clip-space rectangle of a layer whose top-left corner is at device pixel (`left`, `top`). */
+function toClip(
+  left: number,
+  top: number,
+  layer: PixelLayer,
+  scale: number,
+  canvasW: number,
+  canvasH: number,
+): [number, number, number, number] {
+  const right = left + layer.w * scale;
+  const bottom = top + layer.h * scale;
+  return [(left / canvasW) * 2 - 1, 1 - (top / canvasH) * 2, (right / canvasW) * 2 - 1, 1 - (bottom / canvasH) * 2];
 }

@@ -91,12 +91,15 @@ function start(r: Renderer, assets: Assets): void {
 
   let prevCam = initialCamera(world, r.view.w, r.view.h);
   let cam = prevCam;
+  // Whether the world stepped in the latest tick; otherwise frames show it still (see `FrameTime`).
+  let stepped = false;
   const loop = new FixedLoop(() => {
     const input = keysToActions(keyboard.down) | readPad();
     const pressed = input & ~prevInput;
     prevInput = input;
 
-    if (screen === 'play') {
+    stepped = screen === 'play';
+    if (stepped) {
       step(world, input);
       heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, assets.sheets['hero-armour']?.meta);
       updateEntityAnim(entities, world, entityMeta);
@@ -133,15 +136,16 @@ function start(r: Renderer, assets: Assets): void {
     last = now;
     frameCount++;
     // Draw between the previous and the current tick's camera. The whole part goes to
-    // the pixel layer, the fraction shifts the layer when it is presented.
-    const x = prevCam.x + (cam.x - prevCam.x) * loop.alpha;
-    const y = prevCam.y + (cam.y - prevCam.y) * loop.alpha;
+    // the pixel layer, the fraction shifts the layer when it is presented. While the world
+    // stands still (pause, game over, ending, title) the frame shows its current tick: no
+    // interpolation jitter, and a lightning flash or the armour's flash does not hang on screen.
+    const time = stepped ? { alpha: loop.alpha, still: false } : { alpha: 1, still: true };
+    const x = prevCam.x + (cam.x - prevCam.x) * time.alpha;
+    const y = prevCam.y + (cam.y - prevCam.y) * time.alpha;
     const { ix, iy, fx, fy } = layerCamera(x, y, r.density);
-    r.beginPixels();
-    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere });
-    r.endPixels();
+    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time });
     drawUi(scaledView(r), world, screen, frameCount);
-    r.present(fx, fy, greybox ? [] : atmosphereFx.passes(world, atmosphere, ix, iy, loop.alpha));
+    r.present(fx, fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, time));
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

@@ -1,5 +1,5 @@
 import type { Assets } from './assets';
-import { fogTint, FogPass, mistAmount, MoonbeamPass } from './fog';
+import { floorLine, fogTint, FogPass, mistAmount, MoonbeamPass, type FogParams } from './fog';
 import type { Renderer } from './gl';
 import { isStormZone, zoneBlend, zoneInView } from './parallax';
 import {
@@ -19,7 +19,7 @@ import {
   type Particles,
 } from './particles';
 import type { Quality } from './quality';
-import { SoftQuads, worldView, type ScreenPass } from './screen';
+import { SoftQuads, worldView, type ScreenPass, type ScreenStage } from './screen';
 import {
   createLightning,
   drawRain,
@@ -39,7 +39,7 @@ import type { World } from '../sim/world';
 /**
  * The render-side atmosphere: effect particles and the lightning schedule, updated once per
  * simulation tick from that tick's events and reset with a new world; and the full-resolution passes
- * (fog, moonbeams, rain, glow, lightning flash) that draw it every frame.
+ * (fog, moonbeams, mist, rain, glow, lightning flash) that draw it every frame.
  */
 
 export interface AtmosphereOptions {
@@ -57,18 +57,32 @@ interface SeenEnemy {
 }
 
 export interface Atmosphere {
-  readonly quality: Quality;
+  /**
+   * The render quality. It may change at any time (the automatic step-down): the next tick's
+   * splashes and the next frame's passes use the new one.
+   */
+  quality: Quality;
   readonly rain: boolean;
   particles: Particles;
   lightning: Lightning;
   /** The enemies after the previous tick: an `enemyDie` event names no kind, the enemy that vanished does. */
   enemies: SeenEnemy[];
+  /** Tick of the latest `armourBreak`, null before one: the hero's body flashes after it. */
+  armourTick: number | null;
   /** Tick of the last update; a smaller world tick means the world was replaced. */
   tick: number;
 }
 
 export function createAtmosphere(opts: AtmosphereOptions): Atmosphere {
-  return { quality: opts.quality, rain: opts.rain, particles: createParticles(), lightning: createLightning(), enemies: [], tick: 0 };
+  return {
+    quality: opts.quality,
+    rain: opts.rain,
+    particles: createParticles(),
+    lightning: createLightning(),
+    enemies: [],
+    armourTick: null,
+    tick: 0,
+  };
 }
 
 /** Forgets everything, for a new world. */
@@ -76,6 +90,7 @@ export function resetAtmosphere(a: Atmosphere): void {
   clearParticles(a.particles);
   a.lightning = createLightning();
   a.enemies = [];
+  a.armourTick = null;
   a.tick = 0;
 }
 
@@ -105,6 +120,7 @@ export function updateAtmosphere(a: Atmosphere, world: World, camX: number, camY
         break;
       case 'armourBreak':
         armourBurst(ps, rng, x, y);
+        a.armourTick = world.tick;
         break;
       case 'spearStick':
         spearSparks(ps, rng, x, y, spearDir(world, ev));
@@ -173,9 +189,53 @@ function vanishedKind(a: Atmosphere, world: World, ev: SimEvent, used: Set<numbe
   return best.kind;
 }
 
-/** The lightning level at the world's tick, 0 to 1 (see `lightningLevel`). */
-export function atmosphereLightning(a: Atmosphere, tick: number): number {
-  return lightningLevel(a.lightning, tick);
+/** Ticks the hero's body flashes white after the armour breaks. */
+export const HERO_FLASH_TICKS = 4;
+
+/**
+ * The moment a frame shows. `alpha` is the drawn moment between the previous (0) and the current (1)
+ * tick, as for the camera; the lab draws the current tick (1). `still` is true when the world did not
+ * step (pause, game over, ending, title): the frame then shows the current tick without any of the
+ * short-lived light of a strike or the armour's flash, which would otherwise hang on screen.
+ */
+export interface FrameTime {
+  alpha: number;
+  still: boolean;
+}
+
+/** The current tick, as the lab draws it. */
+export const LIVE_TICK: FrameTime = { alpha: 1, still: false };
+
+/** What the passes of a frame draw. */
+export interface StagePlan {
+  /** The drawn moment in ticks, fractional: `tick - 1 + alpha`. */
+  time: number;
+  /** Lightning level (0 to 1) and the white flash (0 to 1); both 0 on a still frame. */
+  lightning: number;
+  flash: number;
+  moonbeams: boolean;
+  rain: boolean;
+}
+
+/** The plan of a frame at the world's `tick`. Reads the atmosphere's quality every time, so it can change at any time. */
+export function stagePlan(a: Atmosphere, tick: number, t: FrameTime = LIVE_TICK): StagePlan {
+  return {
+    time: tick - 1 + t.alpha,
+    lightning: t.still ? 0 : lightningLevel(a.lightning, tick),
+    flash: t.still ? 0 : lightningFlash(a.lightning, tick),
+    moonbeams: a.quality === 'high',
+    rain: a.rain,
+  };
+}
+
+/** The lightning level at the world's tick, 0 to 1 (see `lightningLevel`); 0 on a still frame. */
+export function atmosphereLightning(a: Atmosphere, tick: number, t: FrameTime = LIVE_TICK): number {
+  return stagePlan(a, tick, t).lightning;
+}
+
+/** Whether the hero's body is drawn flashing white: for a few ticks after the armour broke. Never on a still frame. */
+export function heroFlash(a: Atmosphere, tick: number, t: FrameTime = LIVE_TICK): boolean {
+  return !t.still && a.armourTick !== null && tick - a.armourTick < HERO_FLASH_TICKS;
 }
 
 /** The flash's white at its peak and the light added over the afterglow (until the light pass raises the ambient). */
@@ -185,11 +245,11 @@ const FLASH_RGB = 0xdce6ff;
 
 export interface AtmosphereFx {
   /**
-   * The full-resolution passes of a frame, in order: fog, moonbeams (High only), rain, glow, lightning
-   * flash. `layerX`, `layerY` is the camera in whole layer pixels as given to `drawWorld`; `alpha`
-   * the fraction of the tick that has passed (smooth rain and fog drift between ticks).
+   * The full-resolution passes of a frame. Behind the playfield: fog and moonbeams (High only). In
+   * front of it: the thin ground mist, rain, glow and the lightning flash. `layerX`, `layerY` is the
+   * camera in whole layer pixels as given to `drawWorld`; `t` the moment the frame shows.
    */
-  passes(world: World, a: Atmosphere, layerX: number, layerY: number, alpha?: number): ScreenPass[];
+  stage(world: World, a: Atmosphere, layerX: number, layerY: number, t?: FrameTime): ScreenStage;
 }
 
 /** Creates the GPU side of the atmosphere for a renderer. */
@@ -199,54 +259,47 @@ export function createAtmosphereFx(r: Renderer, assets: Assets): AtmosphereFx {
   const quads = new SoftQuads(r.gl);
   const drops: Drop[] = [];
   return {
-    passes(world, a, layerX, layerY, alpha = 0) {
-      const tick = world.tick;
-      const time = tick + alpha;
+    stage(world, a, layerX, layerY, t = LIVE_TICK) {
+      const plan = stagePlan(a, world.tick, t);
       const camX = layerX / r.density;
       const camY = layerY / r.density;
       const storm = zoneBlend(world.level, camX, r.view.w);
-      const lightning = lightningLevel(a.lightning, tick);
-      const flash = lightningFlash(a.lightning, tick);
-      const passes: ScreenPass[] = [
-        {
+      const fogParams: FogParams = {
+        tint: fogTint(world.level, camX, r.view.w),
+        mist: mistAmount(world.level, camX, r.view.w),
+        floor: floorLine(world.level),
+        flash: plan.lightning,
+        time: plan.time,
+        quality: a.quality,
+      };
+      const behind: ScreenPass[] = [{ draw: (f) => fog.drawBehind(f, worldView(f, layerX, layerY), fogParams) }];
+      if (plan.moonbeams) {
+        behind.push({
           draw: (f) =>
-            fog.draw(f, worldView(f, layerX, layerY), {
-              tint: fogTint(storm),
-              mist: mistAmount(world.level, camX, r.view.w),
-              flash: lightning,
-              time,
-              quality: a.quality,
-              viewW: r.view.w,
-              viewH: r.view.h,
-            }),
-        },
-      ];
-      if (a.quality === 'high') {
-        passes.push({
-          draw: (f) =>
-            beams.draw(f, { mid: assets.sheets['bg/monastery-mid'], camX, camY, mapH: world.map.h, viewH: r.view.h, share: 1 - storm }),
+            beams.draw(f, { mid: assets.sheets['bg/monastery-mid'], camX, camY, mapH: world.map.h, viewH: r.view.h, share: 1 - storm, time: plan.time }),
         });
       }
-      if (a.rain) {
-        passes.push({
+      const front: ScreenPass[] = [{ draw: (f) => fog.drawFront(f, worldView(f, layerX, layerY), fogParams) }];
+      if (plan.rain) {
+        front.push({
           draw: (f) => {
             const v = worldView(f, layerX, layerY);
             quads.begin(f);
-            drawRain(quads, rainField(RAIN_DROPS[a.quality], time, v.camX, v.camY, r.view.w, r.view.h, drops), world.level, v, lightning);
+            drawRain(quads, rainField(RAIN_DROPS[a.quality], plan.time, v.camX, v.camY, r.view.w, r.view.h, drops), world.level, v, plan.lightning);
             quads.flush();
           },
         });
       }
-      passes.push({
+      front.push({
         draw: (f) => {
           quads.begin(f);
-          drawGlow(quads, a.particles, worldView(f, layerX, layerY));
+          drawGlow(quads, a.particles, worldView(f, layerX, layerY), t.alpha);
           quads.flush();
         },
       });
-      if (flash > 0 || lightning > 0) {
-        const glow = Math.min(1, flash * FLASH_ALPHA + lightning * AFTERGLOW_ALPHA);
-        passes.push({
+      if (plan.flash > 0 || plan.lightning > 0) {
+        const glow = Math.min(1, plan.flash * FLASH_ALPHA + plan.lightning * AFTERGLOW_ALPHA);
+        front.push({
           draw: (f) => {
             const l = f.layout;
             quads.begin(f);
@@ -255,7 +308,7 @@ export function createAtmosphereFx(r: Renderer, assets: Assets): AtmosphereFx {
           },
         });
       }
-      return passes;
+      return { behind, front };
     },
   };
 }
