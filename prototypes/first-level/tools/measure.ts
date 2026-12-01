@@ -150,11 +150,18 @@ function markdown(rows: Row[], errors: { size: SizeName; quality: Quality; error
   ].join('\n');
 }
 
+// Read the replay before the server starts, so a missing file cannot leave the port bound.
+const replayJson = readFileSync(new URL(`replays/${replayName}.json`, root), 'utf8');
 if (!args.has('no-build')) await build({ root: rootPath, logLevel: 'warn' });
 const server = await preview({ root: rootPath, preview: { port, strictPort: true, open: false }, logLevel: 'warn' });
 
 const launchArgs = gpuMode === 'high' ? ['--force_high_performance_gpu', '--use-angle=d3d11'] : [];
-const replayJson = readFileSync(new URL(`replays/${replayName}.json`, root), 'utf8');
+/** Closes a browser, giving up after 10 s (a hung browser must not keep the tool alive); the timer is cleared either way. */
+const closeWithin = async (b: Browser | undefined): Promise<void> => {
+  let t: NodeJS.Timeout | undefined;
+  await Promise.race([b?.close().catch(() => undefined), new Promise((r) => (t = setTimeout(r, 10_000)))]);
+  clearTimeout(t);
+};
 const rows: Row[] = [];
 const errors: { size: SizeName; quality: Quality; error: string }[] = [];
 const raw: Record<string, RealtimeResult> = {};
@@ -207,12 +214,12 @@ try {
         // The browser may hang or be gone: close it and start a new one for the next combination.
         const dead = browser;
         browser = undefined;
-        await Promise.race([dead?.close().catch(() => undefined), new Promise((r) => setTimeout(r, 10_000))]);
+        await closeWithin(dead);
       }
     }
   }
 } finally {
-  await Promise.race([browser?.close().catch(() => undefined), new Promise((r) => setTimeout(r, 10_000))]);
+  await closeWithin(browser);
   await new Promise((resolve) => server.httpServer.close(resolve));
   const meta = { browser: `Chromium ${version}`, gpuMode, args: launchArgs, from, ticks: full ? 'all' : ticks, warmup, replay: replayName, query, finish };
   if (rows.length || errors.length) {

@@ -453,16 +453,22 @@ describe('automatic quality', () => {
   });
 
   it('does not measure the first AUTO_SETTLE_MS after a scene change or a step down', () => {
+    // 0.5 s of 20 ms intervals, then 16 ms ones. Counted, the slow ones would be over a tenth of the
+    // window (25 of about 180) and step down; skipped, the window is all 16 ms and stays.
     const auto = new AutoQuality();
     auto.enter('gate');
-    expect(feed(auto, 200, AUTO_SETTLE_MS / 1000)).toEqual([]);
-    expect(feed(auto, 6.9, 10)).toEqual([]);
+    expect(feed(auto, 20, AUTO_SETTLE_MS / 1000)).toEqual([]);
+    expect(feed(auto, 16, AUTO_WINDOW_MS / 1000 + 0.2)).toEqual([]);
     expect(auto.quality).toBe('high');
-    // After a step down the same settle applies: 200 ms frames for 0.5 s, then fast ones, stay at Standard.
+    // The control: without a scene change the same series is measured from the first frame on
+    // (the constructor starts with no settle), and steps down.
+    const counted = new AutoQuality();
+    expect([...feed(counted, 20, AUTO_SETTLE_MS / 1000), ...feed(counted, 16, AUTO_WINDOW_MS / 1000)]).toEqual(['standard']);
+    // After a step down the same settle applies.
     const stepped = new AutoQuality();
     expect(feed(stepped, 33.3, AUTO_WINDOW_MS / 1000 + 0.1)).toEqual(['standard']);
-    expect(feed(stepped, 200, AUTO_SETTLE_MS / 1000)).toEqual([]);
-    expect(feed(stepped, 6.9, 10)).toEqual([]);
+    expect(feed(stepped, 20, AUTO_SETTLE_MS / 1000)).toEqual([]);
+    expect(feed(stepped, 16, AUTO_WINDOW_MS / 1000 + 0.2)).toEqual([]);
     expect(stepped.quality).toBe('standard');
   });
 
