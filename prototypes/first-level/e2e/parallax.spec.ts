@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { tilesetColours } from '../src/render/tiles';
 import { openLab } from './helpers';
 
 interface Layer {
@@ -46,11 +47,12 @@ test('the far layer moves slower than the tiles between two camera positions', a
   }
   expect(best).toBe(6);
 
-  // The tiles: the floor gap of the test room (tile columns 17 and 18, x 272 to 303) at row y 170.
-  const SOLID = '58,63,85,255';
+  // The tiles: the floor gap of the test room (tile columns 17 and 18, x 272 to 303) at row y 170,
+  // where the floor's colours (the test room looks like the gate) give way to the background.
+  const tile = new Set(tilesetColours('gate').map((c) => `${c >> 16},${(c >> 8) & 0xff},${c & 0xff},255`));
   const gapStart = (l: Layer): number => {
     const r = row(l, 170);
-    for (let x = 1; x < r.length; x++) if (r[x - 1] === SOLID && r[x] !== SOLID) return x;
+    for (let x = 100; x < r.length; x++) if (tile.has(r[x - 1]) && !tile.has(r[x])) return x;
     return -1;
   };
   const t0 = gapStart(await renderAt(page, 0, 12, 'all'));

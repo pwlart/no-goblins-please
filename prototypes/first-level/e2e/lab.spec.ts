@@ -4,6 +4,7 @@ import { cameraFor, initialCamera, type Camera } from '../src/app/camera';
 import { decodeInputs, Recorder, runReplay } from '../src/replay/replay';
 import { toPx } from '../src/sim/fixed';
 import { A } from '../src/sim/input';
+import { tilesetColours } from '../src/render/tiles';
 import { parseLevel } from '../src/sim/level';
 import { createWorld, hashWorld, step, type World } from '../src/sim/world';
 import { openLab } from './helpers';
@@ -199,7 +200,8 @@ test('the sprite hero is drawn inside its body rectangle with colours from the s
   expect(pixels.data.slice(corner, corner + 3)).not.toEqual([0xc8, 0xcc, 0xd8]);
 });
 
-const SOLID = [0x3a, 0x3f, 0x55, 0xff];
+/** The one-pixel outline of the test room's tiles (it has no zones, so it looks like the gate). */
+const OUTLINE = tilesetColours('gate')[0];
 /** Greybox colours the hero art must not be confused with. */
 const GREYBOX = new Set([0x0b0e1a, 0x3a3f55, 0x6b7394, 0x8a6a3a]);
 
@@ -237,16 +239,25 @@ test('at grid=640 the world area is the same and the art is twice as dense', asy
     await page.close();
     expect([pixels.w, pixels.h]).toEqual([320 * d + 1, 180 * d + 1]);
 
-    const at = (x: number, y: number): number[] => {
+    const outline = (x: number, y: number): boolean => {
       const i = (y * pixels.w + x) * 4;
-      return pixels.data.slice(i, i + 4);
+      return ((pixels.data[i] << 16) | (pixels.data[i + 1] << 8) | pixels.data[i + 2]) === OUTLINE;
     };
-    // The wall at tile column 12, rows 9 and 10 (world x 192, y 144): its top left corner lands at d times the world position.
+    // The wall at tile column 12, rows 9 and 10 (world x 192, y 144): its outline starts at d times
+    // the world position. Edge chips move single rows of the side inwards, and the top corners are
+    // bevelled, so take the leftmost outline pixel over the side and the topmost over the top.
     const wallX = 192 * d - Math.floor(cam.x * d);
     const wallY = 144 * d - Math.floor(cam.y * d);
-    expect(at(wallX, wallY), 'wall corner').toEqual(SOLID);
-    expect(at(wallX - 1, wallY + 2 * d), 'left of the wall').not.toEqual(SOLID);
-    expect(at(wallX, wallY - 1), 'above the wall').not.toEqual(SOLID);
+    const firstFrom = (from: number, to: number, hit: (v: number) => boolean): number => {
+      for (let v = from; v <= to; v++) if (hit(v)) return v;
+      return Infinity;
+    };
+    let wallLeft = Infinity;
+    for (let y = wallY + 3 * d; y < wallY + 29 * d; y++) wallLeft = Math.min(wallLeft, firstFrom(wallX - 4 * d, wallX + 4 * d, (x) => outline(x, y)));
+    let wallTop = Infinity;
+    for (let x = wallX + 3 * d; x < wallX + 13 * d; x++) wallTop = Math.min(wallTop, firstFrom(wallY - 4 * d, wallY + 4 * d, (y) => outline(x, y)));
+    expect(wallLeft, 'left side of the wall').toBe(wallX);
+    expect(wallTop, 'top of the wall').toBe(wallY);
 
     // The hero art: rows that hold pixels of the sheet's colours, near the hero.
     const b = w.hero.body;

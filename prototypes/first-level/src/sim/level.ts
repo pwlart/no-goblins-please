@@ -20,11 +20,19 @@
  * become solid in the world's tile copy (`World.map`). The arena lies to the right of `L`, between
  * the gate columns left and right of `W`; put `L` at least one tile past the left gate.
  *
+ * Render-only letters are decoration: their tile is empty and they go to `Level.decor`, never to
+ * `entities`, so the simulation never sees them (and the indices of the entities stay the same):
+ *   i wall torch (with a light), u candles (with a light), g gravestone, n chain link (a vertical run
+ *   of `n` is one hanging chain).
+ *
  * Optional header keys: `zones: name:startTx, ...` and `rain: tile column`.
  * Later milestones add more letters; any other character is an entity too.
  */
 
 export const T = { Empty: 0, Solid: 1, OneWay: 2, Ladder: 3 } as const;
+
+/** The render-only letters (see the top of this file). */
+const DECOR_LETTERS = 'iugn';
 
 export interface LevelEntity {
   kind: string;
@@ -43,6 +51,8 @@ export interface TileMap {
 export interface Level extends TileMap {
   name: string;
   entities: LevelEntity[];
+  /** The render-only letters `i u g n`, in reading order. The simulation never reads them. */
+  decor: LevelEntity[];
   meta: Record<string, string>;
 }
 
@@ -67,6 +77,7 @@ export function parseLevel(text: string): Level {
   const h = rows.length;
   const tiles = new Uint8Array(w * h);
   const entities: LevelEntity[] = [];
+  const decor: LevelEntity[] = [];
   for (let ty = 0; ty < h; ty++) {
     const row = rows[ty];
     if (row.length !== w) {
@@ -77,10 +88,11 @@ export function parseLevel(text: string): Level {
       if (c === '#') tiles[ty * w + tx] = T.Solid;
       else if (c === '=') tiles[ty * w + tx] = T.OneWay;
       else if (c === 'H') tiles[ty * w + tx] = T.Ladder;
+      else if (DECOR_LETTERS.includes(c)) decor.push({ kind: c, tx, ty });
       else if (c !== '.') entities.push({ kind: c, tx, ty });
     }
   }
-  return { name: meta.name ?? '', w, h, tiles, entities, meta };
+  return { name: meta.name ?? '', w, h, tiles, entities, decor, meta };
 }
 
 /** Tile code at tile coordinates. Left, right and top outside the map are solid, below is empty. */

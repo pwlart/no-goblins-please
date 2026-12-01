@@ -6,11 +6,13 @@ import type { Renderer } from './gl';
 import { drawBoss, drawCorpses, drawEnemies, drawPickups, drawProjectiles } from './entity-draw';
 import { createEntityAnim, type EntityAnimState } from './entity-anim';
 import { drawGreybox } from './greybox';
+import { drawDecor, levelDecor } from './decor';
 import { heroSpriteOrigin, type HeroAnimState } from './hero-anim';
 import { drawParallax, zoneBlend } from './parallax';
 import { drawParticles } from './particles';
 import { heroShift, type DrawState } from './snapshot';
 import { drawSky } from './sky';
+import { drawTiles } from './tiles';
 import { scaledView } from './view';
 import { toPx } from '../sim/fixed';
 import type { World } from '../sim/world';
@@ -35,12 +37,14 @@ export interface WorldDrawOptions {
 const NO_ENTITIES = createEntityAnim();
 
 /**
- * Draws the world into the pixel layers: sky and parallax into the background layer, tiles, sprites
- * and effect particles into the playfield layer (each layer begun and ended here). `camX`, `camY` are
- * whole layer pixels (the world camera times `r.density`). Tiles are still greybox boxes; the hero,
- * enemies, boss, pickups and projectiles are sprites from their sheets, or the code-drawn fallbacks
- * when a sheet is missing. Lightning lights the sky and turns the far background layers into
- * silhouettes. With `greybox` everything is boxes in the playfield on a black background.
+ * Draws the world into the pixel layers: sky and parallax into the background layer, tiles,
+ * decoration, sprites and effect particles into the playfield layer (each layer begun and ended
+ * here). `camX`, `camY` are whole layer pixels (the world camera times `r.density`). Tiles are the
+ * procedural tilesets of their zones, with torches, candles, gravestones, chains, grass, cracks and
+ * puddles on them; the hero, enemies, boss, pickups and projectiles are sprites from their sheets, or
+ * the code-drawn fallbacks when a sheet is missing. Lightning lights the sky and turns the far
+ * background layers into silhouettes. With `greybox` everything is boxes in the playfield on a black
+ * background.
  */
 export function drawWorld(
   r: Renderer,
@@ -70,7 +74,8 @@ export function drawWorld(
   r.endBackground();
 
   r.beginPixels();
-  drawGreybox(r, world, camX, camY, { hero: false, entities: false, backdrop: false }, opts.draw);
+  drawTiles(r, world, camX, camY);
+  drawDecor(r, world.level, assets, levelDecor(world.level), camX, camY, world.tick);
   const st = opts.entities ?? NO_ENTITIES;
   drawPickups(r, world, assets, camX, camY, opts.draw);
   drawBoss(r, world, assets, st, camX, camY, opts.draw);

@@ -16,6 +16,8 @@ import { createAtmosphere, createAtmosphereFx, resetAtmosphere, updateAtmosphere
 import { parseQuality } from './render/quality';
 import { captureDrawState, lerpDrawState } from './render/snapshot';
 import { drawWorld } from './render/world-draw';
+import { uploadDecorSheet } from './render/decor';
+import { uploadTilesets } from './render/tiles';
 import { drawUi } from './render/hud';
 import { layerCamera, scaledView } from './render/view';
 import { parseLevel } from './sim/level';
@@ -88,6 +90,11 @@ function start(r: Renderer, assets: Assets): void {
   const atmosphere = createAtmosphere(FX_OPTIONS);
   const atmosphereFx = createAtmosphereFx(r, assets);
   const greybox = params.has('greybox');
+  // The procedural tiles and decoration are painted here, under the loading screen, not in play.
+  if (!greybox) {
+    uploadTilesets(r);
+    uploadDecorSheet(r);
+  }
   const entityMeta = (kind: string) => assets.sheets[kind]?.meta;
   const keyboard = trackKeyboard(window, (code) => {
     if (code === 'KeyF') toggleFullscreen();
