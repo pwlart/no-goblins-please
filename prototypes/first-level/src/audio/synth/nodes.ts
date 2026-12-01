@@ -53,9 +53,25 @@ const triggers = (events: NodeEvent[]): number[] =>
     .map((e) => e.t)
     .sort((a, b) => a - b);
 
-/** Value of an exponential glide a -> b, `age` samples into a glide of `span` samples. */
-const glide = (a: number, b: number, age: number, span: number): number =>
-  span <= 0 || age >= span ? b : a * Math.pow(b / a, age / span);
+/**
+ * Exponential glide a -> b over `span` samples, stepped with a constant multiplier so the hot
+ * loops need no Math.pow per sample. Call `at(age)` with age = 0, 1, 2, ... after each `reset()`.
+ */
+function makeGlide(a: number, b: number, span: number) {
+  const step = span > 0 ? Math.pow(b / a, 1 / span) : 1;
+  let value = a;
+  return {
+    reset(): void {
+      value = a;
+    },
+    at(age: number): number {
+      if (span <= 0 || age >= span) return b;
+      const v = value;
+      value *= step;
+      return v;
+    },
+  };
+}
 
 // ---------------------------------------------------------------- sources
 
@@ -68,26 +84,33 @@ export function renderKick(node: RackNode, events: NodeEvent[], ctx: RenderConte
   const gain = num(node, 'gain', 1);
   const out = new Float32Array(ctx.length);
   const starts = triggers(events);
+  // exp(-age / tau) as a running product: one multiply per sample instead of one Math.exp.
+  const ampStep = Math.exp(-1 / ampTau);
+  const pitchStep = Math.exp(-1 / pitchTau);
   let next = 0;
-  let age = -1; // samples since the last trigger, -1 = silent
+  let active = false;
+  let amp = 1;
+  let pitch = 1;
   let phase = 0;
   for (let i = 0; i < ctx.length; i++) {
     while (next < starts.length && starts[next] <= i) {
-      age = 0;
+      active = true;
+      amp = 1;
+      pitch = 1;
       phase = 0;
       next++;
     }
-    if (age < 0) continue;
-    const amp = Math.exp(-age / ampTau);
+    if (!active) continue;
     if (amp < 1e-5) {
-      age = -1;
+      active = false;
       continue;
     }
-    const f = fend + (f0 - fend) * Math.exp(-age / pitchTau);
+    const f = fend + (f0 - fend) * pitch;
     out[i] = Math.sin(phase * TAU) * amp * gain;
     phase += f / ctx.sampleRate;
     if (phase >= 1) phase -= 1;
-    age++;
+    amp *= ampStep;
+    pitch *= pitchStep;
   }
   return { l: out, r: out };
 }
@@ -134,6 +157,7 @@ export function renderOsc(node: RackNode, events: NodeEvent[], ctx: RenderContex
   const noise = makeNoise(ctx.seed, node.id);
   const out = new Float32Array(ctx.length);
   const starts = triggers(events);
+  const sweepGlide = makeGlide(freq, freqEnd, sweep);
   let next = 0;
   let age = -1;
   let phase = 0;
@@ -141,10 +165,11 @@ export function renderOsc(node: RackNode, events: NodeEvent[], ctx: RenderContex
     while (next < starts.length && starts[next] <= i) {
       age = 0;
       phase = 0;
+      sweepGlide.reset();
       next++;
     }
     if (age < 0) continue;
-    const f = sweep > 0 ? glide(freq, freqEnd, age, sweep) : freq;
+    const f = sweep > 0 ? sweepGlide.at(age) : freq;
     const dt = Math.min(0.49, f / ctx.sampleRate);
     let v: number;
     switch (wave) {
@@ -161,7 +186,7 @@ export function renderOsc(node: RackNode, events: NodeEvent[], ctx: RenderContex
         // Analytic triangle (zero at phase 0, +-1 peaks, zero mean) with PolyBLAMP-rounded corners.
         const p = phase;
         v = p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
-        v += -8 * dt * polyBlamp(wrapHalf(p - 0.25), dt) + 8 * dt * polyBlamp(wrapHalf(p - 0.75), dt);
+        v += -4 * dt * polyBlamp(wrapHalf(p - 0.25), dt) + 4 * dt * polyBlamp(wrapHalf(p - 0.75), dt);
         break;
       }
       default:
@@ -272,11 +297,15 @@ export function renderFilter(
 
   // Per-sample cutoff, shared by both channels.
   const hz = new Float32Array(ctx.length);
+  const sweepGlide = makeGlide(cutoff, cutoffEnd, sweep);
   let next = 0;
   let t0 = 0;
   for (let i = 0; i < ctx.length; i++) {
-    while (next < starts.length && starts[next] <= i) t0 = starts[next++];
-    hz[i] = sweep > 0 ? glide(cutoff, cutoffEnd, i - t0, sweep) : cutoff;
+    while (next < starts.length && starts[next] <= i) {
+      t0 = starts[next++];
+      sweepGlide.reset();
+    }
+    hz[i] = sweep > 0 ? sweepGlide.at(i - t0) : cutoff;
   }
 
   return perChannel(input, (x) => {

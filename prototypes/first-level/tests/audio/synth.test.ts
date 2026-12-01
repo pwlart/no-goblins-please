@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { renderRack } from '../../src/audio/synth/render';
 import type { Rack, RackNode } from '../../src/audio/synth/rack';
-import { renderFilter, renderOsc } from '../../src/audio/synth/nodes';
+import { renderFilter, renderKick, renderOsc } from '../../src/audio/synth/nodes';
 import { encodeWav } from '../../src/audio/synth/wav';
 
 const SR = 48000;
@@ -252,5 +252,99 @@ describe('filter stability', () => {
         }
       }
     }
+  });
+});
+
+describe('triangle corner band-limiting', () => {
+  const sr = 44100;
+  const freq = 5000;
+  const len = 4410;
+  const node: RackNode = { id: 'tri', type: 'ngp-osc', params: { wave: 'triangle', freq, gain: 1 } };
+  const { l } = renderOsc(node, [{ t: 0, type: 'Trigger' }], { sampleRate: sr, length: len, seed: 1 });
+  const dt = freq / sr;
+  const naive = (p: number): number => (p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4);
+  const ref = new Float32Array(len);
+  for (let i = 0; i < len; i++) ref[i] = naive((i * dt) % 1);
+  const secondDiffs = (x: Float32Array): number[] => {
+    const d: number[] = [];
+    for (let i = 2; i < x.length; i++) d.push(x[i] - 2 * x[i - 1] + x[i - 2]);
+    return d;
+  };
+
+  test('rounds the corners: the second difference stays below the naive triangle', () => {
+    const band = Math.max(...secondDiffs(l).map(Math.abs));
+    const raw = Math.max(...secondDiffs(ref).map(Math.abs));
+    expect(band).toBeLessThan(raw * 0.8);
+  });
+
+  test('equals the naive triangle smoothed by a triangular kernel of half-width dt', () => {
+    // The PolyBLAMP residual is exactly the difference between the ideal corner and that smoothing.
+    const wrap = (p: number): number => p - Math.floor(p);
+    const taps = 400;
+    let worst = 0;
+    for (let i = 0; i < len; i++) {
+      let acc = 0;
+      let wsum = 0;
+      for (let k = -taps; k <= taps; k++) {
+        const w = 1 - Math.abs(k) / (taps + 1);
+        acc += w * naive(wrap(i * dt + (k / (taps + 1)) * dt));
+        wsum += w;
+      }
+      worst = Math.max(worst, Math.abs(l[i] - acc / wsum));
+    }
+    expect(worst).toBeLessThan(0.01);
+  });
+
+  test('pulls each peak toward the middle by at most 8*dt/6, never away from the middle (no reversed corner)', () => {
+    // A triangular smoothing kernel of half-width dt lowers a +-1 peak by (slope jump 8) * dt / 6 at most.
+    const maxPull = (8 * dt) / 6;
+    let peak = -Infinity;
+    for (let i = 0; i < len; i++) peak = Math.max(peak, l[i]);
+    expect(peak).toBeLessThanOrEqual(1.0001);
+    // Where the naive triangle is within one sample of a peak, the band-limited one is lower, by at most maxPull.
+    for (let i = 0; i < len; i++) {
+      const pull = (ref[i] - l[i]) * Math.sign(ref[i]); // positive = moved toward zero
+      if (Math.abs(ref[i]) > 0.5) expect(pull).toBeGreaterThan(-1e-4);
+      expect(Math.abs(ref[i] - l[i])).toBeLessThanOrEqual(maxPull + 1e-4);
+    }
+  });
+});
+
+describe('renderKick running decay', () => {
+  test('matches the per-sample Math.exp formula within 1e-6', () => {
+    const sr = 32000;
+    const length = sr; // 1 s, two triggers
+    const params = { f0: 160, fend: 45, pitchDecayMs: 35, ampDecayMs: 220, gain: 0.8 };
+    const events = [
+      { t: 0, type: 'Trigger' as const },
+      { t: 12000, type: 'Trigger' as const },
+    ];
+    const got = renderKick({ id: 'k', type: 'ngp-kick', params }, events, { sampleRate: sr, length, seed: 1 }).l;
+    // Reference: the original closed-form implementation.
+    const pitchTau = params.pitchDecayMs * 0.001 * sr;
+    const ampTau = params.ampDecayMs * 0.001 * sr;
+    const want = new Float32Array(length);
+    let age = -1;
+    let phase = 0;
+    for (let i = 0; i < length; i++) {
+      if (i === 0 || i === 12000) {
+        age = 0;
+        phase = 0;
+      }
+      if (age < 0) continue;
+      const amp = Math.exp(-age / ampTau);
+      if (amp < 1e-5) {
+        age = -1;
+        continue;
+      }
+      const f = params.fend + (params.f0 - params.fend) * Math.exp(-age / pitchTau);
+      want[i] = Math.sin(phase * Math.PI * 2) * amp * params.gain;
+      phase += f / sr;
+      if (phase >= 1) phase -= 1;
+      age++;
+    }
+    let worst = 0;
+    for (let i = 0; i < length; i++) worst = Math.max(worst, Math.abs(got[i] - want[i]));
+    expect(worst).toBeLessThan(1e-6);
   });
 });
