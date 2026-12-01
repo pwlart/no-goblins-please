@@ -9,11 +9,18 @@
  * - The music ducks by 9 dB during the boss intro, and while the game is paused.
  * - After a respawn the level track starts again from its beginning.
  *
- * The tracks render in the render worker, in `TRACK_IDS` order, while the title screen shows; a
- * track that is not ready yet starts when it is. The music plays through the sound effects' audio
- * context, so it starts with the first key press like they do. Disabled (`?mute`, lab mode, no Web
- * Audio), every call is a no-op. Nothing here throws into the game loop: after an error the music
- * stays silent.
+ * The tracks render in the render worker, in `TRACK_IDS` order, while the title screen shows. A
+ * track that is wanted before it has rendered moves to the front of the render queue and starts
+ * when it arrives. The music plays through the sound effects' audio context, so it starts with the
+ * first key press like they do. Disabled (`?mute`, lab mode, no Web Audio), every call is a no-op.
+ * Nothing here throws into the game loop: a track that fails to render or to start stays silent,
+ * the others play on.
+ *
+ * Memory: an AudioBuffer is made only when its track is about to play, and the rendered arrays are
+ * dropped as soon as the buffer holds them; a track that has not played stays as its arrays. So
+ * every track is held once: about 71 MB once all have rendered (276 s of 32 kHz stereo 32-bit
+ * float), plus, until the garbage collector frees them, the arrays of the track just turned into a
+ * buffer (at most 20 MB, the monastery).
  */
 import type { Screen } from '../app/flow';
 import { zoneAt } from '../sim/level';
@@ -22,6 +29,7 @@ import { BOSS_INTRO_ROAR } from '../sim/tuning';
 import type { World } from '../sim/world';
 import type { RenderedTrack } from './music/score';
 import { MUSIC_SAMPLE_RATE, TRACK_IDS, type TrackId } from './music/tracks';
+import type { RenderService } from './render-service';
 
 /** Zones where the storm has begun. */
 const STORM_ZONES: ReadonlySet<string> = new Set(['cliff', 'bridge', 'arena']);
@@ -119,32 +127,38 @@ interface Playing {
   fadeIn: number;
 }
 
+
 /**
- * With `enabled` false, without a `render` function or without Web Audio the player is silent.
- * Otherwise it asks `render` for every track at once and plays through `context()`.
+ * With `enabled` false or without `render` the player is silent. Otherwise it asks `render` for
+ * every track at once and plays through `context()` once that returns an audio context.
  */
 export function createMusicPlayer(opts: {
   enabled: boolean;
-  render?: (id: TrackId) => Promise<RenderedTrack>;
+  render?: Pick<RenderService, 'track' | 'hurry'>;
   context: () => AudioContext | null;
 }): MusicPlayer {
-  if (!opts.enabled || opts.render === undefined || typeof AudioContext !== 'function') return SILENT;
+  const render = opts.render;
+  if (!opts.enabled || render === undefined) return SILENT;
 
+  /** Rendered tracks that have not played yet. */
   const samples = new Map<TrackId, RenderedTrack>();
+  /** Tracks that have played, as buffers. */
   const buffers = new Map<TrackId, { buffer: AudioBuffer; loopStart: number | null }>();
+  /** Tracks that failed to render or to start; they stay silent. */
+  const failed = new Set<TrackId>();
   for (const id of TRACK_IDS) {
-    opts.render(id).then(
+    render.track(id).then(
       (t) => samples.set(id, t),
-      () => {}, // a track that cannot render stays silent
+      () => failed.add(id),
     );
   }
   const direct = createMusicDirector();
   let bus: { ctx: AudioContext; duck: GainNode } | null = null;
   let playing: Playing | null = null;
+  let wanted: TrackId | null = null;
   let ducked = false;
-  let failed = false;
 
-  /** The buffer of a track, made from its samples on first use. */
+  /** The buffer of a track, made on first use; the rendered arrays go as soon as it holds them. */
   const bufferOf = (c: AudioContext, id: TrackId): { buffer: AudioBuffer; loopStart: number | null } | undefined => {
     const made = buffers.get(id);
     if (made !== undefined) return made;
@@ -159,37 +173,48 @@ export function createMusicPlayer(opts: {
     return entry;
   };
 
-  /** Starts the track with its fade-in, if it has rendered. */
+  /** Starts the track with its fade-in once it has rendered. A track that cannot start is given up. */
   const start = (c: AudioContext, p: Playing): void => {
-    const made = bufferOf(c, p.id);
-    if (made === undefined) return;
-    const src = c.createBufferSource();
-    src.buffer = made.buffer;
-    if (made.loopStart !== null) {
-      src.loop = true;
-      src.loopStart = made.loopStart / MUSIC_SAMPLE_RATE;
-      src.loopEnd = made.buffer.duration;
+    if (failed.has(p.id)) return;
+    try {
+      const made = bufferOf(c, p.id);
+      if (made === undefined) return;
+      const src = c.createBufferSource();
+      src.buffer = made.buffer;
+      if (made.loopStart !== null) {
+        src.loop = true;
+        src.loopStart = made.loopStart / MUSIC_SAMPLE_RATE;
+        src.loopEnd = made.buffer.duration;
+      }
+      src.connect(p.gain);
+      const now = c.currentTime;
+      p.gain.gain.setValueAtTime(0, now);
+      p.gain.gain.linearRampToValueAtTime(1, now + p.fadeIn);
+      src.start(now);
+      p.src = src;
+    } catch {
+      failed.add(p.id);
+      samples.delete(p.id);
+      buffers.delete(p.id);
     }
-    src.connect(p.gain);
-    const now = c.currentTime;
-    p.gain.gain.setValueAtTime(0, now);
-    p.gain.gain.linearRampToValueAtTime(1, now + p.fadeIn);
-    src.start(now);
-    p.src = src;
   };
 
   const fadeOut = (c: AudioContext, p: Playing, seconds: number): void => {
-    const now = c.currentTime;
-    const g = p.gain.gain;
-    g.cancelScheduledValues(now);
-    g.setValueAtTime(g.value, now);
-    g.linearRampToValueAtTime(0, now + seconds);
-    if (p.src === null) {
+    try {
+      const now = c.currentTime;
+      const g = p.gain.gain;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(g.value, now);
+      g.linearRampToValueAtTime(0, now + seconds);
+      if (p.src === null) {
+        p.gain.disconnect();
+        return;
+      }
+      p.src.onended = () => p.gain.disconnect();
+      p.src.stop(now + seconds + 0.05);
+    } catch {
       p.gain.disconnect();
-      return;
     }
-    p.src.onended = () => p.gain.disconnect();
-    p.src.stop(now + seconds + 0.05);
   };
 
   const switchTo = (c: AudioContext, duck: GainNode, id: TrackId | null, fade: { in: number; out: number }): void => {
@@ -205,9 +230,15 @@ export function createMusicPlayer(opts: {
 
   return {
     tick(w, screen) {
-      if (failed) return;
       try {
         const cue = direct(screen, w);
+        if (cue.track !== wanted) {
+          wanted = cue.track;
+          // Wanted before it has rendered: render it next.
+          if (wanted !== null && !samples.has(wanted) && !buffers.has(wanted) && !failed.has(wanted)) {
+            render.hurry({ kind: 'track', id: wanted });
+          }
+        }
         const c = opts.context();
         if (c === null || c.state === 'closed') return;
         if (bus === null || bus.ctx !== c) {
@@ -233,12 +264,7 @@ export function createMusicPlayer(opts: {
           bus.duck.gain.setTargetAtTime(ducked ? DUCK_GAIN : 1, c.currentTime, DUCK_TIME);
         }
       } catch {
-        failed = true;
-        try {
-          bus?.duck.disconnect();
-        } catch {
-          // Already gone.
-        }
+        // A broken tick is skipped; the next one tries again.
       }
     },
   };

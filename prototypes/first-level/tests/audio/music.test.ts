@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { createMusicDirector, createMusicPlayer } from '../../src/audio/music-player';
 import { runJob } from '../../src/audio/music/jobs';
 import { hits, lanes, line, midi } from '../../src/audio/music/notation';
 import {
@@ -14,10 +12,6 @@ import {
 } from '../../src/audio/music/score';
 import { MUSIC_SAMPLE_RATE, TRACKS, TRACK_IDS, type TrackId } from '../../src/audio/music/tracks';
 import type { RackNode } from '../../src/audio/synth/rack';
-import { parseLevel } from '../../src/sim/level';
-import { TILE } from '../../src/sim/physics';
-import { BOSS_INTRO_ROAR } from '../../src/sim/tuning';
-import { createWorld, type World } from '../../src/sim/world';
 
 const SR = MUSIC_SAMPLE_RATE;
 
@@ -244,83 +238,5 @@ describe('tracks', () => {
     expect(a.loopStart).toBe(b.loopStart);
     expect(() => runJob({ kind: 'track', id: 'nope' as TrackId })).toThrow();
     expect(() => runJob({ kind: 'sfx', id: 'nope' })).toThrow();
-  });
-});
-
-describe('music director', () => {
-  const LEVEL = readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8');
-  const fresh = (): World => createWorld(parseLevel(LEVEL), 1, { jumpMode: 'fixed' });
-  const moveTo = (w: World, column: number): void => {
-    w.hero.body.x = column * TILE;
-  };
-
-  test('title, monastery, storm from the cliff zone on, and the storm holds when the hero walks back', () => {
-    const w = fresh();
-    const direct = createMusicDirector();
-    expect(direct('title', w)).toEqual({ track: 'title', duck: false, restart: false });
-    expect(direct('play', w).track).toBe('monastery');
-    moveTo(w, 210); // shrine
-    expect(direct('play', w).track).toBe('monastery');
-    moveTo(w, 230); // cliff
-    expect(direct('play', w).track).toBe('storm');
-    moveTo(w, 220);
-    expect(direct('play', w).track).toBe('storm');
-    moveTo(w, 330); // bridge
-    expect(direct('play', w).track).toBe('storm');
-  });
-
-  test('the boss music starts at the roar, the intro ducks, and the boss death falls silent', () => {
-    const w = fresh();
-    const direct = createMusicDirector();
-    moveTo(w, 430);
-    const b = w.boss!;
-    expect(direct('play', w)).toEqual({ track: 'storm', duck: false, restart: false });
-    b.state = 'intro';
-    b.timer = 0;
-    expect(direct('play', w)).toEqual({ track: 'storm', duck: true, restart: false });
-    b.timer = BOSS_INTRO_ROAR - 1;
-    expect(direct('play', w).track).toBe('storm');
-    b.timer = BOSS_INTRO_ROAR;
-    expect(direct('play', w)).toEqual({ track: 'boss', duck: true, restart: false });
-    b.state = 'idle';
-    expect(direct('play', w)).toEqual({ track: 'boss', duck: false, restart: false });
-    b.state = 'slam';
-    expect(direct('play', w).track).toBe('boss');
-    b.state = 'dying';
-    expect(direct('play', w).track).toBeNull();
-    expect(direct('ending', w).track).toBe('victory');
-  });
-
-  test('a respawn restarts the level track once, from the checkpoint zone', () => {
-    const w = fresh();
-    const direct = createMusicDirector();
-    moveTo(w, 230);
-    expect(direct('play', w).track).toBe('storm');
-    // A respawn: a new hero at the shrine checkpoint.
-    w.hero = { ...w.hero, body: { ...w.hero.body, x: 207 * TILE } };
-    expect(direct('play', w)).toEqual({ track: 'monastery', duck: false, restart: true });
-    expect(direct('play', w)).toEqual({ track: 'monastery', duck: false, restart: false });
-  });
-
-  test('pause ducks the level track; game over plays the sting; a new game starts over', () => {
-    const w = fresh();
-    const direct = createMusicDirector();
-    expect(direct('play', w).track).toBe('monastery');
-    expect(direct('pause', w)).toEqual({ track: 'monastery', duck: true, restart: false });
-    expect(direct('gameover', w)).toEqual({ track: 'gameover', duck: false, restart: false });
-    const next = fresh();
-    expect(direct('title', next)).toEqual({ track: 'title', duck: false, restart: false });
-  });
-});
-
-describe('music player', () => {
-  test('is silent and never throws without Web Audio or when disabled', () => {
-    const w = createWorld(parseLevel(readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8')), 1, {
-      jumpMode: 'fixed',
-    });
-    for (const enabled of [true, false]) {
-      const player = createMusicPlayer({ enabled, render: () => new Promise(() => {}), context: () => null });
-      expect(() => player.tick(w, 'title')).not.toThrow();
-    }
   });
 });

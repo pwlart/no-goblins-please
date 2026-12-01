@@ -1,18 +1,9 @@
 /**
  * The render worker: renders sound effects and music tracks off the main thread, one job per
- * message in the order they arrive, and hands the samples back without copying them. Loaded as an
- * inline worker (`?worker&inline`), so the single-file build carries it.
+ * message, and hands the samples back without copying them. Loaded as an inline worker
+ * (`?worker&inline`, see `render-worker.ts`), so the single-file build carries it.
  */
-import { runJob, transferables, type RenderJob, type RenderResult } from './jobs';
-
-export interface RenderRequest {
-  seq: number;
-  job: RenderJob;
-}
-
-export type RenderResponse =
-  | { seq: number; ok: true; result: RenderResult; renderMs: number }
-  | { seq: number; ok: false; error: string };
+import { runJob, transferables, type RenderRequest, type RenderResponse } from './jobs';
 
 /** The part of the worker scope used here (the DOM typings describe a window). */
 interface WorkerScope {

@@ -1,6 +1,6 @@
 import { createMusicPlayer } from './audio/music-player';
 import { createSfxPlayer } from './audio/player';
-import { createRenderService } from './audio/render-service';
+import { createWorkerRenderService } from './audio/render-worker';
 import { cameraFor, initialCamera } from './app/camera';
 import { readPad } from './app/gamepad';
 import { nextScreen, type Screen } from './app/flow';
@@ -61,9 +61,9 @@ function start(r: Renderer): void {
   });
   // Keys and pointers unlock audio through the player's own listeners; lab mode never gets here.
   const audio = !params.has('mute') && typeof AudioContext === 'function';
-  const render = audio ? createRenderService() : null;
+  const render = audio ? createWorkerRenderService() : undefined;
   const sfx = createSfxPlayer(window, { enabled: audio, render: render?.sfx });
-  const music = createMusicPlayer({ enabled: audio, render: render?.track, context: sfx.context });
+  const music = createMusicPlayer({ enabled: audio, render, context: sfx.context });
 
   let prevCam = initialCamera(world, GRID.w, GRID.h);
   let cam = prevCam;
