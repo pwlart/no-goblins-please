@@ -12,7 +12,8 @@
     "e2e": "playwright test",
     "bot": "tsx tools/run-bot.ts",
     "wav": "tsx tools/export-wav.ts",
-    "measure": "tsx tools/measure.ts"
+    "measure": "tsx tools/measure.ts",
+    "look": "tsx tools/look.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

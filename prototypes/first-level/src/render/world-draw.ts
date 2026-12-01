@@ -77,7 +77,7 @@ export function drawWorld(
   const lightning = a ? atmosphereLightning(a, world.tick, t) : 0;
   r.beginBackground();
   drawSky(r, storm, wx, world.tick, lightning);
-  drawParallax(r, assets, storm, wx, wy, world.map.h, undefined, lightning);
+  drawParallax(r, assets, storm, wx, wy, world.map.h, undefined, lightning, world.tick);
   r.endBackground();
 
   r.beginPixels();

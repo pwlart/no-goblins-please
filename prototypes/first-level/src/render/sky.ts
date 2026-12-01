@@ -1,5 +1,6 @@
 import type { Renderer } from './gl';
 import { hash32 } from '../util/hash';
+import { drawCuboctahedron } from './eggs';
 import { scaledView } from './view';
 import { wrap, type BgSet } from './parallax';
 
@@ -161,6 +162,7 @@ export function drawSky(layerRenderer: Renderer, storm: number, camX: number, ti
       r.rect(x, y, 1, 1, rgba(STAR_SHADES[starLevel(i, tick)], dry));
     }
     drawMoon(r, dry);
+    drawCuboctahedron(layerRenderer, camX, tick, viewW, dry);
   }
   if (dry > 0) drawClouds(r, 'monastery', dry, camX, tick, viewW);
   if (storm > 0) drawClouds(r, 'storm', storm, camX, tick, viewW);

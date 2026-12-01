@@ -1,5 +1,6 @@
 import type { Assets } from './assets';
 import type { Renderer } from './gl';
+import { drawMarchers } from './eggs';
 import { zoneAt, type Level } from '../sim/level';
 
 /** The two background sets. */
@@ -106,7 +107,8 @@ export function layerBottom(camWorldY: number, mapH: number, viewH: number): num
  * Draws the parallax layers into the pixel layer, behind tiles and sprites. `camX`, `camY` are the
  * camera in world pixels; `stormShare` is the storm share (0 monastery, 1 storm). Layers that are
  * missing are skipped; `layers` limits which are drawn (tests). While they crossfade the monastery layer is opaque and the storm layer is drawn over it with the storm share as alpha.
- * `silhouette` (0 to 1) darkens the far layers towards black, against a sky lit by lightning.
+ * `silhouette` (0 to 1) darkens the far layers towards black, against a sky lit by lightning. With a
+ * `tick` the storm's far layer also carries its easter egg (see `drawMarchers`).
  */
 export function drawParallax(
   r: Renderer,
@@ -117,6 +119,7 @@ export function drawParallax(
   mapH: number,
   layers: readonly (typeof LAYERS)[number][] = LAYERS,
   silhouette = 0,
+  tick: number | null = null,
 ): void {
   const d = r.density;
   const bottom = Math.round(layerBottom(camY, mapH, r.view.h) * d);
@@ -141,6 +144,7 @@ export function drawParallax(
       for (let x = -shift; x < layerW; x += w) {
         r.sprite(sheet.tex, 0, 0, img.width, img.height, x, y, false, tint, false, scale);
       }
+      if (tick !== null && set === 'storm' && layer === 'far') drawMarchers(r, shift, y, tick, weight);
     }
   }
 }
