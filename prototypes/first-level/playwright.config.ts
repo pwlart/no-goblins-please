@@ -11,6 +11,11 @@ const PORT = Number(process.env.E2E_PORT ?? 4173);
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
+  // Software WebGL in three browsers is heavy: more workers made the timing-sensitive tests flaky.
+  workers: 2,
+  // The lit scene renders slowly in software (Firefox's read-backs, SwiftShader): a render-heavy test can need 30-40 s.
+  timeout: 60_000,
+  retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['dot'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL: `http://localhost:${PORT}` },
   webServer: {

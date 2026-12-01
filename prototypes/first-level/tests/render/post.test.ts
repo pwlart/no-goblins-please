@@ -38,7 +38,7 @@ describe('grading', () => {
   it('has its own grade in every zone, and the arena is the darkest', () => {
     expect(new Set(ZONES.map((z) => JSON.stringify(ZONE_GRADES[z]))).size).toBe(ZONES.length);
     expect(ZONE_GRADES.arena.vignette).toBeGreaterThan(ZONE_GRADES.gate.vignette);
-    // The storm is desaturated, the monastery is not.
+    // The storm is a little desaturated, the monastery is not.
     expect(ZONE_GRADES.bridge.saturation).toBeLessThan(1);
     expect(ZONE_GRADES.gate.saturation).toBeGreaterThan(1);
     // The monastery is cold: blue lifted in the shadows; the arena is red-tinged.
@@ -60,7 +60,9 @@ describe('grading', () => {
     const a = ZONE_GRADES.cliff.saturation;
     const b = ZONE_GRADES.bridge.saturation;
     const across = [130, 134, 138, 140, 142, 146, 150].map((tx) => zoneGrade(LEVEL, at(tx), 320).saturation);
-    for (let i = 1; i < across.length; i++) expect(across[i]).toBeLessThanOrEqual(across[i - 1] + 1e-9);
+    // Monotone from the cliff's value to the bridge's, whichever is higher.
+    const dir = Math.sign(b - a);
+    for (let i = 1; i < across.length; i++) expect(dir * (across[i] - across[i - 1])).toBeGreaterThanOrEqual(-1e-9);
     expect(across[0]).toBeCloseTo(a, 10);
     expect(across[6]).toBeCloseTo(b, 10);
     // The centre column 140 is the first bridge column: 8 of the 17 columns around it are cliff.

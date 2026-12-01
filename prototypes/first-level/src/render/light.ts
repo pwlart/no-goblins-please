@@ -1,5 +1,5 @@
 import { zoneColour } from './fog';
-import { createProgram, uniform } from './gl';
+import { createProgram, uniform } from './glutil';
 import type { Layout } from './layout';
 import type { Quality } from './quality';
 import { bindTarget, type LitFrame, type Rgb, type ScreenFrame, type WorldView } from './screen';

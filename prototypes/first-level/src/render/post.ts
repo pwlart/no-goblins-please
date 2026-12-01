@@ -1,11 +1,12 @@
 import { zoneAverage } from './fog';
-import { createProgram } from './gl';
+import { createProgram } from './glutil';
 import type { Quality } from './quality';
 import { viewScissor } from './layout';
 import type { Rgb, ScreenFrame } from './screen';
 import { BLOOM_DOWN_FS, BLOOM_PREFILTER_FS, BLOOM_UP_FS, POST_FS } from './shaders/post.glsl';
 import { FULL_VS } from './shaders/stage.glsl';
 import { hash32 } from './sky';
+import type { SimEvent } from '../sim/events';
 import type { Level } from '../sim/level';
 
 /**
@@ -74,9 +75,9 @@ export const NEUTRAL_POST: PostParams = {
 /** Bloom levels by quality. */
 export const BLOOM_LEVELS: Record<Quality, number> = { high: 4, standard: 2, low: 0 };
 /** The brightest channel above this blooms (with a soft knee); the sum of the levels is added at the gain. */
-const BLOOM_THRESHOLD = 0.72;
+const BLOOM_THRESHOLD = 0.8;
 const BLOOM_KNEE = 0.25;
-const BLOOM_GAIN = 0.5;
+const BLOOM_GAIN = 0.55;
 /** The grain's amplitude, peak to peak; it changes every second tick. */
 export const GRAIN = 0.035;
 
@@ -126,10 +127,10 @@ export const ZONE_GRADES: Readonly<Record<string, Grade>> = {
     vignette: 0.45,
   },
   bridge: {
-    lift: [0.0, 0.022, 0.032],
-    gamma: [0.98, 1.0, 1.04],
-    gain: [0.95, 1.0, 1.03],
-    saturation: 0.82,
+    lift: [0.012, 0.02, 0.046],
+    gamma: [0.99, 1.0, 1.06],
+    gain: [0.95, 1.0, 1.08],
+    saturation: 0.96,
     highlight: [1.14, 0.92, 0.84],
     warmFix: 0.9,
     vignette: 0.45,
@@ -174,7 +175,7 @@ export interface Shake {
 }
 
 /** The shakes of the sim events, world px and ticks (12 to 20): the armour breaking, the boss slamming, the boss dying. */
-export const SHAKES: Readonly<Record<string, { amp: number; dur: number }>> = {
+export const SHAKES: Readonly<Partial<Record<SimEvent['type'], { amp: number; dur: number }>>> = {
   armourBreak: { amp: 2, dur: 14 },
   bossSlam: { amp: 3, dur: 18 },
   bossDie: { amp: 4, dur: 20 },
@@ -233,6 +234,13 @@ export function supportsFloatTargets(gl: WebGL2RenderingContext): boolean {
   return ok;
 }
 
+/** Uniform locations by name without the `u_` prefix; a uniform the compiler dropped is null (and ignored by GL). */
+type Locations = Record<string, WebGLUniformLocation | null>;
+
+function locations(gl: WebGL2RenderingContext, program: WebGLProgram, names: string[]): Locations {
+  return Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, `u_${n}`)]));
+}
+
 interface Level2D {
   tex: WebGLTexture;
   fbo: WebGLFramebuffer;
@@ -251,6 +259,10 @@ export class PostChain {
   private readonly up: WebGLProgram;
   private readonly post: WebGLProgram;
   private readonly vao: WebGLVertexArrayObject;
+  private readonly uPre: Locations;
+  private readonly uDown: Locations;
+  private readonly uUp: Locations;
+  private readonly uPost: Locations;
   private levels: Level2D[] = [];
   private builtFor = '';
 
@@ -264,6 +276,13 @@ export class PostChain {
     this.up = createProgram(gl, FULL_VS, BLOOM_UP_FS);
     this.post = createProgram(gl, FULL_VS, POST_FS);
     this.vao = gl.createVertexArray();
+    this.uPre = locations(gl, this.prefilter, ['scene', 'threshold', 'knee']);
+    this.uDown = locations(gl, this.down, ['src', 'dst']);
+    this.uUp = locations(gl, this.up, ['src', 'weight', 'dst']);
+    this.uPost = locations(gl, this.post, [
+      'scene', 'bloom', 'view', 'shake', 'scale', 'bloomGain', 'tonemap', 'lift', 'gamma', 'gain',
+      'saturation', 'highlight', 'warmFix', 'vignette', 'grain', 'seed',
+    ]);
   }
 
   /** Runs the bloom, then the composite of `scene` (a `canvasW` x `canvasH` texture) onto the default framebuffer. */
@@ -279,31 +298,31 @@ export class PostChain {
     gl.viewport(0, 0, canvasW, canvasH);
     const p = this.post;
     gl.useProgram(p);
-    const u = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(p, name);
+    const u = this.uPost;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, bloom ?? f.scene);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, f.scene);
-    gl.uniform1i(u('u_scene'), 0);
-    gl.uniform1i(u('u_bloom'), 1);
+    gl.uniform1i(u.scene, 0);
+    gl.uniform1i(u.bloom, 1);
     const box = viewScissor(f.layout, canvasW, canvasH);
-    gl.uniform4f(u('u_view'), box?.[0] ?? 0, box?.[1] ?? 0, box?.[2] ?? 0, box?.[3] ?? 0);
+    gl.uniform4f(u.view, box?.[0] ?? 0, box?.[1] ?? 0, box?.[2] ?? 0, box?.[3] ?? 0);
     const s = f.layout.scale;
     // GL's y points up, the layer's down.
-    gl.uniform2f(u('u_shake'), params.shake.x * s, -params.shake.y * s);
-    gl.uniform1f(u('u_scale'), s);
-    gl.uniform1f(u('u_bloomGain'), bloom ? BLOOM_GAIN : 0);
-    gl.uniform1f(u('u_tonemap'), params.tonemap ? 1 : 0);
+    gl.uniform2f(u.shake, params.shake.x * s, -params.shake.y * s);
+    gl.uniform1f(u.scale, s);
+    gl.uniform1f(u.bloomGain, bloom ? BLOOM_GAIN : 0);
+    gl.uniform1f(u.tonemap, params.tonemap ? 1 : 0);
     const g = params.grade;
-    gl.uniform3f(u('u_lift'), g.lift[0], g.lift[1], g.lift[2]);
-    gl.uniform3f(u('u_gamma'), g.gamma[0], g.gamma[1], g.gamma[2]);
-    gl.uniform3f(u('u_gain'), g.gain[0], g.gain[1], g.gain[2]);
-    gl.uniform1f(u('u_saturation'), g.saturation);
-    gl.uniform3f(u('u_highlight'), g.highlight[0], g.highlight[1], g.highlight[2]);
-    gl.uniform1f(u('u_warmFix'), g.warmFix);
-    gl.uniform1f(u('u_vignette'), g.vignette);
-    gl.uniform1f(u('u_grain'), params.grain);
-    gl.uniform1ui(u('u_seed'), params.grainSeed >>> 0);
+    gl.uniform3f(u.lift, g.lift[0], g.lift[1], g.lift[2]);
+    gl.uniform3f(u.gamma, g.gamma[0], g.gamma[1], g.gamma[2]);
+    gl.uniform3f(u.gain, g.gain[0], g.gain[1], g.gain[2]);
+    gl.uniform1f(u.saturation, g.saturation);
+    gl.uniform3f(u.highlight, g.highlight[0], g.highlight[1], g.highlight[2]);
+    gl.uniform1f(u.warmFix, g.warmFix);
+    gl.uniform1f(u.vignette, g.vignette);
+    gl.uniform1f(u.grain, params.grain);
+    gl.uniform1ui(u.seed, params.grainSeed >>> 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     gl.activeTexture(gl.TEXTURE1);
@@ -332,32 +351,32 @@ export class PostChain {
     target(first);
     gl.useProgram(this.prefilter);
     sample(f.scene);
-    gl.uniform1i(gl.getUniformLocation(this.prefilter, 'u_scene'), 0);
-    gl.uniform1f(gl.getUniformLocation(this.prefilter, 'u_threshold'), BLOOM_THRESHOLD);
-    gl.uniform1f(gl.getUniformLocation(this.prefilter, 'u_knee'), BLOOM_KNEE);
+    gl.uniform1i(this.uPre.scene, 0);
+    gl.uniform1f(this.uPre.threshold, BLOOM_THRESHOLD);
+    gl.uniform1f(this.uPre.knee, BLOOM_KNEE);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     gl.useProgram(this.down);
-    gl.uniform1i(gl.getUniformLocation(this.down, 'u_src'), 0);
+    gl.uniform1i(this.uDown.src, 0);
     for (let i = 1; i < this.levels.length; i++) {
       const l = this.levels[i];
       target(l);
       sample(this.levels[i - 1].tex);
-      gl.uniform2f(gl.getUniformLocation(this.down, 'u_dst'), l.w, l.h);
+      gl.uniform2f(this.uDown.dst, l.w, l.h);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 
     // Each level, tent-filtered, onto the next larger one: the smallest ends up in all of them.
     gl.useProgram(this.up);
-    gl.uniform1i(gl.getUniformLocation(this.up, 'u_src'), 0);
-    gl.uniform1f(gl.getUniformLocation(this.up, 'u_weight'), 1);
+    gl.uniform1i(this.uUp.src, 0);
+    gl.uniform1f(this.uUp.weight, 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.levels.length - 1; i >= 1; i--) {
       const l = this.levels[i - 1];
       target(l);
       sample(this.levels[i].tex);
-      gl.uniform2f(gl.getUniformLocation(this.up, 'u_dst'), l.w, l.h);
+      gl.uniform2f(this.uUp.dst, l.w, l.h);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.disable(gl.BLEND);

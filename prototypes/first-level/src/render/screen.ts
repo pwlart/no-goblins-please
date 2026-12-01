@@ -1,4 +1,4 @@
-import { createProgram, uniform } from './gl';
+import { createProgram, uniform } from './glutil';
 import { viewScissor, type Layout } from './layout';
 import type { PostParams } from './post';
 import { SOFT_FS, SOFT_VS } from './shaders/stage.glsl';

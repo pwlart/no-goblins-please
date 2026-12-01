@@ -120,7 +120,8 @@ export function updateAtmosphere(a: Atmosphere, world: World, camX: number, camY
   a.tick = world.tick;
   const ps = a.particles;
   const rng = fxRng(world.tick ^ TICK_SALT);
-  stepParticles(ps, world.map, rng);
+  // Impact particles hang in the air during a hit stop; rain and fog keep moving.
+  if (world.hitStop === 0) stepParticles(ps, world.map, rng);
 
   const gone = new Set<number>();
   for (const ev of world.events) {

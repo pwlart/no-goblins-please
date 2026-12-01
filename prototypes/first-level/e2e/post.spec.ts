@@ -62,6 +62,22 @@ test('the scene shakes when the armour breaks and rests again after it', async (
       }
       return out;
     });
+  // The horizontal component: the pillar's left edge (world x 192) at the camera x 92 is at layer column 100.
+  const pillarCols = async (): Promise<number[]> =>
+    page.evaluate(() => {
+      const lab = window.lab!;
+      lab.renderAt(92, 12, 'all');
+      const points: [number, number][] = [];
+      for (let x = 80; x < 120; x++) for (let y = 125; y < 155; y += 5) points.push([x, y]);
+      const px = lab.canvasAt(points);
+      const out: number[] = [];
+      for (let x = 0; x < 40; x++) {
+        let s = 0;
+        for (let i = 0; i < 6; i++) s += px[x * 6 + i].slice(0, 3).reduce((a, b) => a + b, 0);
+        out.push(s / 6);
+      }
+      return out;
+    });
   // The sharpest step down the rows: the top edge of the floor.
   const edge = (r: number[]): number => r.reduce((best, v, i) => (i > 0 && Math.abs(v - r[i - 1]) > Math.abs(r[best] - r[best - 1] || 0) ? i : best), 1);
   await page.evaluate(() => {
@@ -69,12 +85,17 @@ test('the scene shakes when the armour breaks and rests again after it', async (
     for (let i = 0; i < 900 && lab.state().hero.armour; i++) lab.step(1);
   });
   const hitStop = await rows();
+  const hitStopCols = await pillarCols();
   // Past the shake (at most 20 ticks) and the hit stop.
   await page.evaluate(() => window.lab!.step(40, 0));
   const rest = await rows();
+  const restCols = await pillarCols();
   await page.evaluate(() => window.lab!.step(3, 0));
   const rest2 = await rows();
+  const restCols2 = await pillarCols();
   expect(Math.abs(edge(rest) - edge(rest2))).toBe(0);
   expect(edge(hitStop)).not.toBe(edge(rest));
+  expect(Math.abs(edge(restCols) - edge(restCols2))).toBe(0);
+  expect(edge(hitStopCols)).not.toBe(edge(restCols));
   expect(errors).toEqual([]);
 });

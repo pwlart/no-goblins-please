@@ -1,5 +1,5 @@
 import type { Sheet } from './assets';
-import { createProgram, uniform } from './gl';
+import { createProgram, uniform } from './glutil';
 import { layerBottom, PARALLAX_FACTORS, tileOffset, zoneColumns } from './parallax';
 import type { Quality } from './quality';
 import { clipToView, setRect, type ScreenFrame, type WorldView } from './screen';

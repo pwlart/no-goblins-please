@@ -101,7 +101,7 @@ uniform float u_grain;
 uniform uint u_seed;
 out vec4 o_color;
 
-const float TONE_KNEE = 0.8;
+const float TONE_KNEE = 0.9;
 vec3 tonemap(vec3 c) {
   float m = max(c.r, max(c.g, c.b));
   if (m <= TONE_KNEE) return c;

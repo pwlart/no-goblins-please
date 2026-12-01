@@ -54,8 +54,11 @@ const float SKIP_LIGHT = 6.0;
 const float STEP = 4.0;
 const float SOFTNESS = 14.0;
 // Glow core: its strength at the centre and its radius as a share of the light's (at least 3 px).
-const float GLOW = 0.6;
-const float CORE = 0.12;
+const float GLOW = 0.3;
+const float CORE = 0.07;
+// The share of its light a source gives at distance 0, rising to the full amount at NEAR_RANGE world px.
+const float NEAR_CAP = 0.32;
+const float NEAR_RANGE = 48.0;
 // Interleaved gradient noise: an even, fine-grained offset per pixel that the upsampling smooths.
 float ign(vec2 p) {
   return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
@@ -89,6 +92,9 @@ void main() {
   if (d >= r) discard;
   float q = 1.0 - (d * d) / (r * r);
   float lit = q * q;
+  // Close to the source the light is capped, so what stands at a torch (the hero) keeps its shading
+  // instead of clipping to one flat colour; the glow core below still makes the flame itself shine.
+  lit *= mix(NEAR_CAP, 1.0, smoothstep(0.0, NEAR_RANGE, d));
   if (u_steps > 0) lit *= shadow(p, v_light.xy, d);
   float core = max(3.0, r * CORE);
   float glow = exp(-(d * d) / (core * core)) * GLOW;

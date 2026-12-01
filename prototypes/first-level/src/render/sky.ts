@@ -99,8 +99,8 @@ const CLOUDS: Record<BgSet, { colour: number; alpha: number; bands: CloudBand[] 
     ],
   },
   storm: {
-    colour: 0x05080b,
-    alpha: 0.85,
+    colour: 0x0a1119,
+    alpha: 0.62,
     bands: [
       { y: 14, w: 190, h: 18, speed: 0.22, at: 60 },
       { y: 48, w: 150, h: 16, speed: 0.3, at: 310 },
@@ -110,18 +110,27 @@ const CLOUDS: Record<BgSet, { colour: number; alpha: number; bands: CloudBand[] 
   },
 };
 
-/** A soft-edged band: stacked pixel rows that swell to the middle, each with a fainter wider fringe. */
+/**
+ * A soft-edged cloud: pixel rows that swell to the middle like an ellipse, a solid core and, beyond it
+ * on both sides, a fringe of 3 px dashes that thin out with the distance. The dashes come from a hash of
+ * their place relative to the cloud, so the cloud drifts without shimmering.
+ */
 function drawCloud(r: Renderer, x: number, b: CloudBand, colour: number, alpha: number): void {
-  const rows = Math.max(3, b.h >> 1);
-  for (let i = 0; i < rows; i++) {
-    const t = (i + 0.5) / rows;
-    const swell = 1 - Math.abs(t - 0.5) * 1.4;
-    const w = Math.round(b.w * swell);
-    const edge = 0.45 + 0.55 * Math.min(1, swell * 1.6);
-    const y = b.y + i * 2;
-    const left = x + ((b.w - w) >> 1);
-    r.rect(left, y, w, 2, rgba(colour, alpha * edge));
-    r.rect(left - 6, y, w + 12, 2, rgba(colour, alpha * edge * 0.25));
+  const fringe = 12;
+  for (let i = 0; i < b.h; i++) {
+    const t = (2 * (i + 0.5)) / b.h - 1;
+    const swell = Math.sqrt(Math.max(0, 1 - t * t));
+    const core = Math.round(b.w * 0.6 * swell);
+    const full = core + 2 * Math.round(fringe * swell);
+    const y = b.y + i;
+    const left = x + ((b.w - core) >> 1);
+    const a = alpha * (0.35 + 0.65 * swell);
+    if (core > 0) r.rect(left, y, core, 1, rgba(colour, a));
+    for (let d = 0; d < full - core >> 1; d += 3) {
+      const keep = 1 - (d + 1) / (fringe + 1);
+      if ((hash32(i * 977 + d * 31) & 255) / 255 < keep) r.rect(left - d - 3, y, 3, 1, rgba(colour, a * 0.8));
+      if ((hash32(i * 977 + d * 31 + 7) & 255) / 255 < keep) r.rect(left + core + d, y, 3, 1, rgba(colour, a * 0.8));
+    }
   }
 }
 

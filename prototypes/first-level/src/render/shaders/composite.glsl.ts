@@ -28,7 +28,7 @@ uniform vec3 u_rim;          // moon rim colour times strength; 0: no rim
 uniform vec2 u_moon;         // device px
 uniform int u_rimOffset;     // layer px to the neighbour that is looked at
 out vec4 o_color;
-const float SHOULDER_KNEE = 0.55;
+const float SHOULDER_KNEE = 0.7;
 vec3 shoulder(vec3 c) {
   float m = max(c.r, max(c.g, c.b));
   if (m <= SHOULDER_KNEE) return c;
