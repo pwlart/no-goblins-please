@@ -1201,5 +1201,5 @@ Every sprite must also work without its PNG: a code-drawn fallback is used whene
 - [ ] Run the whole suite: typecheck, unit, e2e in three browsers, the bot full run, look, measure.
 - [ ] Final whole-branch review (subagent-driven-development `references/final-review.md`), on the most capable model, with the deferred minor findings from the ledger. Fix wave as that reference describes.
 - [ ] Check acceptance criteria 1 to 9 of design.md one by one. Write the result into the pull request body.
-- [ ] Push the branch `prototypes/first-level` and open a pull request against `main`. Body sections "Intent and API", "Verification" and "Human feedback" (Matthias' proposed template), the acceptance table, the known gaps, and the image budget used. Wait for CI. If GitHub refuses the workflow file or Actions is off, say so in the PR for Matthias.
-- [ ] Do not merge. Justin decides.
+- [ ] Push the branch `prototypes/first-level` and open a pull request against `main`. Body sections "Intent and API", "Verification" and "Human feedback" (the repository owner's proposed template), the acceptance table, the known gaps, and the image budget used. Wait for CI. If GitHub refuses the workflow file or Actions is off, say so in the PR for the repository owner.
+- [ ] Do not merge. The project lead decides.

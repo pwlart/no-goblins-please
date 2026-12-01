@@ -51,8 +51,16 @@ describe('credits', () => {
     expect(text).toContain('A prototype by the No Goblins Please team');
   });
 
-  it('names no person', () => {
-    expect(CREDITS.map((c) => c.text).join(' ')).not.toMatch(/Justin|Matthias/i);
+  it('names no person: every line credits the team, a tool or a file', () => {
+    // The credits name roles and tools only. A new line must be added here on purpose.
+    expect(CREDITS.map((c) => c.text)).toEqual([
+      'A prototype by the No Goblins Please team',
+      'Built with TypeScript and WebGL2',
+      'Art: OpenAI image generation via the Codex CLI, converted by our own tools',
+      'Code and sound: Claude Code (Anthropic)',
+      'Assets: see ASSETS.md',
+      'Thanks for playing',
+    ]);
   });
 
   it('wraps every line to the screen and rolls from below the screen to above it', () => {

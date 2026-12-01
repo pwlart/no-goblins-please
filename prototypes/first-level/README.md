@@ -98,8 +98,12 @@ Everything the run knew about and left open.
 - **Art.** 17 of the 40 allowed image generations were used (`art-src/generations.md`). Whatever the images do not cover is drawn in code: tiles, decoration, sky, weather and the fallback sprites. The item icons (knives, chicken) and the sickle animation are crude. Every image is a placeholder, and the team has not chosen final art. Per the cut list there are no 4K videos, only stills.
 - **Easter eggs.** They are deliberately subtle and easy to miss; the marching creatures show only in the storm zones, for about 10 s of each 40 s lap.
 - **Level and bot details.** The bot farms enemy spawners. A few Hollows rise behind take-off edges. The Bell Warden's weak spot in the art sits a few pixels off the simulation's hit band; hits are judged by height, and the band contains the art's core.
-- **Look (from the visual review).** To be filled in after the polish round.
-  - (placeholder)
+- **Look (from the visual review).** A fresh reviewer compared the stills with the two favourite concepts (moonlit monastery, storm bridge). The polish round added a moon with a halo, a lightning bolt and wet highlights on the bridge, crimson ivy and banners, backed title menus and a cooler hero under torches. Still open:
+  - The storm bridge has no sea, waterfalls or lit distant castles, so it stays short of the storm-bridge concept.
+  - The moon is greyer than the concept's near-white moon, and its colour still drifts slightly between zones.
+  - There is no foreground silhouette layer. The monastery's lower half is one brick pattern under ivy, banners and a haze, and the ivy reads as crimson-magenta bushes at 1080p.
+  - The ending and credits screens show no result of the run (time, score), only the text over the scene.
+  - `npm run look` renders 4K stills through software WebGL here and is slow; after the polish only the 1080p stills were rendered again.
 
 ## Performance
 
