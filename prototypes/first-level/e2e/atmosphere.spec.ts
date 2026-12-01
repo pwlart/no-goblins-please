@@ -46,7 +46,7 @@ test('the armour bursts into particles, and every quality draws without errors',
   }
 });
 
-test('fog and moonbeams lie behind the playfield: tiles reach the canvas untouched, the sky is veiled', async ({ page }) => {
+test('fog and moonbeams lie behind the playfield: tiles reach the canvas under one flat light, the sky is veiled', async ({ page }) => {
   const errors = await openLab(page, `${LEVEL}&norain`);
   // The dry cloister at the start: the moon, the mid layer's arches, and the level's left wall
   // (tile column 0, world x 0 to 15), all above the ground mist.
@@ -59,10 +59,25 @@ test('fog and moonbeams lie behind the playfield: tiles reach the canvas untouch
     for (let y = 2; y < 100; y += 3) for (let x = 20; x < 320; x += 3) skyPoints.push([x, y]);
     return { world: lab.pixels(), wall: lab.canvasAt(wallPoints), wallPoints, sky: lab.canvasAt(skyPoints), skyPoints };
   });
-  // The sky and the background behind the playfield are lighter on the canvas than in the layers.
   const at = (x: number, y: number): number[] => world.data.slice((y * world.w + x) * 4, (y * world.w + x) * 4 + 3);
-  // The wall's pixels reach the canvas exactly as the layers hold them.
-  wallPoints.forEach(([x, y], i) => expect(wall[i], `wall at ${x}, ${y}`).toEqual([...at(x, y), 255]));
+  // No fog's noise over the wall: every pixel reaches the canvas as the layer holds it times one
+  // light, the zone's dim, cold ambient (no torch in this room).
+  const gain = [0, 1, 2].map((c) => {
+    let lit = 0;
+    let layer = 0;
+    wallPoints.forEach(([x, y], i) => {
+      lit += wall[i][c];
+      layer += at(x, y)[c];
+    });
+    return lit / layer;
+  });
+  wallPoints.forEach(([x, y], i) => {
+    const tile = at(x, y);
+    for (let c = 0; c < 3; c++) expect(Math.abs(wall[i][c] - tile[c] * gain[c]), `wall at ${x}, ${y}`).toBeLessThanOrEqual(2);
+  });
+  for (let c = 0; c < 3; c++) expect(gain[c]).toBeLessThan(1);
+  expect(gain[2]).toBeGreaterThan(gain[0]);
+  // The sky and the background behind the playfield are lighter on the canvas than in the layers.
   let layers = 0;
   let canvas = 0;
   skyPoints.forEach(([x, y], i) => {

@@ -32,5 +32,5 @@ Add these to the address, for example `index.html?level=test-room&grid=640`.
 - `?lab` starts lab mode: no real-time loop, and the tests drive the simulation through `window.lab`.
 - `?level=<name>` loads `levels/<name>.txt` (default `level1`, in lab mode `test-room`).
 - `?grid=640` uses a 640x360 pixel grid instead of the default 320x180.
-- `?quality=high|standard|low` sets the render quality: rain density, fog layers and detail, and moonbeams (default `high`).
+- `?quality=high|standard|low` sets the render quality: rain density, fog layers and detail, moonbeams, the light buffer's resolution and the shadows. Without it the game starts at `high` and steps down while its first frames take too long (the 95th percentile of 120 frames above 16.7 ms).
 - `?norain` turns the rain off.

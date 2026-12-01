@@ -1,0 +1,433 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ambientLight,
+  collectLights,
+  flickerNoise,
+  LIGHT_SOURCES,
+  SPARK_TICKS,
+  WEAK_SPOT_HEIGHT,
+  ZONE_AMBIENT,
+  zoneAmbient,
+  type Light,
+  type LightDecor,
+  type RecentEvent,
+} from '../../src/render/light';
+import { createMotion, placeBetweenTicks, SNAP_DISTANCE, trackMotion, type PlaceProjectile } from '../../src/render/motion';
+import { AUTO_FRAMES, AutoQuality, FRAME_BUDGET_MS, percentile95, qualityParam } from '../../src/render/quality';
+import { SUB } from '../../src/sim/fixed';
+import { parseLevel } from '../../src/sim/level';
+import type { Projectile } from '../../src/sim/projectiles';
+import { CENSER_CLOSING, CENSER_OPENING, FLASK_BURN } from '../../src/sim/tuning';
+import { createWorld, type World } from '../../src/sim/world';
+
+/** A shrine with a Censer, the hero and the Bell Warden (dormant). */
+const LEVEL = parseLevel(
+  [
+    'name: lights',
+    'zones: shrine:0',
+    '---',
+    ...Array.from({ length: 9 }, () => '#'.padEnd(39, '.') + '#'),
+    '#.P......c..........L.......W..........#',
+    '#'.repeat(40),
+  ].join('\n'),
+);
+
+function world(): World {
+  return createWorld(LEVEL, 1, { jumpMode: 'fixed' });
+}
+
+/** Projectile ids for the fixtures, unique as `World.nextId` makes them. */
+let fixtureId = 1000;
+
+/** A projectile with its body at (x, y), w x h world px. */
+function projectile(kind: Projectile['kind'], state: Projectile['state'], x: number, y: number, w: number, h: number, timer = 0): Projectile {
+  return {
+    id: fixtureId++,
+    kind,
+    body: { x: x * SUB, y: y * SUB, w: w * SUB, h: h * SUB, vx: 0, vy: 0, onGround: false, onLadder: false },
+    dir: 1,
+    state,
+    timer,
+    owner: kind === 'ember' ? 'enemy' : 'hero',
+    hits: [],
+  };
+}
+
+function lightAt(lights: Light[], x: number, y: number): Light | undefined {
+  return lights.find((l) => l.x === x && l.y === y);
+}
+
+/** The light matches a source: radius, colour, flicker, and an intensity the flicker can reach. */
+function expectSource(l: Light | undefined, source: keyof typeof LIGHT_SOURCES, scale = 1): void {
+  const s = LIGHT_SOURCES[source];
+  expect(l, source).toBeDefined();
+  expect(l!.radius, source).toBe(s.radius);
+  expect(l!.color, source).toBe(s.color);
+  expect(l!.flicker, source).toBe(s.flicker);
+  expect(l!.intensity, source).toBeLessThanOrEqual(s.intensity * scale + 1e-9);
+  expect(l!.intensity, source).toBeGreaterThanOrEqual(s.intensity * scale * (1 - s.flicker) - 1e-9);
+}
+
+describe('collectLights', () => {
+  it('returns the expected lights for a known world state', () => {
+    const w = world();
+    const censer = w.enemies.find((e) => e.kind === 'censer')!;
+    censer.state = 'open';
+    w.projectiles = [
+      projectile('flask', 'fly', 100, 60, 6, 6),
+      projectile('flask', 'burn', 200, 150, 24, 10, FLASK_BURN),
+      projectile('ember', 'fly', 300, 80, 6, 6),
+      projectile('knives', 'fly', 120, 100, 8, 2),
+    ];
+    const decor: LightDecor[] = [
+      { kind: 'torch', x: 40, y: 120 },
+      { kind: 'candle', x: 56, y: 150 },
+      { kind: 'grave', x: 72, y: 150 },
+    ];
+    const tick = 500;
+    const events: RecentEvent[] = [
+      { type: 'spearStick', x: 400 * SUB, y: 120 * SUB, data: 0, tick: tick - 2 },
+      { type: 'land', x: 30 * SUB, y: 160 * SUB, data: 0, tick },
+    ];
+    w.tick = tick;
+    const lights = collectLights(w, w.level, decor, events, tick);
+
+    expectSource(lightAt(lights, 40, 120), 'torch');
+    expectSource(lightAt(lights, 56, 150), 'candle');
+    // The flying flask at its centre; the fire above the middle of its flames.
+    expectSource(lightAt(lights, 103, 63), 'flask');
+    expectSource(lightAt(lights, 212, 152), 'fire');
+    expectSource(lightAt(lights, 303, 83), 'ember');
+    // The Censer at its top centre, where the embers leave it.
+    const cb = censer.body;
+    expectSource(lightAt(lights, (cb.x + cb.w / 2) / SUB, cb.y / SUB + 4), 'censer');
+    // The Warden's core, where the art has it.
+    const bb = w.boss!.body;
+    expectSource(lightAt(lights, (bb.x + bb.w / 2) / SUB, (bb.y + bb.h) / SUB - WEAK_SPOT_HEIGHT), 'weakSpot');
+    // The spear's sparks, two ticks after it stuck: fading.
+    const spark = lightAt(lights, 400, 121);
+    expect(spark).toBeDefined();
+    expect(spark!.radius).toBe(LIGHT_SOURCES.spark.radius);
+    expect(spark!.intensity).toBeLessThan(LIGHT_SOURCES.spark.intensity);
+    expect(spark!.intensity).toBeGreaterThan(0);
+    // Nothing else: no light for the knives, the gravestone or the landing.
+    expect(lights).toHaveLength(8);
+  });
+
+  it('lights the Censer only while it opens, is open or closes', () => {
+    const w = world();
+    const censer = w.enemies.find((e) => e.kind === 'censer')!;
+    const count = (): number => collectLights(w, w.level, [], [], w.tick).filter((l) => l.color === LIGHT_SOURCES.censer.color).length;
+    censer.state = 'closed';
+    expect(count()).toBe(0);
+    for (const state of ['opening', 'open', 'closing']) {
+      censer.state = state;
+      censer.timer = 10;
+      expect(count(), state).toBe(1);
+    }
+  });
+
+  it('ramps the Censer up from dark while it opens and down to dark while it closes', () => {
+    const w = world();
+    w.boss = null;
+    const censer = w.enemies.find((e) => e.kind === 'censer')!;
+    // The same tick and Censer each time, so the same flicker: the ramp alone changes the light.
+    const at = (state: string, timer: number): number => {
+      censer.state = state;
+      censer.timer = timer;
+      return collectLights(w, w.level, [], [], w.tick).find((l) => l.color === LIGHT_SOURCES.censer.color)?.intensity ?? 0;
+    };
+    const open = at('open', 30);
+    expect(open).toBeGreaterThan(0);
+    // `opening` runs its timer down from CENSER_OPENING to 1, `closing` from CENSER_CLOSING to 1.
+    expect(at('opening', CENSER_OPENING)).toBe(0);
+    expect(at('opening', 1)).toBeCloseTo(open * (1 - 1 / CENSER_OPENING));
+    expect(at('closing', CENSER_CLOSING)).toBeCloseTo(open);
+    expect(at('closing', 1)).toBeCloseTo(open / CENSER_CLOSING);
+  });
+
+  it('keeps the weak spot lit until the boss is dead, fading while it dies', () => {
+    const w = world();
+    const b = w.boss!;
+    const core = (): Light | undefined => collectLights(w, w.level, [], [], w.tick).find((l) => l.color === LIGHT_SOURCES.weakSpot.color);
+    expect(core()).toBeDefined();
+    b.state = 'dying';
+    b.timer = 0;
+    const early = core()!.intensity;
+    b.timer = 150;
+    expect(core()!.intensity).toBeLessThan(early);
+    b.state = 'dead';
+    expect(core()).toBeUndefined();
+  });
+
+  it('gives a spear spark light for SPARK_TICKS ticks, fading', () => {
+    const w = world();
+    w.boss = null;
+    w.enemies = [];
+    const stick: RecentEvent = { type: 'spearStick', x: 160 * SUB, y: 100 * SUB, data: 0, tick: 50 };
+    const levels: number[] = [];
+    for (let t = 50; t < 50 + SPARK_TICKS + 3; t++) {
+      const lights = collectLights(w, w.level, [], [stick], t);
+      levels.push(lights.length === 0 ? 0 : lights[0].intensity);
+    }
+    for (let i = 1; i < SPARK_TICKS; i++) expect(levels[i]).toBeLessThan(levels[i - 1]);
+    expect(levels[SPARK_TICKS - 1]).toBeGreaterThan(0);
+    expect(levels.slice(SPARK_TICKS)).toEqual([0, 0, 0]);
+  });
+
+  it('fades the fire out in its last ticks', () => {
+    const w = world();
+    w.boss = null;
+    w.enemies = [];
+    const fire = (timer: number): number => {
+      w.projectiles = [projectile('flask', 'burn', 200, 150, 24, 10, timer)];
+      return collectLights(w, w.level, [], [], w.tick)[0].intensity;
+    };
+    expect(fire(2)).toBeLessThan(fire(30) * 0.5);
+  });
+});
+
+describe('moving lights', () => {
+  /** A world with nothing but `projectiles`, tracked at tick 10, moved by `move`, tracked at tick 11. */
+  function tracked(projectiles: Projectile[], move: () => void): { w: World; motion: ReturnType<typeof createMotion> } {
+    const w = world();
+    w.boss = null;
+    w.enemies = [];
+    w.projectiles = projectiles;
+    const motion = createMotion();
+    w.tick = 10;
+    trackMotion(motion, w);
+    move();
+    w.tick = 11;
+    trackMotion(motion, w);
+    return { w, motion };
+  }
+
+  it('follow a flying flask and an ember between the previous and the current tick', () => {
+    const flask = projectile('flask', 'fly', 100, 60, 6, 6);
+    const ember = projectile('ember', 'fly', 300, 80, 6, 6);
+    const { w, motion } = tracked([flask, ember], () => {
+      flask.body.x += 4 * SUB;
+      flask.body.y -= 2 * SUB;
+      ember.body.y += 6 * SUB;
+    });
+    const lights = (alpha: number): Light[] => collectLights(w, w.level, [], [], 11, placeBetweenTicks(motion, 11, alpha));
+    // Centres: the flask from (103, 63) to (107, 61), the ember from (303, 83) to (303, 89).
+    expect(lightAt(lights(0), 103, 63)).toBeDefined();
+    expect(lightAt(lights(0), 303, 83)).toBeDefined();
+    expect(lightAt(lights(0.5), 105, 62)).toBeDefined();
+    expect(lightAt(lights(0.5), 303, 86)).toBeDefined();
+    expect(lightAt(lights(1), 107, 61)).toBeDefined();
+    // Without a placement: the current tick.
+    expect(lightAt(collectLights(w, w.level, [], [], 11), 107, 61)).toBeDefined();
+  });
+
+  it('start where they are: a new body, a stale track, a jump', () => {
+    const flask = projectile('flask', 'fly', 100, 60, 6, 6);
+    const { motion } = tracked([flask], () => {
+      flask.body.x += (SNAP_DISTANCE + 8) * SUB;
+    });
+    const now = { x: 100 + SNAP_DISTANCE + 8, y: 60 };
+    expect(placeBetweenTicks(motion, 11, 0.5)(flask)).toEqual(now);
+    // A body the tracker has not seen (a flask that just ignited gets a new one).
+    const fire = projectile('flask', 'burn', 200, 150, 24, 10, FLASK_BURN);
+    expect(placeBetweenTicks(motion, 11, 0.5)(fire)).toEqual({ x: 200, y: 150 });
+    // A track from an older tick.
+    expect(placeBetweenTicks(motion, 12, 0.5)(flask)).toEqual(now);
+  });
+
+  it('let the sparks start at the spear as it is drawn sliding into the wall', () => {
+    // The spear flies 8 px and sticks with its tip at (400, 120) in the tick of the event.
+    const spear = projectile('spear', 'fly', 376, 120, 16, 3);
+    const { w, motion } = tracked([spear], () => {
+      spear.body.x += 8 * SUB;
+      spear.state = 'stuck';
+    });
+    const stick: RecentEvent = { type: 'spearStick', x: 400 * SUB, y: 120 * SUB, data: 0, tick: 11 };
+    const spark = (place: PlaceProjectile, tick: number): Light | undefined =>
+      collectLights(w, w.level, [], [stick], tick, place).find((l) => l.color === LIGHT_SOURCES.spark.color);
+    expect(spark(placeBetweenTicks(motion, 11, 0.5), 11)).toMatchObject({ x: 396, y: 121 });
+    expect(spark(placeBetweenTicks(motion, 11, 1), 11)).toMatchObject({ x: 400, y: 121 });
+    // A tick later the spear rests: the sparks stay at its tip.
+    w.tick = 12;
+    trackMotion(motion, w);
+    expect(spark(placeBetweenTicks(motion, 12, 0.5), 12)).toMatchObject({ x: 400, y: 121 });
+  });
+});
+
+describe('flicker', () => {
+  it('is a deterministic value in [0, 1] that moves with the tick and differs per light', () => {
+    const a = Array.from({ length: 120 }, (_, t) => flickerNoise(t, 7));
+    expect(Array.from({ length: 120 }, (_, t) => flickerNoise(t, 7))).toEqual(a);
+    for (const v of a) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+    expect(new Set(a.map((v) => v.toFixed(3))).size).toBeGreaterThan(30);
+    const b = Array.from({ length: 120 }, (_, t) => flickerNoise(t, 8));
+    expect(b).not.toEqual(a);
+    // Smooth: no jump of more than half the range from one tick to the next.
+    for (let i = 1; i < a.length; i++) expect(Math.abs(a[i] - a[i - 1])).toBeLessThan(0.5);
+  });
+
+  it('makes torches flicker over time', () => {
+    const w = world();
+    const decor: LightDecor[] = [{ kind: 'torch', x: 40, y: 120 }];
+    const seen = new Set<number>();
+    for (let t = 0; t < 60; t++) seen.add(lightAt(collectLights(w, w.level, decor, [], t), 40, 120)!.intensity);
+    expect(seen.size).toBeGreaterThan(20);
+  });
+});
+
+/** Camera x that centres the view on tile column `tx`. */
+const centreOn = (tx: number): number => tx * 16 + 8 - 160;
+const ZONES = parseLevel(
+  ['name: zones', 'zones: gate:0, cloister:40, shrine:80, cliff:100, bridge:140, arena:180', '---', '#P'.padEnd(220, '.'), '#'.repeat(220)].join('\n'),
+);
+const channels = (c: number): [number, number, number] => [(c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff];
+const luminance = (c: number): number => {
+  const [r, g, b] = channels(c);
+  return 0.3 * r + 0.59 * g + 0.11 * b;
+};
+
+describe('zone ambience', () => {
+  it('is cold blue in the monastery, slate in the storm and darker in the arena', () => {
+    for (const z of ['gate', 'cloister', 'shrine']) {
+      const [r, g, b] = channels(ZONE_AMBIENT[z]);
+      expect(b, z).toBeGreaterThan(g);
+      expect(g, z).toBeGreaterThanOrEqual(r);
+      expect(b - r, z).toBeGreaterThan(40);
+    }
+    for (const z of ['cliff', 'bridge']) {
+      const [r, g, b] = channels(ZONE_AMBIENT[z]);
+      // Slate: blue-grey, far less saturated than the monastery's blue.
+      expect(b, z).toBeGreaterThan(r);
+      expect(b - r, z).toBeLessThan(40);
+    }
+    for (const z of ['gate', 'cloister', 'shrine', 'cliff', 'bridge']) {
+      expect(luminance(ZONE_AMBIENT.arena), z).toBeLessThan(luminance(ZONE_AMBIENT[z]) - 20);
+    }
+  });
+
+  it('crossfades between zones like the fog colour', () => {
+    expect(zoneAmbient(ZONES, centreOn(20), 320)).toBe(ZONE_AMBIENT.gate);
+    expect(zoneAmbient(ZONES, centreOn(160), 320)).toBe(ZONE_AMBIENT.bridge);
+    expect(zoneAmbient(ZONES, centreOn(200), 320)).toBe(ZONE_AMBIENT.arena);
+    // Halfway across the bridge-arena border the ambience lies between the two.
+    const mid = luminance(zoneAmbient(ZONES, centreOn(180), 320));
+    expect(mid).toBeLessThan(luminance(ZONE_AMBIENT.bridge));
+    expect(mid).toBeGreaterThan(luminance(ZONE_AMBIENT.arena));
+  });
+
+  it('lights the playfield more than the background, and lightning raises both', () => {
+    const calm = ambientLight(ZONES, centreOn(160), 320, 0);
+    const strike = ambientLight(ZONES, centreOn(160), 320, 1);
+    for (let i = 0; i < 3; i++) {
+      // The background keeps more of its own colour: its ambient is nearer 1.
+      expect(calm.background[i]).toBeGreaterThan(calm.playfield[i]);
+      expect(calm.background[i]).toBeLessThanOrEqual(1);
+      expect(strike.playfield[i]).toBeGreaterThan(calm.playfield[i] + 0.3);
+      expect(strike.background[i]).toBeGreaterThan(calm.background[i]);
+    }
+  });
+});
+
+describe('automatic quality', () => {
+  it('reads the quality from the address, or none for the automatic choice', () => {
+    expect(qualityParam('low')).toBe('low');
+    expect(qualityParam('standard')).toBe('standard');
+    expect(qualityParam(null)).toBeNull();
+    expect(qualityParam('ultra')).toBeNull();
+  });
+
+  it('takes the 95th percentile by nearest rank', () => {
+    const times = [...Array(114).fill(10), ...Array(6).fill(40)];
+    expect(percentile95(times)).toBe(10);
+    expect(percentile95([...Array(113).fill(10), ...Array(7).fill(40)])).toBe(40);
+    expect(percentile95([5, 1, 3, 2, 4])).toBe(5);
+  });
+
+  it('stays at High when the first frames keep within the budget', () => {
+    const auto = new AutoQuality();
+    expect(auto.quality).toBe('high');
+    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(i % 10 === 0 ? FRAME_BUDGET_MS : 9)).toBeNull();
+    expect(auto.quality).toBe('high');
+    expect(auto.measuring).toBe(false);
+    // Once decided, later slow frames change nothing.
+    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(50)).toBeNull();
+    expect(auto.quality).toBe('high');
+  });
+
+  it('allows a few slow frames (loading, shader compilation) within the 5 %', () => {
+    const auto = new AutoQuality();
+    const results = Array.from({ length: AUTO_FRAMES }, (_, i) => auto.record(i < 6 ? 120 : 8));
+    expect(results.every((q) => q === null)).toBe(true);
+    expect(auto.quality).toBe('high');
+  });
+
+  it('steps down after the first 120 frames when their 95th percentile exceeds 16.7 ms, and measures again', () => {
+    const auto = new AutoQuality();
+    for (let i = 0; i < AUTO_FRAMES - 1; i++) expect(auto.record(22)).toBeNull();
+    expect(auto.record(22)).toBe('standard');
+    expect(auto.quality).toBe('standard');
+    expect(auto.measuring).toBe(true);
+    // Still too slow at Standard: Low, and there it stops.
+    for (let i = 0; i < AUTO_FRAMES - 1; i++) auto.record(18);
+    expect(auto.record(18)).toBe('low');
+    expect(auto.measuring).toBe(false);
+    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(40)).toBeNull();
+    expect(auto.quality).toBe('low');
+  });
+
+  it('measures again in each new scene: a cheap title, then a heavy zone steps down there', () => {
+    const auto = new AutoQuality();
+    // The title screen at the start zone: no lights yet, cheap.
+    auto.enter('gate');
+    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(4)).toBeNull();
+    expect(auto.measuring).toBe(false);
+    expect(auto.quality).toBe('high');
+    // The same zone again measures nothing.
+    auto.enter('gate');
+    expect(auto.measuring).toBe(false);
+    // A new zone, full of light: too slow, one step down.
+    auto.enter('cloister');
+    expect(auto.measuring).toBe(true);
+    for (let i = 0; i < AUTO_FRAMES - 1; i++) expect(auto.record(24)).toBeNull();
+    expect(auto.record(24)).toBe('standard');
+    // Fast at Standard: it stays there, never stepping back up.
+    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(3)).toBeNull();
+    expect(auto.quality).toBe('standard');
+    expect(auto.measuring).toBe(false);
+    // Back in a zone it knows: nothing. The arena locking is new.
+    auto.enter('cloister');
+    expect(auto.measuring).toBe(false);
+    auto.enter('arena lock');
+    expect(auto.measuring).toBe(true);
+  });
+
+  it('starts a measurement over when a new scene comes during one, and never measures again at Low', () => {
+    const auto = new AutoQuality();
+    auto.enter('gate');
+    // Half a window of slow frames in the gate, then the cloister: its own 120 frames decide.
+    for (let i = 0; i < AUTO_FRAMES / 2; i++) auto.record(30);
+    auto.enter('cloister');
+    for (let i = 0; i < AUTO_FRAMES / 2; i++) expect(auto.record(5)).toBeNull();
+    expect(auto.measuring).toBe(true);
+    for (let i = 0; i < AUTO_FRAMES / 2; i++) expect(auto.record(5)).toBeNull();
+    expect(auto.quality).toBe('high');
+    expect(auto.measuring).toBe(false);
+    const low = new AutoQuality('low');
+    low.enter('gate');
+    low.enter('arena lock');
+    expect(low.measuring).toBe(false);
+  });
+
+  it('keeps Standard when it holds the budget there', () => {
+    const auto = new AutoQuality();
+    for (let i = 0; i < AUTO_FRAMES; i++) auto.record(17);
+    expect(auto.quality).toBe('standard');
+    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(12)).toBeNull();
+    expect(auto.quality).toBe('standard');
+    expect(auto.measuring).toBe(false);
+  });
+});

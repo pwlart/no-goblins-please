@@ -26,3 +26,15 @@ export function computeLayout(screenW: number, screenH: number, gridW: number, g
     offY: Math.floor((screenH - viewH) / 2),
   };
 }
+
+/**
+ * The scissor box of the view on a `canvasW` x `canvasH` target in GL's convention (x, y from the
+ * bottom left, width, height), intersected with the target; null when nothing of the view is on it.
+ */
+export function viewScissor(l: Layout, canvasW: number, canvasH: number): [number, number, number, number] | null {
+  const x0 = Math.max(0, l.offX);
+  const y0 = Math.max(0, l.offY);
+  const x1 = Math.min(canvasW, l.offX + l.viewW);
+  const y1 = Math.min(canvasH, l.offY + l.viewH);
+  return x1 > x0 && y1 > y0 ? [x0, canvasH - y1, x1 - x0, y1 - y0] : null;
+}

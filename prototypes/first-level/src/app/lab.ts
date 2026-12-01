@@ -1,6 +1,6 @@
 import { cameraFor, initialCamera, type Camera } from './camera';
 import type { Assets } from '../render/assets';
-import { atmosphereLightning, createAtmosphere, createAtmosphereFx, updateAtmosphere, type Atmosphere } from '../render/atmosphere';
+import { atmosphereLightning, createAtmosphere, createAtmosphereFx, LIVE_TICK, updateAtmosphere, type Atmosphere } from '../render/atmosphere';
 import type { Renderer } from '../render/gl';
 import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/hero-anim';
 import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../render/entity-anim';
@@ -10,6 +10,7 @@ import { drawUi } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
 import { computeLayout } from '../render/layout';
 import { drawParallax } from '../render/parallax';
+import type { LightDecor } from '../render/light';
 import { liveParticles } from '../render/particles';
 import type { Quality } from '../render/quality';
 import { frameRect } from '../render/sprites';
@@ -46,6 +47,11 @@ export interface Lab {
   fx(): { particles: number; lightning: number };
   /** Changes the render quality from the next tick and frame on, as the automatic step-down will. */
   setQuality(quality: Quality): void;
+  /**
+   * Sets the decoration that gives light (`torch`, `candle`; world px), as Task 25 will place it from
+   * the level. Loading a level or a replay clears it.
+   */
+  setDecor(decor: LightDecor[]): void;
   /**
    * A digest of the canvas as last presented: size, mean channel value (0 to 255) and an FNV-1a hash
    * of its RGBA bytes. Call it in the same task as `render` or `renderAt`: the drawing buffer is not kept.
@@ -101,6 +107,7 @@ export function createLab(cfg: LabConfig): Lab {
   let quality = cfg.quality;
   let atmosphere: Atmosphere = createAtmosphere({ quality, rain: cfg.rain });
   const fx = createAtmosphereFx(r, cfg.assets);
+  let decor: LightDecor[] = [];
   /** One simulation tick, then the camera and the render-side state, as in the game loop. */
   const advance = (input: number): void => {
     step(world, input);
@@ -115,7 +122,7 @@ export function createLab(cfg: LabConfig): Lab {
     const draw = captureDrawState(world, cam);
     drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere, draw });
     if (ui) drawUi(scaledView(r), world, 'play', 0);
-    r.present(fracX, fracY, cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy));
+    r.present(fracX, fracY, cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy, LIVE_TICK, decor));
   };
 
   const adopt = (w: World): void => {
@@ -144,12 +151,14 @@ export function createLab(cfg: LabConfig): Lab {
       cfg.levelText(name);
       levelName = name;
       replay = null;
+      decor = [];
       adopt(fresh());
     },
     loadReplay(json) {
       const loaded = JSON.parse(json) as Replay;
       levelName = loaded.level;
       replay = loaded;
+      decor = [];
       // No inputs: the run only builds the starting world, including the replay's start override.
       adopt(runReplay(cfg.levelText(levelName), { ...loaded, inputs: [] }).world);
     },
@@ -186,6 +195,9 @@ export function createLab(cfg: LabConfig): Lab {
     setQuality(q) {
       quality = q;
       atmosphere.quality = q;
+    },
+    setDecor(d) {
+      decor = d.map((x) => ({ ...x }));
     },
     canvas() {
       const gl = r.gl;
