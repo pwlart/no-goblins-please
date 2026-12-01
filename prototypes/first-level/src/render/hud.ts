@@ -1,10 +1,14 @@
-import type { Screen } from '../app/flow';
+import { PAUSE_ITEMS, TITLE_ITEMS, type Screen } from '../app/flow';
+import { DEFAULT_OPTIONS, type Options } from '../app/options';
 import { bossFightRunning } from '../sim/boss';
 import { DEATH_LINES } from '../sim/lines';
 import { BOSS_HP } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { drawText, textWidth } from './font';
+import { drawEnding } from './ending';
 import type { Renderer } from './gl';
+import { drawControls, drawOptions } from './menus';
+import { drawMenu, drawTitle } from './title';
 
 const MARGIN = 4;
 const TEXT = 0xe8ecf4ff;
@@ -96,44 +100,73 @@ export function drawDeathLine(r: Renderer, w: World): void {
 
 const DIM = 0x000000b0;
 
+/** What the screens over the world need besides the world: the frame counter, the menus and the options. */
+export interface UiState {
+  frame: number;
+  /** Ticks since the screen was entered. */
+  age: number;
+  /** The title or pause menu's cursor, and the options screen's. */
+  cursor: number;
+  optionsCursor: number;
+  options: Options;
+  version: string;
+}
+
+/** For the lab, which draws the playing HUD only. */
+export const NO_UI: UiState = {
+  frame: 0,
+  age: 0,
+  cursor: 0,
+  optionsCursor: 0,
+  options: DEFAULT_OPTIONS,
+  version: '',
+};
+
 /**
- * Placeholder text screens over the world. Fixed screen positions, no camera. `frameCount` drives
- * the blinking cursor. Nothing is drawn while playing.
+ * The screens over the world. Fixed screen positions, no camera. `ui.frame` drives the blinking
+ * cursor and prompts. Nothing is drawn while playing.
  */
-export function drawScreen(r: Renderer, screen: Screen, frameCount: number): void {
+export function drawScreen(r: Renderer, screen: Screen, ui: UiState): void {
   const centred = (text: string, y: number, rgba = TEXT): void =>
     drawText(r, text, Math.floor((r.grid.w - textWidth(text)) / 2), y, rgba);
   const mid = Math.floor(r.grid.h / 2);
-  if (screen === 'play') return;
-  r.rect(0, 0, r.grid.w + 1, r.grid.h + 1, DIM);
   switch (screen) {
+    case 'play':
+      return;
     case 'title':
-      centred('NO GOBLINS PLEASE', mid - 12);
-      centred('PRESS JUMP', mid + 8, 0x8a90a8ff);
-      break;
+      drawTitle(r, ui.frame, ui.cursor, TITLE_ITEMS, ui.version);
+      return;
+    case 'options':
+      drawOptions(r, ui.options, ui.optionsCursor);
+      return;
+    case 'controls':
+      drawControls(r);
+      return;
+    case 'ending':
+      drawEnding(r, ui.age);
+      return;
     case 'pause':
-      centred('PAUSED', mid - 4);
-      break;
+      r.rect(0, 0, r.grid.w + 1, r.grid.h + 1, DIM);
+      centred('PAUSED', mid - 30);
+      drawMenu(r, PAUSE_ITEMS, ui.cursor, mid - 10);
+      return;
     case 'gameover': {
+      r.rect(0, 0, r.grid.w + 1, r.grid.h + 1, DIM);
       // The cursor blinks every 30 frames; the text stays put either way.
       const line = '> TAKE ARMOUR';
       const x = Math.floor((r.grid.w - textWidth(line + '_')) / 2);
       drawText(r, line, x, mid - 12, TEXT);
-      if (Math.floor(frameCount / 30) % 2 === 0) drawText(r, '_', x + textWidth(line) + 1, mid - 12, TEXT);
+      if (Math.floor(ui.frame / 30) % 2 === 0) drawText(r, '_', x + textWidth(line) + 1, mid - 12, TEXT);
       centred('JUST ONE MORE TRY', mid + 4);
-      break;
+      return;
     }
-    case 'ending':
-      centred('IT WAS ALL AN ILLUSION.', mid - 12);
-      centred('START AGAIN.', mid);
-      break;
   }
 }
 
-/** The whole UI layer for a frame: HUD (not on the title screen) and the screen texts. */
-export function drawUi(r: Renderer, w: World, screen: Screen, frameCount: number): void {
+/** The whole UI layer for a frame: HUD (while playing, paused, game over) and the screen texts. */
+export function drawUi(r: Renderer, w: World, screen: Screen, ui: UiState): void {
   r.beginUi();
-  if (screen !== 'title') drawHud(r, w);
-  drawScreen(r, screen, frameCount);
+  if (screen === 'play' || screen === 'pause' || screen === 'gameover') drawHud(r, w);
+  drawScreen(r, screen, ui);
   r.endUi();
 }

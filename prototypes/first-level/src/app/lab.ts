@@ -6,7 +6,7 @@ import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/
 import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../render/entity-anim';
 import { captureDrawState, lerpDrawState, playfieldCamera, type DrawState } from '../render/snapshot';
 import { drawWorld } from '../render/world-draw';
-import { drawUi } from '../render/hud';
+import { drawUi, NO_UI } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
 import { levelDecor } from '../render/decor';
 import { computeLayout } from '../render/layout';
@@ -127,7 +127,7 @@ export function createLab(cfg: LabConfig): Lab {
   const draw = (draw: DrawState, ix: number, iy: number, bg: { ix: number; iy: number; fx: number; fy: number } | null, ui: boolean): void => {
     const backdrop = bg ? { x: bg.ix, y: bg.iy } : undefined;
     drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere, draw, backdrop });
-    if (ui) drawUi(scaledView(r), world, 'play', 0);
+    if (ui) drawUi(scaledView(r), world, 'play', NO_UI);
     const stageBg = bg ? { x: bg.ix / r.density, y: bg.iy / r.density } : undefined;
     r.present(bg?.fx ?? 0, bg?.fy ?? 0, cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy, { draw, backdrop: stageBg, decor }));
   };

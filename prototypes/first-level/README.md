@@ -33,4 +33,5 @@ Add these to the address, for example `index.html?level=test-room&grid=640`.
 - `?level=<name>` loads `levels/<name>.txt` (default `level1`, in lab mode `test-room`).
 - `?grid=640` uses a 640x360 pixel grid instead of the default 320x180.
 - `?quality=high|standard|low` sets the render quality: rain density, fog layers and detail, moonbeams, the light buffer's resolution and the shadows. Without it the game starts at `high` and steps down while its first frames take too long (the 95th percentile of 120 frames above 16.7 ms).
+- `?screen=options|controls|ending` and `?age=N` start on that screen, N ticks in (for the e2e and stills only; `?grid` and `?quality` win over the stored options). Options live in `localStorage` under `ngp.options.v1`.
 - `?norain` turns the rain off.

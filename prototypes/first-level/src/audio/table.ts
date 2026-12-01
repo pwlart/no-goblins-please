@@ -92,6 +92,9 @@ export const SCREEN_SOUNDS: Record<Screen, string | null> = {
   gameover: null,
   /** Silent on purpose: `boss-die` and the ending music carry it. */
   ending: null,
+  /** Silent on purpose: the menus play their own sounds, and the music and ambience follow the screen behind them. */
+  options: null,
+  controls: null,
 };
 
 /** Every id a tick can play, for coverage checks. */

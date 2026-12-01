@@ -92,18 +92,21 @@ export const FONT: Readonly<Record<string, readonly string[]>> = {
 /** Shown for characters without a glyph: a 5x7 box. */
 const UNKNOWN = G('#####', '#...#', '#...#', '#...#', '#...#', '#...#', '#####');
 
-/** Width of `text` in pixels: 6 per glyph minus the trailing space. */
-export function textWidth(text: string): number {
-  return text.length === 0 ? 0 : text.length * (GLYPH_W + 1) - 1;
+/** Width of `text` in pixels at `scale` (default 1): 6 per glyph minus the trailing space. */
+export function textWidth(text: string, scale = 1): number {
+  return text.length === 0 ? 0 : (text.length * (GLYPH_W + 1) - 1) * scale;
 }
 
-/** Draws `text` with its top left at (x, y) in pixel-layer pixels. Spaces draw nothing. */
-export function drawText(r: Renderer, text: string, x: number, y: number, rgba: number): void {
+/**
+ * Draws `text` with its top left at (x, y) in pixel-layer pixels. Spaces draw nothing. With `scale` 2
+ * every font pixel is a 2 x 2 block (the logo's lettering).
+ */
+export function drawText(r: Renderer, text: string, x: number, y: number, rgba: number, scale = 1): void {
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (ch === ' ') continue;
     const glyph = FONT[ch] ?? UNKNOWN;
-    const gx = x + i * (GLYPH_W + 1);
+    const gx = x + i * (GLYPH_W + 1) * scale;
     for (let row = 0; row < GLYPH_H; row++) {
       const line = glyph[row];
       // One rectangle per horizontal run of lit pixels.
@@ -114,7 +117,7 @@ export function drawText(r: Renderer, text: string, x: number, y: number, rgba: 
         }
         let end = col;
         while (end < GLYPH_W && line[end] === '#') end++;
-        r.rect(gx + col, y + row, end - col, 1, rgba);
+        r.rect(gx + col * scale, y + row * scale, (end - col) * scale, scale, rgba);
         col = end;
       }
     }

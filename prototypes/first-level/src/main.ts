@@ -5,7 +5,11 @@ import { createSfxPlayer } from './audio/player';
 import { createWorkerRenderService } from './audio/render-worker';
 import { cameraFor, initialCamera } from './app/camera';
 import { readPad } from './app/gamepad';
-import { nextScreen, type Screen } from './app/flow';
+import { moveCursor, nextScreen, TITLE_ITEMS, type MenuState, type Screen } from './app/flow';
+import { loadOptions, OPTION_ROWS, saveOptions, stepOption, type Options } from './app/options';
+import { A } from './sim/input';
+import { titleDrift } from './render/title';
+import pkg from '../package.json';
 import { createLab } from './app/lab';
 import { keysToActions, trackKeyboard } from './app/keyboard';
 import { FixedLoop } from './app/loop';
@@ -30,12 +34,26 @@ import { continueGame, createWorld, step } from './sim/world';
 const LEVELS = import.meta.glob('/levels/*.txt', { query: '?raw', import: 'default', eager: true });
 
 const params = new URLSearchParams(location.search);
-const GRID = params.get('grid') === '640' ? { w: 640, h: 360 } : { w: 320, h: 180 };
+
+/** `localStorage`, or null where the browser refuses it. */
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** The player's options; the address (`?grid=`, `?quality=`) wins over them for the grid and the quality. */
+let options: Options = loadOptions(storage());
+const GRID_W = params.has('grid') ? (params.get('grid') === '640' ? 640 : 320) : options.grid;
+const GRID = GRID_W === 640 ? { w: 640, h: 360 } : { w: 320, h: 180 };
 // The lab keeps its test room; the game starts in the first level.
 const LEVEL = params.get('level') ?? (params.has('lab') ? 'test-room' : 'level1');
+/** The lab always plays the fixed jump; the game uses the option (see `newWorld`). */
 const SIM_OPTIONS = { jumpMode: 'fixed' } as const;
-/** The render quality the address asks for; without one the game chooses it (see `AutoQuality`). Read here only. */
-const QUALITY = qualityParam(params.get('quality'));
+/** The render quality the address asks for, else the option when it names one; otherwise the game chooses it (see `AutoQuality`). */
+const QUALITY = qualityParam(params.get('quality')) ?? (options.quality === 'auto' ? null : options.quality);
 /** Render quality and weather. */
 const FX_OPTIONS = { quality: QUALITY ?? 'high', rain: !params.has('norain') };
 
@@ -52,6 +70,8 @@ function levelText(name: string): string {
  */
 const AUDIO = !params.has('mute') && !params.has('lab') && typeof AudioContext === 'function';
 const mixer = createMixer(window, { enabled: AUDIO });
+mixer.setVolume('music', options.music);
+mixer.setVolume('sfx', options.sfx);
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 let renderer: Renderer | null = null;
@@ -94,16 +114,23 @@ async function boot(r: Renderer): Promise<void> {
 }
 
 function start(r: Renderer, assets: Assets): void {
-  const newWorld = (): ReturnType<typeof createWorld> => createWorld(parseLevel(levelText(LEVEL)), 1, SIM_OPTIONS);
+  const newWorld = (): ReturnType<typeof createWorld> =>
+    createWorld(parseLevel(levelText(LEVEL)), 1, { jumpMode: options.jumpMode });
   let world = newWorld();
-  let screen: Screen = 'title';
+  // `?screen=` and `?age=` start on another screen (for the e2e and the stills); the game never sets them.
+  const wanted = params.get('screen');
+  let screen: Screen = wanted === 'options' || wanted === 'controls' || wanted === 'ending' ? wanted : 'title';
+  /** Ticks since the screen was entered. */
+  let age = Number(params.get('age') ?? 0) | 0;
+  const menu: MenuState = { cursor: 0, back: 'title' };
+  let optionsCursor = 0;
   let prevInput = 0;
   let heroAnim = INITIAL_HERO_ANIM;
   const entities = createEntityAnim();
   const atmosphere = createAtmosphere(FX_OPTIONS);
   const atmosphereFx = createAtmosphereFx(r, assets);
   // Without `?quality=`: High, stepping down while the first frames are too slow.
-  const auto = QUALITY === null ? new AutoQuality(FX_OPTIONS.quality) : null;
+  let auto = QUALITY === null ? new AutoQuality(FX_OPTIONS.quality) : null;
   const greybox = params.has('greybox');
   // The procedural tiles and decoration are painted here, under the loading screen, not in play.
   if (!greybox) {
@@ -125,12 +152,43 @@ function start(r: Renderer, assets: Assets): void {
   });
   const ambience = createAmbiencePlayer({ enabled: AUDIO, mixer });
 
+  /** Applies a changed option that takes effect at once: the volumes and the quality. */
+  const applyOptions = (): void => {
+    mixer.setVolume('music', options.music);
+    mixer.setVolume('sfx', options.sfx);
+    if (QUALITY === null) {
+      auto = options.quality === 'auto' ? new AutoQuality('high') : null;
+      atmosphere.quality = options.quality === 'auto' ? 'high' : options.quality;
+    }
+    saveOptions(storage(), options);
+  };
+
   let cam = initialCamera(world, r.view.w, r.view.h);
   // The hero, every body with an id and the camera after the previous and the latest tick.
   let prevDraw = captureDrawState(world, cam);
   let curDraw = prevDraw;
   // Whether the world stepped in the latest tick; otherwise frames show it still (see `FrameTime`).
   let stepped = false;
+  /** Moves the cursors and changes the options for this tick's presses. */
+  const menuTick = (pressed: number): void => {
+    if (screen === 'title' || screen === 'pause') {
+      const cursor = moveCursor(menu.cursor, TITLE_ITEMS.length, pressed);
+      if (cursor !== menu.cursor) sfx.play('ui-select');
+      menu.cursor = cursor;
+    } else if (screen === 'options') {
+      const cursor = moveCursor(optionsCursor, OPTION_ROWS.length + 1, pressed);
+      const row = OPTION_ROWS[optionsCursor];
+      const dir = pressed & A.Right ? 1 : pressed & A.Left ? -1 : pressed & (A.Jump | A.Throw) ? 1 : 0;
+      if (row !== undefined && dir !== 0) {
+        options = stepOption(options, row, dir);
+        applyOptions();
+        sfx.play('ui-select');
+      } else if (cursor !== optionsCursor) {
+        sfx.play('ui-select');
+      }
+      optionsCursor = cursor;
+    }
+  };
   const loop = new FixedLoop(() => {
     const input = keysToActions(keyboard.down) | readPad();
     const pressed = input & ~prevInput;
@@ -147,10 +205,15 @@ function start(r: Renderer, assets: Assets): void {
       prevDraw = curDraw;
       curDraw = captureDrawState(world, cam);
     }
-    const next = nextScreen(screen, world, pressed);
+    const next = nextScreen(screen, world, pressed, age, menu, optionsBack(screen, optionsCursor));
+    menuTick(pressed);
     if (next !== screen) {
       if (screen === 'gameover' && next === 'play') continueGame(world);
-      if (screen === 'ending' && next === 'title') {
+      // A new run: the ending is over, or the title starts after the jump option changed.
+      const fresh =
+        (screen === 'ending' && next === 'title') ||
+        (screen === 'title' && next === 'play' && world.options.jumpMode !== options.jumpMode);
+      if (fresh) {
         world = newWorld();
         heroAnim = INITIAL_HERO_ANIM;
         resetEntityAnim(entities);
@@ -160,12 +223,25 @@ function start(r: Renderer, assets: Assets): void {
       // A button still held from the menu is not a new press in the game.
       if (next === 'play') world.hero.prevInput = input;
       // The hero or the whole world is somewhere else now: no frame blends from where it was.
-      if (next === 'play' || (screen === 'ending' && next === 'title')) prevDraw = curDraw = captureDrawState(world, cam);
+      if (next === 'play' || fresh) prevDraw = curDraw = captureDrawState(world, cam);
+      // Options and controls remember where they were opened from; the menus start at the top.
+      const inMenu = next === 'options' || next === 'controls';
+      if (inMenu && (screen === 'title' || screen === 'pause')) menu.back = screen;
+      if (next === 'options') optionsCursor = 0;
+      if (next === 'title' || next === 'pause') menu.cursor = screen === 'options' || screen === 'controls' ? menu.cursor : 0;
+      if (inMenu || screen === 'options' || screen === 'controls') sfx.play(inMenu ? 'ui-confirm' : 'ui-select');
+      // A grid change needs another renderer: leaving the options on the title loads the page again with it.
+      if (screen === 'options' && next === 'title' && options.grid !== GRID_W) reloadWithGrid(options.grid);
       screen = next;
+      age = 0;
+    } else {
+      age++;
     }
-    sfx.tick(world, screen);
-    music.tick(world, screen);
-    ambience.tick(world, atmosphere.lightning, screen);
+    // Options and controls sound like the screen behind them.
+    const heard = screen === 'options' || screen === 'controls' ? menu.back : screen;
+    sfx.tick(world, heard);
+    music.tick(world, heard);
+    ambience.tick(world, atmosphere.lightning, heard);
   });
 
   // The canvas fills the window.
@@ -187,7 +263,11 @@ function start(r: Renderer, assets: Assets): void {
     // stands still (pause, game over, ending, title) the frame shows its current tick: no
     // interpolation jitter, and a lightning flash or the armour's flash does not hang on screen.
     const time = stepped ? { alpha: loop.alpha, still: false } : { alpha: 1, still: true };
-    const draw = lerpDrawState(prevDraw, curDraw, time.alpha);
+    let draw = lerpDrawState(prevDraw, curDraw, time.alpha);
+    // The title scene's camera drifts right and back, behind its menus too.
+    if (screen === 'title' || ((screen === 'options' || screen === 'controls') && menu.back === 'title')) {
+      draw = { ...draw, cam: { x: draw.cam.x + titleDrift(frameCount), y: draw.cam.y } };
+    }
     // The playfield sits on whole pixels, locked to the hero; only the background keeps the fraction.
     const pf = playfieldCamera(draw.hero, draw.cam);
     const ix = pf.x * r.density;
@@ -195,7 +275,14 @@ function start(r: Renderer, assets: Assets): void {
     const bg = layerCamera(draw.cam.x, draw.cam.y, r.density);
     const backdrop = { x: bg.ix, y: bg.iy };
     drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time, draw, backdrop });
-    drawUi(scaledView(r), world, screen, frameCount);
+    drawUi(scaledView(r), world, screen, {
+      frame: frameCount,
+      age,
+      cursor: menu.cursor,
+      optionsCursor,
+      options,
+      version: pkg.version,
+    });
     // The light follows the same drawn state as the sprites; the level's torches and candles light it.
     r.present(bg.fx, bg.fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, { time, draw, backdrop: { x: bg.ix / r.density, y: bg.iy / r.density }, decor: levelDecor(world.level) }));
     // Each new zone, and the boss arena once it locks, is measured again: the title screen is light.
@@ -210,6 +297,18 @@ function start(r: Renderer, assets: Assets): void {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+/** Whether the options screen's cursor stands on its Back row. */
+function optionsBack(screen: Screen, cursor: number): boolean {
+  return screen === 'options' && cursor === OPTION_ROWS.length;
+}
+
+/** Loads the page again with the grid the options name; the options are stored, the address carries the grid. */
+function reloadWithGrid(grid: 320 | 640): void {
+  const url = new URL(location.href);
+  url.searchParams.set('grid', String(grid));
+  location.replace(url);
 }
 
 function toggleFullscreen(): void {
