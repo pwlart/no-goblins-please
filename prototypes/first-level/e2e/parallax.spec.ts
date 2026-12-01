@@ -48,11 +48,12 @@ test('the far layer moves slower than the tiles between two camera positions', a
   }
   expect(best).toBe(6);
 
-  // The tiles: the floor gap of the test room (tile columns 17 and 18, x 272 to 303) at row y 170,
-  // where the floor's colours (the test room looks like the gate) give way to the background.
+  // The tiles: the floor gap of the test room (tile columns 17 and 18, x 272 to 303) at row y 178
+  // (the floor's lowest rows, below the render-only ivy that hangs over the floor's top), where the floor's
+  // colours (the test room looks like the gate) give way to the background.
   const tile = new Set(tilesetColours('gate').map((c) => `${c >> 16},${(c >> 8) & 0xff},${c & 0xff},255`));
   const gapStart = (l: Layer): number => {
-    const r = row(l, 170);
+    const r = row(l, 178);
     for (let x = 100; x < r.length; x++) if (tile.has(r[x - 1]) && !tile.has(r[x])) return x;
     return -1;
   };

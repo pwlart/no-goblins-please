@@ -6,6 +6,7 @@ import { decodeInputs, Recorder, runReplay } from '../src/replay/replay';
 import { toPx } from '../src/sim/fixed';
 import { A } from '../src/sim/input';
 import { tilesetColours } from '../src/render/tiles';
+import { decorFor } from '../src/render/decor';
 import { parseLevel } from '../src/sim/level';
 import { createWorld, hashWorld, step, type World } from '../src/sim/world';
 import { openLab } from './helpers';
@@ -261,10 +262,14 @@ test('at grid=640 the world area is the same and the art is twice as dense', asy
     };
     let wallLeft = Infinity;
     for (let y = wallY + 3 * d; y < wallY + 29 * d; y++) wallLeft = Math.min(wallLeft, firstFrom(wallX - 4 * d, wallX + 4 * d, (x) => outline(x, y)));
-    let wallTop = Infinity;
-    for (let x = wallX + 3 * d; x < wallX + 13 * d; x++) wallTop = Math.min(wallTop, firstFrom(wallY - 4 * d, wallY + 4 * d, (y) => outline(x, y)));
+    // The top of the wall carries render-only ivy (decorFor), which covers its outline, so the
+    // vertical placement is measured on the floor's top at tile columns 13 to 15 (world y 176), where there is none.
+    expect(decorFor(parseLevel(LEVEL_TEXT)).filter((o) => o.kind === 'ivy' && o.x > 208 && o.x < 256 && o.y === 176), 'ivy on the measured floor').toEqual([]);
+    const floorY = (176 - pf.y) * d;
+    let floorTop = Infinity;
+    for (let x = (208 - pf.x + 3) * d; x < (256 - pf.x - 3) * d; x++) floorTop = Math.min(floorTop, firstFrom(floorY - 4 * d, floorY + 4 * d, (y) => outline(x, y)));
     expect(wallLeft, 'left side of the wall').toBe(wallX);
-    expect(wallTop, 'top of the wall').toBe(wallY);
+    expect(floorTop, 'top of the floor').toBe(floorY);
 
     // The hero art: rows that hold pixels of the sheet's colours, near the hero.
     const b = w.hero.body;

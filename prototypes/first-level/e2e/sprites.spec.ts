@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { crimsonCape } from '../src/render/cape';
 import { readPng } from './png';
 import { openLab } from './helpers';
 
@@ -31,6 +32,13 @@ async function drawFrame(
   );
 }
 
+/** The colour the renderer uploads for a sheet pixel: the hero's pink cape is remapped to crimson at texture upload. */
+function uploaded(sheet: { data: ArrayLike<number> }, si: number): number[] {
+  const px = Uint8ClampedArray.from([sheet.data[si], sheet.data[si + 1], sheet.data[si + 2], sheet.data[si + 3]]);
+  crimsonCape(px);
+  return Array.from(px.subarray(0, 3));
+}
+
 /** Compares every fully opaque or fully transparent pixel of the cell with the layer. */
 function expectCell(layer: Layer, frame: number, flipX: boolean, flash: boolean): number {
   const sx = (frame % COLUMNS) * CELL;
@@ -47,7 +55,7 @@ function expectCell(layer: Layer, frame: number, flipX: boolean, flash: boolean)
         expect(got, `transparent (${i},${j})`).toEqual([0, 0, 0]);
       } else {
         opaque++;
-        const want = flash ? [255, 255, 255] : Array.from(HERO.data.subarray(si, si + 3));
+        const want = flash ? [255, 255, 255] : uploaded(HERO, si);
         expect(got, `opaque (${i},${j})`).toEqual(want);
       }
     }
