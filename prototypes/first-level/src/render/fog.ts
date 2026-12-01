@@ -95,33 +95,82 @@ export function mistAmount(level: Level, camX: number, viewW: number): number {
   return mist / (2 * MIST_BLEND_TILES + 1);
 }
 
-const floorCache = new WeakMap<Level, number>();
+/** Half the width, in tiles, over which the floor line crossfades between zones. */
+const FLOOR_BLEND_TILES = 8;
+
+function walkable(t: number): boolean {
+  return t === T.Solid || t === T.OneWay;
+}
 
 /**
- * World y of the level's floor line: the most common top of the solid ground at the bottom of the
- * columns (ties go to the lower line). Columns without ground at the bottom (pits) do not count.
- * The ground mist and the fog's density hang on it, so they stay put when the camera moves.
+ * The lowest walkable top of a tile column, as a tile row: the lowest solid or one-way tile with no
+ * solid or one-way tile above it. That is the ground, also a bridge deck over the void, and not a
+ * ledge above the ground. -1 for a column with nothing to stand on.
  */
-export function floorLine(level: Level): number {
-  const hit = floorCache.get(level);
-  if (hit !== undefined) return hit;
-  const counts = new Map<number, number>();
-  for (let tx = 0; tx < level.w; tx++) {
-    let ty = level.h - 1;
-    if (tileAt(level, tx, ty) !== T.Solid) continue;
-    while (ty > 0 && tileAt(level, tx, ty - 1) === T.Solid) ty--;
-    counts.set(ty, (counts.get(ty) ?? 0) + 1);
+function lowestTop(level: Level, tx: number): number {
+  for (let ty = level.h - 1; ty >= 0; ty--) {
+    if (walkable(tileAt(level, tx, ty)) && (ty === 0 || !walkable(tileAt(level, tx, ty - 1)))) return ty;
   }
-  let best = level.h - 1;
+  return -1;
+}
+
+/** The most common of `rows` (ties go to the lower line); null for none. */
+function mostCommon(rows: readonly number[]): number | null {
+  const counts = new Map<number, number>();
+  for (const ty of rows) counts.set(ty, (counts.get(ty) ?? 0) + 1);
+  let best: number | null = null;
   let bestN = 0;
   for (const [ty, n] of counts) {
-    if (n > bestN || (n === bestN && ty > best)) {
+    if (n > bestN || (n === bestN && best !== null && ty > best)) {
       best = ty;
       bestN = n;
     }
   }
-  floorCache.set(level, best * TILE);
-  return best * TILE;
+  return best;
+}
+
+const floorCache = new WeakMap<Level, number[]>();
+
+/**
+ * The floor line of every tile column, world y: the most common lowest walkable top (see
+ * `lowestTop`) of the column's zone. A zone with nothing to stand on uses the whole level's, and a
+ * level with nothing at all the top of its bottom row. Cached per level.
+ */
+function floorColumns(level: Level): number[] {
+  const hit = floorCache.get(level);
+  if (hit) return hit;
+  const zones = zoneColumns(level);
+  const tops: number[] = [];
+  for (let tx = 0; tx < level.w; tx++) tops.push(lowestTop(level, tx));
+  const byZone = new Map<string, number[]>();
+  tops.forEach((ty, tx) => {
+    if (ty < 0) return;
+    const list = byZone.get(zones[tx]) ?? [];
+    list.push(ty);
+    byZone.set(zones[tx], list);
+  });
+  const fallback = mostCommon(tops.filter((ty) => ty >= 0)) ?? level.h - 1;
+  const zoneFloor = new Map<string, number>();
+  for (const [zone, rows] of byZone) zoneFloor.set(zone, mostCommon(rows) ?? fallback);
+  const out = zones.map((z) => (zoneFloor.get(z) ?? fallback) * TILE);
+  floorCache.set(level, out);
+  return out;
+}
+
+/**
+ * World y of the floor line at the centre of the view: each zone's most common ground (a bridge deck
+ * over the void counts, a ledge above the ground does not), crossfaded between zones over the
+ * columns around the centre, like the fog colour. The ground mist and the fog's density hang on it,
+ * so they stay put when the camera moves.
+ */
+export function floorLine(level: Level, camX: number, viewW: number): number {
+  const cols = floorColumns(level);
+  const centre = Math.floor((camX + viewW / 2) / TILE);
+  let sum = 0;
+  for (let tx = centre - FLOOR_BLEND_TILES; tx <= centre + FLOOR_BLEND_TILES; tx++) {
+    sum += cols[Math.min(cols.length - 1, Math.max(0, tx))];
+  }
+  return sum / (2 * FLOOR_BLEND_TILES + 1);
 }
 
 export interface FogParams {

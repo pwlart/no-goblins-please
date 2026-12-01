@@ -267,7 +267,7 @@ export function createAtmosphereFx(r: Renderer, assets: Assets): AtmosphereFx {
       const fogParams: FogParams = {
         tint: fogTint(world.level, camX, r.view.w),
         mist: mistAmount(world.level, camX, r.view.w),
-        floor: floorLine(world.level),
+        floor: floorLine(world.level, camX, r.view.w),
         flash: plan.lightning,
         time: plan.time,
         quality: a.quality,

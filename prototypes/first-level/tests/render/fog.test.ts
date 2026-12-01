@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { floorLine, FOG_QUALITY, FOG_TINTS, fogTint, mistAmount } from '../../src/render/fog';
 import { parseQuality } from '../../src/render/quality';
@@ -74,8 +75,21 @@ describe('fog', () => {
         '#####..#######',
       ].join('\n'),
     );
-    expect(floorLine(level)).toBe(4 * 16);
-    expect(floorLine(LEVEL)).toBe(1 * 16);
+    expect(floorLine(level, at(7), 320)).toBe(4 * 16);
+    expect(floorLine(LEVEL, at(100), 320)).toBe(1 * 16);
+  });
+
+  it('lies on a bridge deck over the void, and on the ground beside it', () => {
+    // `levels/bridge-test.txt`: cliff ground at row 9 (a one-way ledge above it at row 5), a bridge
+    // deck of one row at row 6 over nothing from column 20, the arena's ground at row 9 from 44.
+    const bridge = parseLevel(readFileSync(new URL('../../levels/bridge-test.txt', import.meta.url), 'utf8'));
+    expect(floorLine(bridge, at(8), 320)).toBe(9 * 16);
+    expect(floorLine(bridge, at(32), 320)).toBe(6 * 16);
+    expect(floorLine(bridge, at(54), 320)).toBe(9 * 16);
+    // Crossfaded between the zones, without a jump.
+    const across = [12, 16, 20, 24, 28].map((tx) => floorLine(bridge, at(tx), 320));
+    for (let i = 1; i < across.length; i++) expect(across[i]).toBeLessThan(across[i - 1]);
+    for (let i = 1; i < across.length; i++) expect(across[i - 1] - across[i]).toBeLessThanOrEqual(48 / 17 * 4 + 1e-9);
   });
 
   it('keeps two layers on Low with cheaper noise, three on High', () => {
