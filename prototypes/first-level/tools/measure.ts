@@ -8,7 +8,7 @@
  * (`window.lab.realtime`: the normal fixed loop on `requestAnimationFrame`, the replay's inputs as the
  * keys). The ticks before the window, minus a warm-up that is drawn but not recorded, pass without
  * drawing. The quality is pinned to the requested one: the automatic step-down runs on the side and is
- * only reported. Each frame waits for the GPU (`gl.finish`), as the game does while it measures.
+ * only reported. Each frame also calls `gl.finish` for the cost column (under ANGLE it does not wait for the GPU); the automatic choice decides on the intervals.
  *
  * Options (all `--name=value`):
  *   --from=6600       first recorded tick. Default: the bridge storm (the bridge starts at tick 6579).

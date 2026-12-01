@@ -15,7 +15,7 @@ import {
   type RecentEvent,
 } from '../../src/render/light';
 import { captureDrawState, entityShift, lerpDrawState, SNAP_DISTANCE, type DrawState } from '../../src/render/snapshot';
-import { AUTO_FRAMES, AutoQuality, FRAME_BUDGET_MS, percentile95, qualityParam } from '../../src/render/quality';
+import { AUTO_MAX_INTERVAL_MS, AUTO_WINDOW_MS, AutoQuality, type Quality, percentile, qualityParam } from '../../src/render/quality';
 import { SUB } from '../../src/sim/fixed';
 import { parseLevel } from '../../src/sim/level';
 import type { Projectile } from '../../src/sim/projectiles';
@@ -382,65 +382,81 @@ describe('automatic quality', () => {
     expect(qualityParam('ultra')).toBeNull();
   });
 
-  it('takes the 95th percentile by nearest rank', () => {
+  it('takes a percentile by nearest rank', () => {
     const times = [...Array(114).fill(10), ...Array(6).fill(40)];
-    expect(percentile95(times)).toBe(10);
-    expect(percentile95([...Array(113).fill(10), ...Array(7).fill(40)])).toBe(40);
-    expect(percentile95([5, 1, 3, 2, 4])).toBe(5);
+    expect(percentile(times, 0.95)).toBe(10);
+    expect(percentile([...Array(113).fill(10), ...Array(7).fill(40)], 0.95)).toBe(40);
+    expect(percentile([5, 1, 3, 2, 4], 0.9)).toBe(5);
   });
 
-  it('stays at High when the first frames keep within the budget', () => {
-    const auto = new AutoQuality();
-    expect(auto.quality).toBe('high');
-    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(i % 10 === 0 ? FRAME_BUDGET_MS : 9)).toBeNull();
-    expect(auto.quality).toBe('high');
-    expect(auto.measuring).toBe(false);
-    // Once decided, later slow frames change nothing.
-    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(50)).toBeNull();
-    expect(auto.quality).toBe('high');
+  /** Feeds `ms` intervals for `seconds`; returns every step down it decided. */
+  const feed = (auto: AutoQuality, ms: number, seconds: number, hitchEvery = 0, hitch = 0): Quality[] => {
+    const steps: Quality[] = [];
+    const n = Math.ceil((seconds * 1000) / ms);
+    for (let i = 1; i <= n; i++) {
+      const q = auto.record(hitchEvery > 0 && i % hitchEvery === 0 ? hitch : ms);
+      if (q) steps.push(q);
+    }
+    return steps;
+  };
+
+  it('stays at High on a steady 60 Hz and a steady 144 Hz display', () => {
+    for (const ms of [16.7, 6.94]) {
+      const auto = new AutoQuality();
+      expect(feed(auto, ms, 10)).toEqual([]);
+      expect(auto.quality).toBe('high');
+      expect(auto.measuring).toBe(false);
+    }
   });
 
-  it('allows a few slow frames (loading, shader compilation) within the 5 %', () => {
+  it('steps down once per window on a steady 30 Hz display, and stops at Low', () => {
     const auto = new AutoQuality();
-    const results = Array.from({ length: AUTO_FRAMES }, (_, i) => auto.record(i < 6 ? 120 : 8));
-    expect(results.every((q) => q === null)).toBe(true);
-    expect(auto.quality).toBe('high');
-  });
-
-  it('steps down after the first 120 frames when their 95th percentile exceeds 16.7 ms, and measures again', () => {
-    const auto = new AutoQuality();
-    for (let i = 0; i < AUTO_FRAMES - 1; i++) expect(auto.record(22)).toBeNull();
-    expect(auto.record(22)).toBe('standard');
-    expect(auto.quality).toBe('standard');
+    expect(feed(auto, 33.3, AUTO_WINDOW_MS / 1000 + 0.1)).toEqual(['standard']);
     expect(auto.measuring).toBe(true);
-    // Still too slow at Standard: Low, and there it stops.
-    for (let i = 0; i < AUTO_FRAMES - 1; i++) auto.record(18);
-    expect(auto.record(18)).toBe('low');
+    // The next window, still too slow: Low, where it stops.
+    expect(feed(auto, 33.3, AUTO_WINDOW_MS / 1000 + 0.1)).toEqual(['low']);
     expect(auto.measuring).toBe(false);
-    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(40)).toBeNull();
+    expect(feed(auto, 40, 10)).toEqual([]);
     expect(auto.quality).toBe('low');
+  });
+
+  it('does not decide before the window is full', () => {
+    const auto = new AutoQuality();
+    expect(feed(auto, 33.3, AUTO_WINDOW_MS / 1000 - 0.5)).toEqual([]);
+    expect(auto.quality).toBe('high');
+  });
+
+  it('ignores isolated hitches and intervals over the cap', () => {
+    const auto = new AutoQuality();
+    // One interval in 20 is 120 ms (5 %): the 90th percentile stays at 16.7.
+    expect(feed(auto, 16.7, 6, 20, 120)).toEqual([]);
+    // Pauses over the cap are no measurement at all.
+    const paused = new AutoQuality();
+    for (let i = 0; i < 100; i++) expect(paused.record(AUTO_MAX_INTERVAL_MS + 1)).toBeNull();
+    expect(feed(paused, 16.7, 6, 5, 2000)).toEqual([]);
+    expect(paused.quality).toBe('high');
+    expect(auto.quality).toBe('high');
+  });
+
+  it('steps down when more than a tenth of the intervals are over budget', () => {
+    const auto = new AutoQuality();
+    expect(feed(auto, 16.7, 4, 5, 33)).toEqual(['standard']);
   });
 
   it('measures again in each new scene: a cheap title, then a heavy zone steps down there', () => {
     const auto = new AutoQuality();
-    // The title screen at the start zone: no lights yet, cheap.
     auto.enter('gate');
-    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(4)).toBeNull();
+    feed(auto, 6.94, 4);
     expect(auto.measuring).toBe(false);
-    expect(auto.quality).toBe('high');
-    // The same zone again measures nothing.
     auto.enter('gate');
     expect(auto.measuring).toBe(false);
-    // A new zone, full of light: too slow, one step down.
     auto.enter('cloister');
     expect(auto.measuring).toBe(true);
-    for (let i = 0; i < AUTO_FRAMES - 1; i++) expect(auto.record(24)).toBeNull();
-    expect(auto.record(24)).toBe('standard');
+    expect(feed(auto, 33.3, 3.2)).toEqual(['standard']);
     // Fast at Standard: it stays there, never stepping back up.
-    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(3)).toBeNull();
+    expect(feed(auto, 8, 4)).toEqual([]);
     expect(auto.quality).toBe('standard');
     expect(auto.measuring).toBe(false);
-    // Back in a zone it knows: nothing. The arena locking is new.
     auto.enter('cloister');
     expect(auto.measuring).toBe(false);
     auto.enter('arena lock');
@@ -450,26 +466,15 @@ describe('automatic quality', () => {
   it('starts a measurement over when a new scene comes during one, and never measures again at Low', () => {
     const auto = new AutoQuality();
     auto.enter('gate');
-    // Half a window of slow frames in the gate, then the cloister: its own 120 frames decide.
-    for (let i = 0; i < AUTO_FRAMES / 2; i++) auto.record(30);
+    feed(auto, 33.3, 2);
     auto.enter('cloister');
-    for (let i = 0; i < AUTO_FRAMES / 2; i++) expect(auto.record(5)).toBeNull();
-    expect(auto.measuring).toBe(true);
-    for (let i = 0; i < AUTO_FRAMES / 2; i++) expect(auto.record(5)).toBeNull();
+    // Only the cloister's own window decides: fast, so no step down.
+    expect(feed(auto, 8, 4)).toEqual([]);
     expect(auto.quality).toBe('high');
     expect(auto.measuring).toBe(false);
     const low = new AutoQuality('low');
     low.enter('gate');
     low.enter('arena lock');
     expect(low.measuring).toBe(false);
-  });
-
-  it('keeps Standard when it holds the budget there', () => {
-    const auto = new AutoQuality();
-    for (let i = 0; i < AUTO_FRAMES; i++) auto.record(17);
-    expect(auto.quality).toBe('standard');
-    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(12)).toBeNull();
-    expect(auto.quality).toBe('standard');
-    expect(auto.measuring).toBe(false);
   });
 });

@@ -301,6 +301,8 @@ export function createLab(cfg: LabConfig): Lab {
       const gpu = info ? String(r.gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'unknown';
       // The automatic choice runs on the side: it sees the frames but never changes the quality.
       const auto = new AutoQuality(quality);
+      // Only the first step down counts: the quality stays pinned here, so a later step would not be a real one.
+      let firstStep: Quality | null = null;
       const frameMs: number[] = [];
       const costMs: number[] = [];
       const loop = new FixedLoop(() => {
@@ -315,14 +317,14 @@ export function createLab(cfg: LabConfig): Lab {
           if (finish) r.gl.finish();
           const cost = performance.now() - begin;
           auto.enter(world.boss?.locked ? 'arena lock' : zoneInView(world.level, cam.x, r.view.w));
-          if (auto.measuring) auto.record(cost);
+          if (auto.measuring) firstStep ??= auto.record(now - last);
           if (cursor >= from) {
             frameMs.push(now - last);
             costMs.push(cost);
           }
           last = now;
           if (cursor >= to) {
-            resolve({ gpu, canvas: { w: r.gl.drawingBufferWidth, h: r.gl.drawingBufferHeight }, quality, frameMs, costMs, ticks: { from, to }, autoQuality: auto.quality });
+            resolve({ gpu, canvas: { w: r.gl.drawingBufferWidth, h: r.gl.drawingBufferHeight }, quality, frameMs, costMs, ticks: { from, to }, autoQuality: firstStep ?? quality });
             return;
           }
           requestAnimationFrame(frame);
