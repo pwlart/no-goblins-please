@@ -170,7 +170,7 @@ export function drawFallbackHero(
       const colour = palette[ch];
       if (colour !== undefined) {
         const x = facing === 1 ? ax - CENTRE + i : ax + CENTRE - i - n;
-        r.rect(x, top + j, n, 1, colour);
+        r.rect(x, top + j, n, 1, colour, true);
       }
       i += n;
     }

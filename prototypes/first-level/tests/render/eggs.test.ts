@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { Assets } from '../../src/render/assets';
 import type { Renderer } from '../../src/render/gl';
+import { drawParallax } from '../../src/render/parallax';
+import { drawSky } from '../../src/render/sky';
 import {
   CUBOCTAHEDRON_EDGES,
   cuboctahedronEdges,
@@ -111,5 +114,73 @@ describe('marchers', () => {
     const none = recorder(1);
     drawMarchers(none.r, 6, 10, 300, 0);
     expect(none.rects).toEqual([]);
+  });
+});
+
+describe('wiring into the sky and the parallax layers', () => {
+  /** Whether `part` appears in `all` as one run of consecutive entries. */
+  function containsRun(all: Rect[], part: Rect[]): boolean {
+    outer: for (let i = 0; i + part.length <= all.length; i++) {
+      for (let k = 0; k < part.length; k++) if (all[i + k].some((v, j) => v !== part[k][j])) continue outer;
+      return true;
+    }
+    return false;
+  }
+
+  it('the sky draws the cuboctahedron at night and not in the storm', () => {
+    const night = recorder(1);
+    drawSky(night.r, 0, 100, 500);
+    const egg = recorder(1);
+    drawCuboctahedron(egg.r, 100, 500, 320, 1);
+    expect(egg.rects.length).toBeGreaterThan(20);
+    expect(containsRun(night.rects, egg.rects)).toBe(true);
+    const storm = recorder(1);
+    drawSky(storm.r, 1, 100, 500);
+    expect(containsRun(storm.rects, egg.rects)).toBe(false);
+  });
+
+  /** A renderer that records rects and sprites in call order; the sprites by texture name. */
+  function ordered(): { r: Renderer; calls: string[] } {
+    const calls: string[] = [];
+    const r = {
+      density: 1,
+      grid: { w: 320, h: 180 },
+      view: { w: 320, h: 180 },
+      rect: () => calls.push('rect'),
+      sprite: (tex: { name: string }) => calls.push(tex.name),
+    } as unknown as Renderer;
+    return { r, calls };
+  }
+  const assets = {
+    density: 1,
+    sheets: Object.fromEntries(
+      (['far', 'mid', 'near'] as const).flatMap((l) =>
+        (['monastery', 'storm'] as const).map((s) => [`bg/${s}-${l}`, { tex: { name: `${s}-${l}` }, image: { width: 480, height: 180 } }]),
+      ),
+    ),
+  } as unknown as Assets;
+  // A tick at which figures are on the ridge.
+  const WALKING = 290;
+
+  it('the parallax draws the marchers right after the storm far layer, before the layers over it', () => {
+    const { r, calls } = ordered();
+    drawParallax(r, assets, 1, 6500, 20, 40, undefined, 0, WALKING);
+    const far = calls.indexOf('storm-far');
+    const mid = calls.indexOf('storm-mid');
+    expect(far).toBeGreaterThanOrEqual(0);
+    expect(mid).toBeGreaterThan(far);
+    const between = calls.slice(far + 1, mid);
+    expect(between.length).toBeGreaterThan(0);
+    expect(between.every((c) => c === 'rect')).toBe(true);
+    expect(calls.filter((c) => c === 'rect').length).toBe(between.length);
+  });
+
+  it('the parallax draws no marchers without a tick, or without the storm', () => {
+    const none = ordered();
+    drawParallax(none.r, assets, 1, 6500, 20, 40, undefined, 0, null);
+    expect(none.calls).not.toContain('rect');
+    const dry = ordered();
+    drawParallax(dry.r, assets, 0, 6500, 20, 40, undefined, 0, WALKING);
+    expect(dry.calls).not.toContain('rect');
   });
 });

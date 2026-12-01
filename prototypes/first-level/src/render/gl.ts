@@ -64,9 +64,10 @@ export interface Renderer {
   beginPixels(): void;
   /**
    * Queues a solid rectangle in pixel-layer pixels, origin at the top left, y down.
-   * `rgba` is packed as 0xRRGGBBAA; alpha below 0xff blends over what is already there.
+   * `rgba` is packed as 0xRRGGBBAA; alpha below 0xff blends over what is already there. `actor` marks a
+   * rectangle of a code-drawn character, as for `sprite`.
    */
-  rect(x: number, y: number, w: number, h: number, rgba: number): void;
+  rect(x: number, y: number, w: number, h: number, rgba: number, actor?: boolean): void;
   /** Draws the queued rectangles and sprites. */
   endPixels(): void;
   /** Uploads an image. NEAREST sampling, no mipmaps, straight (not premultiplied) alpha. */
@@ -78,7 +79,7 @@ export interface Renderer {
    * pixels of the sprite solid white instead, and in the playfield the light leaves them white (they
    * shine; see the unlit mask). `scale` (whole, default 1) enlarges it with
    * NEAREST sampling, for art that only exists at the lower density. `actor` marks a character
-   * (hero, enemy, boss, pickup, projectile): in the playfield the light that falls on it is capped and
+   * (hero, enemy, boss; not a pickup or a projectile): in the playfield the light that falls on it is capped and
    * cooled, so it keeps its own colours next to a torch (see `COMPOSITE_FS`).
    */
   sprite(
@@ -232,10 +233,10 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
       begin(playfield, 0);
     },
 
-    rect(x, y, w, h, rgba) {
+    rect(x, y, w, h, rgba, actor = false) {
       if (last === 'sprites') flush();
       last = 'quads';
-      quads.rect(x, y, w, h, rgba);
+      quads.rect(x, y, w, h, rgba, actor);
     },
 
     sprite(tex, sx, sy, sw, sh, dx, dy, flipX, tint = 0xffffffff, flash = false, scale = 1, actor = false) {
@@ -358,10 +359,13 @@ function createPixelLayer(gl: WebGL2RenderingContext, w: number, h: number, unli
 const QUAD_VS = `#version 300 es
 layout(location = 0) in vec2 a_pos;
 layout(location = 1) in vec4 a_color;
+layout(location = 2) in float a_actor;
 uniform vec2 u_size;
 flat out vec4 v_color;
+flat out float v_actor;
 void main() {
   v_color = a_color;
+  v_actor = a_actor;
   // Pixel-layer y = 0 maps to clip y = -1, framebuffer row 0: the texture is stored top row first.
   gl_Position = vec4(a_pos / u_size * 2.0 - 1.0, 0.0, 1.0);
 }`;
@@ -369,17 +373,18 @@ void main() {
 const QUAD_FS = `#version 300 es
 precision highp float;
 flat in vec4 v_color;
+flat in float v_actor;
 layout(location = 0) out vec4 o_color;
-// The unlit mask (playfield only): rectangles are lit.
+// The unlit mask (playfield only): rectangles are lit, those of a code-drawn character get the actor's light.
 layout(location = 1) out vec4 o_unlit;
 void main() {
   o_color = v_color;
-  o_unlit = vec4(0.0, 0.0, 0.0, v_color.a);
+  o_unlit = vec4(0.0, v_actor, 0.0, v_color.a);
 }`;
 
 const MAX_QUADS = 2048;
-/** x and y as float32, then r, g, b, a as normalised bytes. */
-const VERTEX_BYTES = 12;
+/** x and y as float32, then r, g, b, a as normalised bytes, then the actor mark as float32 (0 or 1). */
+const VERTEX_BYTES = 16;
 
 /** Collects solid rectangles into one vertex buffer and draws them with one call. */
 class QuadBatch {
@@ -407,6 +412,8 @@ class QuadBatch {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, VERTEX_BYTES, 0);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, VERTEX_BYTES, 8);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, VERTEX_BYTES, 12);
 
     // Two triangles per quad: 0 1 2, 2 1 3.
     const indices = new Uint16Array(MAX_QUADS * 6);
@@ -429,7 +436,7 @@ class QuadBatch {
     this.targetH = h;
   }
 
-  rect(x: number, y: number, w: number, h: number, rgba: number): void {
+  rect(x: number, y: number, w: number, h: number, rgba: number, actor = false): void {
     if (w <= 0 || h <= 0) return;
     if (this.count === MAX_QUADS) this.flush();
     const r = (rgba >>> 24) & 0xff;
@@ -437,10 +444,11 @@ class QuadBatch {
     const b = (rgba >>> 8) & 0xff;
     const a = rgba & 0xff;
     const v = this.count * 4;
-    this.vertex(v, x, y, r, g, b, a);
-    this.vertex(v + 1, x + w, y, r, g, b, a);
-    this.vertex(v + 2, x, y + h, r, g, b, a);
-    this.vertex(v + 3, x + w, y + h, r, g, b, a);
+    const m = actor ? 1 : 0;
+    this.vertex(v, x, y, r, g, b, a, m);
+    this.vertex(v + 1, x + w, y, r, g, b, a, m);
+    this.vertex(v + 2, x, y + h, r, g, b, a, m);
+    this.vertex(v + 3, x + w, y + h, r, g, b, a, m);
     this.count++;
   }
 
@@ -458,7 +466,7 @@ class QuadBatch {
     this.count = 0;
   }
 
-  private vertex(i: number, x: number, y: number, r: number, g: number, b: number, a: number): void {
+  private vertex(i: number, x: number, y: number, r: number, g: number, b: number, a: number, actor: number): void {
     const f = i * (VERTEX_BYTES / 4);
     this.f32[f] = x;
     this.f32[f + 1] = y;
@@ -467,6 +475,7 @@ class QuadBatch {
     this.u8[c + 1] = g;
     this.u8[c + 2] = b;
     this.u8[c + 3] = a;
+    this.f32[f + 3] = actor;
   }
 }
 

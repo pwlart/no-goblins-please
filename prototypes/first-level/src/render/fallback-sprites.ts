@@ -563,6 +563,7 @@ export function drawFallbackFrame(
   x0: number,
   y0: number,
   white = false,
+  actor = false,
 ): void {
   for (let j = 0; j < frame.length; j++) {
     const line = frame[j];
@@ -574,7 +575,7 @@ export function drawFallbackFrame(
       const colour = palette[ch];
       if (colour !== undefined) {
         const x = flipX ? x0 + line.length - i - n : x0 + i;
-        r.rect(x, y0 + j, n, 1, white ? 0xffffffff : colour);
+        r.rect(x, y0 + j, n, 1, white ? 0xffffffff : colour, actor);
       }
       i += n;
     }

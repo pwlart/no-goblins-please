@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { noAssets } from '../../src/render/assets';
+import { noAssets, type Assets } from '../../src/render/assets';
 import {
   cellOrigin,
   drawBoss,
@@ -368,5 +368,96 @@ describe('stuck spears', () => {
     const rest = draw(100);
     expect(shaking[0][1]).toBe(fresh[0][1] + 1);
     expect(rest[0][1]).toBe(fresh[0][1]);
+  });
+});
+
+describe('which draws count as actors (light capped and cooled)', () => {
+  /** A renderer that records the actor mark of every rect and sprite. */
+  function marks(): { r: Renderer; rects: boolean[]; sprites: boolean[] } {
+    const rects: boolean[] = [];
+    const sprites: boolean[] = [];
+    const r = {
+      density: 1,
+      grid: { w: 320, h: 180 },
+      view: { w: 320, h: 180 },
+      rect: (_x: number, _y: number, _w: number, _h: number, _c: number, actor?: boolean) => rects.push(actor === true),
+      sprite: (...a: unknown[]) => sprites.push(a[11] === true),
+    } as unknown as Renderer;
+    return { r, rects, sprites };
+  }
+  /** Assets with an art sheet for the given names (a cell of 16 px with every animation). */
+  function artFor(names: string[], world: ReturnType<typeof createWorld>): Assets {
+    const sheets: Assets['sheets'] = {};
+    for (const n of names) {
+      const animations: Record<string, { frames: number[]; fps: number; loop: boolean }> = {};
+      for (const anim of [...Object.values(ENEMY_ANIMATIONS).flatMap((t) => Object.values(t)), ...Object.keys(BOSS_ANIMATIONS), 'knives', 'armour']) {
+        animations[anim] = { frames: [0], fps: 1, loop: true };
+      }
+      for (const k of world.pickups.map((p) => p.kind)) animations[k] = { frames: [0], fps: 1, loop: false };
+      sheets[n] = { tex: {} as never, meta: { cell: [16, 16], anchor: [8, 16], grid: { columns: 1, rows: 1 }, animations } };
+    }
+    return { density: 1, sheets };
+  }
+
+  it('marks enemies and the boss, not pickups, in the code-drawn fallback', () => {
+    const w = createWorld(parseLevel(ROOM), 1, SIM);
+    for (let i = 0; i < 3; i++) step(w, 0);
+    const st = createEntityAnim();
+    updateEntityAnim(st, w);
+    const e = marks();
+    drawEnemies(e.r, w, noAssets(), st, 0, 0);
+    expect(e.rects.length).toBeGreaterThan(0);
+    expect(e.rects.every(Boolean)).toBe(true);
+    const arena = createWorld(parseLevel(ARENA), 1, SIM);
+    const bst = createEntityAnim();
+    updateEntityAnim(bst, arena);
+    const b = marks();
+    drawBoss(b.r, arena, noAssets(), bst, 0, 0);
+    expect(b.rects.length).toBeGreaterThan(0);
+    expect(b.rects.every(Boolean)).toBe(true);
+    const p = marks();
+    drawPickups(p.r, arena, noAssets(), 0, 0);
+    expect(p.rects.length).toBeGreaterThan(0);
+    expect(p.rects.some(Boolean)).toBe(false);
+  });
+
+  it('marks enemies and the boss, not pickups, when they come from a sheet', () => {
+    const w = createWorld(parseLevel(ROOM), 1, SIM);
+    for (let i = 0; i < 3; i++) step(w, 0);
+    const st = createEntityAnim();
+    updateEntityAnim(st, w);
+    const e = marks();
+    drawEnemies(e.r, w, artFor([...ENEMY_KINDS], w), st, 0, 0);
+    expect(e.sprites.length).toBeGreaterThan(0);
+    expect(e.sprites.every(Boolean)).toBe(true);
+    const arena = createWorld(parseLevel(ARENA), 1, SIM);
+    const bst = createEntityAnim();
+    updateEntityAnim(bst, arena);
+    const b = marks();
+    drawBoss(b.r, arena, artFor(['warden'], arena), bst, 0, 0);
+    expect(b.sprites.length).toBeGreaterThan(0);
+    expect(b.sprites.every(Boolean)).toBe(true);
+    const p = marks();
+    drawPickups(p.r, arena, artFor(['items'], arena), 0, 0);
+    expect(p.sprites.length).toBeGreaterThan(0);
+    expect(p.sprites.some(Boolean)).toBe(false);
+  });
+
+  it('leaves projectiles unmarked', () => {
+    const w = createWorld(parseLevel(ARENA), 1, SIM);
+    w.projectiles.push({
+      id: 1,
+      kind: 'spear',
+      body: { x: 256 * 20, y: 256 * 20, w: 256 * 16, h: 256 * 3, vx: 0, vy: 0, onGround: false, onLadder: false },
+      dir: 1,
+      state: 'fly',
+      timer: 0,
+      owner: 'hero',
+      hits: [],
+    });
+    const m = marks();
+    drawProjectiles(m.r, w, 0, 0);
+    expect(m.rects.length).toBeGreaterThan(0);
+    expect(m.rects.some(Boolean)).toBe(false);
   });
 });

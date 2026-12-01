@@ -63,7 +63,8 @@ void main() {
   vec2 uv = vec2((dev.x - u_view.x) / u_view.z, 1.0 - (dev.y - u_view.y) / u_view.w);
   vec4 mask = texelFetch(u_unlit, clamp(t, ivec2(0), textureSize(u_unlit, 0) - 1), 0);
   vec3 light = texture(u_light, uv).rgb * u_lightGain;
-  light = mix(light, actorLight(light), clamp(mask.g * u_unlitGain, 0.0, 1.0));
+  float actor = clamp(mask.g * u_unlitGain, 0.0, 1.0);
+  if (actor > 0.0) light = mix(light, actorLight(light), actor);
   vec3 rgb = base.rgb * (u_ambient + light);
   if (base.a > 0.0 && max(u_rim.r, max(u_rim.g, u_rim.b)) > 0.0) {
     // How open the layer is next to this pixel, towards the moon: the alpha's step across the edge,
@@ -79,6 +80,6 @@ void main() {
   rgb = shoulder(rgb);
   rgb = mix(rgb, base.rgb, clamp(mask.r * u_unlitGain, 0.0, 1.0));
   // A flame behind a character does not make the character shine.
-  rgb += texture(u_glow, uv).rgb * u_glowGain * (1.0 - ACTOR_GLOW_CUT * clamp(mask.g * u_unlitGain, 0.0, 1.0));
+  rgb += texture(u_glow, uv).rgb * u_glowGain * (1.0 - ACTOR_GLOW_CUT * actor);
   o_color = vec4(rgb, base.a);
 }`;

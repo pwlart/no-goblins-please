@@ -30,12 +30,14 @@ describe('world to layer mapping', () => {
     expect(v.grid).toEqual({ w: 320, h: 180 });
     v.rect(1, 2, 3, 4, 0xff);
     v.sprite({} as never, 0, 0, 8, 8, 5, 6, false);
-    expect(calls[0]).toEqual(['rect', 2, 4, 6, 8, 0xff]);
+    expect(calls[0].slice(0, 6)).toEqual(['rect', 2, 4, 6, 8, 0xff]);
     expect(calls[1].slice(6, 9)).toEqual([10, 12, false]);
     expect(calls[1][11]).toBe(2);
     // The actor mark reaches the real renderer.
     v.sprite({} as never, 0, 0, 8, 8, 5, 6, false, 0xffffffff, false, 1, true);
     expect(calls[2][12]).toBe(true);
+    v.rect(1, 2, 3, 4, 0xff, true);
+    expect(calls[3][6]).toBe(true);
     const one = { ...base, density: 1 } as Renderer;
     expect(scaledView(one)).toBe(one);
   });

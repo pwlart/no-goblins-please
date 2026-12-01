@@ -10,6 +10,12 @@
  * and at 3840x2160 (the same window at a device scale factor of 2), in both pixel grids, into
  * `build/look/` (git-ignored) as `<name>-<grid>-<size>.png`, for example `bridge-320-1080p.png`.
  *
+ * The ticks are those of the current `replays/full-run.json`. Before it opens a browser the script plays the replay
+ * once in Node, with the game's own simulation, camera and lightning schedule, and checks every lab still against
+ * what its name promises (the zone under the hero, a torch beside him, a strike just before, the boss whole in
+ * view, six marchers on the ridge). A regenerated replay that moves a scene fails with a list of the stills to fix,
+ * instead of writing a wrong picture. Each written still must also be more than a blank frame.
+ *
  * Options (all `--name=value`):
  *   --out=build/look     the output folder.
  *   --grids=320,640      pixel grids.
@@ -26,8 +32,14 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { build, preview } from 'vite';
-import { parseLevel } from '../src/sim/level';
-import { MARCH_LOOP } from '../src/render/eggs';
+import { cameraFor, initialCamera } from '../src/app/camera';
+import { createAtmosphere, updateAtmosphere } from '../src/render/atmosphere';
+import { levelDecor } from '../src/render/decor';
+import { MARCH_LOOP, MARCHERS, marchersAt } from '../src/render/eggs';
+import { decodeInputs, runReplay, type Replay } from '../src/replay/replay';
+import { parseLevel, zoneAt } from '../src/sim/level';
+import { SUB } from '../src/sim/fixed';
+import { step } from '../src/sim/world';
 
 const root = new URL('../', import.meta.url);
 const rootPath = fileURLToPath(root);
@@ -44,6 +56,8 @@ for (const a of process.argv.slice(2)) {
 }
 const opt = (name: string, def: string): string => args.get(name) ?? def;
 
+/** A still that compresses to less than this many bytes per pixel is taken for blank. */
+const MIN_BYTES_PER_PIXEL = 0.03;
 const SIZES = { '1080p': 1, '4k': 2 } as const;
 type SizeName = keyof typeof SIZES;
 const WINDOW = { width: 1920, height: 1080 };
@@ -67,6 +81,21 @@ interface Clip {
   h: number;
 }
 
+/** What the replay shows at a tick, worked out in Node with the game's own simulation, camera and lightning schedule. */
+interface Scene {
+  tick: number;
+  /** The zone under the hero. */
+  zone: string;
+  hero: { x: number; y: number };
+  /** The camera the still is drawn with (the shot's own, else the game's) and the view size, world px. */
+  cam: { x: number; y: number };
+  boss: { x0: number; x1: number; state: string } | null;
+  /** Ticks since the latest lightning strike; null before the first. */
+  sinceStrike: number | null;
+  /** Horizontal distance from the hero to the nearest torch whose flame is in view; null when none is. */
+  torchDistance: number | null;
+}
+
 /** A still of the replay: the world after `tick` ticks, optionally with the camera moved to `cam` (world px). */
 interface LabShot {
   kind: 'lab';
@@ -74,6 +103,11 @@ interface LabShot {
   tick: number;
   cam?: { x: number; y: number };
   clip?: Clip;
+  /**
+   * What the still must show. The ticks are those of the current `replays/full-run.json`; when a regenerated
+   * replay moves the scene, this fails loudly instead of writing a wrong picture. Returns what is wrong, or null.
+   */
+  expect: (s: Scene) => string | null;
 }
 /** A still of one of the game's own screens (the address picks it). */
 interface ScreenShot {
@@ -97,31 +131,120 @@ const nicheCam = {
 // The marchers' loop repeats every `MARCH_LOOP` ticks; 290 into a lap, six figures stand on the ridge, the first at the edge.
 const MARCH_TICK = 3 * MARCH_LOOP + 290;
 const MARCH_CAM = { x: 6500, y: 20 };
+// Lightning strikes at 7192 on the bridge: two ticks later the bolt and the afterglow are at their brightest.
+const STRIKE_TICK = 7194;
+// The boss waits at the right edge of the view during his intro (the camera follows the hero); this camera shows him whole.
+const BOSS_CAM = { x: 6806, y: 14 };
+const VIEW = { w: 320, h: 180 };
+
+/** The check of a still that must be in `zone`. */
+const inZone =
+  (zone: string) =>
+  (s: Scene): string | null =>
+    s.zone === zone ? null : `expected the hero in zone "${zone}", found "${s.zone}"`;
+/** In `zone`, with a flame within `reach` world px of the hero. */
+const beside =
+  (zone: string, reach: number) =>
+  (s: Scene): string | null =>
+    inZone(zone)(s) ??
+    (s.torchDistance !== null && s.torchDistance <= reach ? null : `expected a torch within ${reach} px of the hero, found ${s.torchDistance ?? 'none in view'}`);
+/** In `zone`, within `ticks` of a lightning strike. */
+const struck =
+  (zone: string, ticks: number) =>
+  (s: Scene): string | null =>
+    inZone(zone)(s) ?? (s.sinceStrike !== null && s.sinceStrike <= ticks ? null : `expected a lightning strike within ${ticks} ticks, latest was ${s.sinceStrike ?? 'never'} ago`);
+/** The boss stands whole in the view. */
+const bossWhole = (s: Scene): string | null => {
+  if (!s.boss) return 'expected the boss in the world';
+  const right = s.cam.x + VIEW.w;
+  return s.boss.x0 >= s.cam.x && s.boss.x1 <= right ? null : `the boss (${s.boss.x0} to ${s.boss.x1}) is not whole in the view (${Math.round(s.cam.x)} to ${Math.round(right)})`;
+};
+const marchersOnRidge = (s: Scene): string | null =>
+  marchersAt(s.tick).length === MARCHERS ? null : `expected ${MARCHERS} marchers on the ridge, found ${marchersAt(s.tick).length}`;
 
 const SHOTS: Shot[] = [
   { kind: 'screen', name: 'title', query: '', wait: 30 },
-  { kind: 'lab', name: 'gate', tick: 900 },
-  { kind: 'lab', name: 'cloister', tick: 2600 },
-  { kind: 'lab', name: 'niche', tick: 3300, cam: nicheCam },
-  { kind: 'lab', name: 'shrine', tick: 4430 },
-  { kind: 'lab', name: 'checkpoint', tick: 4520 },
-  { kind: 'lab', name: 'cliff', tick: 5400 },
-  { kind: 'lab', name: 'bridge', tick: 7300 },
-  { kind: 'lab', name: 'boss-intro', tick: 9100 },
-  { kind: 'lab', name: 'boss-fight', tick: 9800 },
+  { kind: 'lab', name: 'gate', tick: 900, expect: inZone('gate') },
+  { kind: 'lab', name: 'cloister', tick: 2600, expect: inZone('cloister') },
+  { kind: 'lab', name: 'niche', tick: 3300, cam: nicheCam, expect: inZone('cloister') },
+  { kind: 'lab', name: 'shrine', tick: 4430, expect: inZone('shrine') },
+  { kind: 'lab', name: 'checkpoint', tick: 4520, expect: inZone('shrine') },
+  { kind: 'lab', name: 'cliff', tick: 5400, expect: inZone('cliff') },
+  // The bridge in a strike: the bolt, the lit sky and the wet deck. The same place a moment of calm later.
+  { kind: 'lab', name: 'bridge', tick: STRIKE_TICK, expect: struck('bridge', 4) },
+  { kind: 'lab', name: 'bridge-calm', tick: 7300, expect: inZone('bridge') },
+  { kind: 'lab', name: 'boss-intro', tick: 9150, cam: BOSS_CAM, expect: bossWhole },
+  { kind: 'lab', name: 'boss-fight', tick: 9800, expect: (s) => inZone('arena')(s) ?? bossWhole(s) },
   { kind: 'screen', name: 'ending', query: '&screen=ending&age=40', wait: 2 },
   { kind: 'screen', name: 'credits', query: '&screen=ending&age=420', wait: 2 },
   // Hero right under a torch on the bridge: his colours must stay cool silver in warm light.
-  { kind: 'lab', name: 'bridge-torch', tick: 6720 },
+  { kind: 'lab', name: 'bridge-torch', tick: 6700, expect: beside('bridge', 36) },
   // The cuboctahedron hangs at the top left of the first zone's sky. The marchers walk the far ridge, which the
   // camera shows at x 6500 (a bridge view; the hero is elsewhere). Each egg has a full frame and a close-up.
-  { kind: 'lab', name: 'egg-cuboctahedron', tick: 900 },
-  { kind: 'lab', name: 'egg-cuboctahedron-close', tick: 900, clip: { x: 20, y: 0, w: 160, h: 90 } },
-  { kind: 'lab', name: 'egg-marchers', tick: MARCH_TICK, cam: MARCH_CAM },
-  { kind: 'lab', name: 'egg-marchers-close', tick: MARCH_TICK, cam: MARCH_CAM, clip: { x: 60, y: 40, w: 120, h: 68 } },
+  { kind: 'lab', name: 'egg-cuboctahedron', tick: 900, expect: inZone('gate') },
+  { kind: 'lab', name: 'egg-cuboctahedron-close', tick: 900, clip: { x: 20, y: 0, w: 160, h: 90 }, expect: inZone('gate') },
+  { kind: 'lab', name: 'egg-marchers', tick: MARCH_TICK, cam: MARCH_CAM, expect: marchersOnRidge },
+  { kind: 'lab', name: 'egg-marchers-close', tick: MARCH_TICK, cam: MARCH_CAM, clip: { x: 60, y: 40, w: 120, h: 68 }, expect: marchersOnRidge },
 ];
 const wanted = only ? SHOTS.filter((s) => only.includes(s.name)) : SHOTS;
 if (only && wanted.length === 0) fail(`No still is named ${only.join(', ')}`);
+
+/** Plays the replay once in Node and records the scene at each tick of the wanted lab stills. */
+function sampleScenes(shots: LabShot[]): Map<string, Scene> {
+  const replay = JSON.parse(readFileSync(new URL('replays/full-run.json', root), 'utf8')) as Replay;
+  const world = runReplay(levelText, { ...replay, inputs: [] }).world;
+  const want = new Map<number, LabShot[]>();
+  for (const sh of shots) want.set(sh.tick, [...(want.get(sh.tick) ?? []), sh]);
+  const last = Math.max(...want.keys());
+  const torches = levelDecor(world.level).filter((d) => d.kind === 'torch');
+  const atmosphere = createAtmosphere({ quality: 'high', rain: true });
+  let cam = initialCamera(world, VIEW.w, VIEW.h);
+  const out = new Map<string, Scene>();
+  for (const input of decodeInputs(replay.inputs)) {
+    if (world.tick >= last) break;
+    step(world, input);
+    cam = cameraFor(world, cam, VIEW.w, VIEW.h);
+    updateAtmosphere(atmosphere, world, cam.x, cam.y, VIEW.w, VIEW.h);
+    const here = want.get(world.tick);
+    if (!here) continue;
+    const hx = Math.floor((world.hero.body.x + world.hero.body.w / 2) / SUB);
+    const b = world.boss;
+    for (const sh of here) {
+      const view = sh.cam ?? cam;
+      const near = torches.filter((d) => d.x >= view.x && d.x <= view.x + VIEW.w && d.y >= view.y && d.y <= view.y + VIEW.h).map((d) => Math.abs(d.x - hx));
+      out.set(sh.name, {
+        tick: world.tick,
+        zone: zoneAt(world.level, hx >> 4),
+        hero: { x: hx, y: Math.floor(world.hero.body.y / SUB) },
+        cam: { x: view.x, y: view.y },
+        boss: b ? { x0: Math.floor(b.body.x / SUB), x1: Math.floor((b.body.x + b.body.w) / SUB), state: b.state } : null,
+        sinceStrike: atmosphere.lightning.strike === null ? null : world.tick - atmosphere.lightning.strike,
+        torchDistance: near.length > 0 ? Math.min(...near) : null,
+      });
+    }
+  }
+  return out;
+}
+
+/** Fails (exit code 2) when a lab still would not show what its name promises. */
+function checkScenes(shots: LabShot[]): void {
+  if (shots.length === 0) return;
+  const scenes = sampleScenes(shots);
+  const problems: string[] = [];
+  for (const sh of shots) {
+    const scene = scenes.get(sh.name);
+    if (!scene) {
+      problems.push(`${sh.name}: the replay ends before tick ${sh.tick}`);
+      continue;
+    }
+    const wrong = sh.expect(scene);
+    if (wrong) problems.push(`${sh.name} (tick ${sh.tick}): ${wrong}`);
+  }
+  if (problems.length > 0) {
+    fail(`The stills no longer match the replay:\n  ${problems.join('\n  ')}\nDid replays/full-run.json change? Pick new ticks in tools/look.ts.`);
+  }
+}
+checkScenes(wanted.filter((s): s is LabShot => s.kind === 'lab'));
 
 if (!args.has('no-build')) await build({ root: rootPath, logLevel: 'warn' });
 const server = await preview({ root: rootPath, preview: { port, strictPort: true, open: false }, logLevel: 'warn' });
@@ -166,7 +289,10 @@ try {
         const clip = shot.kind === 'lab' && shot.clip
           ? { x: shot.clip.x * CSS_PER_WORLD, y: shot.clip.y * CSS_PER_WORLD, width: shot.clip.w * CSS_PER_WORLD, height: shot.clip.h * CSS_PER_WORLD }
           : undefined;
-        await page.screenshot({ path, clip, timeout: 180_000 });
+        const png = await page.screenshot({ path, clip, timeout: 180_000 });
+        // A blank or black frame compresses to almost nothing; a real still (grain included) is far above this.
+        const pixels = (clip ? clip.width * clip.height : WINDOW.width * WINDOW.height) * SIZES[size] ** 2;
+        if (png.length / pixels < MIN_BYTES_PER_PIXEL) fail(`${file} is blank or nearly so (${png.length} bytes for ${pixels} pixels)`);
         written++;
         console.log(file);
       }

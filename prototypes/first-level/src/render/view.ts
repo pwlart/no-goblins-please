@@ -38,7 +38,7 @@ export function scaledView(r: Renderer): Renderer {
   return {
     ...r,
     grid: { ...r.view },
-    rect: (x, y, w, h, rgba) => r.rect(x * d, y * d, w * d, h * d, rgba),
+    rect: (x, y, w, h, rgba, actor) => r.rect(x * d, y * d, w * d, h * d, rgba, actor),
     sprite: (tex, sx, sy, sw, sh, dx, dy, flipX, tint, flash, scale = 1, actor) =>
       r.sprite(tex, sx, sy, sw, sh, dx * d, dy * d, flipX, tint, flash, scale * d, actor),
   };

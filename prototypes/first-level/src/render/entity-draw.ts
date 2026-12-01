@@ -60,6 +60,8 @@ interface Pose {
   ay: number;
   facing: 1 | -1;
   flash: boolean;
+  /** A character (hero, enemy, boss): its light is capped and cooled. Pickups are not. */
+  actor: boolean;
 }
 
 /** Draws a sheet frame, or the code-drawn fallback when the sheet or the animation is missing. */
@@ -71,7 +73,7 @@ function drawPose(r: Renderer, assets: Assets, p: Pose, camX: number, camY: numb
     const scale = sheet.scale ?? 1;
     const { x, y } = cellOrigin(meta.anchor, meta.cell, p.ax, p.ay, p.facing, r.density, scale);
     const { sx, sy } = frameRect(meta, animFrame(def, Math.max(0, p.elapsed)));
-    r.sprite(sheet.tex, sx, sy, meta.cell[0], meta.cell[1], x - camX, y - camY, p.facing === -1, 0xffffffff, p.flash, scale, true);
+    r.sprite(sheet.tex, sx, sy, meta.cell[0], meta.cell[1], x - camX, y - camY, p.facing === -1, 0xffffffff, p.flash, scale, p.actor);
     return;
   }
   const set = FALLBACK_SETS[p.sheet];
@@ -81,7 +83,7 @@ function drawPose(r: Renderer, assets: Assets, p: Pose, camX: number, camY: numb
   const w = frame[0].length;
   const cx = w >> 1;
   const x0 = p.ax - (p.facing === 1 ? cx : w - cx) - camX / r.density;
-  drawFallbackFrame(scaledView(r), frame, set.palette, p.facing === -1, x0, p.ay - frame.length - camY / r.density, p.flash);
+  drawFallbackFrame(scaledView(r), frame, set.palette, p.facing === -1, x0, p.ay - frame.length - camY / r.density, p.flash, p.actor);
 }
 
 /** Ticks of an animation the key moment ahead: whole frames converted to ticks. */
@@ -132,6 +134,7 @@ function drawEnemy(
       ay: toPx(e.body.y + e.body.h) + dy,
       facing: e.dir,
       flash: e.flash > 0,
+      actor: true,
     },
     camX,
     camY,
@@ -147,7 +150,7 @@ function drawCorpse(r: Renderer, world: World, assets: Assets, c: Corpse, camX: 
   drawPose(
     r,
     assets,
-    { sheet: c.kind, anim: DEATH_ANIMATION, elapsed: world.tick - c.start, ax: toPx(c.x), ay: toPx(c.y), facing: c.dir, flash: false },
+    { sheet: c.kind, anim: DEATH_ANIMATION, elapsed: world.tick - c.start, ax: toPx(c.x), ay: toPx(c.y), facing: c.dir, flash: false, actor: true },
     camX,
     camY,
   );
@@ -178,6 +181,7 @@ export function drawBoss(
       ay: toPx(b.body.y + b.body.h) + dy,
       facing: st.boss.facing,
       flash: b.flash > 0,
+      actor: true,
     },
     camX,
     camY,
@@ -220,6 +224,7 @@ function drawPickup(
       ay: toPx(p.y + PICKUP_BOX) - pickupBob(world.tick, index) + dy,
       facing: 1,
       flash: false,
+      actor: false,
     },
     camX,
     camY,
