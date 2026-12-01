@@ -290,8 +290,8 @@ function start(r: Renderer, assets: Assets): void {
   let last = performance.now();
   let frameCount = 0;
   const frame = (now: number): void => {
-    const begin = performance.now();
-    loop.advance(now - last);
+    const interval = now - last;
+    loop.advance(interval);
     last = now;
     frameCount++;
     // Draw between the previous and the current tick: the hero, the bodies and the camera by the
@@ -325,10 +325,8 @@ function start(r: Renderer, assets: Assets): void {
     // Each new zone, and the boss arena once it locks, is measured again: the title screen is light.
     auto?.enter(world.boss?.locked ? 'arena lock' : zoneInView(world.level, draw.cam.x, r.view.w));
     if (auto?.measuring) {
-      // The frame's whole cost, the GPU's work included, whatever the display's refresh rate: wait for
-      // the GPU, but only while measuring.
-      r.gl.finish();
-      const lower = auto.record(performance.now() - begin);
+      // The interval between frames is what the display shows, the GPU's work included.
+      const lower = auto.record(interval);
       if (lower) atmosphere.quality = lower;
     }
     requestAnimationFrame(frame);
