@@ -95,6 +95,8 @@ interface ZoneStyle {
 const WOOD_RAMP = [0x1f1611, 0x34251b, 0x4b3526, 0x684a33, 0x8a6843];
 const IRON_RAMP = [0x16181f, 0x2b2f3a, 0x454b59, 0x6c7587];
 const RUST_COLOUR = 0x74432e;
+/** Weathered, wet planks of the bridge: grey-brown, so torchlight warms them instead of the stone reading rusty. */
+const WET_WOOD_RAMP = [0x14171b, 0x23272d, 0x353a42, 0x4b525b, 0x646c76];
 
 function colours(
   outline: number,
@@ -153,8 +155,9 @@ const STYLES: Record<string, ZoneStyle> = {
       0x071014,
       [0x0f1c22, 0x172930, 0x20363e, 0x2c4650, 0x3b5862, 0x506f78, 0x6a8a92],
       [0x15302c, 0x1f4236, 0x2d5640, 0x416e48, 0x5f8a52],
-      0xa4c6cc,
+      0xd2eeff,
       [0x1a313a, 0x4a6c76],
+      WET_WOOD_RAMP,
     ),
   },
   arena: {
@@ -591,7 +594,11 @@ function addSheen(cell: Cell, inside: Uint8Array, edge: Uint8Array, p: Paint): v
   for (let x = 0; x < s; x++) {
     let y = 0;
     while (y < s && (!inside[y * s + x] || edge[y * s + x])) y++;
-    if (y < 3 * d && p.detail() < 0.22) cell.set(x, y, SHEEN);
+    if (y < 3 * d && p.detail() < 0.3) {
+      // A streak of two or three pixels along the deck, as rain-wet stone shows a light.
+      const len = 2 + (p.detail() < 0.4 ? 1 : 0);
+      for (let i = 0; i < len * d && x + i < s; i++) if (inside[y * s + x + i] && !edge[y * s + x + i]) cell.set(x + i, y, SHEEN);
+    }
   }
 }
 
@@ -784,7 +791,7 @@ function paintRailing(variant: number, p: Paint): Cell {
   const x0 = leftEnd ? 1 * d : 0;
   const x1 = rightEnd ? 15 * d : s;
   for (let y = 7 * d; y < 10 * d; y++) {
-    for (let x = x0; x < x1; x++) cell.set(x, y, STONE + (y < 8 * d ? 3 : y >= 9 * d ? 0 : 1 + (p.detail() < 0.1 ? 1 : 0)));
+    for (let x = x0; x < x1; x++) cell.set(x, y, y < 7 * d + 1 ? STONE + 6 : STONE + (y < 8 * d ? 4 : y >= 9 * d ? 0 : 1 + (p.detail() < 0.1 ? 1 : 0)));
   }
   for (const [end, wx] of [
     [leftEnd, 1],

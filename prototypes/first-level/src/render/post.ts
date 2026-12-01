@@ -111,9 +111,9 @@ export const ZONE_GRADES: Readonly<Record<string, Grade>> = {
   shrine: {
     lift: [0.022, 0.01, 0.03],
     gamma: [1.0, 0.99, 1.03],
-    gain: [1.02, 0.97, 1.03],
+    gain: [1.0, 0.98, 1.04],
     saturation: 1.06,
-    highlight: [1.1, 0.98, 0.9],
+    highlight: [1.08, 1.0, 0.92],
     warmFix: 0,
     vignette: 0.42,
   },

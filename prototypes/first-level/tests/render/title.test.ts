@@ -3,7 +3,7 @@ import { CREDITS_TICKS } from '../../src/app/flow';
 import { CREDITS, creditsTop, layoutCredits } from '../../src/render/ending';
 import { drawText, textWidth } from '../../src/render/font';
 import type { Renderer } from '../../src/render/gl';
-import { DRIFT_TICKS, DRIFT_PX, titleDrift } from '../../src/render/title';
+import { DRIFT_TICKS, DRIFT_PX, drawMenu, drawTitle, titleDrift } from '../../src/render/title';
 
 function recorder(): { r: Renderer; rects: number[][] } {
   const rects: number[][] = [];
@@ -62,5 +62,44 @@ describe('credits', () => {
     expect(creditsTop(0, 180, height)).toBe(180);
     expect(creditsTop(CREDITS_TICKS, 180, height)).toBe(-height);
     expect(creditsTop(CREDITS_TICKS * 3, 180, height)).toBe(-height);
+  });
+});
+
+describe('title panels', () => {
+  const grid = (): { r: Renderer; rects: number[][] } => {
+    const rects: number[][] = [];
+    const r = { grid: { w: 320, h: 180 }, rect: (...a: number[]) => rects.push(a) } as unknown as Renderer;
+    return { r, rects };
+  };
+
+  it('puts a soft dark panel behind the menu, darkest in the middle, before any text', () => {
+    const { r, rects } = grid();
+    drawMenu(r, ['START', 'OPTIONS', 'CONTROLS'], 0);
+    const panel = rects.filter((p) => p[4] === 0x00000018);
+    expect(panel.length).toBeGreaterThanOrEqual(3);
+    // Each layer is a little smaller than the one before: the middle is covered by all of them.
+    for (let i = 1; i < panel.length; i++) expect(panel[i][2]).toBeLessThan(panel[i - 1][2]);
+    expect(rects.indexOf(panel[0])).toBe(0);
+    const widest = textWidth('CONTROLS');
+    expect(panel[panel.length - 1][2]).toBeGreaterThan(widest);
+  });
+
+  it('draws the unselected entries brighter than the dim text', () => {
+    const { r, rects } = grid();
+    drawMenu(r, ['A', 'B'], 0);
+    const colours = new Set(rects.map((p) => p[4]));
+    expect(colours.has(0xc4cae0ff)).toBe(true);
+    expect(colours.has(0x8a90a8ff)).toBe(false);
+  });
+
+  it('keeps the logo and its panel below the moon (centre y 34, radius 12)', () => {
+    const { r, rects } = grid();
+    drawTitle(r, 0, 0, ['START', 'OPTIONS'], '0.0.0');
+    const panel = rects.filter((p) => p[4] === 0x00000018 && p[3] > 20);
+    expect(panel.length).toBeGreaterThan(3);
+    // The logo's panel starts under the moon's body.
+    expect(Math.min(...panel.map((p) => p[1]))).toBeGreaterThanOrEqual(34 + 12);
+    // And does not span the whole screen: it ends within the logo's width plus a margin.
+    expect(Math.max(...panel.map((p) => p[2]))).toBeLessThan(300);
   });
 });

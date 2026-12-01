@@ -159,8 +159,10 @@ const MARCH_GAP = 8 * MARCH_PACE;
 const FADE_IN = 24;
 export const FALL_TICKS = 36;
 const MARCH_START_X = RIDGE_FROM;
-const MARCH_COLOUR = 0x050b10;
-const MARCH_ALPHA = 0.85;
+/** A dark body one step lighter than the ridge's shadow, and a lighter rim where nothing of the figure is above a pixel (the moon's light on heads and shoulders). */
+const MARCH_COLOUR = 0x142230;
+const MARCH_RIM = 0x6f8aa8;
+const MARCH_ALPHA = 0.92;
 
 /** Ridge height (picture row) under picture column `x`, between `RIDGE_FROM` and the edge. */
 function ridgeAt(x: number): number {
@@ -232,9 +234,12 @@ export function drawMarchers(r: Renderer, shift: number, top: number, tick: numb
     const left = -shift + k * pictureW;
     if (left > r.grid.w || left + (MARCH_EDGE.x + 12) * d < 0) continue;
     for (const m of figures) {
-      const colour = rgba(MARCH_COLOUR, MARCH_ALPHA * weight * m.alpha);
-      for (const [dx, dy] of marcherPixels(m)) {
-        r.rect(left + (m.x + dx - 1) * d, top + (m.y - 5 + dy) * d, d, d, colour);
+      const body = rgba(MARCH_COLOUR, MARCH_ALPHA * weight * m.alpha);
+      const rim = rgba(MARCH_RIM, MARCH_ALPHA * weight * m.alpha);
+      const pixels = marcherPixels(m);
+      for (const [dx, dy] of pixels) {
+        const lit = !pixels.some(([x, y]) => x === dx && y === dy - 1);
+        r.rect(left + (m.x + dx - 1) * d, top + (m.y - 5 + dy) * d, d, d, lit ? rim : body);
       }
     }
   }

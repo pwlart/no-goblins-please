@@ -2,7 +2,7 @@ import type { Assets } from './assets';
 import { cellOrigin } from './entity-draw';
 import type { Renderer, Tex } from './gl';
 import { LIGHT_SOURCES, type LightSource } from './light';
-import { Atlas, Cell, hashInts } from './paint';
+import { Atlas, Cell, hashInts, pick, seeded } from './paint';
 import { frameRect } from './sprites';
 import { columnZones, drawCell, overlayCell, tileHash, tileTexture } from './tiles';
 import { T, type Level } from '../sim/level';
@@ -15,21 +15,23 @@ import { T, type Level } from '../sim/level';
  * sheet (code-drawn fallbacks without it); flames and chains are always code-drawn.
  */
 
-export type DecorKind = 'torch' | 'candle' | 'grave' | 'chain' | 'grass' | 'crack' | 'puddle';
+export type DecorKind = 'torch' | 'candle' | 'grave' | 'chain' | 'grass' | 'crack' | 'puddle' | 'ivy' | 'banner';
 
 export interface Decor {
   kind: DecorKind;
   /**
    * World px. A torch or candle: the centre of its flame, where its light sits. A gravestone, grass
    * or a puddle: the bottom centre, on the floor. A crack: the centre of its tile. A chain link: the
-   * top centre of its tile.
+   * top centre of its tile. A banner: the bottom centre of its pole, on the floor. Ivy: the centre of
+   * the edge it grows from (the top of the wall it covers, or the bottom of the one it hangs from).
    */
   x: number;
   y: number;
   /**
    * Which look: grave, grass, crack, puddle 0 to 3 from the tile hash; a chain link's bits are
    * 1 = the end of the chain, 2 = hung from the tile above; a torch's is the number of tiles of post
-   * under it down to the floor (0 on a wall).
+   * under it down to the floor (0 on a wall); ivy 0 to 3 grows over the top edge of a wall, 4 to 7 hangs
+   * from its underside; a banner's is its cloth, 0 or 1.
    */
   variant: number;
   /** Mirrored: a torch whose wall is on its right. */
@@ -62,6 +64,15 @@ const MAX_POST = 4;
 const CRACKS = 7;
 const GRASS = 45;
 const PUDDLES = 30;
+/** Percent of wall tops with ivy over them, of undersides with ivy hanging from them, and of floor tiles with a banner on a pole. */
+const IVY_TOP = 30;
+const IVY_HUNG = 40;
+const BANNERS = 9;
+/** A banner's pole stands this many tiles tall, and no two stand closer than `BANNER_GAP` tiles in a row. */
+const BANNER_TILES = 3;
+const BANNER_GAP = 6;
+/** The zones with crimson ivy and banners: the monastery, whose stone is otherwise one blue. */
+const MONASTERY_ZONES = new Set(['gate', 'cloister', 'shrine']);
 
 /**
  * The decoration of a level, deterministic: the props of its render-only letters, then the
@@ -71,6 +82,11 @@ export function decorFor(level: Level): Decor[] {
   const { w, h, tiles } = level;
   const solid = (tx: number, ty: number): boolean => tx >= 0 && ty >= 0 && tx < w && ty < h && tiles[ty * w + tx] === T.Solid;
   const marked = new Set(level.decor.map((m) => `${m.kind}:${m.tx},${m.ty}`));
+  /** Room for a banner's pole on the floor tile (`tx`, `ty`): free air above it and beside it, and no marked prop near. */
+  const bannerFits = (tx: number, ty: number): boolean => {
+    for (let k = 1; k <= BANNER_TILES; k++) if (ty - k < 0 || solid(tx, ty - k) || solid(tx - 1, ty - k) || solid(tx + 1, ty - k)) return false;
+    return !level.decor.some((m) => Math.abs(m.tx - tx) <= 1 && m.ty >= ty - BANNER_TILES && m.ty <= ty);
+  };
   const out: Decor[] = [];
   for (const m of level.decor) {
     const { tx, ty } = m;
@@ -113,8 +129,17 @@ export function decorFor(level: Level): Decor[] {
     }
   }
   const zones = columnZones(level);
+  const banners = new Map<number, number[]>();
   for (let ty = 0; ty < h; ty++) {
     for (let tx = 0; tx < w; tx++) {
+      const monastery = MONASTERY_ZONES.has(zones[tx]);
+      if (solid(tx, ty) && monastery) {
+        if (!solid(tx, ty - 1) && tileHash(tx >> 1, ty, 31) % 100 < IVY_TOP) {
+          out.push({ kind: 'ivy', x: tx * TILE + TILE / 2, y: ty * TILE, variant: tileHash(tx, ty, 32) % 4, flip: tileHash(tx, ty, 33) % 2 === 1 });
+        } else if (ty + 1 < h && tiles[(ty + 1) * w + tx] === T.Empty && tileHash(tx >> 1, ty, 34) % 100 < IVY_HUNG) {
+          out.push({ kind: 'ivy', x: tx * TILE + TILE / 2, y: (ty + 1) * TILE, variant: 4 + (tileHash(tx, ty, 35) % 4), flip: tileHash(tx, ty, 36) % 2 === 1 });
+        }
+      }
       if (solid(tx, ty)) {
         // Cracks below the tops, so they never cut through moss.
         if (solid(tx, ty - 1) && tileHash(tx, ty, 11) % 100 < CRACKS) {
@@ -124,6 +149,14 @@ export function decorFor(level: Level): Decor[] {
       }
       if (tiles[ty * w + tx] !== T.Empty || !solid(tx, ty + 1)) continue;
       const floor = { x: tx * TILE + TILE / 2, y: (ty + 1) * TILE, flip: false };
+      if (monastery && tileHash(tx, ty, 37) % 100 < BANNERS && bannerFits(tx, ty)) {
+        const row = banners.get(ty) ?? [];
+        if (row.every((x) => Math.abs(x - tx) >= BANNER_GAP)) {
+          row.push(tx);
+          banners.set(ty, row);
+          out.push({ kind: 'banner', ...floor, variant: tileHash(tx, ty, 38) % 2 });
+        }
+      }
       if (zones[tx] === 'gate' && tileHash(tx, ty, 13) % 100 < GRASS) {
         out.push({ kind: 'grass', ...floor, variant: tileHash(tx, ty, 14) % 4 });
       }
@@ -158,6 +191,9 @@ const WOOD = 11; // 4 shades
 const WAX = 15; // 3 shades
 const GRAVE = 18; // 4 shades
 const MOSS = 22;
+const CRIMSON = 23; // 4 shades, dark to light
+const STEM = 27;
+const GOLD = 28;
 
 const DECOR_COLOURS = [
   0,
@@ -168,16 +204,23 @@ const DECOR_COLOURS = [
   ...[0x9a8a6a, 0xc8b894, 0xe8dcc0],
   ...[0x2c3148, 0x454c68, 0x646c8c, 0x8a92b0],
   0x427a45,
+  ...[0x5e0f26, 0x92183a, 0xc72a4a, 0xf0566f],
+  0x3a1c1a,
+  0xd8b46c,
 ];
 
 const COLUMNS = 8;
-/** Cells of the sheet: row 0 torch flames 0-3 and candle flames 4-6; row 1 chains 0-3, post 4, post foot 5; row 2 fallbacks. */
+/** Cells of the sheet: row 0 torch flames 0-3 and candle flames 4-6; row 1 chains 0-3, post 4, post foot 5; row 2 fallbacks; row 3 ivy over a wall top 0-3 and hanging 4-7; row 4 banner cloths 0-1, banner pole 2, pole foot 3. */
 const TORCH_FLAMES = 4;
 const CANDLE_FLAMES = 3;
 const CELL_CANDLE_FLAME = 4;
 const CELL_CHAIN = COLUMNS;
 const CELL_POST = COLUMNS + 4;
 const CELL_POST_FOOT = COLUMNS + 5;
+const CELL_IVY = 3 * COLUMNS;
+const CELL_BANNER = 4 * COLUMNS;
+const CELL_BANNER_POLE = 4 * COLUMNS + 2;
+const CELL_BANNER_FOOT = 4 * COLUMNS + 3;
 const FALLBACK: Record<string, number> = {
   torch: 2 * COLUMNS,
   candles: 2 * COLUMNS + 1,
@@ -265,6 +308,87 @@ function paintPost(d: number, foot: boolean): Cell {
   return cell;
 }
 
+/**
+ * Crimson ivy, for a wall's edge. Variants 0 to 3 grow over the top edge of a wall (the cell's row 3 is the
+ * edge): a bump above it, a mass of leaves over its face and a few strands; variants 4 to 7 hang from the
+ * cell's top row, a mass and longer strands. Mostly crimson in four shades, with dark stems and a few green leaves.
+ */
+function paintIvy(d: number, variant: number): Cell {
+  const s = TILE * d;
+  const cell = new Cell(s);
+  const hung = variant >= 4;
+  const rand = seeded(hashInts(0x1b7e, variant));
+  const px = (x: number, y: number, v: number): void => cell.rect(x * d, y * d, d, d, v);
+  const leaf = (): number => {
+    const roll = rand();
+    return roll < 0.1 ? MOSS : roll < 0.2 ? STEM : CRIMSON + (roll < 0.45 ? 1 : roll < 0.8 ? 2 : roll < 0.92 ? 0 : 3);
+  };
+  const edge = hung ? 0 : 3;
+  // How far the mass reaches from the edge, column by column: a random walk, so it forms clumps.
+  let depth = 3 + pick(rand, 3);
+  for (let x = 0; x < 16; x++) {
+    depth = Math.max(1, Math.min(hung ? 6 : 7, depth + pick(rand, 3) - 1));
+    for (let y = edge; y < edge + depth; y++) px(x, y, leaf());
+    // Above the edge of a wall: a bump of leaves.
+    if (!hung) for (let y = edge - 1; y >= edge - 1 - pick(rand, 3) && y >= 0; y--) px(x, y, leaf());
+  }
+  // Strands that hang below the mass, with a leaf pair at the tip.
+  const strands = 2 + pick(rand, 3);
+  for (let k = 0; k < strands; k++) {
+    let x = 1 + pick(rand, 14);
+    const len = 3 + pick(rand, hung ? 6 : 4);
+    let y = edge + depth;
+    for (let i = 0; i < len && y < 16; i++, y++) {
+      if (rand() < 0.3) x = Math.max(0, Math.min(15, x + pick(rand, 3) - 1));
+      px(x, y, i % 2 === 0 ? STEM : leaf());
+    }
+    if (y < 16) {
+      px(x, y, CRIMSON + 2);
+      px(Math.min(15, x + 1), y, CRIMSON + 1);
+    }
+  }
+  return cell;
+}
+
+/** A standing banner: its cloth, hung from a crossbar (the cell's top), with a pale cross; `variant` 0 ends in a V, 1 in two tails. */
+function paintBannerCloth(d: number, variant: number): Cell {
+  const s = TILE * d;
+  const cell = new Cell(s);
+  const px = (x: number, y: number, w: number, h: number, v: number): void => cell.rect(x * d, y * d, w * d, h * d, v);
+  // The pole behind the cloth, up to the finial.
+  px(7, 0, 2, 16, IRON + 2);
+  px(7, 0, 1, 16, IRON + 3);
+  px(6, 0, 4, 1, GOLD);
+  // The crossbar and its ends.
+  px(2, 2, 12, 1, IRON + 3);
+  px(1, 1, 1, 3, IRON + 2);
+  px(14, 1, 1, 3, IRON + 2);
+  // The cloth: lit left, dark right, a frayed lower edge.
+  for (let x = 3; x < 13; x++) {
+    // Variant 0: a point in the middle; variant 1: a notch in the middle and ragged tails either side.
+    const bottom = variant === 0 ? Math.round(16 - Math.abs(x - 7.5)) : x === 7 || x === 8 ? 9 : 14 - ((x * 7) % 3);
+    for (let y = 3; y < bottom; y++) px(x, y, 1, 1, x < 5 ? CRIMSON + 2 : x > 10 ? CRIMSON : CRIMSON + 1);
+    px(x, 3, 1, 1, CRIMSON + 3);
+  }
+  // A pale cross.
+  px(7, 5, 2, 6, GOLD);
+  px(5, 7, 6, 2, GOLD);
+  return cell;
+}
+
+/** The pole of a banner under its cloth; `foot` adds a base plate. */
+function paintBannerPole(d: number, foot: boolean): Cell {
+  const s = TILE * d;
+  const cell = new Cell(s);
+  cell.rect(7 * d, 0, 2 * d, s, IRON + 2);
+  cell.rect(7 * d, 0, d, s, IRON + 3);
+  if (foot) {
+    cell.rect(5 * d, 13 * d, 6 * d, 3 * d, IRON + 1);
+    cell.rect(5 * d, 13 * d, 6 * d, d, IRON + 2);
+  }
+  return cell;
+}
+
 /** Fallback props in the layout of the `items` frames (same wick and torch head positions). */
 function paintFallback(d: number, name: string): Cell {
   const s = TILE * d;
@@ -311,12 +435,16 @@ function paintFallback(d: number, name: string): Cell {
 
 /** The code-drawn decoration sheet for a density (cells of 16 world px). */
 export function buildDecorSheet(density: 1 | 2): ImageData {
-  const atlas = new Atlas(TILE * density, COLUMNS, 3);
+  const atlas = new Atlas(TILE * density, COLUMNS, 5);
   for (let f = 0; f < TORCH_FLAMES; f++) atlas.put(paintFlame(density, f, 9 + [0, 1, -1, 1][f], 5), f, 0);
   for (let f = 0; f < CANDLE_FLAMES; f++) atlas.put(paintFlame(density, f, 4 + [0, 1, 0][f], 2.4), CELL_CANDLE_FLAME + f, 0);
   for (let v = 0; v < 4; v++) atlas.put(paintChain(density, v), v, 1);
   atlas.put(paintPost(density, false), 4, 1);
   atlas.put(paintPost(density, true), 5, 1);
+  for (let v = 0; v < 8; v++) atlas.put(paintIvy(density, v), v, 3);
+  for (let v = 0; v < 2; v++) atlas.put(paintBannerCloth(density, v), v, 4);
+  atlas.put(paintBannerPole(density, false), 2, 4);
+  atlas.put(paintBannerPole(density, true), 3, 4);
   for (const [name, cell] of Object.entries(FALLBACK)) atlas.put(paintFallback(density, name), cell % COLUMNS, Math.floor(cell / COLUMNS));
   return atlas.toImageData(DECOR_COLOURS);
 }
@@ -401,6 +529,11 @@ export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: read
   const layer = (wx: number, wy: number): [number, number] => [Math.round(wx * d) - camX, Math.round(wy * d) - camY];
 
   for (const o of visible) {
+    if (o.kind === 'ivy') {
+      // Over the top of a wall, from three rows above its edge; hanging, from the edge down.
+      drawSheetCell(r, CELL_IVY + o.variant, o.x - TILE / 2, o.variant >= 4 ? o.y - 1 : o.y - 3, camX, camY, o.flip);
+      continue;
+    }
     if (o.kind !== 'crack' && o.kind !== 'grass' && o.kind !== 'puddle') continue;
     const tex = tileTexture(r, zones[Math.min(zones.length - 1, Math.max(0, Math.floor(o.x / TILE)))]);
     // Cracks centred on their tile; puddles from the floor line down; grass roots on the floor's top row.
@@ -410,6 +543,12 @@ export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: read
   }
 
   for (const o of visible) if (o.kind === 'chain') drawSheetCell(r, CELL_CHAIN + (o.variant & 3), o.x - TILE / 2, o.y, camX, camY);
+  // Banners stand behind the bodies: the pole from the floor up, the cloth on top.
+  for (const o of visible) {
+    if (o.kind !== 'banner') continue;
+    for (let k = 1; k < BANNER_TILES; k++) drawSheetCell(r, k === 1 ? CELL_BANNER_FOOT : CELL_BANNER_POLE, o.x - TILE / 2, o.y - k * TILE, camX, camY);
+    drawSheetCell(r, CELL_BANNER + o.variant, o.x - TILE / 2, o.y - BANNER_TILES * TILE, camX, camY);
+  }
 
   const flames: { cell: number; x: number; y: number }[] = [];
   for (const o of visible) {

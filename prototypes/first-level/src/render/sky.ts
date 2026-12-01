@@ -1,5 +1,6 @@
 import type { Renderer } from './gl';
 import { hash32 } from '../util/hash';
+import { drawBolt } from './bolt';
 import { drawCuboctahedron } from './eggs';
 import { scaledView } from './view';
 import { wrap, type BgSet } from './parallax';
@@ -7,7 +8,7 @@ import { wrap, type BgSet } from './parallax';
 /** Sky gradient end colours (0xRRGGBB): top of the view and near the horizon. */
 export const SKY_COLORS: Record<BgSet, { top: number; horizon: number }> = {
   monastery: { top: 0x060a22, horizon: 0x2c2a5e },
-  storm: { top: 0x080b10, horizon: 0x15393d },
+  storm: { top: 0x0b0b26, horizon: 0x1d5560 },
 };
 
 /** Gradient strip height in world pixels (a stepped, pixel-art gradient). */
@@ -48,26 +49,75 @@ function rgba(rgb: number, alpha: number): number {
 }
 
 /** Moon: centre and radius in world pixels, at a fixed position in the view. */
-export const MOON = { x: 270, y: 34, r: 10 } as const;
+export const MOON = { x: 270, y: 34, r: 12 } as const;
 
 /** Sky colours at the height of a lightning strike, which the sky is mixed towards. */
-const LIGHTNING_SKY = { top: 0x5a6886, horizon: 0xc4d2ea };
+const LIGHTNING_SKY = { top: 0x2a3358, horizon: 0x6f84b8 };
+
+// The zone grades warm the highlights a little (red up, blue down), so the moon is painted a touch cool to come out pale and neutral.
+const MOON_FACE = 0xe8f0ff;
+const MOON_LIMB = 0xc4d4f6;
+const MOON_MARE = 0xa8b8e0;
+const MOON_MARE_CORE = 0x8d9ec8;
+const MOON_BRIGHT = 0xf0f6ff;
+const MOON_HALO = 0x8ea0da;
+/** The dark patches of the face: centre, radii (world px) from the moon's centre. */
+const MARIA: readonly [number, number, number, number][] = [
+  [-4, -3, 4.5, 3.5],
+  [2.5, -5.5, 3, 2],
+  [3.5, 2, 4.5, 3.5],
+  [-2.5, 5.5, 3.5, 2],
+  [-7, 2, 2, 2.5],
+];
+/** Bright craters: single pixels from the moon's centre. */
+const CRATERS: readonly [number, number][] = [
+  [6, -4],
+  [-7, -6],
+  [1, 8],
+  [-9, 5],
+  [8, 6],
+];
+/** Halo discs outside the moon (radius beyond its limb, in world px) and the alpha each adds. */
+const HALO = [14, 11, 8, 5, 3] as const;
+const HALO_ALPHA = 0.05;
+
+/** The moon's face colour at offset (`dx`, `dy`) from its centre: pale, with soft maria and a darker limb. */
+export function moonFace(dx: number, dy: number): number {
+  const d2 = dx * dx + dy * dy;
+  const rad = MOON.r;
+  if (d2 > rad * rad) return -1;
+  for (const [x, y, rx, ry] of MARIA) {
+    const u = (dx - x) / rx;
+    const v = (dy - y) / ry;
+    const e = u * u + v * v;
+    if (e <= 0.3) return MOON_MARE_CORE;
+    if (e <= 1) return MOON_MARE;
+  }
+  for (const [x, y] of CRATERS) if (dx === x && dy === y) return MOON_BRIGHT;
+  return d2 > (rad - 1.5) * (rad - 1.5) ? MOON_LIMB : MOON_FACE;
+}
 
 function drawMoon(r: Renderer, alpha: number): void {
   const { x, y, r: rad } = MOON;
-  const half = (dy: number, rr: number): number => Math.round(Math.sqrt(Math.max(0, rr * rr - dy * dy)));
-  for (let dy = -rad; dy <= rad; dy++) {
-    const hw = half(dy, rad);
-    let left = x - hw;
-    const right = x + hw;
-    // A second, offset disc cuts a crescent out of the left side.
-    const oy = dy + 3;
-    if (Math.abs(oy) <= rad - 1) {
-      const cut = x + 5 - half(oy, rad - 1);
-      if (cut > left) left = cut;
+  // The halo: stepped discs of a faint cool light, the brightest next to the limb.
+  for (const grow of HALO) {
+    const rr = rad + grow;
+    for (let dy = -rr; dy <= rr; dy++) {
+      const hw = Math.round(Math.sqrt(Math.max(0, rr * rr - dy * dy)));
+      r.rect(x - hw, y + dy, 2 * hw + 1, 1, rgba(MOON_HALO, HALO_ALPHA * alpha));
     }
-    if (left > right) continue;
-    r.rect(left, y + dy, right - left + 1, 1, rgba(0xe6e8c8, alpha));
+  }
+  for (let dy = -rad; dy <= rad; dy++) {
+    let runStart = 0;
+    let runColour = -1;
+    for (let dx = -rad; dx <= rad + 1; dx++) {
+      const c = dx <= rad ? moonFace(dx, dy) : -1;
+      if (c !== runColour) {
+        if (runColour >= 0) r.rect(x + runStart, y + dy, dx - runStart, 1, rgba(runColour, alpha));
+        runStart = dx;
+        runColour = c;
+      }
+    }
   }
 }
 
@@ -141,9 +191,16 @@ function drawClouds(r: Renderer, set: BgSet, weight: number, camX: number, tick:
  * for the monastery set a twinkling star field and the moon, and for both sets slow cloud bands
  * (storm clouds are darker and faster). `storm` is the storm share (0 monastery, 1 storm); the
  * sets crossfade with it. `camX` is in world pixels. `lightning` (0 to 1) lights the sky up behind
- * the clouds and the background layers.
+ * the clouds and the background layers. `bolt` is the latest strike (its tick and the ticks since), drawn as a bolt of lightning in the storm.
  */
-export function drawSky(layerRenderer: Renderer, storm: number, camX: number, tick: number, lightning = 0): void {
+export function drawSky(
+  layerRenderer: Renderer,
+  storm: number,
+  camX: number,
+  tick: number,
+  lightning = 0,
+  bolt: { strike: number; age: number } | null = null,
+): void {
   const r = scaledView(layerRenderer);
   const viewW = layerRenderer.view.w;
   const viewH = layerRenderer.view.h;
@@ -166,4 +223,6 @@ export function drawSky(layerRenderer: Renderer, storm: number, camX: number, ti
   }
   if (dry > 0) drawClouds(r, 'monastery', dry, camX, tick, viewW);
   if (storm > 0) drawClouds(r, 'storm', storm, camX, tick, viewW);
+  // The bolt in front of the clouds: it lights them from behind.
+  if (bolt !== null && storm > 0) drawBolt(layerRenderer, bolt.strike, bolt.age, storm);
 }

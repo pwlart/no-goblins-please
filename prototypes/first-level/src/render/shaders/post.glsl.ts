@@ -145,6 +145,8 @@ void main() {
 
   vec2 q = (f - u_view.xy) / u_view.zw * 2.0 - 1.0;
   c *= 1.0 - u_vignette * smoothstep(0.4, 1.5, length(q * vec2(1.0, 1.25)));
+  // The lower part of the view sinks into a cool haze (q.y is -1 at the bottom): the brick of the floor fades out.
+  c = mix(c, c * 0.42 + vec3(0.025, 0.035, 0.08), 1.3 * u_vignette * smoothstep(-0.1, -1.0, q.y));
 
   // One grain value per art pixel; mids carry it most, the darkest and brightest least.
   ivec2 cell = ivec2(floor((f - u_view.xy) / u_scale));

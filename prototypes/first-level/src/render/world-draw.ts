@@ -76,7 +76,8 @@ export function drawWorld(
   const storm = zoneBlend(world.level, px, r.view.w);
   const lightning = a ? atmosphereLightning(a, world.tick, t) : 0;
   r.beginBackground();
-  drawSky(r, storm, wx, world.tick, lightning);
+  const strike = a && !t.still ? a.lightning.strike : null;
+  drawSky(r, storm, wx, world.tick, lightning, strike === null ? null : { strike, age: world.tick - strike });
   drawParallax(r, assets, storm, wx, wy, world.map.h, undefined, lightning, world.tick);
   r.endBackground();
 
