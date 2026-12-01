@@ -102,8 +102,9 @@ function colours(
   moss: number[],
   sheen: number,
   water: [number, number],
+  wood: number[] = WOOD_RAMP,
 ): number[] {
-  return [0, outline, ...stone, ...moss, ...WOOD_RAMP, ...IRON_RAMP, RUST_COLOUR, sheen, ...water];
+  return [0, outline, ...stone, ...moss, ...wood, ...IRON_RAMP, RUST_COLOUR, sheen, ...water];
 }
 
 const MONASTERY = colours(
@@ -167,6 +168,8 @@ const STYLES: Record<string, ZoneStyle> = {
       [0x15302c, 0x1f4236, 0x2d5640, 0x416e48, 0x5f8a52],
       0x9fb2ba,
       [0x12161c, 0x283039],
+      // Lighter planks: under the arena's dark ambient the plain ramp's inlays read near-black.
+      [0x2c1f18, 0x4a362a, 0x6c5039, 0x93704d, 0xb88f62],
     ),
   },
 };

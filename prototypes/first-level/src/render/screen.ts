@@ -1,5 +1,6 @@
 import { createProgram, uniform } from './gl';
 import { viewScissor, type Layout } from './layout';
+import type { PostParams } from './post';
 import { SOFT_FS, SOFT_VS } from './shaders/stage.glsl';
 
 /**
@@ -14,8 +15,8 @@ import { SOFT_FS, SOFT_VS } from './shaders/stage.glsl';
  * With the stage's `light`, its light buffer is rendered first, and steps 1 and 3 draw the layers
  * lit instead of plain (the lit composite, see `LitFrame`).
  *
- * Then it copies the scene to the canvas and draws the UI layer on top, so post-processing (Task 29)
- * can read the composed scene without the HUD, by replacing the copy step.
+ * Then the post chain (`post.ts`) reads the composed scene, without the HUD, and writes the canvas
+ * (screen shake, bloom, grading, vignette, grain), and the UI layer is drawn on top of that.
  *
  * ## The pass contract
  *
@@ -65,7 +66,7 @@ export interface ScreenFrame {
   playfield: WebGLTexture;
   layerW: number;
   layerH: number;
-  /** The composed scene, `canvasW` x `canvasH`, RGBA8, NEAREST, GL orientation (row 0 the bottom row). */
+  /** The composed scene, `canvasW` x `canvasH`, RGBA16F (RGBA8 without `EXT_color_buffer_float`), NEAREST, GL orientation (row 0 the bottom row). */
   scene: WebGLTexture;
 }
 
@@ -123,6 +124,8 @@ export interface ScreenStage {
   front?: readonly ScreenPass[];
   /** The light: without it the layers are composed unlit. */
   light?: StageLight;
+  /** Post-processing; without it the scene reaches the canvas as composed. */
+  post?: PostParams;
 }
 
 /**

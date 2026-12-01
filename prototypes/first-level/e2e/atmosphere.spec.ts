@@ -52,7 +52,8 @@ test('the armour bursts into particles, and every quality draws without errors',
 });
 
 test('fog and moonbeams lie behind the playfield: tiles reach the canvas under one flat light, the sky is veiled', async ({ page }) => {
-  const errors = await openLab(page, `${LEVEL}&norain`);
+  // Without post-processing: the canvas is the layers under one flat light, which is what is measured.
+  const errors = await openLab(page, `${LEVEL}&norain&nopost`);
   // The dry cloister at the start: the moon, the mid layer's arches, and the level's left wall
   // (tile column 0, world x 0 to 15), all above the ground mist.
   const { world, wall, wallPoints, sky, skyPoints } = await page.evaluate(() => {

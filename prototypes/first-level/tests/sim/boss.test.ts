@@ -46,6 +46,8 @@ function bossOf(w: World): Boss {
 /** One tick; with `safe`, the hero cannot be hurt. Returns the tick's events. */
 function tick(w: World, input = 0, safe = true): SimEvent[] {
   step(w, input);
+  // The fight's timings are counted in plain ticks; the hit stop has its own tests (hitstop.test.ts).
+  w.hitStop = 0;
   if (safe) w.hero.invuln = 99;
   return w.events;
 }

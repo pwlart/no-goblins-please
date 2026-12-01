@@ -98,6 +98,8 @@ export interface LabConfig {
   quality: Quality;
   /** False with `?norain`. */
   rain: boolean;
+  /** False with `?nopost`: the frame reaches the canvas as composed, without bloom, grading, vignette, grain or shake (tests of the light read the canvas). */
+  post: boolean;
 }
 
 export function createLab(cfg: LabConfig): Lab {
@@ -129,7 +131,8 @@ export function createLab(cfg: LabConfig): Lab {
     drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere, draw, backdrop });
     if (ui) drawUi(scaledView(r), world, 'play', NO_UI);
     const stageBg = bg ? { x: bg.ix / r.density, y: bg.iy / r.density } : undefined;
-    r.present(bg?.fx ?? 0, bg?.fy ?? 0, cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy, { draw, backdrop: stageBg, decor }));
+    const stage = cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy, { draw, backdrop: stageBg, decor });
+    r.present(bg?.fx ?? 0, bg?.fy ?? 0, cfg.post ? stage : { ...stage, post: undefined });
   };
 
   const adopt = (w: World): void => {

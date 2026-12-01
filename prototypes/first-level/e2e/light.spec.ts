@@ -9,7 +9,8 @@ import type { Quality } from '../src/render/quality';
  * From column 24 on it is a cloister: the hero, a fire flask to pick up and a Hollow that rises and
  * breaks his armour if he waits.
  */
-const LEVEL = '&level=light-test';
+// `nopost`: these tests read the canvas as the light composes it, before grading, vignette, grain and shake.
+const LEVEL = '&level=light-test&nopost';
 const TORCH = { kind: 'torch', x: 168, y: 156 };
 /** Floor pixels 3 px below its top (no moon rim there): under the torch, 48 px either side of it, and far away. */
 const FLOOR_Y = 179 - 12;

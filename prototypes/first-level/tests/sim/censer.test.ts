@@ -180,6 +180,8 @@ describe('Censer', () => {
     expect(embers(w)).toHaveLength(0);
 
     w.hero.invuln = 0;
+    // The armour's hit stop is over.
+    w.hitStop = 0;
     w.projectiles.push(emberAt(w, { x: w.hero.body.x, y: w.hero.body.y }));
     step(w, 0);
     expect(w.mode).toBe('dying');

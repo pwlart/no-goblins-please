@@ -1,7 +1,8 @@
 import { computeLayout, viewScissor, type Layout } from './layout';
+import { NEUTRAL_POST, PostChain, supportsFloatTargets } from './post';
 import type { LitFrame, Rgb, ScreenFrame, ScreenPass, ScreenStage, StageLight } from './screen';
 import { COMPOSITE_FS } from './shaders/composite.glsl';
-import { COPY_FS, FULL_VS, LAYER_FS, LAYER_VS } from './shaders/stage.glsl';
+import { FULL_VS, LAYER_FS, LAYER_VS } from './shaders/stage.glsl';
 
 /**
  * WebGL2 renderer with two resolutions:
@@ -19,8 +20,10 @@ import { COPY_FS, FULL_VS, LAYER_FS, LAYER_VS } from './shaders/stage.glsl';
  *                 rain, glow, flash), all clipped to the centred view on a #05060c frame. With the
  *                 stage's light, the background and the playfield are drawn lit instead (the lit
  *                 composite: base times ambient plus light, the playfield's moon rim and glow).
- *                 Then it copies the scene to the canvas and puts the UI layer on top, so light and
- *                 post-processing never touch it. See `screen.ts` for the passes and their contract.
+ *                 The scene is RGBA16F where `EXT_color_buffer_float` allows it, else RGBA8. Then the
+ *                 post chain (`post.ts`: shake, bloom, grading, vignette, grain) writes it to the
+ *                 canvas and the UI layer goes on top, so light and post-processing never touch it.
+ *                 See `screen.ts` for the passes and their contract.
  *
  * A frame: `beginBackground()`, any number of `rect(...)` / `sprite(...)`, `endBackground()`, then
  * `beginPixels()`, more calls, `endPixels()`, optionally `beginUi()`, more calls, `endUi()`, then
@@ -184,7 +187,8 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return out;
   };
-  const presentPass = new PresentPass(gl);
+  const floatTargets = supportsFloatTargets(gl);
+  const presentPass = new PresentPass(gl, floatTargets);
   // Everything is sized from the drawing buffer, which the browser may make smaller than the canvas.
   let layoutW = gl.drawingBufferWidth;
   let layoutH = gl.drawingBufferHeight;
@@ -273,7 +277,7 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
       const sceneH = Math.max(1, bufferH);
       if (!scene || scene.w !== sceneW || scene.h !== sceneH) {
         if (scene) deletePixelLayer(gl, scene);
-        scene = createPixelLayer(gl, sceneW, sceneH);
+        scene = createPixelLayer(gl, sceneW, sceneH, false, floatTargets);
       }
       const layers = { background, playfield, ui: uiDrawn ? uiLayer : null, scene };
       presentPass.draw(layers, layout, bufferW, bufferH, fracX, fracY, density, stage);
@@ -331,9 +335,9 @@ export function uniform(gl: WebGL2RenderingContext, program: WebGLProgram, name:
 // ---------------------------------------------------------------------------
 // Pixel layer
 
-/** An RGBA8 texture with its framebuffer: a pixel layer, the composed scene or the world readback. */
+/** A texture with its framebuffer, RGBA8 or (the scene) RGBA16F: a pixel layer, the composed scene or the world readback. */
 interface PixelLayer {
-  /** RGBA8, NEAREST. A pixel layer stores the TOP row of the image as row 0; the scene is in GL orientation. */
+  /** NEAREST. A pixel layer stores the TOP row of the image as row 0; the scene is in GL orientation. */
   tex: WebGLTexture;
   fbo: WebGLFramebuffer;
   w: number;
@@ -352,10 +356,10 @@ function deletePixelLayer(gl: WebGL2RenderingContext, layer: PixelLayer): void {
   if (layer.unlit) gl.deleteTexture(layer.unlit);
 }
 
-function layerTexture(gl: WebGL2RenderingContext, w: number, h: number): WebGLTexture {
+function layerTexture(gl: WebGL2RenderingContext, w: number, h: number, float = false): WebGLTexture {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, float ? gl.RGBA16F : gl.RGBA8, w, h);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -364,9 +368,9 @@ function layerTexture(gl: WebGL2RenderingContext, w: number, h: number): WebGLTe
   return tex;
 }
 
-/** A layer `w` x `h`; with `unlitMask` also the second attachment for the unlit mask (the playfield). */
-function createPixelLayer(gl: WebGL2RenderingContext, w: number, h: number, unlitMask = false): PixelLayer {
-  const tex = layerTexture(gl, w, h);
+/** A layer `w` x `h`; with `unlitMask` also the second attachment for the unlit mask (the playfield); with `float` RGBA16F (the scene). */
+function createPixelLayer(gl: WebGL2RenderingContext, w: number, h: number, unlitMask = false, float = false): PixelLayer {
+  const tex = layerTexture(gl, w, h, float);
   const unlit = unlitMask ? layerTexture(gl, w, h) : undefined;
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -667,25 +671,26 @@ interface FrameLayers {
 
 /**
  * Composes the frame into the scene framebuffer (background, `behind` passes, playfield, `front`
- * passes), copies it to the canvas and draws the UI layer on top (see the top of this file).
+ * passes), runs the post chain onto the canvas and draws the UI layer on top (see the top of this file).
  */
 class PresentPass {
   private readonly layerProgram: WebGLProgram;
   private readonly uRect: WebGLUniformLocation;
   private readonly uLayer: WebGLUniformLocation;
-  private readonly copyProgram: WebGLProgram;
-  private readonly uScene: WebGLUniformLocation;
+  private readonly post: PostChain;
   private readonly litProgram: WebGLProgram;
   private readonly uLit: Record<string, WebGLUniformLocation>;
   /** Empty: the vertices come from gl_VertexID. */
   private readonly vao: WebGLVertexArrayObject;
 
-  constructor(private readonly gl: WebGL2RenderingContext) {
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    floatTargets: boolean,
+  ) {
     this.layerProgram = createProgram(gl, LAYER_VS, LAYER_FS);
     this.uRect = uniform(gl, this.layerProgram, 'u_rect');
     this.uLayer = uniform(gl, this.layerProgram, 'u_layer');
-    this.copyProgram = createProgram(gl, FULL_VS, COPY_FS);
-    this.uScene = uniform(gl, this.copyProgram, 'u_scene');
+    this.post = new PostChain(gl, floatTargets);
     this.litProgram = createProgram(gl, FULL_VS, COMPOSITE_FS);
     const names = ['layer', 'light', 'glow', 'unlit', 'layerOrigin', 'layerScale', 'canvasH', 'view', 'ambient', 'lightGain', 'glowGain', 'unlitGain', 'rim', 'moon', 'rimOffset'];
     this.uLit = Object.fromEntries(names.map((n) => [n, uniform(gl, this.litProgram, `u_${n}`)]));
@@ -716,33 +721,33 @@ class PresentPass {
     // Clip to the view, intersected with the canvas.
     const box = viewScissor(l, canvasW, canvasH);
     const visible = box !== null;
+    // Whole device pixels, so every art pixel covers exactly scale x scale device pixels.
+    // Only the background scrolls by the fraction (smooth parallax). The playfield and everything
+    // locked to the world (light, fog, rain) sit on whole art pixels: `originX` is the playfield's.
+    const bgLeft = l.offX - Math.round(fracX * l.scale);
+    const bgTop = l.offY - Math.round(fracY * l.scale);
+    const left = l.offX;
+    const top = l.offY;
+    const frame: ScreenFrame = {
+      gl,
+      canvasW,
+      canvasH,
+      layout: l,
+      originX: left,
+      originY: top,
+      bgOriginX: bgLeft,
+      bgOriginY: bgTop,
+      density,
+      target: scene.fbo,
+      background: layers.background.tex,
+      playfield: layers.playfield.tex,
+      layerW: layers.background.w,
+      layerH: layers.background.h,
+      scene: scene.tex,
+    };
     if (box) {
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(box[0], box[1], box[2], box[3]);
-      // Whole device pixels, so every art pixel covers exactly scale x scale device pixels.
-      // Only the background scrolls by the fraction (smooth parallax). The playfield and everything
-      // locked to the world (light, fog, rain) sit on whole art pixels: `originX` is the playfield's.
-      const bgLeft = l.offX - Math.round(fracX * l.scale);
-      const bgTop = l.offY - Math.round(fracY * l.scale);
-      const left = l.offX;
-      const top = l.offY;
-      const frame: ScreenFrame = {
-        gl,
-        canvasW,
-        canvasH,
-        layout: l,
-        originX: left,
-        originY: top,
-        bgOriginX: bgLeft,
-        bgOriginY: bgTop,
-        density,
-        target: scene.fbo,
-        background: layers.background.tex,
-        playfield: layers.playfield.tex,
-        layerW: layers.background.w,
-        layerH: layers.background.h,
-        scene: scene.tex,
-      };
       // The light buffer first: it draws elsewhere and binds the scene again.
       const lit = stage.light ? this.prepareLight(stage.light, frame) : null;
       if (lit) this.drawLit(frame, layers.background, layers.playfield, lit, false, bgLeft, bgTop);
@@ -760,15 +765,8 @@ class PresentPass {
       this.runPasses(stage.front, frame);
     }
 
-    // The scene to the canvas, pixel for pixel. Post-processing replaces this step.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvasW, canvasH);
-    gl.disable(gl.SCISSOR_TEST);
-    gl.useProgram(this.copyProgram);
-    gl.bindVertexArray(this.vao);
-    gl.bindTexture(gl.TEXTURE_2D, scene.tex);
-    gl.uniform1i(this.uScene, 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // The scene to the canvas through the post chain (without it, pixel for pixel).
+    this.post.draw(frame, stage.post ?? NEUTRAL_POST);
 
     if (layers.ui && visible) {
       // The UI layer stays fixed to the view. Its colours are premultiplied, so it lies over the world.
