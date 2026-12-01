@@ -1,3 +1,21 @@
+## 1.0.0 – documentation, performance and polish
+
+- README with how to play, controls, options, address switches, how to test, architecture, the measured frame-time table and the known gaps. `ASSETS.md` lists every image, sound and music track with source, licence and status, and a test keeps it complete.
+- The automatic quality choice looks at frame intervals (p90 of about 3 s above 18 ms steps down, never up). `npm run measure` records frame times at 1080p and 4K on both GPUs.
+- Background easter eggs and `npm run look` for stills at fixed ticks of the golden replay.
+- Look polish: torch light that keeps the hero readable, bridge colours, a tone-mapped light shoulder.
+
+## 0.5.0 – sound and music
+
+- Own synthesizer in TypeScript that runs in the browser and in Node. One sound recipe for every simulation event, ambience (wind, rain, thunder, a distant bell) and music for the title, the monastery, the storm bridge, the boss, game over and the victory. Volume options for music and effects.
+- Music renders in a worker while the title shows. `npm run wav` writes recipes and music to WAV files.
+
+## 0.4.0 – art, light and the look
+
+- Converted AI pixel art for two zones of backgrounds, the hero (armour and shirt), the enemies, the Bell Warden and the items, at both pixel grids; procedural tiles and decoration.
+- Point lights with soft shadows, fog, moonbeams, rain, lightning and particles, and a post chain with bloom, grading, vignette, grain and screen shake. Hit stop in the simulation.
+- Title, options, controls and ending screens, and the 320x180 / 640x360 grid option.
+
 ## 0.3.0 – full level and boss in greybox
 
 - The first level, `levels/level1.txt`, with the six parts of the design: graveyard gate, cloister ruins with the hidden niche, shrine checkpoint, cliff path, storm bridge and boss arena. The game starts there.
@@ -10,4 +28,6 @@
 - Pixel font, HUD (armour, weapon, lives, score) and the screen flow: title, pause, game over with "just one more try", ending.
 - The game starts in the `greybox-gate` level; `?lab` still opens the test room.
 
-## 0.1.0 – unreleased
+## 0.1.0 – skeleton and tools
+
+- Build, tests, lab mode, replays and the CI workflow file.

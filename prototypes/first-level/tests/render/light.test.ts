@@ -15,7 +15,7 @@ import {
   type RecentEvent,
 } from '../../src/render/light';
 import { captureDrawState, entityShift, lerpDrawState, SNAP_DISTANCE, type DrawState } from '../../src/render/snapshot';
-import { AUTO_MAX_INTERVAL_MS, AUTO_WINDOW_MS, AutoQuality, type Quality, percentile, qualityParam } from '../../src/render/quality';
+import { AUTO_MAX_INTERVAL_MS, AUTO_PAUSE_MS, AUTO_SETTLE_MS, AUTO_WINDOW_MS, AutoQuality, type Quality, percentile, qualityParam } from '../../src/render/quality';
 import { SUB } from '../../src/sim/fixed';
 import { parseLevel } from '../../src/sim/level';
 import type { Projectile } from '../../src/sim/projectiles';
@@ -414,7 +414,7 @@ describe('automatic quality', () => {
     expect(feed(auto, 33.3, AUTO_WINDOW_MS / 1000 + 0.1)).toEqual(['standard']);
     expect(auto.measuring).toBe(true);
     // The next window, still too slow: Low, where it stops.
-    expect(feed(auto, 33.3, AUTO_WINDOW_MS / 1000 + 0.1)).toEqual(['low']);
+    expect(feed(auto, 33.3, (AUTO_WINDOW_MS + AUTO_SETTLE_MS) / 1000 + 0.1)).toEqual(['low']);
     expect(auto.measuring).toBe(false);
     expect(feed(auto, 40, 10)).toEqual([]);
     expect(auto.quality).toBe('low');
@@ -432,10 +432,44 @@ describe('automatic quality', () => {
     expect(feed(auto, 16.7, 6, 20, 120)).toEqual([]);
     // Pauses over the cap are no measurement at all.
     const paused = new AutoQuality();
-    for (let i = 0; i < 100; i++) expect(paused.record(AUTO_MAX_INTERVAL_MS + 1)).toBeNull();
+    for (let i = 0; i < 100; i++) expect(paused.record(AUTO_PAUSE_MS + 1)).toBeNull();
     expect(feed(paused, 16.7, 6, 5, 2000)).toEqual([]);
     expect(paused.quality).toBe('high');
     expect(auto.quality).toBe('high');
+  });
+
+  it('keeps the budget of 18 ms intervals on every display: 144 Hz steps down at 20.8 ms, not at 13.9 ms', () => {
+    const fast = new AutoQuality();
+    expect(feed(fast, 13.9, 10)).toEqual([]);
+    expect(fast.quality).toBe('high');
+    const slow = new AutoQuality();
+    expect(feed(slow, 20.8, AUTO_WINDOW_MS / 1000 + 0.1)).toEqual(['standard']);
+  });
+
+  it('decides on sustained slowness: steady 300 ms intervals step down', () => {
+    const auto = new AutoQuality();
+    expect(feed(auto, 300, 10).length).toBeGreaterThan(0);
+    expect(auto.quality).not.toBe('high');
+  });
+
+  it('does not measure the first AUTO_SETTLE_MS after a scene change or a step down', () => {
+    // 0.5 s of 20 ms intervals, then 16 ms ones. Counted, the slow ones would be over a tenth of the
+    // window (25 of about 180) and step down; skipped, the window is all 16 ms and stays.
+    const auto = new AutoQuality();
+    auto.enter('gate');
+    expect(feed(auto, 20, AUTO_SETTLE_MS / 1000)).toEqual([]);
+    expect(feed(auto, 16, AUTO_WINDOW_MS / 1000 + 0.2)).toEqual([]);
+    expect(auto.quality).toBe('high');
+    // The control: without a scene change the same series is measured from the first frame on
+    // (the constructor starts with no settle), and steps down.
+    const counted = new AutoQuality();
+    expect([...feed(counted, 20, AUTO_SETTLE_MS / 1000), ...feed(counted, 16, AUTO_WINDOW_MS / 1000)]).toEqual(['standard']);
+    // After a step down the same settle applies.
+    const stepped = new AutoQuality();
+    expect(feed(stepped, 33.3, AUTO_WINDOW_MS / 1000 + 0.1)).toEqual(['standard']);
+    expect(feed(stepped, 20, AUTO_SETTLE_MS / 1000)).toEqual([]);
+    expect(feed(stepped, 16, AUTO_WINDOW_MS / 1000 + 0.2)).toEqual([]);
+    expect(stepped.quality).toBe('standard');
   });
 
   it('steps down when more than a tenth of the intervals are over budget', () => {
@@ -452,7 +486,7 @@ describe('automatic quality', () => {
     expect(auto.measuring).toBe(false);
     auto.enter('cloister');
     expect(auto.measuring).toBe(true);
-    expect(feed(auto, 33.3, 3.2)).toEqual(['standard']);
+    expect(feed(auto, 33.3, (AUTO_WINDOW_MS + AUTO_SETTLE_MS) / 1000 + 0.1)).toEqual(['standard']);
     // Fast at Standard: it stays there, never stepping back up.
     expect(feed(auto, 8, 4)).toEqual([]);
     expect(auto.quality).toBe('standard');
