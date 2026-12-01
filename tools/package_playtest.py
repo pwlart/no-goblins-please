@@ -34,6 +34,9 @@ def main():
     }
     for scene in ("cloister", "bridge", "boss-fight"):
         files[f"screenshots/{scene}.png"] = (GAME / f"docs/stills/{scene}.png").read_bytes()
+    if args.pwl_site:
+        artwork = ROOT / "docs/concept/art/chatgpt-concepts/01-moonlit-monastery.jpg"
+        files["moonlit-monastery.jpg"] = artwork.read_bytes()
 
     output = ROOT / "build/releases" / f"v{version}"
     output.mkdir(parents=True, exist_ok=True)
