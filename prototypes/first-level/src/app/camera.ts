@@ -27,6 +27,21 @@ function heroCentre(w: World): Camera {
   return { x: (b.x + b.w / 2) / SUB, y: (b.y + b.h / 2) / SUB };
 }
 
+/**
+ * Once the boss has woken (from his intro on), the camera frames his arena instead of following the
+ * hero: centred on it when it fits the view, otherwise following the hero but kept inside it. Null
+ * while there is no boss or he still sleeps. Render-side only: the simulation never reads the camera.
+ */
+function arenaTarget(w: World, viewW: number): number | null {
+  const b = w.boss;
+  if (b === null || b.state === 'dormant') return null;
+  const left = b.arena.left / SUB;
+  const right = b.arena.right / SUB;
+  if (right - left <= viewW) return (left + right) / 2 - viewW / 2;
+  const c = heroCentre(w);
+  return clamp(c.x + w.hero.facing * LOOKAHEAD - viewW / 2, left, right - viewW);
+}
+
 /** The camera before any easing: hero in the middle of the view, clamped to the level. */
 export function initialCamera(w: World, viewW: number, viewH: number): Camera {
   const c = heroCentre(w);
@@ -44,7 +59,7 @@ export function initialCamera(w: World, viewW: number, viewH: number): Camera {
  */
 export function cameraFor(w: World, prev: Camera, viewW: number, viewH: number): Camera {
   const c = heroCentre(w);
-  const targetX = c.x + w.hero.facing * LOOKAHEAD - viewW / 2;
+  const targetX = arenaTarget(w, viewW) ?? c.x + w.hero.facing * LOOKAHEAD - viewW / 2;
   const x = prev.x + (targetX - prev.x) * EASE;
 
   let y = prev.y;

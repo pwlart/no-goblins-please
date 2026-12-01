@@ -85,4 +85,27 @@ describe('cameraFor', () => {
     expect(c.x).toBe((160 - VW) / 2);
     expect(c.y).toBe((80 - VH) / 2);
   });
+  it('frames the boss arena once the boss wakes, and follows the hero again before that', () => {
+    const text = readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8');
+    const w = createWorld(parseLevel(text), 1, { jumpMode: 'fixed' });
+    const boss = w.boss!;
+    const left = boss.arena.left / 256;
+    const right = boss.arena.right / 256;
+    // The hero at the lock line, facing right: dormant, the camera follows him and the boss is off screen.
+    place(w, boss.arena.lockX / 256, 100);
+    w.hero.facing = 1;
+    let c = initialCamera(w, VW, VH);
+    for (let i = 0; i < 200; i++) c = cameraFor(w, c, VW, VH);
+    const follow = c.x;
+    // Awake: the camera eases to the arena, which shows the whole boss when the arena fits the view.
+    boss.state = 'intro';
+    for (let i = 0; i < 200; i++) c = cameraFor(w, c, VW, VH);
+    const bx = boss.body.x / 256;
+    const bw = boss.body.w / 256;
+    expect(c.x).not.toBe(follow);
+    expect(bx).toBeGreaterThanOrEqual(c.x);
+    expect(bx + bw).toBeLessThanOrEqual(c.x + VW);
+    if (right - left <= VW) expect(Math.abs(c.x - ((left + right) / 2 - VW / 2))).toBeLessThan(1);
+    expect(inLevel(w, c)).toBe(true);
+  });
 });
