@@ -40,7 +40,8 @@ test('the single-file build renders the music in its inline worker', async ({ pa
   });
   page.on('pageerror', (e) => errors.push(String(e)));
 
-  await page.goto(pathToFileURL(SINGLE_FILE).href);
+  // The greybox look: the composed stage runs on software GL in headless Chromium and starves the worker.
+  await page.goto(`${pathToFileURL(SINGLE_FILE).href}?greybox`);
   test.skip(!(await page.evaluate(() => typeof AudioContext === 'function')), 'this browser has no Web Audio');
   // The title track renders first, after the sound effects.
   await page.waitForFunction(() => performance.getEntriesByName('render track title').length > 0, null, {
