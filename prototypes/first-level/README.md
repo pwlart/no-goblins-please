@@ -1,41 +1,105 @@
 # No Goblins Please - first-level prototype
 
-A browser prototype (TypeScript, Vite, WebGL2) of the first level. See `docs/design.md` for the design.
+A browser prototype of the first level of a small gothic action platformer in the spirit of the old arcade classics: a hero in a linen shirt, armour that is one pickup away, and a spear that sticks in walls. The level has six parts (graveyard gate, cloister ruins with a hidden niche, shrine checkpoint, cliff path, storm bridge, boss arena) and a boss, the Bell Warden. It is made with TypeScript, Vite and WebGL2, with its own synthesizer for sound and music and no runtime dependencies. The design is in [docs/design.md](docs/design.md), the build plan in [docs/plan.md](docs/plan.md).
 
-Needs Node 22 and a browser with WebGL2.
+Version 1.0.0. The look is pixel art with modern lighting: sprites sit on a 320x180 pixel grid (or 640x360), and light, shadows, fog, rain and post effects are drawn on top.
 
-```
-npm install
-npm run dev
-```
-
-## Scripts
-
-| Script | What it does |
+| | |
 | --- | --- |
-| `npm run dev` | Starts the Vite dev server with hot reload. |
-| `npm run build` | Builds the multi-file game into `dist/`. |
-| `npm run build:single` | Builds the whole game into one HTML file, `dist-single/no-goblins-please-first-level.html`. |
-| `npm run typecheck` | Runs the TypeScript compiler without writing files. |
-| `npm test` | Runs the unit tests (Vitest). |
-| `npm run e2e` | Builds both variants, then runs the browser tests (Playwright: Chromium, Firefox, WebKit). Install the browsers first with `npx playwright install chromium firefox webkit`. |
-| `npm run bot -- <level> [seed]` | Runs the planner bot on `levels/<level>.txt` and stores its replay (`tools/run-bot.ts`). `npm run bot -- level1 --out replays/full-run.json` and `npm run bot -- level1 --from-checkpoint --out replays/boss-only.json` regenerate the golden replays. |
+| ![Title screen](docs/stills/title.png) **Title** | ![Cloister ruins](docs/stills/cloister.png) **Cloister ruins** |
+| ![Storm bridge](docs/stills/bridge.png) **Storm bridge** | ![Boss fight](docs/stills/boss-fight.png) **Boss fight** |
 
-## Opening the single file
+## How to play
 
-`npm run build:single` writes `dist-single/no-goblins-please-first-level.html`. It contains all code and levels, so you can double-click it or open it in a browser through a `file://` address. No server is needed.
+Needs a browser with WebGL2 (a current Chrome, Edge, Firefox or Safari). Development needs Node 22.
 
-## Address switches
+- **Single file:** `npm run build:single` writes `dist-single/no-goblins-please-first-level.html`. It contains all code, levels and art. Double-click it or open it through a `file://` address. No server is needed.
+- **Development server:** `npm install`, then `npm run dev`.
 
-Add these to the address, for example `index.html?level=test-room&grid=640`.
+### Controls
 
-- `?lab` starts lab mode: no real-time loop, and the tests drive the simulation through `window.lab`.
-- `?level=<name>` loads `levels/<name>.txt` (default `level1`, in lab mode `test-room`).
-- `?grid=640` uses a 640x360 pixel grid instead of the default 320x180.
-- `?quality=high|standard|low` sets the render quality: rain density, fog layers and detail, moonbeams, the light buffer's resolution and the shadows. Without it the game starts at `high` and steps down while its first frames take too long (the 90th percentile of about 3 s of frame intervals above 18 ms, measured per scene after a short settle, stepping down only).
-- `?debug` shows the current screen and menu state on `window.__ui` (the e2e reads it).
-- `?screen=options|controls|ending` and `?age=N` start on that screen, N ticks in (for the e2e and stills only; `?grid` and `?quality` win over the stored options). Options live in `localStorage` under `ngp.options.v1`.
-- `?norain` turns the rain off.
+| Action | Keyboard | Gamepad (standard mapping) |
+| --- | --- | --- |
+| Move, climb ladders, crouch | Arrow keys or A, D, W, S | D-pad or left stick |
+| Jump | Z, K or Space | A |
+| Throw the spear or the weapon in hand | X, J or Left Ctrl | B or X |
+| Pause | Esc or P | Start |
+| Fullscreen | F | |
+
+In the menus the arrows select, Jump confirms and Pause goes back. The first key press, click or touch also unlocks the audio.
+
+One hit breaks the armour, the next one in the shirt costs a life. Thrown spears stick in walls for a moment and you can stand on them (the hidden niche needs this). Knives, the fire flask and the sickle replace the spear until you lose them. The shrine is the checkpoint.
+
+### Options
+
+The options screen (from the title or the pause menu) stores its values in `localStorage` under `ngp.options.v1`:
+
+- **Grid:** 320x180 or 640x360 (reloads the page).
+- **Jump:** a fixed jump arc, or air control.
+- **Quality:** automatic, high, standard or low.
+- **Music and sound volume:** 0 to 10.
+
+### Address switches
+
+Add these to the address, for example `index.html?level=test-room&grid=640`. Switches marked lab or debug are for development, tests and stills; the game never sets them.
+
+| Switch | Effect | Use |
+| --- | --- | --- |
+| `?grid=640` | 640x360 pixel grid instead of the option (any other value gives 320x180). The address wins over the stored option. | player |
+| `?quality=high`, `standard` or `low` | Pins the render quality: rain density, fog layers and detail, moonbeams, the light buffer's resolution and the shadows. The address wins over the option. Without it, and with the option on automatic, the game starts at `high` and steps down one level, per scene and never up, when the 90th percentile of about 3 s of frame intervals is above 18 ms. | player |
+| `?mute` | No audio at all. | player |
+| `?norain` | Turns the rain off. | player |
+| `?level=<name>` | Loads `levels/<name>.txt` (default `level1`; with `?lab`, `test-room`). | lab or debug |
+| `?greybox` | Draws plain coloured boxes instead of the art, tiles and decoration. | lab or debug |
+| `?lab` | Lab mode: no real-time loop and no audio; the tests drive the simulation through `window.lab`. | lab or debug |
+| `?nopost` | In lab mode, skips the post-processing chain. | lab or debug |
+| `?debug` | Exposes the screen and menu state on `window.__ui` and the audio state on `window.__audio` (the e2e reads them). | lab or debug |
+| `?screen=options`, `controls` or `ending` | Starts on that screen (implies `?debug`). | lab or debug |
+| `?age=N` | With `?screen=`, starts N ticks into that screen. | lab or debug |
+
+## How to test
+
+All commands run in this folder.
+
+| What | Command |
+| --- | --- |
+| Type check | `npm run typecheck` |
+| Unit tests (simulation, bot, golden replays, render, audio, asset table) | `npm test` |
+| Browser tests in Chromium, Firefox and WebKit (builds both variants first) | `npm run e2e`; install the browsers first with `npx playwright install chromium firefox webkit` |
+| Bot: play a level and store its replay | `npm run bot -- level1 --out replays/full-run.json`, and from the shrine `npm run bot -- level1 --from-checkpoint --out replays/boss-only.json` |
+| Look: stills of every zone, the boss and the eggs at 1080p and 4K in both grids, into `build/look/` | `npm run look` (options in the header of `tools/look.ts`) |
+| Measure: frame times of the golden replay, into `build/measure/` | `npm run measure` (see Performance below) |
+| Wav: render a sound recipe or the music to WAV files | `npm run wav -- audio-src/sfx/jump.json build/jump.wav`, `npm run wav -- --music build/music` |
+| Single file | `npm run build:single` |
+
+On a machine where the Playwright browsers are not in their default folder, set `PLAYWRIGHT_BROWSERS_PATH`. The simulation is deterministic: the golden replays run as tests and give the same state hashes in Node and in the three browsers. The workflow `.github/workflows/first-level.yml` runs type check, unit tests, build and a browser smoke test on Windows, macOS and Linux.
+
+## Architecture
+
+- `src/sim/`: the whole game as a pure, deterministic simulation: integer sub-pixel positions (256 per pixel), a seeded random generator, a fixed 60 ticks per second, no DOM and no clock.
+- `src/replay/` and `src/bot/`: input replays with a state hash every 60 ticks, and the planner bot that plays the level.
+- `src/render/`: the WebGL2 renderer. It reads the simulation and never writes it: sprites, parallax, tiles and decoration, light and soft shadows, fog, weather, particles and the post chain (bloom, grading, vignette, grain, shake).
+- `src/audio/`: a synthesizer that runs in the browser and in Node, the sound recipes, ambience, music scores and the mixer. The music renders in a worker while the title shows.
+- `src/app/`: the loop with interpolation, input, screen flow, options and lab mode. `src/main.ts` wires everything together.
+- `levels/*.txt`: levels as text grids with entities, zones and checkpoints.
+- `assets/`: converted pixel art. `art-src/`: prompts, raw images and converters. `audio-src/`: sound recipes.
+- `tools/`: the bot, look, measure and wav scripts. `tests/` and `e2e/`: unit and browser tests.
+- The simulation never reads the renderer, the audio or the clock.
+
+## Known gaps
+
+Everything the run knew about and left open.
+
+- **640 grid at odd multiples of 320.** At sizes such as 1600x900 the 640x360 grid shows a smaller part of the world. Crisp whole-number scaling wins over equal view size.
+- **Performance on the integrated GPU.** At 1080p on High and at any 4K canvas the Intel Iris Xe misses 60 fps. The automatic quality steps down (and only down); a 4K canvas stays out of reach even at Low. The dedicated GPU meets its target. The table in the Performance section was measured once, on one laptop that was busy with other work, so it carries noise.
+- **Audio.** Browsers start audio only after a key, click or touch, so a player who uses only a gamepad hears nothing until one of those. Nobody has tuned the music, sound and ambience levels by ear, and the sounds are recipes of our own synthesizer, not final recordings. The music needs a few seconds to render at start-up.
+- **Platforms.** Everything was tested on Windows only (Chromium, Firefox and WebKit through Playwright). Safari on macOS and Linux have not been tried on real machines, and the CI workflow for three operating systems has not run on GitHub yet.
+- **No recovery from a lost WebGL context.** If the browser drops the GPU context, the game stays dead until the page is reloaded. A browser without WebGL2 shows a one-line message.
+- **Art.** 17 of the 40 allowed image generations were used (`art-src/generations.md`). Whatever the images do not cover is drawn in code: tiles, decoration, sky, weather and the fallback sprites. The item icons (knives, chicken) and the sickle animation are crude. Every image is a placeholder, and the team has not chosen final art. Per the cut list there are no 4K videos, only stills.
+- **Easter eggs.** They are deliberately subtle and easy to miss; the marching creatures show only in the storm zones, for about 10 s of each 40 s lap.
+- **Level and bot details.** The bot farms enemy spawners. A few Hollows rise behind take-off edges. The Bell Warden's weak spot in the art sits a few pixels off the simulation's hit band; hits are judged by height, and the band contains the art's core.
+- **Look (from the visual review).** To be filled in after the polish round.
+  - (placeholder)
 
 ## Performance
 

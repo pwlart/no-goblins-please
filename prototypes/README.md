@@ -15,4 +15,4 @@ This folder holds the prototypes from the concept phase. They let us test ideas 
 
 | Folder | What it tests | Technology |
 |---|---|---|
-| *none yet* | The first level as a browser prototype is planned. | TypeScript and WebGL2 |
+| [first-level](first-level/README.md) | The first level of the game as a browser prototype: one level with a boss, art, light, sound and music, a deterministic simulation and a bot that beats it. | TypeScript and WebGL2 |
