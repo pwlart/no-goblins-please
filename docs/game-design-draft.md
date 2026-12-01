@@ -24,7 +24,7 @@ Use the [intent-driven development cycle](../CONTRIBUTING.md#intent-driven-devel
 3. **Test input and replay.** Run the same encounter on a gamepad and a joystick. Have the agent attempt it independently. Keep a successful replay and a repeatable failure as regression cases.
 4. **Review a community build.** Add a first pass of original art and parallax. Ask someone on a second desktop platform to build, play and report their OS, input device and any point where the action was hard to read.
 
-C++20 is the proposed baseline. CMake and CTest are candidates for the portable build and automated checks. The rendering and windowing choices are open. We can evaluate openFrameworks or an OpenGL-based renderer against the greybox, and consider Dear ImGui for developer controls such as stepping through a replay.
+C++20, CMake and CTest underpin the [shared native core](../native/README.md). The rendering and windowing choices are open. We can evaluate openFrameworks or an OpenGL-based renderer against the greybox, and consider Dear ImGui for developer controls such as stepping through a replay.
 
 MAM supplies the first sound effect as a WAV. The game can also use its C++ libraries for sounds that respond to play, such as an impact whose strength follows the player's fall speed. Contributors can develop reusable audio improvements on MAM branches and bring them back into the game. [Render the landing cue and work with MAM](../audio/README.md)
 

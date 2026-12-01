@@ -1,0 +1,52 @@
+name: C++ core
+
+on:
+  push:
+    paths: &native_paths
+      - 'CMakeLists.txt'
+      - 'native/**'
+      - 'prototypes/first-level/replays/**'
+      - 'prototypes/first-level/src/replay/**'
+      - 'prototypes/first-level/src/sim/input.ts'
+      - '.github/workflows/native.yml'
+  pull_request:
+    paths: *native_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/native --config Release --parallel
+      - run: ctest --test-dir build/native -C Release --output-on-failure
+      - run: cmake --install build/native --config Release --prefix build/package
+      - name: Run the installed executable with its bundled replay
+        working-directory: build/package
+        run: ./bin/ngp-replay replays/greybox-gate-bot.json
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux'
+        with:
+          node-version: 22
+      - name: Compare with the browser's replay decoder
+        if: runner.os == 'Linux'
+        working-directory: prototypes/first-level
+        run: |
+          npm ci
+          node --import tsx ../../native/tests/browser-parity.ts ../../build/package/bin/ngp-replay replays
+      - name: Package the tested executable, sample and licences
+        working-directory: build/package
+        run: cmake -E tar cf ../ngp-replay-${{ runner.os }}-${{ runner.arch }}.zip --format=zip -- bin replays licences
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ngp-replay-${{ runner.os }}-${{ runner.arch }}
+          path: build/ngp-replay-*.zip
+          if-no-files-found: error
