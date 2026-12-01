@@ -46,15 +46,6 @@ void main() {
   gl_Position = vec4(dev.x / u_canvas.x * 2.0 - 1.0, 1.0 - dev.y / u_canvas.y * 2.0, 0.0, 1.0);
 }`;
 
-/** Copies a canvas-sized texture pixel for pixel (with `FULL_VS`): the composed scene to the canvas. */
-export const COPY_FS = `#version 300 es
-precision highp float;
-uniform sampler2D u_scene;
-out vec4 o_color;
-void main() {
-  o_color = vec4(texelFetch(u_scene, ivec2(gl_FragCoord.xy), 0).rgb, 1.0);
-}`;
-
 /** Soft additive quads (see `SoftQuads`). */
 export const SOFT_VS = `#version 300 es
 layout(location = 0) in vec2 a_pos;

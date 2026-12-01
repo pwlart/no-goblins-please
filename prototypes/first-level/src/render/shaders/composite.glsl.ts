@@ -3,7 +3,12 @@
  * light, `lit = base * (ambient + light) + emissive glow`, plus a faint moon rim on the playfield's
  * edges that face the moon. Where the playfield's unlit mask is set (a sprite flashing white), the
  * pixel keeps its own colour. GLSL ES 3.00, drawn with `FULL_VS` (see `stage.glsl.ts`) under the
- * view's scissor. The colour is computed here, so it may go above 1 before the target clamps it.
+ * view's scissor.
+ *
+ * The lit colour goes through a soft shoulder before the glow is added: above `SHOULDER_KNEE` the
+ * brightest channel is compressed towards 1 and the others keep their ratio to it, so a sprite next to
+ * a torch gets brighter in its own hue instead of clipping to cream. Only the glow cores (the flames
+ * themselves) may rise above 1, which the scene's float target and the bloom use.
  */
 export const COMPOSITE_FS = `#version 300 es
 precision highp float;
@@ -23,6 +28,13 @@ uniform vec3 u_rim;          // moon rim colour times strength; 0: no rim
 uniform vec2 u_moon;         // device px
 uniform int u_rimOffset;     // layer px to the neighbour that is looked at
 out vec4 o_color;
+const float SHOULDER_KNEE = 0.55;
+vec3 shoulder(vec3 c) {
+  float m = max(c.r, max(c.g, c.b));
+  if (m <= SHOULDER_KNEE) return c;
+  float room = 1.0 - SHOULDER_KNEE;
+  return c * ((SHOULDER_KNEE + room * (1.0 - exp(-(m - SHOULDER_KNEE) / room))) / m);
+}
 vec4 layerTexel(ivec2 t) {
   return texelFetch(u_layer, clamp(t, ivec2(0), textureSize(u_layer, 0) - 1), 0);
 }
@@ -44,6 +56,7 @@ void main() {
     float open = w.x * (1.0 - layerTexel(t + ivec2(s.x, 0)).a) + w.y * (1.0 - layerTexel(t + ivec2(0, s.y)).a);
     rgb += u_rim * base.a * open;
   }
+  rgb = shoulder(rgb);
   rgb = mix(rgb, base.rgb, clamp(texelFetch(u_unlit, clamp(t, ivec2(0), textureSize(u_unlit, 0) - 1), 0).r * u_unlitGain, 0.0, 1.0));
   rgb += texture(u_glow, uv).rgb * u_glowGain;
   o_color = vec4(rgb, base.a);

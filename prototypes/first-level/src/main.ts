@@ -86,6 +86,7 @@ async function boot(r: Renderer): Promise<void> {
       greybox: params.has('greybox'),
       seed: 1,
       options: SIM_OPTIONS,
+      post: !params.has('nopost'),
       ...FX_OPTIONS,
     });
   } else {

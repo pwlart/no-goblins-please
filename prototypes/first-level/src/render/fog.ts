@@ -88,6 +88,29 @@ export function zoneColour(level: Level, camX: number, viewW: number, colours: R
   return (Math.round(r / n) << 16) | (Math.round(g / n) << 8) | Math.round(b / n);
 }
 
+/**
+ * A vector of numbers per zone at the centre of the view: the vectors of the columns within
+ * `TINT_BLEND_TILES` of it, averaged element by element (the crossfade of `zoneColour`, for any
+ * numbers). Zones missing from `vectors` get `fallback`.
+ */
+export function zoneAverage(
+  level: Level,
+  camX: number,
+  viewW: number,
+  vectors: Readonly<Record<string, readonly number[]>>,
+  fallback: readonly number[],
+): number[] {
+  const cols = zoneColumns(level);
+  const centre = Math.floor((camX + viewW / 2) / TILE);
+  const sum = fallback.map(() => 0);
+  const n = 2 * TINT_BLEND_TILES + 1;
+  for (let tx = centre - TINT_BLEND_TILES; tx <= centre + TINT_BLEND_TILES; tx++) {
+    const v = vectors[cols[Math.min(cols.length - 1, Math.max(0, tx))]] ?? fallback;
+    for (let i = 0; i < sum.length; i++) sum[i] += v[i];
+  }
+  return sum.map((x) => x / n);
+}
+
 /** The fog colour at the centre of the view: the zone tints of the columns around it, averaged. */
 export function fogTint(level: Level, camX: number, viewW: number): number {
   return zoneColour(level, camX, viewW, FOG_TINTS, DEFAULT_TINT);

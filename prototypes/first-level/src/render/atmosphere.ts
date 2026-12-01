@@ -19,6 +19,7 @@ import {
   stepParticles,
   type Particles,
 } from './particles';
+import { BLOOM_LEVELS, GRAIN, grainSeed, shakeOffset, SHAKES, startShake, zoneGrade, type PostParams, type Shake } from './post';
 import type { Quality } from './quality';
 import { SoftQuads, worldView, type ScreenFrame, type ScreenPass, type ScreenStage } from './screen';
 import type { DrawState } from './snapshot';
@@ -40,7 +41,7 @@ import type { World } from '../sim/world';
 
 /**
  * The render-side atmosphere: effect particles, the lightning schedule and the recent events the light
- * remembers, updated once per simulation tick from that tick's events and reset with a new world; and
+ * remembers and the screen shake, updated once per simulation tick from that tick's events and reset with a new world; and
  * the full-resolution passes (light, fog, moonbeams, mist, rain, glow, lightning flash) that draw it
  * every frame.
  */
@@ -74,6 +75,8 @@ export interface Atmosphere {
   armourTick: number | null;
   /** The events of the last `RECENT_TICKS` ticks: light that outlives its tick (sparks). */
   recent: RecentEvent[];
+  /** The screen shake the latest impact started, null before one. */
+  shake: Shake | null;
   /** Tick of the last update; a smaller world tick means the world was replaced. */
   tick: number;
 }
@@ -87,6 +90,7 @@ export function createAtmosphere(opts: AtmosphereOptions): Atmosphere {
     enemies: [],
     armourTick: null,
     recent: [],
+    shake: null,
     tick: 0,
   };
 }
@@ -98,6 +102,7 @@ export function resetAtmosphere(a: Atmosphere): void {
   a.enemies = [];
   a.armourTick = null;
   a.recent = [];
+  a.shake = null;
   a.tick = 0;
 }
 
@@ -119,6 +124,8 @@ export function updateAtmosphere(a: Atmosphere, world: World, camX: number, camY
 
   const gone = new Set<number>();
   for (const ev of world.events) {
+    const shake = SHAKES[ev.type];
+    if (shake) a.shake = startShake(a.shake, world.tick, shake.amp, shake.dur);
     const x = ev.x / SUB;
     const y = ev.y / SUB;
     switch (ev.type) {
@@ -340,7 +347,15 @@ export function createAtmosphereFx(r: Renderer, assets: Assets): AtmosphereFx {
           },
         });
       }
-      return { behind, front, light };
+      const post: PostParams = {
+        tonemap: true,
+        bloomLevels: BLOOM_LEVELS[a.quality],
+        grade: zoneGrade(world.level, camX, r.view.w),
+        grain: GRAIN,
+        grainSeed: grainSeed(world.tick),
+        shake: t.still ? { x: 0, y: 0 } : shakeOffset(a.shake, plan.time, r.density),
+      };
+      return { behind, front, light, post };
     },
   };
 }
