@@ -261,7 +261,7 @@ export class FogPass {
 export interface MoonbeamParams {
   /** The monastery mid layer; without its texture there are no moonbeams. */
   mid: Sheet | undefined;
-  /** Camera in world pixels, as given to `drawParallax`. */
+  /** The background's camera in world pixels, as given to `drawParallax`. */
   camX: number;
   camY: number;
   mapH: number;
@@ -294,8 +294,8 @@ export class MoonbeamPass {
     const s = f.layout.scale;
     const ppw = d * s;
     // The moon sits at a fixed place in the view, drawn into the layer at whole pixels.
-    const moonX = f.originX + (MOON.x + 0.5) * ppw;
-    const moonY = f.originY + (MOON.y + 0.5) * ppw;
+    const moonX = f.bgOriginX + (MOON.x + 0.5) * ppw;
+    const moonY = f.bgOriginY + (MOON.y + 0.5) * ppw;
     const reach = MOONBEAM_REACH * ppw;
     const box = clipToView(f, Math.floor(moonX - reach), Math.floor(moonY - reach), Math.ceil(moonX + reach), Math.ceil(moonY + reach));
     if (!box) return;
@@ -311,7 +311,7 @@ export class MoonbeamPass {
     gl.uniform1f(u.midScale, scale);
     gl.uniform1f(u.midShift, shift);
     gl.uniform1f(u.midTop, top);
-    gl.uniform2f(u.layerOrigin, f.originX, f.originY);
+    gl.uniform2f(u.layerOrigin, f.bgOriginX, f.bgOriginY);
     gl.uniform1f(u.layerScale, s);
     gl.uniform2f(u.moon, moonX, moonY);
     gl.uniform1f(u.glow, MOON_GLOW * ppw);

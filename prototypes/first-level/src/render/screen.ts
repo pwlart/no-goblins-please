@@ -46,9 +46,12 @@ export interface ScreenFrame {
   canvasH: number;
   /** The view on the canvas; the scissor is set to it. */
   layout: Layout;
-  /** Device position of the top-left corner of pixel-layer pixel (0, 0): the view corner minus the camera fraction. */
+  /** Device position of the top-left corner of pixel-layer pixel (0, 0): the view corner (the playfield has no camera fraction). */
   originX: number;
   originY: number;
+  /** The same for the background layer, which alone is shifted by the camera fraction (sky, parallax, the moon). */
+  bgOriginX: number;
+  bgOriginY: number;
   /** Layer pixels per world pixel. */
   density: 1 | 2;
   /** The framebuffer the pass draws into: the scene. */
@@ -178,7 +181,7 @@ export interface WorldView {
   y0: number;
   /** Device pixels per world pixel. */
   ppw: number;
-  /** World pixel at the top-left corner of the view, as presented (fraction included). */
+  /** World pixel at the top-left corner of the view, as presented. */
   camX: number;
   camY: number;
 }

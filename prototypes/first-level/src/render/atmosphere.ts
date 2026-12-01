@@ -259,6 +259,8 @@ export interface StageOptions {
   draw?: DrawState;
   /** The decoration that gives light, torches and candles (the game passes `levelDecor`). Default: none. */
   decor?: readonly LightDecor[];
+  /** The background's camera in world pixels (it keeps its fraction); default: the playfield's. */
+  backdrop?: { x: number; y: number };
 }
 
 export interface AtmosphereFx {
@@ -284,6 +286,7 @@ export function createAtmosphereFx(r: Renderer, assets: Assets): AtmosphereFx {
       const plan = stagePlan(a, world.tick, t);
       const camX = layerX / r.density;
       const camY = layerY / r.density;
+      const bg = opts.backdrop ?? { x: camX, y: camY };
       const storm = zoneBlend(world.level, camX, r.view.w);
       const lightParams: LightFrameParams = {
         lights: collectLights(world, world.level, opts.decor ?? NO_DECOR, t.still ? [] : a.recent, world.tick, opts.draw),
@@ -305,7 +308,7 @@ export function createAtmosphereFx(r: Renderer, assets: Assets): AtmosphereFx {
       if (plan.moonbeams) {
         behind.push({
           draw: (f) =>
-            beams.draw(f, { mid: assets.sheets['bg/monastery-mid'], camX, camY, mapH: world.map.h, viewH: r.view.h, share: 1 - storm, time: plan.time }),
+            beams.draw(f, { mid: assets.sheets['bg/monastery-mid'], camX: bg.x, camY: bg.y, mapH: world.map.h, viewH: r.view.h, share: 1 - storm, time: plan.time }),
         });
       }
       const front: ScreenPass[] = [{ draw: (f) => fog.drawFront(f, worldView(f, layerX, layerY), fogParams) }];

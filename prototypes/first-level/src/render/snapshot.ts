@@ -59,6 +59,16 @@ export function lerpDrawState(prev: DrawState, cur: DrawState, alpha: number): D
   };
 }
 
+/**
+ * The playfield's camera in whole world pixels, locked to the hero: the hero's drawn position
+ * (`floor(hero)`, as the sprites are snapped) minus where the smooth camera has it on screen, rounded.
+ * While the camera follows the hero the hero keeps one screen position and the world scrolls in whole
+ * pixels; at the level's edges the camera stops and the hero walks across the screen.
+ */
+export function playfieldCamera(hero: Point, cam: Point): Point {
+  return { x: Math.floor(hero.x) - Math.round(hero.x - cam.x), y: Math.floor(hero.y) - Math.round(hero.y - cam.y) };
+}
+
 /** Whole world pixels to add to a position drawn from the world's current tick. */
 export interface Shift {
   dx: number;

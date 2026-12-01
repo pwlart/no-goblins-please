@@ -5,6 +5,7 @@ import {
   entityShift,
   heroShift,
   lerpDrawState,
+  playfieldCamera,
   SNAP_DISTANCE,
   type DrawState,
 } from '../../src/render/snapshot';
@@ -43,6 +44,39 @@ describe('captureDrawState', () => {
     step(w, A.Right);
     step(w, A.Right);
     expect(s.hero).toEqual(hero);
+  });
+});
+
+describe('playfieldCamera', () => {
+  // The hero's screen x in layer pixels when drawn at floor(hero) with the whole-pixel camera.
+  const screenX = (hero: number, cam: number): number => Math.floor(hero) - playfieldCamera({ x: hero, y: 0 }, { x: cam, y: 0 }).x;
+
+  for (const speed of [1.25, 1.5]) {
+    it(`keeps the hero still on screen at 144 Hz while hero and camera move together at ${speed} px/tick`, () => {
+      const alphaStep = 60 / 144;
+      const offset = 117.3; // where the camera has the hero's left edge
+      const screen = new Set<number>();
+      let xs = 400.6;
+      let alpha = 0;
+      for (let frame = 0; frame < 3000; frame++) {
+        alpha += alphaStep;
+        while (alpha >= 1) {
+          alpha -= 1;
+          xs += speed;
+        }
+        // The previous tick lies one `speed` back; the camera moves with the hero.
+        const prev = state([xs - speed, 0], {}, [xs - speed - offset, 0]);
+        const cur = state([xs, 0], {}, [xs - offset, 0]);
+        const d = lerpDrawState(prev, cur, alpha);
+        screen.add(screenX(d.hero.x, d.cam.x));
+      }
+      expect([...screen]).toEqual([Math.round(offset)]);
+    });
+  }
+
+  it('lets the hero walk across the screen where the camera stands still', () => {
+    expect(screenX(103.2, 50)).toBe(53);
+    expect(screenX(104.6, 50)).toBe(55);
   });
 });
 

@@ -15,7 +15,7 @@ import { createEntityAnim, resetEntityAnim, updateEntityAnim } from './render/en
 import { createAtmosphere, createAtmosphereFx, resetAtmosphere, updateAtmosphere } from './render/atmosphere';
 import { zoneInView } from './render/parallax';
 import { AutoQuality, qualityParam } from './render/quality';
-import { captureDrawState, lerpDrawState } from './render/snapshot';
+import { captureDrawState, lerpDrawState, playfieldCamera } from './render/snapshot';
 import { drawWorld } from './render/world-draw';
 import { levelDecor, uploadDecorSheet } from './render/decor';
 import { uploadTilesets } from './render/tiles';
@@ -166,17 +166,22 @@ function start(r: Renderer, assets: Assets): void {
     last = now;
     frameCount++;
     // Draw between the previous and the current tick: the hero, the bodies and the camera by the
-    // same alpha, so nothing jitters against the camera. The whole part of the camera goes to
-    // the pixel layer, the fraction shifts the layer when it is presented. While the world
+    // same alpha, so nothing jitters against the camera. The playfield camera is whole pixels, the
+    // background's fraction shifts that layer when it is presented. While the world
     // stands still (pause, game over, ending, title) the frame shows its current tick: no
     // interpolation jitter, and a lightning flash or the armour's flash does not hang on screen.
     const time = stepped ? { alpha: loop.alpha, still: false } : { alpha: 1, still: true };
     const draw = lerpDrawState(prevDraw, curDraw, time.alpha);
-    const { ix, iy, fx, fy } = layerCamera(draw.cam.x, draw.cam.y, r.density);
-    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time, draw });
+    // The playfield sits on whole pixels, locked to the hero; only the background keeps the fraction.
+    const pf = playfieldCamera(draw.hero, draw.cam);
+    const ix = pf.x * r.density;
+    const iy = pf.y * r.density;
+    const bg = layerCamera(draw.cam.x, draw.cam.y, r.density);
+    const backdrop = { x: bg.ix, y: bg.iy };
+    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time, draw, backdrop });
     drawUi(scaledView(r), world, screen, frameCount);
     // The light follows the same drawn state as the sprites; the level's torches and candles light it.
-    r.present(fx, fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, { time, draw, decor: levelDecor(world.level) }));
+    r.present(bg.fx, bg.fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, { time, draw, backdrop: { x: bg.ix / r.density, y: bg.iy / r.density }, decor: levelDecor(world.level) }));
     // Each new zone, and the boss arena once it locks, is measured again: the title screen is light.
     auto?.enter(world.boss?.locked ? 'arena lock' : zoneInView(world.level, draw.cam.x, r.view.w));
     if (auto?.measuring) {

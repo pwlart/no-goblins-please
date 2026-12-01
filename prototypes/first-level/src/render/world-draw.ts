@@ -32,6 +32,11 @@ export interface WorldDrawOptions {
    * turns it into `camX`, `camY`.
    */
   draw?: DrawState;
+  /**
+   * The background's camera in layer pixels (the whole part of the smooth camera; `present` shifts the
+   * background by the fraction). Default: `camX`, `camY`, the playfield's.
+   */
+  backdrop?: { x: number; y: number };
 }
 
 const NO_ENTITIES = createEntityAnim();
@@ -39,7 +44,8 @@ const NO_ENTITIES = createEntityAnim();
 /**
  * Draws the world into the pixel layers: sky and parallax into the background layer, tiles,
  * decoration, sprites and effect particles into the playfield layer (each layer begun and ended
- * here). `camX`, `camY` are whole layer pixels (the world camera times `r.density`). Tiles are the
+ * here). `camX`, `camY` are the playfield's camera in whole layer pixels (see `playfieldCamera`; the
+ * background has its own, `opts.backdrop`). Tiles are the
  * procedural tilesets of their zones, with torches, candles, gravestones, chains, grass, cracks and
  * puddles on them; the hero, enemies, boss, pickups and projectiles are sprites from their sheets, or
  * the code-drawn fallbacks when a sheet is missing. Lightning lights the sky and turns the far
@@ -64,9 +70,10 @@ export function drawWorld(
   const t = opts.time ?? LIVE_TICK;
   const a = opts.atmosphere;
   // Sky and parallax: the background, behind the fog. The near layers stay behind the playfield too.
-  const wx = camX / r.density;
-  const wy = camY / r.density;
-  const storm = zoneBlend(world.level, wx, r.view.w);
+  const wx = (opts.backdrop?.x ?? camX) / r.density;
+  const wy = (opts.backdrop?.y ?? camY) / r.density;
+  const px = camX / r.density;
+  const storm = zoneBlend(world.level, px, r.view.w);
   const lightning = a ? atmosphereLightning(a, world.tick, t) : 0;
   r.beginBackground();
   drawSky(r, storm, wx, world.tick, lightning);

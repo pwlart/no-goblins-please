@@ -22,6 +22,12 @@ describe('parseLevel', () => {
     expect(level.entities).toEqual([{ kind: 'P', tx: 1, ty: 1 }]);
   });
 
+  it('keeps an unlisted letter as an entity and sends only the render-only letters to decor', () => {
+    const l = parseLevel(['---', '#iugnX#'].join('\n'));
+    expect(l.entities.map((e) => e.kind)).toEqual(['X']);
+    expect(l.decor.map((d) => d.kind)).toEqual(['i', 'u', 'g', 'n']);
+  });
+
   it('throws naming the row of unequal length', () => {
     expect(() => parseLevel('---\n####\n###\n####')).toThrow(/Row 2/);
   });

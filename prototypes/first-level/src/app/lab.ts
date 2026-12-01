@@ -4,7 +4,7 @@ import { atmosphereLightning, createAtmosphere, createAtmosphereFx, updateAtmosp
 import type { Renderer } from '../render/gl';
 import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/hero-anim';
 import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../render/entity-anim';
-import { captureDrawState } from '../render/snapshot';
+import { captureDrawState, lerpDrawState, playfieldCamera, type DrawState } from '../render/snapshot';
 import { drawWorld } from '../render/world-draw';
 import { drawUi } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
@@ -37,8 +37,11 @@ export interface Lab {
   loadReplay(json: string): void;
   /** Plays the loaded replay from its start, up to `ticks` ticks. Returns the hashes every 60 ticks. */
   playReplay(ticks?: number): number[];
-  /** Draws the current state immediately. */
-  render(): void;
+  /**
+   * Draws immediately. `alpha` (0 to 1, default 1: the current tick) is how far from the tick before to
+   * the current one the frame is drawn, as the game loop does between ticks.
+   */
+  render(alpha?: number): void;
   /**
    * Draws on a black layer with the camera at (x, y) world pixels: `far` only the far parallax layer,
    * `all` the whole world with its atmosphere. Presents it.
@@ -111,7 +114,9 @@ export function createLab(cfg: LabConfig): Lab {
   /** The torches and candles that light the scene: the level's own, unless `setDecor` replaced them. */
   let decor: readonly LightDecor[] = [];
   /** One simulation tick, then the camera and the render-side state, as in the game loop. */
+  let prev: DrawState | null = null;
   const advance = (input: number): void => {
+    prev = captureDrawState(world, cam);
     step(world, input);
     cam = cameraFor(world, cam, r.view.w, r.view.h);
     updateEntityAnim(entities, world, (kind) => cfg.assets.sheets[kind]?.meta);
@@ -119,12 +124,12 @@ export function createLab(cfg: LabConfig): Lab {
     updateAtmosphere(atmosphere, world, cam.x, cam.y, r.view.w, r.view.h);
   };
   /** Draws the world with the camera at layer pixel (ix, iy) and presents it with the atmosphere's passes. */
-  const draw = (ix: number, iy: number, fracX: number, fracY: number, ui: boolean): void => {
-    // The lab shows the current tick, not a blend of two.
-    const draw = captureDrawState(world, cam);
-    drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere, draw });
+  const draw = (draw: DrawState, ix: number, iy: number, bg: { ix: number; iy: number; fx: number; fy: number } | null, ui: boolean): void => {
+    const backdrop = bg ? { x: bg.ix, y: bg.iy } : undefined;
+    drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere, draw, backdrop });
     if (ui) drawUi(scaledView(r), world, 'play', 0);
-    r.present(fracX, fracY, cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy, { draw, decor }));
+    const stageBg = bg ? { x: bg.ix / r.density, y: bg.iy / r.density } : undefined;
+    r.present(bg?.fx ?? 0, bg?.fy ?? 0, cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy, { draw, backdrop: stageBg, decor }));
   };
 
   const adopt = (w: World): void => {
@@ -133,6 +138,7 @@ export function createLab(cfg: LabConfig): Lab {
     entities = createEntityAnim();
     atmosphere = createAtmosphere({ quality, rain: cfg.rain });
     cam = initialCamera(w, r.view.w, r.view.h);
+    prev = null;
   };
   const fresh = (): World => createWorld(parseLevel(cfg.levelText(levelName)), cfg.seed, cfg.options);
   const first = fresh();
@@ -178,14 +184,17 @@ export function createLab(cfg: LabConfig): Lab {
       }
       return hashes;
     },
-    render() {
-      const { ix, iy, fx: fracX, fy: fracY } = layerCamera(cam.x, cam.y, r.density);
-      draw(ix, iy, fracX, fracY, true);
+    render(alpha = 1) {
+      const cur = captureDrawState(world, cam);
+      const state = prev === null ? cur : lerpDrawState(prev, cur, alpha);
+      // As in the game loop: a whole-pixel playfield camera locked to the hero, the background keeps the fraction.
+      const pf = playfieldCamera(state.hero, state.cam);
+      draw(state, pf.x * r.density, pf.y * r.density, layerCamera(state.cam.x, state.cam.y, r.density), true);
     },
     renderAt(x, y, what) {
       const { ix, iy } = layerCamera(x, y, r.density);
       if (what === 'all') {
-        draw(ix, iy, 0, 0, false);
+        draw(captureDrawState(world, cam), ix, iy, null, false);
         return;
       }
       r.beginBackground();

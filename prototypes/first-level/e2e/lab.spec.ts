@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { cameraFor, initialCamera, type Camera } from '../src/app/camera';
+import { playfieldCamera } from '../src/render/snapshot';
 import { decodeInputs, Recorder, runReplay } from '../src/replay/replay';
 import { toPx } from '../src/sim/fixed';
 import { A } from '../src/sim/input';
@@ -83,10 +84,12 @@ interface Layer {
 /** Checks the hero's whole rectangle in the pixel layer: inside the corners, outside the edges. */
 function expectHeroRect(pixels: Layer, w: World, cam: Camera): void {
   const b = w.hero.body;
-  const x0 = toPx(b.x) - Math.floor(cam.x);
-  const y0 = toPx(b.y) - Math.floor(cam.y);
-  const x1 = toPx(b.x + b.w) - Math.floor(cam.x); // exclusive
-  const y1 = toPx(b.y + b.h) - Math.floor(cam.y); // exclusive
+  // The playfield camera is whole pixels, locked to the hero's drawn position.
+  const pf = playfieldCamera({ x: toPx(b.x), y: toPx(b.y) }, cam);
+  const x0 = toPx(b.x) - pf.x;
+  const y0 = toPx(b.y) - pf.y;
+  const x1 = toPx(b.x + b.w) - pf.x; // exclusive
+  const y1 = toPx(b.y + b.h) - pf.y; // exclusive
   expect(x0).toBeGreaterThanOrEqual(1);
   expect(y0).toBeGreaterThanOrEqual(1);
   expect(x1).toBeLessThan(pixels.w - 1);
@@ -175,10 +178,11 @@ test('the sprite hero is drawn inside its body rectangle with colours from the s
   }
   expect(state.hero.x).toBe(w.hero.body.x);
   const b = w.hero.body;
-  const x0 = toPx(b.x) - Math.floor(cam.x);
-  const y0 = toPx(b.y) - Math.floor(cam.y);
-  const x1 = toPx(b.x + b.w) - Math.floor(cam.x);
-  const y1 = toPx(b.y + b.h) - Math.floor(cam.y);
+  const pf = playfieldCamera({ x: toPx(b.x), y: toPx(b.y) }, cam);
+  const x0 = toPx(b.x) - pf.x;
+  const y0 = toPx(b.y) - pf.y;
+  const x1 = toPx(b.x + b.w) - pf.x;
+  const y1 = toPx(b.y + b.h) - pf.y;
 
   const sheet = readPng('assets/hero/hero-armour-x1.png');
   const sheetColours = new Set<number>();
@@ -248,8 +252,9 @@ test('at grid=640 the world area is the same and the art is twice as dense', asy
     // The wall at tile column 12, rows 9 and 10 (world x 192, y 144): its outline starts at d times
     // the world position. Edge chips move single rows of the side inwards, and the top corners are
     // bevelled, so take the leftmost outline pixel over the side and the topmost over the top.
-    const wallX = 192 * d - Math.floor(cam.x * d);
-    const wallY = 144 * d - Math.floor(cam.y * d);
+    const pf = playfieldCamera({ x: toPx(w.hero.body.x), y: toPx(w.hero.body.y) }, cam);
+    const wallX = (192 - pf.x) * d;
+    const wallY = (144 - pf.y) * d;
     const firstFrom = (from: number, to: number, hit: (v: number) => boolean): number => {
       for (let v = from; v <= to; v++) if (hit(v)) return v;
       return Infinity;
@@ -263,8 +268,8 @@ test('at grid=640 the world area is the same and the art is twice as dense', asy
 
     // The hero art: rows that hold pixels of the sheet's colours, near the hero.
     const b = w.hero.body;
-    const cx = toPx(b.x + (b.w >> 1)) * d - Math.floor(cam.x * d);
-    const feet = toPx(b.y + b.h) * d - Math.floor(cam.y * d);
+    const cx = (toPx(b.x + (b.w >> 1)) - pf.x) * d;
+    const feet = (toPx(b.y + b.h) - pf.y) * d;
     let top = Infinity;
     let bottom = -Infinity;
     for (let y = feet - 60 * d; y < feet; y++) {
@@ -282,4 +287,61 @@ test('at grid=640 the world area is the same and the art is twice as dense', asy
   expect(heights[0]).toBeGreaterThan(20);
   expect(heights[1] / heights[0]).toBeGreaterThan(1.9);
   expect(heights[1] / heights[0]).toBeLessThan(2.1);
+});
+
+test('half a tick apart the hero stays at the same canvas x while the tiles scroll in whole art pixels', async ({ page }) => {
+  await openLab(page, '&greybox');
+  // Measured in the page (the pixel layers are big): per frame the leftmost hero pixel and the left
+  // edge of the first solid run exactly one tile wide, the wall.
+  const frames = await page.evaluate(
+    ({ input, heroColours, solid }) => {
+      const lab = window.lab!;
+      const measure = (): { hero: number; wall: number } => {
+        const p = lab.pixels();
+        const colour = (x: number, y: number): number => {
+          const i = (y * p.w + x) * 4;
+          return (p.data[i] << 16) | (p.data[i + 1] << 8) | p.data[i + 2];
+        };
+        let hero = Infinity;
+        let wall = Infinity;
+        for (let y = 0; y < p.h; y++) {
+          for (let x = 0; x < p.w; x++) if (heroColours.includes(colour(x, y))) hero = Math.min(hero, x);
+        }
+        for (let y = 0; y < p.h && wall === Infinity; y++) {
+          let x = 0;
+          while (x < p.w) {
+            if (colour(x, y) !== solid) {
+              x++;
+              continue;
+            }
+            let e = x;
+            while (e < p.w && colour(e, y) === solid) e++;
+            if (e - x === 16) wall = x;
+            x = e;
+          }
+        }
+        return { hero, wall };
+      };
+      // Long enough that the camera's lookahead has settled: hero and camera move together.
+      lab.step(60, input);
+      const out: { half: { hero: number; wall: number }; whole: { hero: number; wall: number } }[] = [];
+      for (let tick = 0; tick < 20; tick++) {
+        lab.step(1, input);
+        lab.render(0.5);
+        const half = measure();
+        lab.render(1);
+        out.push({ half, whole: measure() });
+      }
+      return out;
+    },
+    { input: A.Right, heroColours: [0xc8ccd8, 0xe8d2b0], solid: 0x3a3f55 },
+  );
+  let moved = 0;
+  frames.forEach(({ half, whole }, tick) => {
+    expect(half.hero, `hero x, tick ${tick}`).toBe(whole.hero);
+    expect(Number.isInteger(half.wall) && Number.isInteger(whole.wall), `wall on screen, tick ${tick}`).toBe(true);
+    if (half.wall !== whole.wall) moved++;
+  });
+  // The camera does move: the world scrolls past the standing hero.
+  expect(moved).toBeGreaterThan(0);
 });

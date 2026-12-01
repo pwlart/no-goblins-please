@@ -93,11 +93,11 @@ export interface Renderer {
   /** Draws the queued UI rectangles and sprites. */
   endUi(): void;
   /**
-   * Composes the frame (see the top of this file) and shows it. The background and the playfield are
-   * shifted left and up by `frac * scale` device pixels (rounded to whole device pixels); `fracX` and
-   * `fracY` are the fractional camera position in art pixels, in [0, 1). The stage's passes draw at
-   * full resolution, clipped to the view. The UI layer, if drawn this frame, goes on top of everything
-   * without the shift.
+   * Composes the frame (see the top of this file) and shows it. Only the background is shifted left
+   * and up by `frac * scale` device pixels (rounded to whole device pixels); `fracX` and `fracY` are
+   * the background camera's fractional position in art pixels, in [0, 1). The playfield, the stage's
+   * passes (at full resolution, clipped to the view) and the UI layer are not shifted: the playfield
+   * is drawn with a whole-pixel camera.
    */
   present(fracX: number, fracY: number, stage?: ScreenStage): void;
   /**
@@ -720,8 +720,12 @@ class PresentPass {
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(box[0], box[1], box[2], box[3]);
       // Whole device pixels, so every art pixel covers exactly scale x scale device pixels.
-      const left = l.offX - Math.round(fracX * l.scale);
-      const top = l.offY - Math.round(fracY * l.scale);
+      // Only the background scrolls by the fraction (smooth parallax). The playfield and everything
+      // locked to the world (light, fog, rain) sit on whole art pixels: `originX` is the playfield's.
+      const bgLeft = l.offX - Math.round(fracX * l.scale);
+      const bgTop = l.offY - Math.round(fracY * l.scale);
+      const left = l.offX;
+      const top = l.offY;
       const frame: ScreenFrame = {
         gl,
         canvasW,
@@ -729,6 +733,8 @@ class PresentPass {
         layout: l,
         originX: left,
         originY: top,
+        bgOriginX: bgLeft,
+        bgOriginY: bgTop,
         density,
         target: scene.fbo,
         background: layers.background.tex,
@@ -739,15 +745,15 @@ class PresentPass {
       };
       // The light buffer first: it draws elsewhere and binds the scene again.
       const lit = stage.light ? this.prepareLight(stage.light, frame) : null;
-      if (lit) this.drawLit(frame, layers.background, layers.playfield, lit, false);
-      else this.drawLayer(layers.background, toClip(left, top, layers.background, l.scale, canvasW, canvasH));
+      if (lit) this.drawLit(frame, layers.background, layers.playfield, lit, false, bgLeft, bgTop);
+      else this.drawLayer(layers.background, toClip(bgLeft, bgTop, layers.background, l.scale, canvasW, canvasH));
       // As the pass contract promises: no vertex array bound on entry.
       gl.bindVertexArray(null);
       this.runPasses(stage.behind, frame);
       // The playfield is premultiplied: it lies over the background and the fog where it has art.
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      if (lit) this.drawLit(frame, layers.playfield, layers.playfield, lit, true);
+      if (lit) this.drawLit(frame, layers.playfield, layers.playfield, lit, true, left, top);
       else this.drawLayer(layers.playfield, toClip(left, top, layers.playfield, l.scale, canvasW, canvasH));
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
@@ -813,7 +819,7 @@ class PresentPass {
    * cores and its unlit mask (`pf`'s, bound for both). Blending is the caller's: off for the opaque
    * background, premultiplied for the playfield.
    */
-  private drawLit(f: ScreenFrame, layer: PixelLayer, pf: PixelLayer, lit: LitFrame, playfield: boolean): void {
+  private drawLit(f: ScreenFrame, layer: PixelLayer, pf: PixelLayer, lit: LitFrame, playfield: boolean, originX: number, originY: number): void {
     const gl = this.gl;
     const u = this.uLit;
     const l = f.layout;
@@ -832,7 +838,7 @@ class PresentPass {
     gl.uniform1i(u.light, 1);
     gl.uniform1i(u.glow, 2);
     gl.uniform1i(u.unlit, 3);
-    gl.uniform2f(u.layerOrigin, f.originX, f.originY);
+    gl.uniform2f(u.layerOrigin, originX, originY);
     gl.uniform1f(u.layerScale, l.scale);
     gl.uniform1f(u.canvasH, f.canvasH);
     gl.uniform4f(u.view, l.offX, l.offY, l.viewW, l.viewH);

@@ -401,8 +401,8 @@ export class LightBuffer {
       bgLight: BG_LIGHT,
       rim: [MOON_RIM[0] * rim, MOON_RIM[1] * rim, MOON_RIM[2] * rim],
       // The moon is drawn into the background layer at a fixed place in the view.
-      moonX: f.originX + (MOON.x + 0.5) * v.ppw,
-      moonY: f.originY + (MOON.y + 0.5) * v.ppw,
+      moonX: f.bgOriginX + (MOON.x + 0.5) * v.ppw,
+      moonY: f.bgOriginY + (MOON.y + 0.5) * v.ppw,
       rimOffset: f.density,
     };
   }
