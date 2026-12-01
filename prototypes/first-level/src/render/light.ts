@@ -62,8 +62,12 @@ export interface LightSource {
 
 /** Every kind of light, the decoration's torches and candles included: the one table of light values. */
 export const LIGHT_SOURCES = {
-  torch: { radius: 96, color: 0xff9a48, intensity: 1.6, flicker: 0.25 },
-  candle: { radius: 48, color: 0xffc27a, intensity: 1, flicker: 0.18 },
+  /**
+   * Torches and candles carry little blue: on the blue-grey stone under the cold ambient a bluer warm
+   * light reads pink-mauve, this one warm gold.
+   */
+  torch: { radius: 112, color: 0xff9c20, intensity: 1.9, flicker: 0.25 },
+  candle: { radius: 48, color: 0xffd838, intensity: 1, flicker: 0.18 },
   /** A fire flask in flight. */
   flask: { radius: 48, color: 0xffa452, intensity: 1.1, flicker: 0.25 },
   /** A fire flask burning on the ground. */
