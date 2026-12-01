@@ -11,8 +11,8 @@
  *
  * The tracks render in the render worker, in `TRACK_IDS` order, while the title screen shows. A
  * track that is wanted before it has rendered moves to the front of the render queue and starts
- * when it arrives. The music plays through the sound effects' audio context, so it starts with the
- * first key press like they do. Disabled (`?mute`, lab mode, no Web Audio), every call is a no-op.
+ * when it arrives. The music plays through the mixer's audio context and music bus, so it starts with the
+ * first key press like the sound effects do. Disabled (`?mute`, lab mode, no Web Audio), every call is a no-op.
  * Nothing here throws into the game loop: a track that fails to render or to start stays silent,
  * the others play on.
  *
@@ -39,8 +39,6 @@ const LEVEL_TRACKS: ReadonlySet<TrackId> = new Set(['monastery', 'storm', 'boss'
 export const DUCK_GAIN = Math.pow(10, -9 / 20);
 /** Time constant of ducking in and out, seconds. */
 const DUCK_TIME = 0.15;
-/** Music level under the sound effects. */
-const MUSIC_GAIN = 0.7;
 /** Crossfade into a track, seconds: how fast it comes in, and how fast the one before it goes. */
 const FADES: Record<TrackId, { in: number; out: number }> = {
   title: { in: 1, out: 1 },
@@ -136,6 +134,8 @@ export function createMusicPlayer(opts: {
   enabled: boolean;
   render?: Pick<RenderService, 'track' | 'hurry'>;
   context: () => AudioContext | null;
+  /** The mixer's music bus, once it exists. */
+  output: () => AudioNode | null;
 }): MusicPlayer {
   const render = opts.render;
   if (!opts.enabled || render === undefined) return SILENT;
@@ -240,13 +240,11 @@ export function createMusicPlayer(opts: {
           }
         }
         const c = opts.context();
-        if (c === null || c.state === 'closed') return;
+        const out = opts.output();
+        if (c === null || out === null || c.state === 'closed') return;
         if (bus === null || bus.ctx !== c) {
-          const master = c.createGain();
-          master.gain.value = MUSIC_GAIN;
-          master.connect(c.destination);
           const duck = c.createGain();
-          duck.connect(master);
+          duck.connect(out);
           bus = { ctx: c, duck };
           playing = null;
           ducked = false;

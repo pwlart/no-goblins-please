@@ -1,3 +1,5 @@
+import { createAmbiencePlayer } from './audio/ambience';
+import { createMixer } from './audio/mixer';
 import { createMusicPlayer } from './audio/music-player';
 import { createSfxPlayer } from './audio/player';
 import { createWorkerRenderService } from './audio/render-worker';
@@ -42,6 +44,14 @@ function levelText(name: string): string {
   if (text === undefined) throw new Error(`Unknown level "${name}"`);
   return text;
 }
+
+/**
+ * The audio graph. Created at page load, so the key and pointer listeners that unlock audio already
+ * exist while the art loads and the first press anywhere counts. `?mute` and lab mode have no audio
+ * at all.
+ */
+const AUDIO = !params.has('mute') && !params.has('lab') && typeof AudioContext === 'function';
+const mixer = createMixer(window, { enabled: AUDIO });
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 let renderer: Renderer | null = null;
@@ -104,11 +114,16 @@ function start(r: Renderer, assets: Assets): void {
   const keyboard = trackKeyboard(window, (code) => {
     if (code === 'KeyF') toggleFullscreen();
   });
-  // Keys and pointers unlock audio through the player's own listeners; lab mode never gets here.
-  const audio = !params.has('mute') && typeof AudioContext === 'function';
-  const render = audio ? createWorkerRenderService() : undefined;
-  const sfx = createSfxPlayer(window, { enabled: audio, render: render?.sfx });
-  const music = createMusicPlayer({ enabled: audio, render, context: sfx.context });
+  // Keys and pointers unlock audio through the mixer's listeners; lab mode never gets here.
+  const render = AUDIO ? createWorkerRenderService() : undefined;
+  const sfx = createSfxPlayer({ enabled: AUDIO, mixer, render: render?.sfx });
+  const music = createMusicPlayer({
+    enabled: AUDIO,
+    render,
+    context: mixer.context,
+    output: () => mixer.bus('music'),
+  });
+  const ambience = createAmbiencePlayer({ enabled: AUDIO, mixer });
 
   let cam = initialCamera(world, r.view.w, r.view.h);
   // The hero, every body with an id and the camera after the previous and the latest tick.
@@ -150,6 +165,7 @@ function start(r: Renderer, assets: Assets): void {
     }
     sfx.tick(world, screen);
     music.tick(world, screen);
+    ambience.tick(world, atmosphere.lightning, screen);
   });
 
   // The canvas fills the window.

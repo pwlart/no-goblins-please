@@ -6,9 +6,9 @@
  * the main thread, because all of them take far longer than a frame (about 0.3 s in Node and 0.6 to
  * 0.9 s in browsers). They render at 48 kHz like the exported WAV files and MAM's reference renders;
  * Web Audio resamples when the device runs at another rate. A sound wanted before it has arrived
- * renders at once on the main thread. The audio context is created on the first user gesture
- * (browsers keep audio locked until then); the MAM renders are fetched and decoded at that moment.
- * Disabled (`?mute`, lab mode, no Web Audio), every call is a no-op. Nothing here throws into the
+ * renders at once on the main thread. The audio context belongs to the mixer, which creates it on
+ * the first user gesture (browsers keep audio locked until then); the MAM renders are fetched and
+ * decoded at that moment, and the sounds play on the mixer's sfx bus. Disabled (`?mute`, lab mode, no Web Audio), every call is a no-op. Nothing here throws into the
  * game loop.
  */
 import type { Screen } from '../app/flow';
@@ -22,10 +22,10 @@ import {
   resolveSound,
   type SfxSamples,
 } from './sfx';
+import type { Mixer } from './mixer';
 import { createCueTracker, type CueView } from './table';
 
 const MAX_VOICES = 3;
-const MASTER_GAIN = 0.8;
 /** Largest playback-rate change per sound, up or down. */
 const PITCH_SPREAD = 0.03;
 /** How fast a stolen voice fades out, in seconds. */
@@ -34,7 +34,7 @@ const STEAL_FADE = 0.01;
 const RENDER_SLICE_MS = 4;
 
 export interface SfxPlayer {
-  /** Creates the audio context and loads the MAM renders, or resumes a suspended context. Call on a user gesture. */
+  /** Unlocks the mixer (see `Mixer.unlock`). The mixer's own key and pointer listeners cover those; the game calls this for a gamepad press. */
   unlock(): void;
   /** Plays the sounds of the world's latest tick and of a screen just entered. Call once per loop tick. */
   tick(w: CueView, screen: Screen): void;
@@ -42,8 +42,6 @@ export interface SfxPlayer {
   play(id: string, rate?: number): void;
   /** True unless a MAM render replaces the sound. */
   isPlaceholder(id: string): boolean;
-  /** The audio context once it exists, for the music. */
-  context(): AudioContext | null;
 }
 
 /** Playback rate in [0.97, 1.03] from a hash of (tick, index), so a tick always sounds the same. */
@@ -90,23 +88,20 @@ const SILENT: SfxPlayer = {
   tick() {},
   play() {},
   isPlaceholder: (id) => isPlaceholder(id),
-  context: () => null,
 };
 
 /**
  * With `enabled` false or without Web Audio the player is silent. Otherwise it starts rendering the
- * recipes at once (through `render` when given), and key, pointer and touch events on `target`
- * unlock it; a gamepad press has no such event, so the game calls `unlock` for it.
+ * recipes at once (through `render` when given) and plays through the mixer once that is unlocked.
  */
-export function createSfxPlayer(
-  target: Window,
-  opts: { enabled: boolean; render?: (id: string) => Promise<SfxSamples> },
-): SfxPlayer {
+export function createSfxPlayer(opts: {
+  enabled: boolean;
+  mixer: Mixer;
+  render?: (id: string) => Promise<SfxSamples>;
+}): SfxPlayer {
   if (!opts.enabled || typeof AudioContext !== 'function') return SILENT;
 
-  let ctx: AudioContext | null = null;
-  let master: GainNode | null = null;
-  let failed = false;
+  const mixer = opts.mixer;
   /** Rendered recipes until their first use; then the buffers that play. */
   const samples = new Map<string, SfxSamples>();
   const buffers = new Map<string, AudioBuffer>();
@@ -187,27 +182,10 @@ export function createSfxPlayer(
     }
   };
 
-  const unlock = (): void => {
-    if (failed) return;
-    try {
-      if (ctx === null) {
-        const c = new AudioContext();
-        master = c.createGain();
-        master.gain.value = MASTER_GAIN;
-        master.connect(c.destination);
-        ctx = c;
-        loadMam(c);
-      }
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    } catch {
-      failed = true;
-      ctx = null;
-    }
-  };
-
   const play = (id: string, rate = 1): void => {
-    const c = ctx;
-    if (c === null || master === null || c.state !== 'running') return;
+    const c = mixer.context();
+    const out = mixer.bus('sfx');
+    if (c === null || out === null || c.state !== 'running') return;
     try {
       const buffer = bufferOf(c, id);
       if (buffer === undefined) return;
@@ -215,7 +193,7 @@ export function createSfxPlayer(
       src.buffer = buffer;
       src.playbackRate.value = rate;
       const gain = c.createGain();
-      src.connect(gain).connect(master);
+      src.connect(gain).connect(out);
       const voice: Voice = { src, gain };
       src.onended = () => {
         pool.remove(id, voice);
@@ -232,7 +210,7 @@ export function createSfxPlayer(
     }
   };
 
-  for (const type of ['keydown', 'pointerdown', 'touchend']) target.addEventListener(type, unlock, { capture: true });
+  mixer.onUnlock(loadMam);
   if (opts.render !== undefined) {
     // Each recipe arrives from the worker, unless it was wanted earlier and rendered here.
     for (const id of [...pending]) {
@@ -253,13 +231,12 @@ export function createSfxPlayer(
   }
 
   return {
-    unlock,
+    unlock: mixer.unlock,
     tick(w, screen) {
       const ids = cues(w, screen);
       for (let i = 0; i < ids.length; i++) play(ids[i], pitchRate(w.tick, i));
     },
     play,
     isPlaceholder: (id) => isPlaceholder(id),
-    context: () => ctx,
   };
 }

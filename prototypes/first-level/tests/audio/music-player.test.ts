@@ -217,10 +217,13 @@ function rig(unlocked = true) {
   const ctx = new FakeContext();
   const render = fakeRender();
   let open = unlocked;
+  const master = ctx.createGain();
+  master.connect(ctx.destination);
   const player = createMusicPlayer({
     enabled: true,
     render: render.service,
     context: () => (open ? (ctx as unknown as AudioContext) : null),
+    output: () => (open ? (master as unknown as AudioNode) : null),
   });
   return {
     w,
@@ -392,8 +395,8 @@ describe('music player', () => {
     const w = fresh();
     const ctx = new FakeContext();
     const context = (): AudioContext => ctx as unknown as AudioContext;
-    createMusicPlayer({ enabled: false, render: fakeRender().service, context }).tick(w, 'title');
-    createMusicPlayer({ enabled: true, context }).tick(w, 'title');
+    createMusicPlayer({ enabled: false, render: fakeRender().service, context, output: () => null }).tick(w, 'title');
+    createMusicPlayer({ enabled: true, context, output: () => null }).tick(w, 'title');
     expect(ctx.gains).toHaveLength(0);
     expect(ctx.sources).toHaveLength(0);
   });
