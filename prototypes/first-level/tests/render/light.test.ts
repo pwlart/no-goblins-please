@@ -12,11 +12,12 @@ import {
   type LightDecor,
   type RecentEvent,
 } from '../../src/render/light';
+import { createMotion, placeBetweenTicks, SNAP_DISTANCE, trackMotion, type PlaceProjectile } from '../../src/render/motion';
 import { AUTO_FRAMES, AutoQuality, FRAME_BUDGET_MS, percentile95, qualityParam } from '../../src/render/quality';
 import { SUB } from '../../src/sim/fixed';
 import { parseLevel } from '../../src/sim/level';
 import type { Projectile } from '../../src/sim/projectiles';
-import { FLASK_BURN } from '../../src/sim/tuning';
+import { CENSER_CLOSING, CENSER_OPENING, FLASK_BURN } from '../../src/sim/tuning';
 import { createWorld, type World } from '../../src/sim/world';
 
 /** A shrine with a Censer, the hero and the Bell Warden (dormant). */
@@ -122,6 +123,25 @@ describe('collectLights', () => {
     }
   });
 
+  it('ramps the Censer up from dark while it opens and down to dark while it closes', () => {
+    const w = world();
+    w.boss = null;
+    const censer = w.enemies.find((e) => e.kind === 'censer')!;
+    // The same tick and Censer each time, so the same flicker: the ramp alone changes the light.
+    const at = (state: string, timer: number): number => {
+      censer.state = state;
+      censer.timer = timer;
+      return collectLights(w, w.level, [], [], w.tick).find((l) => l.color === LIGHT_SOURCES.censer.color)?.intensity ?? 0;
+    };
+    const open = at('open', 30);
+    expect(open).toBeGreaterThan(0);
+    // `opening` runs its timer down from CENSER_OPENING to 1, `closing` from CENSER_CLOSING to 1.
+    expect(at('opening', CENSER_OPENING)).toBe(0);
+    expect(at('opening', 1)).toBeCloseTo(open * (1 - 1 / CENSER_OPENING));
+    expect(at('closing', CENSER_CLOSING)).toBeCloseTo(open);
+    expect(at('closing', 1)).toBeCloseTo(open / CENSER_CLOSING);
+  });
+
   it('keeps the weak spot lit until the boss is dead, fading while it dies', () => {
     const w = world();
     const b = w.boss!;
@@ -160,6 +180,74 @@ describe('collectLights', () => {
       return collectLights(w, w.level, [], [], w.tick)[0].intensity;
     };
     expect(fire(2)).toBeLessThan(fire(30) * 0.5);
+  });
+});
+
+describe('moving lights', () => {
+  /** A world with nothing but `projectiles`, tracked at tick 10, moved by `move`, tracked at tick 11. */
+  function tracked(projectiles: Projectile[], move: () => void): { w: World; motion: ReturnType<typeof createMotion> } {
+    const w = world();
+    w.boss = null;
+    w.enemies = [];
+    w.projectiles = projectiles;
+    const motion = createMotion();
+    w.tick = 10;
+    trackMotion(motion, w);
+    move();
+    w.tick = 11;
+    trackMotion(motion, w);
+    return { w, motion };
+  }
+
+  it('follow a flying flask and an ember between the previous and the current tick', () => {
+    const flask = projectile('flask', 'fly', 100, 60, 6, 6);
+    const ember = projectile('ember', 'fly', 300, 80, 6, 6);
+    const { w, motion } = tracked([flask, ember], () => {
+      flask.body.x += 4 * SUB;
+      flask.body.y -= 2 * SUB;
+      ember.body.y += 6 * SUB;
+    });
+    const lights = (alpha: number): Light[] => collectLights(w, w.level, [], [], 11, placeBetweenTicks(motion, 11, alpha));
+    // Centres: the flask from (103, 63) to (107, 61), the ember from (303, 83) to (303, 89).
+    expect(lightAt(lights(0), 103, 63)).toBeDefined();
+    expect(lightAt(lights(0), 303, 83)).toBeDefined();
+    expect(lightAt(lights(0.5), 105, 62)).toBeDefined();
+    expect(lightAt(lights(0.5), 303, 86)).toBeDefined();
+    expect(lightAt(lights(1), 107, 61)).toBeDefined();
+    // Without a placement: the current tick.
+    expect(lightAt(collectLights(w, w.level, [], [], 11), 107, 61)).toBeDefined();
+  });
+
+  it('start where they are: a new body, a stale track, a jump', () => {
+    const flask = projectile('flask', 'fly', 100, 60, 6, 6);
+    const { motion } = tracked([flask], () => {
+      flask.body.x += (SNAP_DISTANCE + 8) * SUB;
+    });
+    const now = { x: 100 + SNAP_DISTANCE + 8, y: 60 };
+    expect(placeBetweenTicks(motion, 11, 0.5)(flask)).toEqual(now);
+    // A body the tracker has not seen (a flask that just ignited gets a new one).
+    const fire = projectile('flask', 'burn', 200, 150, 24, 10, FLASK_BURN);
+    expect(placeBetweenTicks(motion, 11, 0.5)(fire)).toEqual({ x: 200, y: 150 });
+    // A track from an older tick.
+    expect(placeBetweenTicks(motion, 12, 0.5)(flask)).toEqual(now);
+  });
+
+  it('let the sparks start at the spear as it is drawn sliding into the wall', () => {
+    // The spear flies 8 px and sticks with its tip at (400, 120) in the tick of the event.
+    const spear = projectile('spear', 'fly', 376, 120, 16, 3);
+    const { w, motion } = tracked([spear], () => {
+      spear.body.x += 8 * SUB;
+      spear.state = 'stuck';
+    });
+    const stick: RecentEvent = { type: 'spearStick', x: 400 * SUB, y: 120 * SUB, data: 0, tick: 11 };
+    const spark = (place: PlaceProjectile, tick: number): Light | undefined =>
+      collectLights(w, w.level, [], [stick], tick, place).find((l) => l.color === LIGHT_SOURCES.spark.color);
+    expect(spark(placeBetweenTicks(motion, 11, 0.5), 11)).toMatchObject({ x: 396, y: 121 });
+    expect(spark(placeBetweenTicks(motion, 11, 1), 11)).toMatchObject({ x: 400, y: 121 });
+    // A tick later the spear rests: the sparks stay at its tip.
+    w.tick = 12;
+    trackMotion(motion, w);
+    expect(spark(placeBetweenTicks(motion, 12, 0.5), 12)).toMatchObject({ x: 400, y: 121 });
   });
 });
 
@@ -285,6 +373,49 @@ describe('automatic quality', () => {
     expect(auto.measuring).toBe(false);
     for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(40)).toBeNull();
     expect(auto.quality).toBe('low');
+  });
+
+  it('measures again in each new scene: a cheap title, then a heavy zone steps down there', () => {
+    const auto = new AutoQuality();
+    // The title screen at the start zone: no lights yet, cheap.
+    auto.enter('gate');
+    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(4)).toBeNull();
+    expect(auto.measuring).toBe(false);
+    expect(auto.quality).toBe('high');
+    // The same zone again measures nothing.
+    auto.enter('gate');
+    expect(auto.measuring).toBe(false);
+    // A new zone, full of light: too slow, one step down.
+    auto.enter('cloister');
+    expect(auto.measuring).toBe(true);
+    for (let i = 0; i < AUTO_FRAMES - 1; i++) expect(auto.record(24)).toBeNull();
+    expect(auto.record(24)).toBe('standard');
+    // Fast at Standard: it stays there, never stepping back up.
+    for (let i = 0; i < AUTO_FRAMES; i++) expect(auto.record(3)).toBeNull();
+    expect(auto.quality).toBe('standard');
+    expect(auto.measuring).toBe(false);
+    // Back in a zone it knows: nothing. The arena locking is new.
+    auto.enter('cloister');
+    expect(auto.measuring).toBe(false);
+    auto.enter('arena lock');
+    expect(auto.measuring).toBe(true);
+  });
+
+  it('starts a measurement over when a new scene comes during one, and never measures again at Low', () => {
+    const auto = new AutoQuality();
+    auto.enter('gate');
+    // Half a window of slow frames in the gate, then the cloister: its own 120 frames decide.
+    for (let i = 0; i < AUTO_FRAMES / 2; i++) auto.record(30);
+    auto.enter('cloister');
+    for (let i = 0; i < AUTO_FRAMES / 2; i++) expect(auto.record(5)).toBeNull();
+    expect(auto.measuring).toBe(true);
+    for (let i = 0; i < AUTO_FRAMES / 2; i++) expect(auto.record(5)).toBeNull();
+    expect(auto.quality).toBe('high');
+    expect(auto.measuring).toBe(false);
+    const low = new AutoQuality('low');
+    low.enter('gate');
+    low.enter('arena lock');
+    expect(low.measuring).toBe(false);
   });
 
   it('keeps Standard when it holds the budget there', () => {

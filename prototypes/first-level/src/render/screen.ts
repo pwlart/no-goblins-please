@@ -77,7 +77,8 @@ export type Rgb = readonly [number, number, number];
 /**
  * What the lit composite needs from the light pass for one frame. With it, `present` draws the
  * background as `bg * (ambientBg + bgLight * light)` and the playfield as
- * `pf * (ambient + light) + rim + glow`, instead of plain copies.
+ * `pf * (ambient + light) + rim + glow`, instead of plain copies; playfield pixels that a flashing
+ * sprite drew keep their white (the playfield's unlit mask).
  */
 export interface LitFrame {
   /**

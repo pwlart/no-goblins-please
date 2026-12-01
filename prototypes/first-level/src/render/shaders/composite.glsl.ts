@@ -1,14 +1,16 @@
 /**
  * The lit composite (see `PresentPass` in `gl.ts`): a pixel layer drawn at device resolution with its
  * light, `lit = base * (ambient + light) + emissive glow`, plus a faint moon rim on the playfield's
- * edges that face the moon. GLSL ES 3.00, drawn with `FULL_VS` (see `stage.glsl.ts`) under the view's
- * scissor. The colour is computed here, so it may go above 1 before the target clamps it.
+ * edges that face the moon. Where the playfield's unlit mask is set (a sprite flashing white), the
+ * pixel keeps its own colour. GLSL ES 3.00, drawn with `FULL_VS` (see `stage.glsl.ts`) under the
+ * view's scissor. The colour is computed here, so it may go above 1 before the target clamps it.
  */
 export const COMPOSITE_FS = `#version 300 es
 precision highp float;
 uniform sampler2D u_layer;   // the pixel layer, row 0 its top row, premultiplied
 uniform sampler2D u_light;   // light / range over the view, LINEAR, row 0 the bottom of the view
 uniform sampler2D u_glow;    // the glow cores, the same way
+uniform sampler2D u_unlit;   // the playfield's unlit mask, like the layer: red, the share left unlit
 uniform vec2 u_layerOrigin;  // device px of layer pixel (0, 0)
 uniform float u_layerScale;  // device px per layer px
 uniform float u_canvasH;
@@ -16,6 +18,7 @@ uniform vec4 u_view;         // left, top, width, height (device px)
 uniform vec3 u_ambient;
 uniform float u_lightGain;   // range times the share of the light this layer takes
 uniform float u_glowGain;    // range for the playfield, 0 for the background
+uniform float u_unlitGain;   // 1 for the playfield, 0 for the background
 uniform vec3 u_rim;          // moon rim colour times strength; 0: no rim
 uniform vec2 u_moon;         // device px
 uniform int u_rimOffset;     // layer px to the neighbour that is looked at
@@ -41,6 +44,7 @@ void main() {
     float open = w.x * (1.0 - layerTexel(t + ivec2(s.x, 0)).a) + w.y * (1.0 - layerTexel(t + ivec2(0, s.y)).a);
     rgb += u_rim * base.a * open;
   }
+  rgb = mix(rgb, base.rgb, clamp(texelFetch(u_unlit, clamp(t, ivec2(0), textureSize(u_unlit, 0) - 1), 0).r * u_unlitGain, 0.0, 1.0));
   rgb += texture(u_glow, uv).rgb * u_glowGain;
   o_color = vec4(rgb, base.a);
 }`;

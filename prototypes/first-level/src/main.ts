@@ -10,6 +10,7 @@ import { drawText } from './render/font';
 import { heroAnimation, INITIAL_HERO_ANIM } from './render/hero-anim';
 import { createEntityAnim, resetEntityAnim, updateEntityAnim } from './render/entity-anim';
 import { createAtmosphere, createAtmosphereFx, resetAtmosphere, updateAtmosphere } from './render/atmosphere';
+import { zoneInView } from './render/parallax';
 import type { LightDecor } from './render/light';
 import { AutoQuality, qualityParam } from './render/quality';
 import { drawWorld } from './render/world-draw';
@@ -154,6 +155,8 @@ function start(r: Renderer, assets: Assets): void {
     drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time });
     drawUi(scaledView(r), world, screen, frameCount);
     r.present(fx, fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, time, decor));
+    // Each new zone, and the boss arena once it locks, is measured again: the title screen is light.
+    auto?.enter(world.boss?.locked ? 'arena lock' : zoneInView(world.level, x, r.view.w));
     if (auto?.measuring) {
       // The frame's whole cost, the GPU's work included, whatever the display's refresh rate: wait for
       // the GPU, but only while measuring.

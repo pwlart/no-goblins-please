@@ -1,7 +1,8 @@
 import type { Assets } from './assets';
 import { floorLine, fogTint, FogPass, mistAmount, MoonbeamPass, type FogParams } from './fog';
 import type { Renderer } from './gl';
-import { ambientLight, collectLights, LightBuffer, RECENT_TICKS, type LightDecor, type LightFrameParams, type RecentEvent } from './light';
+import { ambientLight, collectLights, LightBuffer, RECENT_TICKS, stuckSpearAt, type LightDecor, type LightFrameParams, type RecentEvent } from './light';
+import { createMotion, placeBetweenTicks, trackMotion, type Motion } from './motion';
 import { isStormZone, zoneBlend, zoneInView } from './parallax';
 import {
   armourBurst,
@@ -73,6 +74,8 @@ export interface Atmosphere {
   armourTick: number | null;
   /** The events of the last `RECENT_TICKS` ticks: light that outlives its tick (sparks). */
   recent: RecentEvent[];
+  /** Where the projectiles were after the previous and the current tick: moving lights are drawn between. */
+  motion: Motion;
   /** Tick of the last update; a smaller world tick means the world was replaced. */
   tick: number;
 }
@@ -86,6 +89,7 @@ export function createAtmosphere(opts: AtmosphereOptions): Atmosphere {
     enemies: [],
     armourTick: null,
     recent: [],
+    motion: createMotion(),
     tick: 0,
   };
 }
@@ -97,6 +101,7 @@ export function resetAtmosphere(a: Atmosphere): void {
   a.enemies = [];
   a.armourTick = null;
   a.recent = [];
+  a.motion = createMotion();
   a.tick = 0;
 }
 
@@ -168,17 +173,14 @@ export function updateAtmosphere(a: Atmosphere, world: World, camX: number, camY
 
   a.recent = a.recent.filter((ev) => world.tick - ev.tick < RECENT_TICKS);
   for (const ev of world.events) a.recent.push({ ...ev, tick: world.tick });
+  trackMotion(a.motion, world);
 
   a.enemies = world.enemies.map((e) => ({ id: e.id, kind: e.kind, x: e.body.x + (e.body.w >> 1), y: e.body.y + (e.body.h >> 1) }));
 }
 
 /** The direction of the spear that stuck where `ev` happened (its tip and top), 1 when none matches. */
 function spearDir(world: World, ev: SimEvent): number {
-  for (const p of world.projectiles) {
-    if (p.kind !== 'spear' || p.state !== 'stuck' || p.body.y !== ev.y) continue;
-    if ((p.dir === 1 ? p.body.x + p.body.w : p.body.x) === ev.x) return p.dir;
-  }
-  return 1;
+  return stuckSpearAt(world, ev)?.dir ?? 1;
 }
 
 /** The kind of the enemy that vanished this tick nearest to `ev`; each vanished enemy names one death. */
@@ -276,7 +278,7 @@ export function createAtmosphereFx(r: Renderer, assets: Assets): AtmosphereFx {
       const camY = layerY / r.density;
       const storm = zoneBlend(world.level, camX, r.view.w);
       const lightParams: LightFrameParams = {
-        lights: collectLights(world, world.level, decor, t.still ? [] : a.recent, world.tick),
+        lights: collectLights(world, world.level, decor, t.still ? [] : a.recent, world.tick, placeBetweenTicks(a.motion, world.tick, t.alpha)),
         map: world.map,
         quality: a.quality,
         ambience: ambientLight(world.level, camX, r.view.w, plan.lightning),

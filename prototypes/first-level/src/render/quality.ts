@@ -30,12 +30,31 @@ export function percentile95(times: readonly number[]): number {
  * `AUTO_FRAMES` frames the same way. It stops at the first measurement within the budget, or at Low.
  * The nearest-rank percentile lets 6 of 120 frames be slow (loading, shader compilation) without a
  * step down.
+ *
+ * The first scene (the title screen) may be far lighter than the level, so every scene it has not
+ * measured yet (`enter`: each new zone, the locked boss arena) starts a measurement again. It only
+ * ever steps down.
  */
 export class AutoQuality {
   private times: number[] = [];
-  private done = false;
+  private done: boolean;
+  private readonly scenes = new Set<string>();
 
-  constructor(public quality: Quality = 'high') {}
+  constructor(public quality: Quality = 'high') {
+    this.done = quality === 'low';
+  }
+
+  /**
+   * The frames from now on show `scene`. The first scene is measured by the first measurement; any
+   * later one not seen before starts a measurement over (unless at Low).
+   */
+  enter(scene: string): void {
+    if (this.scenes.has(scene)) return;
+    this.scenes.add(scene);
+    if (this.scenes.size === 1 || this.quality === 'low') return;
+    this.done = false;
+    this.times = [];
+  }
 
   /** Whether it still measures. */
   get measuring(): boolean {

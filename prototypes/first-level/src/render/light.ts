@@ -1,6 +1,7 @@
 import { zoneColour } from './fog';
 import { createProgram, uniform } from './gl';
 import type { Layout } from './layout';
+import { AT_TICK, type PlaceProjectile } from './motion';
 import type { Quality } from './quality';
 import { bindTarget, type LitFrame, type Rgb, type ScreenFrame, type WorldView } from './screen';
 import { LIGHT_FS, LIGHT_VS } from './shaders/light.glsl';
@@ -9,6 +10,7 @@ import type { Enemy } from '../sim/enemies';
 import type { SimEvent } from '../sim/events';
 import { SUB } from '../sim/fixed';
 import { T, type Level, type TileMap } from '../sim/level';
+import type { Projectile } from '../sim/projectiles';
 import { BOSS_DYING, CENSER_CLOSING, CENSER_OPENING } from '../sim/tuning';
 import type { World } from '../sim/world';
 
@@ -139,8 +141,9 @@ function censerOpen(e: Enemy): number {
  * - the Bell Warden's core until the boss is dead (fading while it dies, flaring on a hit)
  * - sparks for `SPARK_TICKS` after a `spearStick` in `events`, fading
  * Lightning is no point light: it raises the ambient (`ambientLight`). Flicker is applied here, from
- * a hash of the tick and the light's id. `level` is the world's level, where Task 25's decoration
- * comes from; nothing here reads it yet.
+ * a hash of the tick and the light's id. `place` says where the frame draws each projectile (see
+ * `motion.ts`): the lights of flasks, embers and fire, and the sparks' origin at their spear, follow
+ * it. `level` is the world's level, where Task 25's decoration comes from; nothing here reads it yet.
  */
 export function collectLights(
   w: World,
@@ -148,6 +151,7 @@ export function collectLights(
   decor: readonly LightDecor[],
   events: readonly RecentEvent[],
   tick: number,
+  place: PlaceProjectile = AT_TICK,
 ): Light[] {
   const out: Light[] = [];
   const add = (s: LightSource, x: number, y: number, id: number, scale = 1): void => {
@@ -160,13 +164,13 @@ export function collectLights(
   }
   for (const p of w.projectiles) {
     const b = p.body;
-    const cx = (b.x + b.w / 2) / SUB;
+    if (p.kind !== 'flask' && p.kind !== 'ember') continue;
+    const at = place(p);
+    const cx = at.x + b.w / 2 / SUB;
     if (p.kind === 'flask' && p.state === 'burn') {
-      add(LIGHT_SOURCES.fire, cx, b.y / SUB + FIRE_LIGHT_Y, placeId(b.x / SUB, b.y / SUB), Math.min(1, p.timer / FIRE_FADE_TICKS));
-    } else if (p.kind === 'flask') {
-      add(LIGHT_SOURCES.flask, cx, (b.y + b.h / 2) / SUB, FLASK_ID);
-    } else if (p.kind === 'ember') {
-      add(LIGHT_SOURCES.ember, cx, (b.y + b.h / 2) / SUB, EMBER_ID);
+      add(LIGHT_SOURCES.fire, cx, at.y + FIRE_LIGHT_Y, placeId(b.x / SUB, b.y / SUB), Math.min(1, p.timer / FIRE_FADE_TICKS));
+    } else {
+      add(p.kind === 'flask' ? LIGHT_SOURCES.flask : LIGHT_SOURCES.ember, cx, at.y + b.h / 2 / SUB, p.kind === 'flask' ? FLASK_ID : EMBER_ID);
     }
   }
   for (const e of w.enemies) {
@@ -184,9 +188,25 @@ export function collectLights(
     const age = tick - ev.tick;
     if (ev.type !== 'spearStick' || age < 0 || age >= SPARK_TICKS) continue;
     const left = 1 - age / SPARK_TICKS;
-    add(LIGHT_SOURCES.spark, ev.x / SUB, ev.y / SUB + 1, 0, left * left);
+    // At the tip of the spear as it is drawn: in the tick it sticks, it may still be sliding in.
+    let dx = 0;
+    let dy = 0;
+    const spear = stuckSpearAt(w, ev);
+    if (spear) {
+      const at = place(spear);
+      dx = at.x - spear.body.x / SUB;
+      dy = at.y - spear.body.y / SUB;
+    }
+    add(LIGHT_SOURCES.spark, ev.x / SUB + dx, ev.y / SUB + 1 + dy, 0, left * left);
   }
   return out;
+}
+
+/** The stuck spear whose tip (and top) is where the `spearStick` event `ev` happened, if it is still there. */
+export function stuckSpearAt(w: World, ev: SimEvent): Projectile | undefined {
+  return w.projectiles.find(
+    (p) => p.kind === 'spear' && p.state === 'stuck' && p.body.y === ev.y && (p.dir === 1 ? p.body.x + p.body.w : p.body.x) === ev.x,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -316,8 +336,10 @@ export class LightBuffer {
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
 
+    // One open texel until the first map is uploaded: Low never marches, but the shader still binds it.
     this.occ = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.occ);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
