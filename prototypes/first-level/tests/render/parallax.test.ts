@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Assets } from '../../src/render/assets';
 import type { Renderer } from '../../src/render/gl';
 import { CROSSFADE_TILES, drawParallax, layerBottom, stormStart, stormWeight, tileOffset, wrap, zoneBlend } from '../../src/render/parallax';
-import { blendedSky, hash32, skyGradient, SKY_COLORS, starLevel } from '../../src/render/sky';
+import { hash32 } from '../../src/util/hash';
+import { blendedSky, skyGradient, SKY_COLORS, starLevel } from '../../src/render/sky';
 import { parseLevel } from '../../src/sim/level';
 
 const LEVEL = parseLevel(['name: t', 'zones: gate:0, cloister:20, cliff:100, arena:140', '---', ...Array(12).fill('#'.padEnd(160, '.'))].join('\n'));

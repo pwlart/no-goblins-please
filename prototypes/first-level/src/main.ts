@@ -101,7 +101,7 @@ function levelText(name: string): string {
  * at all.
  */
 const AUDIO = !params.has('mute') && !params.has('lab') && typeof AudioContext === 'function';
-const mixer = createMixer(window, { enabled: AUDIO });
+const mixer = createMixer(window, { enabled: AUDIO, debug: params.has('debug') || import.meta.env.DEV });
 mixer.setVolume('music', options.music);
 mixer.setVolume('sfx', options.sfx);
 
@@ -183,7 +183,7 @@ function start(r: Renderer, assets: Assets): void {
     context: mixer.context,
     output: () => mixer.bus('music'),
   });
-  const ambience = createAmbiencePlayer({ enabled: AUDIO, mixer });
+  const ambience = createAmbiencePlayer({ enabled: AUDIO, mixer, render: render?.ambience });
 
   /** Applies a changed option that takes effect at once: the volumes and the quality. */
   const applyOptions = (): void => {
@@ -229,7 +229,7 @@ function start(r: Renderer, assets: Assets): void {
     const input = keysToActions(keyboard.down) | readPad();
     const pressed = input & ~prevInput;
     prevInput = input;
-    if (pressed !== 0) sfx.unlock(); // a gamepad press has no DOM event
+    if (pressed !== 0) sfx.resume(); // a gamepad press is no user gesture: it can only resume a context that a key or pointer press made
 
     stepped = screen === 'play';
     if (stepped) {

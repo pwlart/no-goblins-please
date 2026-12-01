@@ -89,7 +89,7 @@ describe('mixer', () => {
   test('a key press creates the graph once: buses into master, volumes through the curve', () => {
     vi.stubGlobal('AudioContext', FakeContext);
     const { win, press } = fakeWindow();
-    const m = createMixer(win, { enabled: true });
+    const m = createMixer(win, { enabled: true, debug: true });
     const seen: unknown[] = [];
     m.onUnlock((c) => seen.push(c));
     expect(win.__audio).toEqual({ unlocked: false, buses: [] });
@@ -132,10 +132,35 @@ describe('mixer', () => {
       },
     );
     const { win, press } = fakeWindow();
-    const m = createMixer(win, { enabled: true });
+    const m = createMixer(win, { enabled: true, debug: true });
     expect(() => press('keydown')).not.toThrow();
     expect(m.context()).toBeNull();
     expect(win.__audio).toEqual({ unlocked: false, buses: [] });
+  });
+
+  test('window.__audio exists only with the debug option', () => {
+    vi.stubGlobal('AudioContext', FakeContext);
+    const { win, press } = fakeWindow();
+    createMixer(win, { enabled: true });
+    press('keydown');
+    expect(win.__audio).toBeUndefined();
+  });
+
+  test('resume (the gamepad path) never creates the context, but wakes one a key press made', () => {
+    vi.stubGlobal('AudioContext', FakeContext);
+    const { win, press } = fakeWindow();
+    const m = createMixer(win, { enabled: true, debug: true });
+    m.resume();
+    expect(FakeContext.created).toBe(0);
+    expect(m.context()).toBeNull();
+    expect(win.__audio).toEqual({ unlocked: false, buses: [] });
+
+    press('keydown');
+    const ctx = m.context() as unknown as FakeContext;
+    ctx.state = 'suspended';
+    m.resume();
+    expect(ctx.state).toBe('running');
+    expect(FakeContext.created).toBe(1);
   });
 
   test('focus resumes a suspended context', () => {

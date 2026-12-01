@@ -1,4 +1,5 @@
 import { cameraFor, initialCamera, type Camera } from './camera';
+import { FixedLoop } from './loop';
 import type { Assets } from '../render/assets';
 import { atmosphereLightning, createAtmosphere, createAtmosphereFx, updateAtmosphere, type Atmosphere } from '../render/atmosphere';
 import type { Renderer } from '../render/gl';
@@ -8,16 +9,42 @@ import { captureDrawState, lerpDrawState, playfieldCamera, type DrawState } from
 import { drawWorld } from '../render/world-draw';
 import { drawUi, NO_UI } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
+import { zoneInView } from '../render/parallax';
 import { levelDecor } from '../render/decor';
 import { computeLayout } from '../render/layout';
 import { drawParallax } from '../render/parallax';
 import type { LightDecor } from '../render/light';
 import { liveParticles } from '../render/particles';
-import type { Quality } from '../render/quality';
+import { AutoQuality, type Quality } from '../render/quality';
 import { frameRect } from '../render/sprites';
 import { decodeInputs, runReplay, type Replay } from '../replay/replay';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
 import { parseLevel } from '../sim/level';
+
+/** What `Lab.realtime` plays: the loaded replay's ticks `from` to `to`, after `warmup` ticks that are drawn but not recorded. */
+export interface RealtimeOptions {
+  from: number;
+  to: number;
+  warmup: number;
+  /** Wait for the GPU after every frame, as the game does while it measures its quality (default true). */
+  finish?: boolean;
+}
+
+export interface RealtimeResult {
+  /** The renderer string of `WEBGL_debug_renderer_info`, or "unknown". */
+  gpu: string;
+  canvas: { w: number; h: number };
+  /** The quality the run drew at (pinned: the automatic step-down never changes it here). */
+  quality: Quality;
+  /** The `requestAnimationFrame` time between two recorded frames, ms. */
+  frameMs: number[];
+  /** What the game's own measurement sees per recorded frame: the CPU time of the frame plus the wait for the GPU (`finish`), ms. */
+  costMs: number[];
+  /** Ticks played and recorded. */
+  ticks: { from: number; to: number };
+  /** The quality the automatic choice would have ended at when it had run on this run's frames, started at `quality` (equal: it would not step down). */
+  autoQuality: Quality;
+}
 
 /** Test hook on `window.lab` (only with `?lab` in the address): drives the simulation by hand. */
 export interface Lab {
@@ -77,6 +104,12 @@ export interface Lab {
    * Returns false when the sheet has no texture or description.
    */
   renderSprite(sheet: string, frame: number, x: number, y: number, flipX?: boolean, flash?: boolean): boolean;
+  /**
+   * Plays the loaded replay in real time: the normal fixed loop on `requestAnimationFrame`, the replay's
+   * inputs as the keys, a frame drawn per animation frame. The canvas is sized to the window first. Ticks
+   * before `from - warmup` pass without drawing. Resolves at tick `to`, or when the replay ends.
+   */
+  realtime(opts: RealtimeOptions): Promise<RealtimeResult>;
 }
 
 declare global {
@@ -135,6 +168,14 @@ export function createLab(cfg: LabConfig): Lab {
     r.present(bg?.fx ?? 0, bg?.fy ?? 0, cfg.post ? stage : { ...stage, post: undefined });
   };
 
+  const renderFrame = (alpha = 1): void => {
+    const cur = captureDrawState(world, cam);
+    const state = prev === null ? cur : lerpDrawState(prev, cur, alpha);
+    // As in the game loop: a whole-pixel playfield camera locked to the hero, the background keeps the fraction.
+    const pf = playfieldCamera(state.hero, state.cam);
+    draw(state, pf.x * r.density, pf.y * r.density, layerCamera(state.cam.x, state.cam.y, r.density), true);
+  };
+
   const adopt = (w: World): void => {
     world = w;
     heroAnim = INITIAL_HERO_ANIM;
@@ -187,13 +228,7 @@ export function createLab(cfg: LabConfig): Lab {
       }
       return hashes;
     },
-    render(alpha = 1) {
-      const cur = captureDrawState(world, cam);
-      const state = prev === null ? cur : lerpDrawState(prev, cur, alpha);
-      // As in the game loop: a whole-pixel playfield camera locked to the hero, the background keeps the fraction.
-      const pf = playfieldCamera(state.hero, state.cam);
-      draw(state, pf.x * r.density, pf.y * r.density, layerCamera(state.cam.x, state.cam.y, r.density), true);
-    },
+    render: renderFrame,
     renderAt(x, y, what) {
       const { ix, iy } = layerCamera(x, y, r.density);
       if (what === 'all') {
@@ -250,6 +285,51 @@ export function createLab(cfg: LabConfig): Lab {
       return { w: r.grid.w + 1, h: r.grid.h + 1, data: Array.from(r.readUiPixels()) };
     },
     sheets: () => Object.keys(cfg.assets.sheets).filter((n) => cfg.assets.sheets[n].tex),
+    realtime(o) {
+      if (!replay) throw new Error('No replay loaded');
+      const inputs = decodeInputs(replay.inputs);
+      const to = Math.min(o.to, inputs.length);
+      const from = Math.min(o.from, to);
+      const finish = o.finish ?? true;
+      adopt(runReplay(cfg.levelText(levelName), { ...replay, inputs: [] }).world);
+      // The warm-up starts at a tick that is drawn: everything before it passes silently.
+      let cursor = Math.max(0, from - o.warmup);
+      for (let i = 0; i < cursor; i++) advance(inputs[i]);
+      const canvas = r.gl.canvas as HTMLCanvasElement;
+      r.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
+      const info = r.gl.getExtension('WEBGL_debug_renderer_info');
+      const gpu = info ? String(r.gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'unknown';
+      // The automatic choice runs on the side: it sees the frames but never changes the quality.
+      const auto = new AutoQuality(quality);
+      const frameMs: number[] = [];
+      const costMs: number[] = [];
+      const loop = new FixedLoop(() => {
+        if (cursor < to) advance(inputs[cursor++]);
+      });
+      return new Promise<RealtimeResult>((resolve) => {
+        let last = performance.now();
+        const frame = (now: number): void => {
+          const begin = performance.now();
+          loop.advance(now - last);
+          renderFrame(loop.alpha);
+          if (finish) r.gl.finish();
+          const cost = performance.now() - begin;
+          auto.enter(world.boss?.locked ? 'arena lock' : zoneInView(world.level, cam.x, r.view.w));
+          if (auto.measuring) auto.record(cost);
+          if (cursor >= from) {
+            frameMs.push(now - last);
+            costMs.push(cost);
+          }
+          last = now;
+          if (cursor >= to) {
+            resolve({ gpu, canvas: { w: r.gl.drawingBufferWidth, h: r.gl.drawingBufferHeight }, quality, frameMs, costMs, ticks: { from, to }, autoQuality: auto.quality });
+            return;
+          }
+          requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      });
+    },
     renderSprite(sheet, frame, x, y, flipX = false, flash = false) {
       const s = cfg.assets.sheets[sheet];
       if (!s?.tex || !s.meta) return false;

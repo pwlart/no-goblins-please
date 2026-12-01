@@ -1,4 +1,5 @@
 import type { Renderer } from './gl';
+import { hash32 } from '../util/hash';
 import { scaledView } from './view';
 import { wrap, type BgSet } from './parallax';
 
@@ -25,15 +26,6 @@ export function skyGradient(set: BgSet, t: number): number {
 /** The gradient of the crossfade: `storm` is the storm share (0 to 1). */
 export function blendedSky(storm: number, t: number): number {
   return mix(skyGradient('monastery', t), skyGradient('storm', t), storm);
-}
-
-/** Deterministic 32 bit hash (integer only), the seed of every star. */
-export function hash32(n: number): number {
-  let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  h ^= h >>> 16;
-  return h >>> 0;
 }
 
 const STAR_COUNT = 70;

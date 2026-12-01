@@ -7,13 +7,11 @@ import {
   THUNDER_DELAY_MIN,
   bellGap,
   createAmbienceDirector,
-  loopFold,
-  renderBell,
-  renderRain,
-  renderThunder,
-  renderWind,
+  createAmbiencePlayer,
   thunderDelay,
 } from '../../src/audio/ambience';
+import { loopFold, renderAmbience, renderBell, renderRain, renderThunder, renderWind, type Rendered } from '../../src/audio/ambience-sounds';
+import { runJob } from '../../src/audio/music/jobs';
 import { createLightning, updateLightning } from '../../src/render/weather';
 import { parseLevel } from '../../src/sim/level';
 import { TILE } from '../../src/sim/physics';
@@ -112,12 +110,53 @@ describe('ambience scheduling', () => {
     const w = fresh();
     const l = createLightning();
     const direct = createAmbienceDirector();
+    // A strike at 100 is pending (its thunder is due after tick 118) when a new game starts.
     l.strike = 100;
     w.tick = 101;
     direct(w, l, 'play');
-    w.tick = 0;
-    l.strike = null;
+    // The new game's tick goes back while the lightning still shows the old strike.
     for (w.tick = 0; w.tick < 300; w.tick++) expect(direct(w, l, 'play').thunder).toBeNull();
+    // A strike of the new game is answered again.
+    l.strike = 350;
+    let sounded = 0;
+    for (w.tick = 300; w.tick < 450; w.tick++) if (direct(w, l, 'play').thunder !== null) sounded++;
+    expect(sounded).toBe(1);
+  });
+
+  test('a forced strike (the boss intro) gets no ambient thunder; a regular one does', () => {
+    const w = fresh();
+    const l = createLightning();
+    const direct = createAmbienceDirector();
+    const thunders = (from: number, to: number): number => {
+      let n = 0;
+      for (w.tick = from; w.tick < to; w.tick++) if (direct(w, l, 'play').thunder !== null) n++;
+      return n;
+    };
+    w.tick = 0;
+    updateLightning(l, 10, false, true);
+    expect(l.forced).toBe(true);
+    expect(thunders(0, 300)).toBe(0);
+    l.next = 500;
+    updateLightning(l, 500, true, false);
+    expect(l.forced).toBe(false);
+    expect(thunders(300, 800)).toBe(1);
+  });
+
+  test('a strike before the pending thunder has sounded does not drop it; at most two wait', () => {
+    const w = fresh();
+    const l = createLightning();
+    const direct = createAmbienceDirector();
+    const sounded: number[] = [];
+    // Strikes 5 ticks apart, closer than the shortest delay (18): the first thunder is still pending.
+    const strikes = [100, 105, 110];
+    for (w.tick = 0; w.tick < 400; w.tick++) {
+      const s = strikes.filter((t) => t <= w.tick).at(-1);
+      l.strike = s ?? null;
+      l.forced = false;
+      const cue = direct(w, l, 'play');
+      if (cue.thunder !== null) sounded.push(cue.thunder);
+    }
+    expect(sounded.sort((a, b) => a - b)).toEqual([thunderDelay(100), thunderDelay(105)].sort((a, b) => a - b));
   });
 });
 
@@ -182,5 +221,145 @@ describe('ambience sounds', () => {
       expect(peak).toBeGreaterThan(0.4);
       expect(peak).toBeLessThanOrEqual(0.9);
     }
+  });
+});
+
+/** A just-enough AudioContext: records the nodes the player makes. */
+class FakeNode {
+  gain = {
+    value: 1,
+    targets: [] as { value: number; timeConstant: number }[],
+    setTargetAtTime(value: number, _time: number, timeConstant: number) {
+      this.targets.push({ value, timeConstant });
+    },
+  };
+  buffer: unknown = null;
+  loop = false;
+  started = 0;
+  onended: (() => void) | null = null;
+  connect(): void {}
+  disconnect(): void {}
+  start(): void {
+    this.started++;
+  }
+}
+class FakeAudioBuffer {
+  constructor(readonly length: number) {}
+  copyToChannel(): void {}
+}
+class FakeContext {
+  state = 'running';
+  currentTime = 1;
+  nodes: FakeNode[] = [];
+  createGain(): FakeNode {
+    const n = new FakeNode();
+    this.nodes.push(n);
+    return n;
+  }
+  createBufferSource(): FakeNode {
+    const n = new FakeNode();
+    this.nodes.push(n);
+    return n;
+  }
+  createBuffer(_channels: number, length: number): FakeAudioBuffer {
+    return new FakeAudioBuffer(length);
+  }
+}
+
+describe('ambience player', () => {
+  const sound = (): Rendered => ({ left: new Float32Array(8), right: new Float32Array(8), rate: 16000 });
+
+  function rig() {
+    const ctx = new FakeContext();
+    const bus = new FakeNode();
+    let unlocked: ((c: AudioContext) => void) | null = null;
+    const mixer = {
+      unlock() {},
+      resume() {},
+      onUnlock: (fn: (c: AudioContext) => void) => (unlocked = fn),
+      context: () => ctx as unknown as AudioContext,
+      bus: () => bus as unknown as AudioNode,
+      setVolume() {},
+      volume: () => 6,
+    };
+    const pending = new Map<string, (r: Rendered) => void>();
+    const render = (id: string): Promise<Rendered> => new Promise((resolve) => pending.set(id, resolve));
+    const player = createAmbiencePlayer({ enabled: true, mixer, render });
+    unlocked!(ctx as unknown as AudioContext);
+    const w = fresh();
+    moveTo(w, 300); // raining
+    const l = createLightning();
+    const tick = (): void => {
+      w.tick++;
+      player.tick(w, l, 'play');
+    };
+    /** The loops: the looping buffer sources and the gains that follow them. */
+    const loops = (): FakeNode[] => ctx.nodes.filter((n) => n.loop);
+    const gains = (): FakeNode[] => ctx.nodes.filter((n) => n.gain.targets.length > 0);
+    return { ctx, pending, tick, loops, gains };
+  }
+  const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test('each loop starts on its own when its sound arrives, and fades in to the cue level', async () => {
+    const { pending, tick, loops, gains } = rig();
+    expect([...pending.keys()]).toEqual(['wind', 'rain', 'thunder', 'bell']);
+    tick();
+    expect(loops()).toHaveLength(0);
+
+    // The rain is ready first (the wind render could even have failed): it plays alone.
+    pending.get('rain')!(sound());
+    await flush();
+    tick();
+    expect(loops()).toHaveLength(1);
+    expect(loops()[0].started).toBe(1);
+    expect(gains()).toHaveLength(1);
+    expect(gains()[0].gain.value).toBe(0); // starts silent
+    expect(gains()[0].gain.targets.at(-1)).toEqual({ value: 1, timeConstant: 0.8 }); // fades up to full rain
+
+    pending.get('wind')!(sound());
+    await flush();
+    tick();
+    expect(loops()).toHaveLength(2);
+    expect(loops().every((n) => n.started === 1)).toBe(true);
+    // A loop is started once, however many ticks follow.
+    tick();
+    tick();
+    expect(loops()).toHaveLength(2);
+    expect(gains()).toHaveLength(2);
+    for (const g of gains()) expect(g.gain.targets.at(-1)!.timeConstant).toBe(0.8);
+  });
+
+  test('a sound that fails to render leaves the others playing', async () => {
+    const ctx = new FakeContext();
+    let unlocked: ((c: AudioContext) => void) | null = null;
+    const mixer = {
+      unlock() {},
+      resume() {},
+      onUnlock: (fn: (c: AudioContext) => void) => (unlocked = fn),
+      context: () => ctx as unknown as AudioContext,
+      bus: () => new FakeNode() as unknown as AudioNode,
+      setVolume() {},
+      volume: () => 6,
+    };
+    const player = createAmbiencePlayer({
+      enabled: true,
+      mixer,
+      render: (id) => (id === 'rain' ? Promise.reject(new Error('boom')) : Promise.resolve(sound())),
+    });
+    unlocked!(ctx as unknown as AudioContext);
+    await flush();
+    const w = fresh();
+    player.tick(w, createLightning(), 'play');
+    expect(ctx.nodes.filter((n) => n.loop)).toHaveLength(1);
+  });
+});
+
+describe('ambience as a render job', () => {
+  test('the worker job renders the same sound as the direct call, and an unknown id throws', () => {
+    const a = runJob({ kind: 'ambience', id: 'bell' }) as Rendered;
+    const b = renderAmbience('bell');
+    expect(a.rate).toBe(b.rate);
+    expect(a.left).toEqual(b.left);
+    expect(() => renderAmbience('gong')).toThrow(/gong/);
   });
 });

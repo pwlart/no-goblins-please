@@ -1,6 +1,6 @@
 import type { Renderer } from './gl';
 import type { SoftQuads, WorldView } from './screen';
-import { hash32 } from './sky';
+import { hash32 } from '../util/hash';
 import { T, tileAt, type TileMap } from '../sim/level';
 
 /**

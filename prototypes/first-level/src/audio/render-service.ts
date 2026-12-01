@@ -1,5 +1,5 @@
 /**
- * Renders sound effects and music tracks in a Web Worker, one job at a time in the order they are
+ * Renders sound effects, ambience sounds and music tracks in a Web Worker, one job at a time in the order they are
  * asked for; `hurry` moves a waiting job ahead of the others of its kind. The worker comes from
  * `makeWorker` (the game passes the inline worker of `render-worker.ts`; tests pass a fake). It
  * starts with the first job and is terminated once every job has settled, to free its memory; more
@@ -16,6 +16,7 @@
  * service was created, with the render time and where it ran in `detail`.
  */
 import { runJob, type RenderJob, type RenderRequest, type RenderResponse, type RenderResult } from './music/jobs';
+import type { AmbienceSoundId, Rendered } from './ambience-sounds';
 import type { RenderedTrack } from './music/score';
 import type { TrackId } from './music/tracks';
 import type { SfxSamples } from './sfx';
@@ -23,6 +24,7 @@ import type { SfxSamples } from './sfx';
 export interface RenderService {
   sfx(id: string): Promise<SfxSamples>;
   track(id: TrackId): Promise<RenderedTrack>;
+  ambience(id: AmbienceSoundId): Promise<Rendered>;
   /**
    * Renders a waiting job before the other waiting jobs of its kind: a wanted track before the other
    * tracks, but after the sound effects still waiting, which the game needs first. No effect on a job
@@ -165,6 +167,7 @@ export function createRenderService(makeWorker: () => RenderWorker): RenderServi
   return {
     sfx: (id) => submit<SfxSamples>({ kind: 'sfx', id }),
     track: (id) => submit<RenderedTrack>({ kind: 'track', id }),
+    ambience: (id) => submit<Rendered>({ kind: 'ambience', id }),
     hurry(job) {
       const i = waiting.findIndex((e) => e.job.kind === job.kind && e.job.id === job.id);
       const first = waiting.findIndex((e) => e.job.kind === job.kind);

@@ -1,7 +1,7 @@
 import { splash, fxRandom, type FxRng, type Particles } from './particles';
 import type { Quality } from './quality';
 import type { SoftQuads, WorldView } from './screen';
-import { hash32 } from './sky';
+import { hash32 } from '../util/hash';
 import { rainStart, T, tileAt, type Level, type TileMap } from '../sim/level';
 
 /**
@@ -162,10 +162,12 @@ export interface Lightning {
   strike: number | null;
   /** Length of that strike's afterglow. */
   afterglow: number;
+  /** Whether that strike was forced (the boss intro) rather than scheduled; its thunder is the intro's own. */
+  forced: boolean;
 }
 
 export function createLightning(): Lightning {
-  return { next: null, strike: null, afterglow: 0 };
+  return { next: null, strike: null, afterglow: 0, forced: false };
 }
 
 /**
@@ -177,6 +179,7 @@ export function updateLightning(l: Lightning, tick: number, inStorm: boolean, fo
   if (force || (inStorm && l.next !== null && tick >= l.next)) {
     l.strike = tick;
     l.afterglow = afterglowTicks(tick);
+    l.forced = force;
     l.next = inStorm || force ? tick + strikeGap(tick) : null;
     return;
   }
