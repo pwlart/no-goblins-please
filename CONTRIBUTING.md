@@ -19,3 +19,5 @@ Merge when the checks pass and any applicable playtest confirms the intent. If a
 Track C++ sources, shared CMake presets, approved game assets and editable audio recipes. Put generated previews and test output under `build/`. A tracked `.env.example` may use fake values. To inspect an ignore rule, run `git check-ignore -v -- path/to/file`.
 
 [Game design draft](docs/game-design-draft.md) · [Audio recipes and MAM revision](audio/README.md)
+
+For playtest evidence, native milestones and the release handover, see the [test plan](docs/playtest-plan.md) and [release guide](docs/releasing.md).

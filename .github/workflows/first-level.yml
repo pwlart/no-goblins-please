@@ -2,12 +2,18 @@ name: first-level
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*.*.*-rc.*']
     paths:
       - 'prototypes/first-level/**'
+      - 'site/playtest.html'
+      - 'tools/package_playtest.py'
       - '.github/workflows/first-level.yml'
   pull_request:
     paths:
       - 'prototypes/first-level/**'
+      - 'site/playtest.html'
+      - 'tools/package_playtest.py'
       - '.github/workflows/first-level.yml'
 
 permissions:
@@ -60,3 +66,45 @@ jobs:
             prototypes/first-level/playwright-report
             prototypes/first-level/test-results
           if-no-files-found: ignore
+
+  prerelease:
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    needs: e2e
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototypes/first-level/package-lock.json
+      - run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - name: Package the playtest
+        working-directory: .
+        run: python3 tools/package_playtest.py
+      - name: Publish the tested tag
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          name="no-goblins-please-${tag#v}.zip"
+          cd "build/releases/$tag"
+          if state=$(gh release view "$tag" --json isDraft --jq '.isDraft'); then
+            if [ "$state" = false ]; then
+              check=$(mktemp -d)
+              gh release download "$tag" --pattern "$name" --pattern "$name.sha256" --dir "$check"
+              (cd "$check" && sha256sum --check "$name.sha256")
+              cmp "$name.sha256" "$check/$name.sha256"
+              exit 0
+            fi
+          else
+            gh release create "$tag" --verify-tag --draft --prerelease --title "First-level playtest $tag" \
+              --notes "Download and extract the ZIP, then open no-goblins-please/index.html. A WebGL2-capable desktop browser is all you need."
+          fi
+          gh release upload "$tag" "$name" "$name.sha256" --clobber
+          gh release edit "$tag" --draft=false --prerelease --latest=false

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11131b">
+  <meta name="description" content="Play the first level of No Goblins Please in your browser and help test its jumps, storm bridge and Bell Warden encounter.">
+  <title>No Goblins Please — First-level playtest</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #11131b;
+      --panel: #1b1e2a;
+      --line: #444752;
+      --paper: #f7f0df;
+      --muted: #c0bec5;
+      --ember: #ffac80;
+      --display: "Baskervville", Georgia, serif;
+      --body: "Inter", "Segoe UI", sans-serif;
+      --mono: "IBM Plex Mono", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--ink); color: var(--paper); font: 1rem/1.6 var(--body); }
+    a { color: inherit; text-underline-offset: .23em; }
+    a:hover { color: var(--ember); }
+    a:focus-visible { outline: 3px solid #fff1a6; outline-offset: 4px; }
+    .wrap { width: min(76rem, calc(100% - 3rem)); margin-inline: auto; }
+    .skip { position: absolute; z-index: 1; background: var(--paper); color: var(--ink); padding: .5rem 1rem; transform: translateY(-140%); }
+    .skip:focus { transform: none; }
+    .mast { border-bottom: 1px solid var(--line); }
+    .mast-inner, .mast nav, .actions, .footer-inner { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.4rem; }
+    .mast-inner, .footer-inner { justify-content: space-between; padding-block: 1rem; }
+    .wordmark { font: bold 1.05rem var(--mono); letter-spacing: .03em; text-decoration: none; }
+    .wordmark span { color: var(--ember); }
+    .mast nav a, footer a { font-size: .88rem; }
+    .hero { display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.35fr); align-items: center; gap: clamp(2rem, 5vw, 5rem); padding-block: clamp(2.5rem, 6vw, 5.5rem); }
+    .edition { color: var(--ember); margin: 0 0 1.1rem; font: .82rem/1.5 var(--mono); }
+    h1, h2, h3 { font-family: var(--display); font-weight: normal; line-height: 1.05; margin: 0; }
+    h1 { font-size: clamp(3.7rem, 6.6vw, 6rem); letter-spacing: -.055em; }
+    h1 em { color: var(--ember); }
+    h2 { font-size: clamp(2rem, 3.6vw, 3.4rem); letter-spacing: -.045em; }
+    h3 { font-size: 1.65rem; }
+    p { margin: .75rem 0 0; }
+    .lead { max-width: 39ch; color: var(--muted); font-size: 1.12rem; margin-block: 1.25rem 1.7rem; }
+    .button { display: inline-block; padding: .75rem 1.1rem; background: var(--ember); border: 1px solid var(--ember); color: #20150f; font-weight: 700; text-decoration: none; border-radius: .2rem; }
+    .button:hover { background: var(--paper); color: var(--ink); }
+    .minor { font-size: .92rem; }
+    .platforms { font: .8rem/1.6 var(--mono); color: var(--muted); margin-top: 1rem; }
+    figure { margin: 0; }
+    figure img { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; background: var(--panel); }
+    .hero figure img { border: 1px solid var(--line); }
+    .hero figcaption { display: flex; justify-content: space-between; gap: .8rem; color: var(--muted); margin-top: .55rem; font: .78rem/1.4 var(--mono); }
+    .hero figcaption span { color: var(--ember); }
+    .briefing { background: var(--panel); border-block: 1px solid var(--line); }
+    .briefing-inner { display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.35fr); gap: clamp(2rem, 5vw, 5rem); }
+    .briefing-inner, .field, .feedback { padding-block: clamp(2.5rem, 5vw, 4.5rem); }
+    ol { padding-left: 1.35rem; margin: 1.35rem 0 0; }
+    li { padding-left: .35rem; margin-block: .6rem; }
+    li::marker { color: var(--ember); font: bold .9rem var(--mono); }
+    table { width: 100%; border-collapse: collapse; margin-top: 1.15rem; }
+    th, td { padding: .48rem .7rem .48rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+    thead th { color: var(--ember); font: .78rem/1.5 var(--mono); }
+    tbody th { font-weight: 550; }
+    kbd { font: .88em var(--mono); white-space: nowrap; }
+    .field > p, .feedback-copy p, .native p, .scene p { color: var(--muted); }
+    .scenes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
+    .scene { border-top: 2px solid var(--line); padding-top: .55rem; }
+    .scene figcaption { padding: 1rem 0 0; }
+    .scene p { margin-top: .4rem; max-width: 52ch; }
+    .feedback { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, .86fr); gap: clamp(2rem, 6vw, 6rem); border-top: 1px solid var(--line); }
+    .feedback-copy p { margin-bottom: 1.15rem; }
+    .native { align-self: start; border-left: 2px solid var(--ember); padding-left: 1.25rem; }
+    footer { border-top: 1px solid var(--line); color: var(--muted); }
+    .footer-inner { justify-content: flex-start; }
+    @media (max-width: 52rem) {
+      .hero, .briefing-inner, .feedback { grid-template-columns: 1fr; }
+      .hero { gap: 1.8rem; }
+      .lead { max-width: 52ch; }
+      h1 { font-size: clamp(3.35rem, 9.5vw, 4.8rem); }
+    }
+    @media (max-width: 40rem) {
+      .wrap { width: calc(100% - 2rem); }
+      .mast nav { gap: 1rem; }
+      .scenes { grid-template-columns: 1fr; }
+      td, th { font-size: .88rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to playtest</a>
+  <header class="mast">
+    <div class="wrap mast-inner">
+      <a class="wordmark" href="https://pwl.art/">pwl<span>.art</span></a>
+      <nav aria-label="On this page">
+        <a href="#controls">Controls</a>
+        <a href="#test">What to test</a>
+        <a href="#feedback">Feedback</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="wrap hero" aria-labelledby="title">
+      <div>
+        <p class="edition">Release candidate · @@VERSION@@</p>
+        <h1 id="title">No Goblins <em>Please</em></h1>
+        <p class="lead">Carry a spear through a moonlit cloister, cross the storm bridge and face the Bell Warden in this gothic arcade platformer.</p>
+        <div class="actions">
+          <a class="button" href="play/index.html">Play the first level <span aria-hidden="true">→</span></a>
+          <a class="minor" href="play/index.html" download="no-goblins-please-@@VERSION@@.html">Download offline HTML</a>
+        </div>
+        <p class="platforms">Windows · macOS · Linux<br>Desktop browser with WebGL2</p>
+      </div>
+      <figure>
+        <img src="screenshots/cloister.png" width="1920" height="1080" alt="The caped hero jumps above a torchlit cloister wall as moonbeams fall across the ruins.">
+        <figcaption>The cloister ruins <span>Gameplay still</span></figcaption>
+      </figure>
+    </section>
+    <div class="briefing">
+      <div class="wrap briefing-inner">
+        <section aria-labelledby="start">
+          <h2 id="start">Your first run</h2>
+          <ol>
+            <li>Open the level in your browser. Click inside the game or press a key to enable sound, even when using a gamepad.</li>
+            <li>Choose <strong>Start</strong> with the arrows and press Jump to confirm. Try a short run-up before the first gap.</li>
+            <li>Throw a spear into a wall and jump onto it. Reach the shrine to set your checkpoint.</li>
+          </ol>
+        </section>
+        <section aria-labelledby="controls">
+          <h2 id="controls">Controls</h2>
+          <table aria-labelledby="controls">
+            <thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Standard gamepad</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Move, climb, crouch</th><td>Arrows or <kbd>WASD</kbd></td><td>D-pad or left stick</td></tr>
+              <tr><th scope="row">Jump / confirm</th><td><kbd>Space</kbd>, <kbd>Z</kbd> or <kbd>K</kbd></td><td>A</td></tr>
+              <tr><th scope="row">Throw weapon</th><td><kbd>X</kbd> or <kbd>J</kbd></td><td>B or X</td></tr>
+              <tr><th scope="row">Pause / back</th><td><kbd>Esc</kbd> or <kbd>P</kbd></td><td>Start</td></tr>
+              <tr><th scope="row">Fullscreen</th><td><kbd>F</kbd></td><td>Keyboard only</td></tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+    <section class="wrap field" aria-labelledby="test">
+      <h2 id="test">What to test</h2>
+      <p>Try the same gap with a fixed jump and with air control in Options. Which setting makes the landing feel fair?</p>
+      <div class="scenes">
+        <figure class="scene">
+          <img src="screenshots/bridge.png" width="1920" height="1080" loading="lazy" alt="Lightning strikes beyond the storm bridge as the hero approaches a gap in the rain.">
+          <figcaption><h3>The storm bridge</h3><p>Can you see the far ledge through the rain? If the action stutters, note the quality setting and where it happens.</p></figcaption>
+        </figure>
+        <figure class="scene">
+          <img src="screenshots/boss-fight.png" width="1920" height="1080" loading="lazy" alt="The hero stands beneath the armoured Bell Warden in the boss arena.">
+          <figcaption><h3>The Bell Warden</h3><p>Watch and listen before the first slam. Did you spot the warning in time to jump the shockwave?</p></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="wrap feedback" aria-labelledby="feedback">
+      <div class="feedback-copy">
+        <h2 id="feedback">Tell us about your run</h2>
+        <p>Open a GitHub issue with the playtest version, operating system, browser and input device. Name the spot, the steps you took, what you expected and what happened. A short report from a run that went smoothly helps too.</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/pwlart/no-goblins-please/issues/new">Report a playtest</a>
+          <a href="https://github.com/pwlart/no-goblins-please/blob/@@TAG@@/docs/playtest-plan.md">Full playtest plan</a>
+        </div>
+      </div>
+      <aside class="native" aria-labelledby="cpp">
+        <h3 id="cpp">From browser to C++20</h3>
+        <p>This preview runs in TypeScript and WebGL2. The proposed native port starts with movement and collisions. Recorded inputs will let us compare the two simulations tick by tick before adding native graphics and audio.</p>
+      </aside>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap footer-inner">
+      <a href="https://github.com/pwlart/no-goblins-please/tree/@@TAG@@">Release source</a>
+      <a href="https://github.com/pwlart/no-goblins-please/blob/@@TAG@@/prototypes/first-level/ASSETS.md">Art and audio credits</a>
+      <a href="https://github.com/pwlart/no-goblins-please/blob/@@TAG@@/LICENSE">MIT licence</a>
+    </div>
+  </footer>
+</body>
+</html>

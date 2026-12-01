@@ -2,7 +2,7 @@
 
 A browser prototype of the first level of a small gothic action platformer in the spirit of the old arcade classics: a hero in a linen shirt, armour that is one pickup away, and a spear that sticks in walls. The level has six parts (graveyard gate, cloister ruins with a hidden niche, shrine checkpoint, cliff path, storm bridge, boss arena) and a boss, the Bell Warden. It is made with TypeScript, Vite and WebGL2, with its own synthesizer for sound and music and no runtime dependencies. The design is in [docs/design.md](docs/design.md), the build plan in [docs/plan.md](docs/plan.md).
 
-Version 1.0.0. The look is pixel art with modern lighting: sprites sit on a 320x180 pixel grid (or 640x360), and light, shadows, fog, rain and post effects are drawn on top.
+The title screen shows the version from [package.json](package.json). Sprites sit on a 320×180 pixel grid (or 640×360), with light, shadows, fog, rain and post-processing drawn on top. [Release history](CHANGELOG.md)
 
 | | |
 | --- | --- |
@@ -93,7 +93,7 @@ Everything the run knew about and left open.
 - **640 grid at odd multiples of 320.** At sizes such as 1600x900 the 640x360 grid shows a smaller part of the world. Crisp whole-number scaling wins over equal view size.
 - **Performance on the integrated GPU.** At 1080p on High and at any 4K canvas the Intel Iris Xe misses 60 fps. The automatic quality steps down (and only down); a 4K canvas stays out of reach even at Low. The dedicated GPU meets its target. The table in the Performance section was measured once, on one laptop that was busy with other work, so it carries noise.
 - **Audio.** Browsers start audio only after a key, click or touch, so a player who uses only a gamepad hears nothing until one of those. Nobody has tuned the music, sound and ambience levels by ear, and the sounds are recipes of our own synthesizer, not final recordings. The music needs a few seconds to render at start-up.
-- **Platforms.** Everything was tested on Windows only (Chromium, Firefox and WebKit through Playwright). Safari on macOS and Linux have not been tried on real machines, and the CI workflow for three operating systems has not run on GitHub yet.
+- **Platforms.** The 1.0.0 prototype report covered Chromium, Firefox and WebKit through Playwright on Windows. The candidate has its own record of local checks, CI and physical playtests. [Current test status](../../docs/playtest-plan.md#test-the-browser-candidate)
 - **No recovery from a lost WebGL context.** If the browser drops the GPU context, the game stays dead until the page is reloaded. A browser without WebGL2 shows a one-line message. Other start-up failures (a missing asset, a shader error) leave "LOADING" on screen or show the WebGL2 message.
 - **Art.** 17 of the 40 allowed image generations were used (`art-src/generations.md`). Whatever the images do not cover is drawn in code: tiles, decoration, sky, weather and the fallback sprites. The item icons (knives, chicken) and the sickle animation are crude. Every image is a placeholder, and the team has not chosen final art. Per the cut list there are no videos, only stills.
 - **Easter eggs.** They are deliberately subtle and easy to miss; the marching creatures show only in the storm zones, for about 10 s of each 40 s lap.

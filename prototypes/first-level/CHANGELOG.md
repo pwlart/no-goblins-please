@@ -1,3 +1,8 @@
+## 1.0.1-rc.1 – first community playtest
+
+- Packaged the first level for offline play and static hosting with a tester’s guide and screenshots.
+- Added a three-platform playtest plan and a replay-based route to C++20. The browser simulation remains the reference for this candidate.
+
 ## 1.0.0 – documentation, performance and polish
 
 - README with how to play, controls, options, address switches, how to test, architecture, the measured frame-time table and the known gaps. `ASSETS.md` lists every image, sound and music track with source, licence and status, and a test keeps it complete.
