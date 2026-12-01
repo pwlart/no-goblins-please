@@ -51,7 +51,7 @@ function levelText(name: string): string {
  * at all.
  */
 const AUDIO = !params.has('mute') && !params.has('lab') && typeof AudioContext === 'function';
-const mixer = createMixer(window, { enabled: AUDIO });
+const mixer = createMixer(window, { enabled: AUDIO, debug: params.has('debug') || import.meta.env.DEV });
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 let renderer: Renderer | null = null;
@@ -124,7 +124,7 @@ function start(r: Renderer, assets: Assets): void {
     context: mixer.context,
     output: () => mixer.bus('music'),
   });
-  const ambience = createAmbiencePlayer({ enabled: AUDIO, mixer });
+  const ambience = createAmbiencePlayer({ enabled: AUDIO, mixer, render: render?.ambience });
 
   let cam = initialCamera(world, r.view.w, r.view.h);
   // The hero, every body with an id and the camera after the previous and the latest tick.
@@ -136,7 +136,7 @@ function start(r: Renderer, assets: Assets): void {
     const input = keysToActions(keyboard.down) | readPad();
     const pressed = input & ~prevInput;
     prevInput = input;
-    if (pressed !== 0) sfx.unlock(); // a gamepad press has no DOM event
+    if (pressed !== 0) sfx.resume(); // a gamepad press is no user gesture: it can only resume a context that a key or pointer press made
 
     stepped = screen === 'play';
     if (stepped) {

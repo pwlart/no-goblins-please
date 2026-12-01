@@ -5,7 +5,7 @@ import { viewScissor } from './layout';
 import type { Rgb, ScreenFrame } from './screen';
 import { BLOOM_DOWN_FS, BLOOM_PREFILTER_FS, BLOOM_UP_FS, POST_FS } from './shaders/post.glsl';
 import { FULL_VS } from './shaders/stage.glsl';
-import { hash32 } from './sky';
+import { hash32 } from '../util/hash';
 import type { Level } from '../sim/level';
 
 /**

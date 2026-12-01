@@ -34,8 +34,8 @@ const STEAL_FADE = 0.01;
 const RENDER_SLICE_MS = 4;
 
 export interface SfxPlayer {
-  /** Unlocks the mixer (see `Mixer.unlock`). The mixer's own key and pointer listeners cover those; the game calls this for a gamepad press. */
-  unlock(): void;
+  /** Resumes a suspended audio context (see `Mixer.resume`). The mixer's own key, pointer and touch listeners create it; the game calls this for a gamepad press. */
+  resume(): void;
   /** Plays the sounds of the world's latest tick and of a screen just entered. Call once per loop tick. */
   tick(w: CueView, screen: Screen): void;
   /** Plays one sound now, at `rate` times its speed. */
@@ -84,7 +84,7 @@ interface Voice {
 }
 
 const SILENT: SfxPlayer = {
-  unlock() {},
+  resume() {},
   tick() {},
   play() {},
   isPlaceholder: (id) => isPlaceholder(id),
@@ -231,7 +231,7 @@ export function createSfxPlayer(opts: {
   }
 
   return {
-    unlock: mixer.unlock,
+    resume: mixer.resume,
     tick(w, screen) {
       const ids = cues(w, screen);
       for (let i = 0; i < ids.length; i++) play(ids[i], pitchRate(w.tick, i));

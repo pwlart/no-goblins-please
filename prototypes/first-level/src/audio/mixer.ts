@@ -8,10 +8,11 @@
  *
  * Browsers keep audio locked until a user gesture: a key press, a pointer press or a touch on the
  * window creates the context (the listeners exist from page load, so the first press anywhere counts,
- * the loading screen included). A gamepad press is not a user activation in browsers, so it cannot
- * unlock audio by itself; the game still calls `unlock` for it, which works once a key or pointer
- * press has unlocked the page before. The context resumes when the window gets focus or the page
- * becomes visible again.
+ * the loading screen included). A gamepad press is not a user activation in browsers, so it must not
+ * create the context (Chrome logs an autoplay warning, and the context would stay suspended); the
+ * game calls `resume` for it, which only wakes a context that a key, pointer or touch press made. So
+ * a player who has only touched the gamepad hears nothing until the first key or pointer press. The
+ * context also resumes when the window gets focus or the page becomes visible again.
  *
  * Disabled (`?mute`, lab mode) or without Web Audio there is no graph and every call is a no-op;
  * nothing here throws into the game.
@@ -35,7 +36,7 @@ export function volumeGain(volume: number): number {
   return Math.pow(v / MAX_VOLUME, CURVE);
 }
 
-/** For the e2e only: whether the page has unlocked audio, and which buses exist. Absent when muted. */
+/** For the e2e and debugging: whether the page has unlocked audio, and which buses exist. Only with `debug`, and not when muted. */
 export interface AudioDebug {
   unlocked: boolean;
   buses: BusName[];
@@ -50,6 +51,8 @@ declare global {
 export interface Mixer {
   /** Creates the context and the buses, or resumes a suspended context. Call on a user gesture. */
   unlock(): void;
+  /** Resumes a suspended context; does nothing before one exists, so it is safe without a user gesture. */
+  resume(): void;
   /** Calls `fn` with the context once it exists (at once when it already does). */
   onUnlock(fn: (ctx: AudioContext) => void): void;
   /** The audio context once it exists. */
@@ -62,6 +65,7 @@ export interface Mixer {
 
 const SILENT: Mixer = {
   unlock() {},
+  resume() {},
   onUnlock() {},
   context: () => null,
   bus: () => null,
@@ -69,8 +73,11 @@ const SILENT: Mixer = {
   volume: (name) => DEFAULT_VOLUMES[name],
 };
 
-/** `target` hears the gestures. With `enabled` false or without Web Audio the mixer is silent and leaves no trace. */
-export function createMixer(target: Window, opts: { enabled: boolean }): Mixer {
+/**
+ * `target` hears the gestures. With `enabled` false or without Web Audio the mixer is silent and leaves no trace.
+ * With `debug` it publishes `window.__audio`.
+ */
+export function createMixer(target: Window, opts: { enabled: boolean; debug?: boolean }): Mixer {
   if (!opts.enabled || typeof AudioContext !== 'function') return SILENT;
 
   const volumes: Record<BusName, number> = { ...DEFAULT_VOLUMES };
@@ -79,7 +86,7 @@ export function createMixer(target: Window, opts: { enabled: boolean }): Mixer {
   let ctx: AudioContext | null = null;
   let failed = false;
   const debug: AudioDebug = { unlocked: false, buses: [] };
-  target.__audio = debug;
+  if (opts.debug === true) target.__audio = debug;
 
   const apply = (name: BusName): void => {
     const g = gains.get(name);
@@ -134,6 +141,7 @@ export function createMixer(target: Window, opts: { enabled: boolean }): Mixer {
 
   return {
     unlock,
+    resume,
     onUnlock(fn) {
       if (ctx !== null) fn(ctx);
       else waiting.push(fn);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { RenderRequest, RenderResult } from '../../src/audio/music/jobs';
+import { transferables, type RenderRequest, type RenderResult } from '../../src/audio/music/jobs';
 import type { RenderedTrack } from '../../src/audio/music/score';
 import { createRenderService, type RenderWorker } from '../../src/audio/render-service';
 
@@ -53,6 +53,16 @@ const fake = (n: number): RenderedTrack => ({ left: new Float32Array(n), right: 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('render service', () => {
+  test('an ambience sound is a job like the others, and its arrays can be handed over without a copy', async () => {
+    const { service, worker } = setup();
+    const wind = service.ambience('wind');
+    expect(worker().posted.map((r) => r.job)).toEqual([{ kind: 'ambience', id: 'wind' }]);
+    const r = { left: new Float32Array(4), right: new Float32Array(4), rate: 16000 };
+    worker().answer(r);
+    expect(await wind).toBe(r);
+    expect(transferables(r)).toEqual([r.left.buffer, r.right.buffer]);
+  });
+
   test('renders one job at a time in the order asked; each answer settles its own job', async () => {
     const { service, workers, worker } = setup();
     const jump = service.sfx('jump');

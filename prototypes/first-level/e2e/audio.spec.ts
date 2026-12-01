@@ -38,7 +38,7 @@ test('lab mode has no audio graph either', async ({ page }) => {
 
 test('the audio graph is created by the first key press, even while the game loads', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('/?greybox');
+  await page.goto('/?greybox&debug');
   test.skip(!(await page.evaluate(() => typeof AudioContext === 'function')), 'this browser has no Web Audio');
 
   // Listening but locked until a press.
