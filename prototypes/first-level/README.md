@@ -32,3 +32,5 @@ Add these to the address, for example `index.html?level=test-room&grid=640`.
 - `?lab` starts lab mode: no real-time loop, and the tests drive the simulation through `window.lab`.
 - `?level=<name>` loads `levels/<name>.txt` (default `level1`, in lab mode `test-room`).
 - `?grid=640` uses a 640x360 pixel grid instead of the default 320x180.
+- `?quality=high|standard|low` sets the render quality: rain density, fog layers and detail, and moonbeams (default `high`).
+- `?norain` turns the rain off.

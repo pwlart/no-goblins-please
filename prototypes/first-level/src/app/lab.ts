@@ -1,6 +1,17 @@
 import { cameraFor, initialCamera, type Camera } from './camera';
+import type { Assets } from '../render/assets';
+import { atmosphereLightning, createAtmosphere, createAtmosphereFx, updateAtmosphere, type Atmosphere } from '../render/atmosphere';
 import type { Renderer } from '../render/gl';
-import { drawGreybox } from '../render/greybox';
+import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/hero-anim';
+import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../render/entity-anim';
+import { drawWorld } from '../render/world-draw';
+import { drawUi } from '../render/hud';
+import { layerCamera, scaledView } from '../render/view';
+import { computeLayout } from '../render/layout';
+import { drawParallax } from '../render/parallax';
+import { liveParticles } from '../render/particles';
+import type { Quality } from '../render/quality';
+import { frameRect } from '../render/sprites';
 import { decodeInputs, runReplay, type Replay } from '../replay/replay';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
 import { parseLevel } from '../sim/level';
@@ -25,8 +36,36 @@ export interface Lab {
   playReplay(ticks?: number): number[];
   /** Draws the current state immediately. */
   render(): void;
-  /** The pixel layer, top-down RGBA bytes. */
+  /**
+   * Draws on a black layer with the camera at (x, y) world pixels: `far` only the far parallax layer,
+   * `all` the whole world with its atmosphere. Presents it.
+   */
+  renderAt(x: number, y: number, what: 'far' | 'all'): void;
+  /** Live effect particles and the lightning level now. */
+  fx(): { particles: number; lightning: number };
+  /** Changes the render quality from the next tick and frame on, as the automatic step-down will. */
+  setQuality(quality: Quality): void;
+  /**
+   * A digest of the canvas as last presented: size, mean channel value (0 to 255) and an FNV-1a hash
+   * of its RGBA bytes. Call it in the same task as `render` or `renderAt`: the drawing buffer is not kept.
+   */
+  canvas(): { w: number; h: number; mean: number; hash: number };
+  /**
+   * The canvas colour (RGBA) at the centre of each layer pixel `[x, y]` of a frame presented without a
+   * camera fraction (`renderAt`). Call it in the same task as the render, like `canvas`.
+   */
+  canvasAt(points: [number, number][]): number[][];
+  /** The world as drawn (the playfield layer over the background layer, no full-resolution pass), top-down RGBA bytes. */
   pixels(): { w: number; h: number; data: number[] };
+  /** The UI layer (HUD and texts), top-down RGBA bytes; transparent where nothing was drawn. */
+  uiPixels(): { w: number; h: number; data: number[] };
+  /** Names of the sheets that have a texture. */
+  sheets(): string[];
+  /**
+   * Draws one frame of a sheet alone on the black world layer at pixel (x, y), top left, and presents it.
+   * Returns false when the sheet has no texture or description.
+   */
+  renderSprite(sheet: string, frame: number, x: number, y: number, flipX?: boolean, flash?: boolean): boolean;
 }
 
 declare global {
@@ -37,11 +76,17 @@ declare global {
 
 export interface LabConfig {
   renderer: Renderer;
+  assets: Assets;
   /** Returns the text of a level file, or throws for an unknown name. */
   levelText(name: string): string;
   level: string;
+  /** Draw the hero as a box too. */
+  greybox?: boolean;
   seed: number;
   options: SimOptions;
+  quality: Quality;
+  /** False with `?norain`. */
+  rain: boolean;
 }
 
 export function createLab(cfg: LabConfig): Lab {
@@ -50,20 +95,39 @@ export function createLab(cfg: LabConfig): Lab {
   let world: World;
   let cam: Camera;
   let replay: Replay | null = null;
+  let heroAnim: HeroAnimState = INITIAL_HERO_ANIM;
+  let entities: EntityAnimState = createEntityAnim();
+  let quality = cfg.quality;
+  let atmosphere: Atmosphere = createAtmosphere({ quality, rain: cfg.rain });
+  const fx = createAtmosphereFx(r, cfg.assets);
+  /** One simulation tick, then the camera and the render-side state, as in the game loop. */
+  const advance = (input: number): void => {
+    step(world, input);
+    cam = cameraFor(world, cam, r.view.w, r.view.h);
+    updateEntityAnim(entities, world, (kind) => cfg.assets.sheets[kind]?.meta);
+    heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, cfg.assets.sheets['hero-armour']?.meta);
+    updateAtmosphere(atmosphere, world, cam.x, cam.y, r.view.w, r.view.h);
+  };
+  /** Draws the world with the camera at layer pixel (ix, iy) and presents it with the atmosphere's passes. */
+  const draw = (ix: number, iy: number, fracX: number, fracY: number, ui: boolean): void => {
+    drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere });
+    if (ui) drawUi(scaledView(r), world, 'play', 0);
+    r.present(fracX, fracY, cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy));
+  };
 
   const adopt = (w: World): void => {
     world = w;
-    cam = initialCamera(w, r.grid.w, r.grid.h);
+    heroAnim = INITIAL_HERO_ANIM;
+    entities = createEntityAnim();
+    atmosphere = createAtmosphere({ quality, rain: cfg.rain });
+    cam = initialCamera(w, r.view.w, r.view.h);
   };
   const fresh = (): World => createWorld(parseLevel(cfg.levelText(levelName)), cfg.seed, cfg.options);
   adopt(fresh());
 
   return {
     step(n, input = 0) {
-      for (let i = 0; i < n; i++) {
-        step(world, input);
-        cam = cameraFor(world, cam, r.grid.w, r.grid.h);
-      }
+      for (let i = 0; i < n; i++) advance(input);
     },
     hash: () => hashWorld(world),
     state: () => ({
@@ -92,23 +156,78 @@ export function createLab(cfg: LabConfig): Lab {
       adopt(runReplay(cfg.levelText(levelName), { ...replay, inputs: [] }).world);
       const hashes: number[] = [];
       for (const input of decodeInputs(replay.inputs)) {
-        step(world, input);
-        cam = cameraFor(world, cam, r.grid.w, r.grid.h);
+        advance(input);
         if (world.tick % 60 === 0) hashes.push(hashWorld(world));
         if (world.tick >= ticks) break;
       }
       return hashes;
     },
     render() {
-      const ix = Math.floor(cam.x);
-      const iy = Math.floor(cam.y);
+      const { ix, iy, fx: fracX, fy: fracY } = layerCamera(cam.x, cam.y, r.density);
+      draw(ix, iy, fracX, fracY, true);
+    },
+    renderAt(x, y, what) {
+      const { ix, iy } = layerCamera(x, y, r.density);
+      if (what === 'all') {
+        draw(ix, iy, 0, 0, false);
+        return;
+      }
+      r.beginBackground();
+      drawParallax(r, cfg.assets, 0, ix / r.density, iy / r.density, world.map.h, ['far']);
+      r.endBackground();
       r.beginPixels();
-      drawGreybox(r, world, ix, iy);
       r.endPixels();
-      r.present(cam.x - ix, cam.y - iy);
+      r.present(0, 0);
+    },
+    fx: () => ({ particles: liveParticles(atmosphere.particles), lightning: atmosphereLightning(atmosphere, world.tick) }),
+    setQuality(q) {
+      quality = q;
+      atmosphere.quality = q;
+    },
+    canvas() {
+      const gl = r.gl;
+      const w = gl.drawingBufferWidth;
+      const h = gl.drawingBufferHeight;
+      const px = new Uint8Array(w * h * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let sum = 0;
+      let hash = 0x811c9dc5;
+      for (let i = 0; i < px.length; i++) {
+        if ((i & 3) !== 3) sum += px[i];
+        hash = Math.imul(hash ^ px[i], 0x01000193);
+      }
+      return { w, h, mean: sum / (w * h * 3), hash: hash >>> 0 };
+    },
+    canvasAt(points) {
+      const gl = r.gl;
+      const h = gl.drawingBufferHeight;
+      const l = computeLayout(gl.drawingBufferWidth, h, r.grid.w, r.grid.h);
+      const px = new Uint8Array(4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return points.map(([x, y]) => {
+        const dx = Math.floor(l.offX + (x + 0.5) * l.scale);
+        const dy = Math.floor(l.offY + (y + 0.5) * l.scale);
+        gl.readPixels(dx, h - 1 - dy, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return Array.from(px);
+      });
     },
     pixels() {
       return { w: r.grid.w + 1, h: r.grid.h + 1, data: Array.from(r.readPixels()) };
+    },
+    uiPixels() {
+      return { w: r.grid.w + 1, h: r.grid.h + 1, data: Array.from(r.readUiPixels()) };
+    },
+    sheets: () => Object.keys(cfg.assets.sheets).filter((n) => cfg.assets.sheets[n].tex),
+    renderSprite(sheet, frame, x, y, flipX = false, flash = false) {
+      const s = cfg.assets.sheets[sheet];
+      if (!s?.tex || !s.meta) return false;
+      const { sx, sy } = frameRect(s.meta, frame);
+      r.beginPixels();
+      r.sprite(s.tex, sx, sy, s.meta.cell[0], s.meta.cell[1], x, y, flipX, 0xffffffff, flash);
+      r.endPixels();
+      r.present(0, 0);
+      return true;
     },
   };
 }

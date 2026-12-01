@@ -8,9 +8,15 @@ import { createLab } from './app/lab';
 import { keysToActions, trackKeyboard } from './app/keyboard';
 import { FixedLoop } from './app/loop';
 import { createRenderer, type Renderer } from './render/gl';
-import { drawText, textWidth } from './render/font';
-import { drawGreybox } from './render/greybox';
-import { drawHud } from './render/hud';
+import { loadAssets, uploadTextures, type Assets } from './render/assets';
+import { drawText } from './render/font';
+import { heroAnimation, INITIAL_HERO_ANIM } from './render/hero-anim';
+import { createEntityAnim, resetEntityAnim, updateEntityAnim } from './render/entity-anim';
+import { createAtmosphere, createAtmosphereFx, resetAtmosphere, updateAtmosphere } from './render/atmosphere';
+import { parseQuality } from './render/quality';
+import { drawWorld } from './render/world-draw';
+import { drawUi } from './render/hud';
+import { layerCamera, scaledView } from './render/view';
 import { parseLevel } from './sim/level';
 import { continueGame, createWorld, step } from './sim/world';
 
@@ -22,6 +28,8 @@ const GRID = params.get('grid') === '640' ? { w: 640, h: 360 } : { w: 320, h: 18
 // The lab keeps its test room; the game starts in the first level.
 const LEVEL = params.get('level') ?? (params.has('lab') ? 'test-room' : 'level1');
 const SIM_OPTIONS = { jumpMode: 'fixed' } as const;
+/** Render quality and weather; read here only. */
+const FX_OPTIONS = { quality: parseQuality(params.get('quality')), rain: !params.has('norain') };
 
 function levelText(name: string): string {
   const text = LEVELS[`/levels/${name}.txt`];
@@ -38,24 +46,48 @@ try {
   document.body.textContent = 'This prototype needs a browser with WebGL2.';
 }
 
-if (renderer) {
+if (renderer) void boot(renderer);
+
+/** Shows "LOADING" while the art loads, then starts the game or the lab. */
+async function boot(r: Renderer): Promise<void> {
+  r.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
+  r.beginPixels();
+  r.endPixels();
+  r.beginUi();
+  drawText(r, 'LOADING', 8, 8, 0xe8ecf4ff);
+  r.endUi();
+  r.present(0, 0);
+
+  const assets = await loadAssets(GRID.w === 640 ? 2 : 1);
+  uploadTextures(assets, r);
   if (params.has('lab')) {
     // Lab mode: no real-time loop, tests drive the simulation through window.lab.
-    renderer.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
-    window.lab = createLab({ renderer, levelText, level: LEVEL, seed: 1, options: SIM_OPTIONS });
+    window.lab = createLab({
+      renderer: r,
+      assets,
+      levelText,
+      level: LEVEL,
+      greybox: params.has('greybox'),
+      seed: 1,
+      options: SIM_OPTIONS,
+      ...FX_OPTIONS,
+    });
   } else {
-    start(renderer);
+    start(r, assets);
   }
 }
 
-const WHITE = 0xe8ecf4ff;
-const DIM = 0x000000b0;
-
-function start(r: Renderer): void {
+function start(r: Renderer, assets: Assets): void {
   const newWorld = (): ReturnType<typeof createWorld> => createWorld(parseLevel(levelText(LEVEL)), 1, SIM_OPTIONS);
   let world = newWorld();
   let screen: Screen = 'title';
   let prevInput = 0;
+  let heroAnim = INITIAL_HERO_ANIM;
+  const entities = createEntityAnim();
+  const atmosphere = createAtmosphere(FX_OPTIONS);
+  const atmosphereFx = createAtmosphereFx(r, assets);
+  const greybox = params.has('greybox');
+  const entityMeta = (kind: string) => assets.sheets[kind]?.meta;
   const keyboard = trackKeyboard(window, (code) => {
     if (code === 'KeyF') toggleFullscreen();
   });
@@ -65,25 +97,34 @@ function start(r: Renderer): void {
   const sfx = createSfxPlayer(window, { enabled: audio, render: render?.sfx });
   const music = createMusicPlayer({ enabled: audio, render, context: sfx.context });
 
-  let prevCam = initialCamera(world, GRID.w, GRID.h);
+  let prevCam = initialCamera(world, r.view.w, r.view.h);
   let cam = prevCam;
+  // Whether the world stepped in the latest tick; otherwise frames show it still (see `FrameTime`).
+  let stepped = false;
   const loop = new FixedLoop(() => {
     const input = keysToActions(keyboard.down) | readPad();
     const pressed = input & ~prevInput;
     prevInput = input;
     if (pressed !== 0) sfx.unlock(); // a gamepad press has no DOM event
 
-    if (screen === 'play') {
+    stepped = screen === 'play';
+    if (stepped) {
       step(world, input);
+      heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, assets.sheets['hero-armour']?.meta);
+      updateEntityAnim(entities, world, entityMeta);
       prevCam = cam;
-      cam = cameraFor(world, cam, GRID.w, GRID.h);
+      cam = cameraFor(world, cam, r.view.w, r.view.h);
+      updateAtmosphere(atmosphere, world, cam.x, cam.y, r.view.w, r.view.h);
     }
     const next = nextScreen(screen, world, pressed);
     if (next !== screen) {
       if (screen === 'gameover' && next === 'play') continueGame(world);
       if (screen === 'ending' && next === 'title') {
         world = newWorld();
-        prevCam = cam = initialCamera(world, GRID.w, GRID.h);
+        heroAnim = INITIAL_HERO_ANIM;
+        resetEntityAnim(entities);
+        resetAtmosphere(atmosphere);
+        prevCam = cam = initialCamera(world, r.view.w, r.view.h);
       }
       // A button still held from the menu is not a new press in the game.
       if (next === 'play') world.hero.prevInput = input;
@@ -106,51 +147,19 @@ function start(r: Renderer): void {
     last = now;
     frameCount++;
     // Draw between the previous and the current tick's camera. The whole part goes to
-    // the pixel layer, the fraction shifts the layer when it is presented.
-    const x = prevCam.x + (cam.x - prevCam.x) * loop.alpha;
-    const y = prevCam.y + (cam.y - prevCam.y) * loop.alpha;
-    const ix = Math.floor(x);
-    const iy = Math.floor(y);
-    r.beginPixels();
-    drawGreybox(r, world, ix, iy);
-    if (screen !== 'title') drawHud(r, world);
-    drawScreen(r, screen, frameCount);
-    r.endPixels();
-    r.present(x - ix, y - iy);
+    // the pixel layer, the fraction shifts the layer when it is presented. While the world
+    // stands still (pause, game over, ending, title) the frame shows its current tick: no
+    // interpolation jitter, and a lightning flash or the armour's flash does not hang on screen.
+    const time = stepped ? { alpha: loop.alpha, still: false } : { alpha: 1, still: true };
+    const x = prevCam.x + (cam.x - prevCam.x) * time.alpha;
+    const y = prevCam.y + (cam.y - prevCam.y) * time.alpha;
+    const { ix, iy, fx, fy } = layerCamera(x, y, r.density);
+    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time });
+    drawUi(scaledView(r), world, screen, frameCount);
+    r.present(fx, fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, time));
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-}
-
-/** Placeholder text screens over the world. Fixed screen positions, no camera. */
-function drawScreen(r: Renderer, screen: Screen, frameCount: number): void {
-  const centred = (text: string, y: number, rgba = WHITE): void =>
-    drawText(r, text, Math.floor((r.grid.w - textWidth(text)) / 2), y, rgba);
-  const mid = Math.floor(r.grid.h / 2);
-  if (screen === 'play') return;
-  r.rect(0, 0, r.grid.w + 1, r.grid.h + 1, DIM);
-  switch (screen) {
-    case 'title':
-      centred('NO GOBLINS PLEASE', mid - 12);
-      centred('PRESS JUMP', mid + 8, 0x8a90a8ff);
-      break;
-    case 'pause':
-      centred('PAUSED', mid - 4);
-      break;
-    case 'gameover': {
-      // The cursor blinks every 30 frames; the text stays put either way.
-      const line = '> TAKE ARMOUR';
-      const x = Math.floor((r.grid.w - textWidth(line + '_')) / 2);
-      drawText(r, line, x, mid - 12, WHITE);
-      if (Math.floor(frameCount / 30) % 2 === 0) drawText(r, '_', x + textWidth(line) + 1, mid - 12, WHITE);
-      centred('JUST ONE MORE TRY', mid + 4);
-      break;
-    }
-    case 'ending':
-      centred('IT WAS ALL AN ILLUSION.', mid - 12);
-      centred('START AGAIN.', mid);
-      break;
-  }
 }
 
 function toggleFullscreen(): void {

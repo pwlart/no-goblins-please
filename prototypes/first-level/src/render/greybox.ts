@@ -5,6 +5,7 @@ import { isOneWayTile, TILE, type Rect } from '../sim/physics';
 import { PICKUP_SIZE } from '../sim/tuning';
 import type { World } from '../sim/world';
 import type { Renderer } from './gl';
+import { scaledView } from './view';
 
 /** Tile size in world pixels. */
 const TILE_PX = toPx(TILE);
@@ -43,16 +44,30 @@ const ONE_WAY_H = 3;
 
 /**
  * Draws the world as flat boxes into the pixel layer, between `beginPixels` and `endPixels`.
- * `camX`, `camY` are whole world pixels: the world pixel at the layer's top left.
+ * `camX`, `camY` are whole layer pixels (world pixels times `r.density`): the layer pixel at the
+ * world's view top left. Everything else is in world pixels and drawn `density` times larger.
  * One-way surfaces include the top tile of each ladder, as in the physics. Tiles come from the
- * world's own copy, so closed arena gates show as solid.
+ * world's own copy, so closed arena gates show as solid. `parts` leaves the hero box and the boxes
+ * of pickups, boss, projectiles and enemies out when the sprite path draws them; `backdrop: false`
+ * leaves the flat backdrop out when a sky is drawn first.
  */
-export function drawGreybox(r: Renderer, world: World, camX: number, camY: number): void {
+export function drawGreybox(
+  layerRenderer: Renderer,
+  world: World,
+  layerCamX: number,
+  layerCamY: number,
+  parts: { hero?: boolean; entities?: boolean; backdrop?: boolean } = {},
+): void {
+  const { hero: withHero = true, entities: withEntities = true, backdrop = true } = parts;
+  const r = scaledView(layerRenderer);
+  // The camera in world pixels, a multiple of 1 / density.
+  const camX = layerCamX / layerRenderer.density;
+  const camY = layerCamY / layerRenderer.density;
   const map = world.map;
   // The layer is one pixel larger than the grid in each direction.
   const layerW = r.grid.w + 1;
   const layerH = r.grid.h + 1;
-  r.rect(0, 0, layerW, layerH, BACKDROP);
+  if (backdrop) r.rect(0, 0, layerW, layerH, BACKDROP);
 
   const tx0 = Math.max(0, Math.floor(camX / TILE_PX));
   const ty0 = Math.max(0, Math.floor(camY / TILE_PX));
@@ -75,6 +90,11 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
       }
       if (isOneWayTile(map, tx, ty)) r.rect(x, y, TILE_PX, ONE_WAY_H, ONE_WAY);
     }
+  }
+
+  if (!withEntities) {
+    if (withHero) drawHeroBox(r, world, camX, camY);
+    return;
   }
 
   for (const p of world.pickups) {
@@ -107,6 +127,10 @@ export function drawGreybox(r: Renderer, world: World, camX: number, camY: numbe
     r.rect(ex - camX, ey + eh - drawH - camY, ew, drawH, e.flash > 0 ? FLASH : enemyColour(e.kind, e.state));
   }
 
+  if (withHero) drawHeroBox(r, world, camX, camY);
+}
+
+function drawHeroBox(r: Renderer, world: World, camX: number, camY: number): void {
   // The body's height already shrinks while crouching.
   const hero = world.hero;
   const b = hero.body;

@@ -5,14 +5,17 @@ const chromiumArgs = process.env.CI
   ? ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader']
   : [];
 
+// Another checkout may use 4173 at the same time: set E2E_PORT to pick a different port.
+const PORT = Number(process.env.E2E_PORT ?? 4173);
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
   reporter: process.env.CI ? [['dot'], ['html', { open: 'never' }]] : 'list',
-  use: { baseURL: 'http://localhost:4173' },
+  use: { baseURL: `http://localhost:${PORT}` },
   webServer: {
-    command: 'npm run build && npm run build:single && npx vite preview --port 4173 --strictPort',
-    url: 'http://localhost:4173',
+    command: `npm run build && npm run build:single && npx vite preview --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
   },
   projects: [

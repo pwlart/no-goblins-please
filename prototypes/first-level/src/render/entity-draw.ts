@@ -1,0 +1,236 @@
+import { animFrame, frameRect } from './sprites';
+import type { Assets } from './assets';
+import {
+  BOSS_LEAD_FRAMES,
+  DEATH_ANIMATION,
+  enemyAnimation,
+  type Corpse,
+  type EntityAnimState,
+} from './entity-anim';
+import {
+  drawFallbackFrame,
+  FALLBACK_SETS,
+  fallbackFrameIndex,
+  PROJECTILE_FALLBACK,
+  type FallbackSet,
+} from './fallback-sprites';
+import type { Renderer } from './gl';
+import { scaledView } from './view';
+import { px, toPx } from '../sim/fixed';
+import type { Enemy } from '../sim/enemies';
+import type { Pickup } from '../sim/damage';
+import type { Projectile } from '../sim/projectiles';
+import { PICKUP_SIZE, SPEAR_STUCK_TICKS } from '../sim/tuning';
+import type { World } from '../sim/world';
+
+/**
+ * Sprites for enemies, the boss, pickups and projectiles. Positions are world pixels; `camX`,
+ * `camY` are whole layer pixels (the world camera times `r.density`). A sheet is drawn in layer
+ * pixels like the hero (an x1-only sheet is enlarged at density 2); the code-drawn fallbacks go
+ * through `scaledView`, so both look the same at either density.
+ */
+
+const PICKUP_HALF = px(PICKUP_SIZE >> 1);
+const PICKUP_BOX = px(PICKUP_SIZE);
+
+/** Top left of a sheet cell in layer pixels when its anchor stands at world pixel (`ax`, `ay`). */
+export function cellOrigin(
+  anchor: [number, number],
+  cell: [number, number],
+  ax: number,
+  ay: number,
+  facing: 1 | -1,
+  density: number,
+  scale: number,
+): { x: number; y: number } {
+  const anchorX = (facing === 1 ? anchor[0] : cell[0] - anchor[0]) * scale;
+  return { x: ax * density - anchorX, y: ay * density - anchor[1] * scale };
+}
+
+/** What an animation draw needs to know. */
+interface Pose {
+  sheet: string;
+  anim: string;
+  /** Ticks since the animation started (may be ahead of it, see `BOSS_LEAD_FRAMES`). */
+  elapsed: number;
+  /** Bottom centre of the figure, world pixels. */
+  ax: number;
+  ay: number;
+  facing: 1 | -1;
+  flash: boolean;
+}
+
+/** Draws a sheet frame, or the code-drawn fallback when the sheet or the animation is missing. */
+function drawPose(r: Renderer, assets: Assets, p: Pose, camX: number, camY: number): void {
+  const sheet = assets.sheets[p.sheet];
+  const meta = sheet?.meta;
+  const def = meta?.animations[p.anim];
+  if (sheet?.tex && meta && def) {
+    const scale = sheet.scale ?? 1;
+    const { x, y } = cellOrigin(meta.anchor, meta.cell, p.ax, p.ay, p.facing, r.density, scale);
+    const { sx, sy } = frameRect(meta, animFrame(def, Math.max(0, p.elapsed)));
+    r.sprite(sheet.tex, sx, sy, meta.cell[0], meta.cell[1], x - camX, y - camY, p.facing === -1, 0xffffffff, p.flash, scale);
+    return;
+  }
+  const set = FALLBACK_SETS[p.sheet];
+  const anim = set?.anims[p.anim];
+  if (!set || !anim) return;
+  const frame = anim.frames[fallbackFrameIndex(anim, p.elapsed)];
+  const w = frame[0].length;
+  const cx = w >> 1;
+  const x0 = p.ax - (p.facing === 1 ? cx : w - cx) - camX / r.density;
+  drawFallbackFrame(scaledView(r), frame, set.palette, p.facing === -1, x0, p.ay - frame.length - camY / r.density, p.flash);
+}
+
+/** Ticks of an animation the key moment ahead: whole frames converted to ticks. */
+function leadTicks(assets: Assets, sheet: string, anim: string): number {
+  const def = assets.sheets[sheet]?.meta?.animations[anim];
+  const fallback = FALLBACK_SETS[sheet]?.anims[anim];
+  const frames = def?.spawnFrame ?? BOSS_LEAD_FRAMES[anim] ?? 0;
+  const fps = def?.fps ?? fallback?.fps ?? 1;
+  return Math.ceil((frames * 60) / fps);
+}
+
+/** Hollows, Bellbats, Censers and Spire Fiends, by their state. A hit flash tints them white. */
+export function drawEnemies(
+  r: Renderer,
+  world: World,
+  assets: Assets,
+  st: EntityAnimState,
+  camX: number,
+  camY: number,
+): void {
+  for (const e of world.enemies) drawEnemy(r, world, assets, st, e, camX, camY);
+}
+
+function drawEnemy(
+  r: Renderer,
+  world: World,
+  assets: Assets,
+  st: EntityAnimState,
+  e: Enemy,
+  camX: number,
+  camY: number,
+): void {
+  const tracked = st.enemies.get(e.id);
+  const anim = enemyAnimation(e.kind, e.state);
+  // An enemy the renderer has not seen yet (drawn before the first update) starts now.
+  const start = tracked !== undefined && tracked.anim === anim ? tracked.start : world.tick;
+  drawPose(
+    r,
+    assets,
+    {
+      sheet: e.kind,
+      anim,
+      elapsed: world.tick - start,
+      ax: toPx(e.body.x + (e.body.w >> 1)),
+      ay: toPx(e.body.y + e.body.h),
+      facing: e.dir,
+      flash: e.flash > 0,
+    },
+    camX,
+    camY,
+  );
+}
+
+/** The death animations of enemies that were killed, at their last position. */
+export function drawCorpses(r: Renderer, world: World, assets: Assets, st: EntityAnimState, camX: number, camY: number): void {
+  for (const c of st.corpses) drawCorpse(r, world, assets, c, camX, camY);
+}
+
+function drawCorpse(r: Renderer, world: World, assets: Assets, c: Corpse, camX: number, camY: number): void {
+  drawPose(
+    r,
+    assets,
+    { sheet: c.kind, anim: DEATH_ANIMATION, elapsed: world.tick - c.start, ax: toPx(c.x), ay: toPx(c.y), facing: c.dir, flash: false },
+    camX,
+    camY,
+  );
+}
+
+/** The Bell Warden: anchor on the bottom centre of its body, turned towards the hero. Nothing once dead. */
+export function drawBoss(r: Renderer, world: World, assets: Assets, st: EntityAnimState, camX: number, camY: number): void {
+  const b = world.boss;
+  if (b === null || st.boss.anim === null) return;
+  const lead = leadTicks(assets, 'warden', st.boss.anim);
+  drawPose(
+    r,
+    assets,
+    {
+      sheet: 'warden',
+      anim: st.boss.anim,
+      elapsed: world.tick - st.boss.start + lead,
+      ax: toPx(b.body.x + (b.body.w >> 1)),
+      ay: toPx(b.body.y + b.body.h),
+      facing: st.boss.facing,
+      flash: b.flash > 0,
+    },
+    camX,
+    camY,
+  );
+}
+
+/** Pickups from the items sheet, bobbing by one pixel; the chicken too. */
+export function drawPickups(r: Renderer, world: World, assets: Assets, camX: number, camY: number): void {
+  for (let i = 0; i < world.pickups.length; i++) {
+    const p = world.pickups[i];
+    if (p.taken) continue;
+    drawPickup(r, world, assets, p, i, camX, camY);
+  }
+}
+
+/** 0 or 1 pixel up, slowly, each pickup out of step with its neighbour. */
+export function pickupBob(tick: number, index: number): number {
+  return ((tick + index * 21) >> 5) & 1;
+}
+
+function drawPickup(r: Renderer, world: World, assets: Assets, p: Pickup, index: number, camX: number, camY: number): void {
+  drawPose(
+    r,
+    assets,
+    {
+      sheet: 'items',
+      anim: p.kind,
+      elapsed: 0,
+      ax: toPx(p.x + PICKUP_HALF),
+      ay: toPx(p.y + PICKUP_BOX) - pickupBob(world.tick, index),
+      facing: 1,
+      flash: false,
+    },
+    camX,
+    camY,
+  );
+}
+
+/** Frames of a projectile are as large as its body; the animation runs on the world tick. */
+export function drawProjectiles(r: Renderer, world: World, camX: number, camY: number): void {
+  const v = scaledView(r);
+  const cx = camX / r.density;
+  const cy = camY / r.density;
+  for (const p of world.projectiles) drawProjectile(v, p, world.tick, cx, cy);
+}
+
+/** The animation of a projectile in its state: a flask on the ground burns, everything else flies. */
+export function projectileAnimation(kind: string, state: string): string {
+  if (kind === 'flask' && state === 'burn') return 'burn';
+  return kind === 'spear' && state === 'stuck' ? 'stuck' : 'fly';
+}
+
+/** Ticks a stuck spear quivers after it hit the wall, shaking by a pixel every 2 ticks. */
+export const QUIVER_TICKS = 8;
+
+/** Vertical shift (0 or 1 px) of a spear `sinceStuck` ticks after it stuck: it quivers, then rests. */
+export function spearQuiver(sinceStuck: number): number {
+  return sinceStuck < QUIVER_TICKS ? (sinceStuck >> 1) & 1 : 0;
+}
+
+function drawProjectile(v: Renderer, p: Projectile, tick: number, camX: number, camY: number): void {
+  const set: FallbackSet | undefined = PROJECTILE_FALLBACK[p.kind];
+  const anim = set?.anims[projectileAnimation(p.kind, p.state)];
+  if (!set || !anim) return;
+  const frame = anim.frames[fallbackFrameIndex(anim, tick)];
+  const x = toPx(p.body.x) + ((toPx(p.body.x + p.body.w) - toPx(p.body.x) - frame[0].length) >> 1);
+  const y = toPx(p.body.y) + ((toPx(p.body.y + p.body.h) - toPx(p.body.y) - frame.length) >> 1);
+  const quiver = p.kind === 'spear' && p.state === 'stuck' ? spearQuiver(SPEAR_STUCK_TICKS - p.timer) : 0;
+  drawFallbackFrame(v, frame, set.palette, p.dir === -1, x - camX, y - camY + quiver);
+}

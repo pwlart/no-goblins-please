@@ -1,3 +1,4 @@
+import type { Screen } from '../app/flow';
 import { bossFightRunning } from '../sim/boss';
 import { DEATH_LINES } from '../sim/lines';
 import { BOSS_HP } from '../sim/tuning';
@@ -91,4 +92,48 @@ export function drawDeathLine(r: Renderer, w: World): void {
   for (let i = 0; i < lines.length; i++) {
     drawText(r, lines[i], (r.grid.w - textWidth(lines[i])) >> 1, top + i * LINE_HEIGHT, TEXT);
   }
+}
+
+const DIM = 0x000000b0;
+
+/**
+ * Placeholder text screens over the world. Fixed screen positions, no camera. `frameCount` drives
+ * the blinking cursor. Nothing is drawn while playing.
+ */
+export function drawScreen(r: Renderer, screen: Screen, frameCount: number): void {
+  const centred = (text: string, y: number, rgba = TEXT): void =>
+    drawText(r, text, Math.floor((r.grid.w - textWidth(text)) / 2), y, rgba);
+  const mid = Math.floor(r.grid.h / 2);
+  if (screen === 'play') return;
+  r.rect(0, 0, r.grid.w + 1, r.grid.h + 1, DIM);
+  switch (screen) {
+    case 'title':
+      centred('NO GOBLINS PLEASE', mid - 12);
+      centred('PRESS JUMP', mid + 8, 0x8a90a8ff);
+      break;
+    case 'pause':
+      centred('PAUSED', mid - 4);
+      break;
+    case 'gameover': {
+      // The cursor blinks every 30 frames; the text stays put either way.
+      const line = '> TAKE ARMOUR';
+      const x = Math.floor((r.grid.w - textWidth(line + '_')) / 2);
+      drawText(r, line, x, mid - 12, TEXT);
+      if (Math.floor(frameCount / 30) % 2 === 0) drawText(r, '_', x + textWidth(line) + 1, mid - 12, TEXT);
+      centred('JUST ONE MORE TRY', mid + 4);
+      break;
+    }
+    case 'ending':
+      centred('IT WAS ALL AN ILLUSION.', mid - 12);
+      centred('START AGAIN.', mid);
+      break;
+  }
+}
+
+/** The whole UI layer for a frame: HUD (not on the title screen) and the screen texts. */
+export function drawUi(r: Renderer, w: World, screen: Screen, frameCount: number): void {
+  r.beginUi();
+  if (screen !== 'title') drawHud(r, w);
+  drawScreen(r, screen, frameCount);
+  r.endUi();
 }

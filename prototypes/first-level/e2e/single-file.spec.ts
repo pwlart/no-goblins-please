@@ -22,6 +22,10 @@ test('the single-file build runs from file:// without console errors', async ({ 
     return window.lab!.hash();
   });
 
+  // The PNGs are inlined: the sheets are loaded and uploaded without any request.
+  const sheets = await page.evaluate(() => window.lab!.sheets());
+  expect(sheets).toEqual(expect.arrayContaining(['hero-armour', 'hollow', 'items', 'bg/monastery-far']));
+
   expect(typeof hash).toBe('number');
   expect(Number.isFinite(hash)).toBe(true);
   expect(errors).toEqual([]);
