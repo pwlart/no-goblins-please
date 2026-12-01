@@ -38,6 +38,7 @@ import { SOFT_FS, SOFT_VS } from './shaders/stage.glsl';
 /** What a pass knows about the frame it draws into. Device pixels, y down from the canvas top. */
 export interface ScreenFrame {
   gl: WebGL2RenderingContext;
+  /** The drawing buffer's size, device pixels: the canvas backing size unless the browser keeps it smaller. */
   canvasW: number;
   canvasH: number;
   /** The view on the canvas; the scissor is set to it. */

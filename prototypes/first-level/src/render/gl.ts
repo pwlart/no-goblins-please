@@ -40,7 +40,10 @@ export interface Renderer {
   density: 1 | 2;
   /** The part of the world the grid shows, in world pixels: always 320 x 180. */
   view: { w: number; h: number };
-  /** Sets the canvas backing size to `round(css * dpr)` and recomputes the layout. */
+  /**
+   * Sets the canvas backing size to `round(css * dpr)` and recomputes the layout from the drawing
+   * buffer (the browser may keep it smaller than the canvas).
+   */
   resize(cssW: number, cssH: number, dpr: number): void;
   /** Starts drawing into the background layer (sky, parallax) and clears it to opaque black. */
   beginBackground(): void;
@@ -177,7 +180,10 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
     return out;
   };
   const presentPass = new PresentPass(gl);
-  let layout: Layout = computeLayout(canvas.width, canvas.height, grid.w, grid.h);
+  // Everything is sized from the drawing buffer, which the browser may make smaller than the canvas.
+  let layoutW = gl.drawingBufferWidth;
+  let layoutH = gl.drawingBufferHeight;
+  let layout: Layout = computeLayout(layoutW, layoutH, grid.w, grid.h);
 
   return {
     gl,
@@ -191,7 +197,9 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
       // Assigning the size clears the canvas, so only do it on a change.
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
-      layout = computeLayout(w, h, grid.w, grid.h);
+      layoutW = gl.drawingBufferWidth;
+      layoutH = gl.drawingBufferHeight;
+      layout = computeLayout(layoutW, layoutH, grid.w, grid.h);
     },
 
     beginBackground() {
@@ -249,14 +257,21 @@ export function createRenderer(canvas: HTMLCanvasElement, grid: { w: number; h: 
     endUi: end,
 
     present(fracX, fracY, stage = {}) {
-      const sceneW = Math.max(1, canvas.width);
-      const sceneH = Math.max(1, canvas.height);
+      const bufferW = gl.drawingBufferWidth;
+      const bufferH = gl.drawingBufferHeight;
+      if (bufferW !== layoutW || bufferH !== layoutH) {
+        layoutW = bufferW;
+        layoutH = bufferH;
+        layout = computeLayout(layoutW, layoutH, grid.w, grid.h);
+      }
+      const sceneW = Math.max(1, bufferW);
+      const sceneH = Math.max(1, bufferH);
       if (!scene || scene.w !== sceneW || scene.h !== sceneH) {
         if (scene) deletePixelLayer(gl, scene);
         scene = createPixelLayer(gl, sceneW, sceneH);
       }
       const layers = { background, playfield, ui: uiDrawn ? uiLayer : null, scene };
-      presentPass.draw(layers, layout, canvas.width, canvas.height, fracX, fracY, density, stage);
+      presentPass.draw(layers, layout, bufferW, bufferH, fracX, fracY, density, stage);
       frameDone = true;
     },
 
@@ -692,12 +707,15 @@ class PresentPass {
         scene: scene.tex,
       };
       this.drawLayer(layers.background, toClip(left, top, layers.background, l.scale, canvasW, canvasH));
+      // As the pass contract promises: no vertex array bound on entry.
+      gl.bindVertexArray(null);
       this.runPasses(stage.behind, frame);
       // The playfield is premultiplied: it lies over the background and the fog where it has art.
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.drawLayer(layers.playfield, toClip(left, top, layers.playfield, l.scale, canvasW, canvasH));
       gl.disable(gl.BLEND);
+      gl.bindVertexArray(null);
       this.runPasses(stage.front, frame);
     }
 
