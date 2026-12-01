@@ -1,16 +1,27 @@
 /**
  * Plays the sound effects through Web Audio.
  *
- * Rendering starts when the player is created (the title screen): a slice of recipes per animation
- * frame, because all of them take far longer than a frame (about 0.3 s in Node and 0.6 to 0.9 s in
- * browsers). They render at 48 kHz like the exported WAV files and MAM's reference renders; Web
- * Audio resamples when the device runs at another rate. A sound wanted before its turn renders at
- * once. The audio context is created on the first user gesture (browsers keep audio locked until
- * then); the MAM renders are fetched and decoded at that moment. Disabled (`?mute`, lab mode, no Web
- * Audio), every call is a no-op. Nothing here throws into the game loop.
+ * Rendering starts when the player is created (the title screen). Given a `render` function (the
+ * render worker), the recipes render there; without one, a slice of recipes per animation frame on
+ * the main thread, because all of them take far longer than a frame (about 0.3 s in Node and 0.6 to
+ * 0.9 s in browsers). They render at 48 kHz like the exported WAV files and MAM's reference renders;
+ * Web Audio resamples when the device runs at another rate. A sound wanted before it has arrived
+ * renders at once on the main thread. The audio context is created on the first user gesture
+ * (browsers keep audio locked until then); the MAM renders are fetched and decoded at that moment.
+ * Disabled (`?mute`, lab mode, no Web Audio), every call is a no-op. Nothing here throws into the
+ * game loop.
  */
 import type { Screen } from '../app/flow';
-import { DEFAULT_DURATION_MS, MAM_URLS, RECIPES, isPlaceholder, renderSfx, resolveSound, type SfxSamples } from './sfx';
+import {
+  DEFAULT_DURATION_MS,
+  MAM_URLS,
+  RECIPES,
+  SFX_SAMPLE_RATE as SAMPLE_RATE,
+  isPlaceholder,
+  renderSfx,
+  resolveSound,
+  type SfxSamples,
+} from './sfx';
 import { createCueTracker, type CueView } from './table';
 
 const MAX_VOICES = 3;
@@ -21,8 +32,6 @@ const PITCH_SPREAD = 0.03;
 const STEAL_FADE = 0.01;
 /** Rendering time per animation frame; a slice always renders at least one recipe. */
 const RENDER_SLICE_MS = 4;
-/** Render rate of the recipes. */
-const SAMPLE_RATE = 48000;
 
 export interface SfxPlayer {
   /** Creates the audio context and loads the MAM renders, or resumes a suspended context. Call on a user gesture. */
@@ -33,6 +42,8 @@ export interface SfxPlayer {
   play(id: string, rate?: number): void;
   /** True unless a MAM render replaces the sound. */
   isPlaceholder(id: string): boolean;
+  /** The audio context once it exists, for the music. */
+  context(): AudioContext | null;
 }
 
 /** Playback rate in [0.97, 1.03] from a hash of (tick, index), so a tick always sounds the same. */
@@ -79,14 +90,18 @@ const SILENT: SfxPlayer = {
   tick() {},
   play() {},
   isPlaceholder: (id) => isPlaceholder(id),
+  context: () => null,
 };
 
 /**
  * With `enabled` false or without Web Audio the player is silent. Otherwise it starts rendering the
- * recipes at once, and key, pointer and touch events on `target` unlock it; a gamepad press has no
- * such event, so the game calls `unlock` for it.
+ * recipes at once (through `render` when given), and key, pointer and touch events on `target`
+ * unlock it; a gamepad press has no such event, so the game calls `unlock` for it.
  */
-export function createSfxPlayer(target: Window, opts: { enabled: boolean }): SfxPlayer {
+export function createSfxPlayer(
+  target: Window,
+  opts: { enabled: boolean; render?: (id: string) => Promise<SfxSamples> },
+): SfxPlayer {
   if (!opts.enabled || typeof AudioContext !== 'function') return SILENT;
 
   let ctx: AudioContext | null = null;
@@ -218,8 +233,24 @@ export function createSfxPlayer(target: Window, opts: { enabled: boolean }): Sfx
   };
 
   for (const type of ['keydown', 'pointerdown', 'touchend']) target.addEventListener(type, unlock, { capture: true });
-  const created = performance.now();
-  requestAnimationFrame(() => renderInSlices(created));
+  if (opts.render !== undefined) {
+    // Each recipe arrives from the worker, unless it was wanted earlier and rendered here.
+    for (const id of [...pending]) {
+      opts.render(id).then(
+        (s) => {
+          const i = pending.indexOf(id);
+          if (i < 0) return;
+          pending.splice(i, 1);
+          samples.set(id, s);
+          rendered++;
+        },
+        () => {}, // stays pending and renders here when wanted
+      );
+    }
+  } else {
+    const created = performance.now();
+    requestAnimationFrame(() => renderInSlices(created));
+  }
 
   return {
     unlock,
@@ -229,5 +260,6 @@ export function createSfxPlayer(target: Window, opts: { enabled: boolean }): Sfx
     },
     play,
     isPlaceholder: (id) => isPlaceholder(id),
+    context: () => ctx,
   };
 }

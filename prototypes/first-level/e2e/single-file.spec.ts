@@ -26,3 +26,26 @@ test('the single-file build runs from file:// without console errors', async ({ 
   expect(Number.isFinite(hash)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('the single-file build renders the music in its inline worker', async ({ page }) => {
+  expect(existsSync(SINGLE_FILE), 'run npm run build:single first').toBe(true);
+
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(String(e)));
+
+  await page.goto(pathToFileURL(SINGLE_FILE).href);
+  test.skip(!(await page.evaluate(() => typeof AudioContext === 'function')), 'this browser has no Web Audio');
+  // The title track renders first, after the sound effects.
+  await page.waitForFunction(() => performance.getEntriesByName('render track title').length > 0, null, {
+    timeout: 30_000,
+  });
+  const where = await page.evaluate(
+    () => (performance.getEntriesByName('render track title')[0] as PerformanceMeasure).detail.where,
+  );
+
+  expect(where).toBe('worker');
+  expect(errors).toEqual([]);
+});

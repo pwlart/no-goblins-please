@@ -1,4 +1,6 @@
+import { createMusicPlayer } from './audio/music-player';
 import { createSfxPlayer } from './audio/player';
+import { createRenderService } from './audio/render-service';
 import { cameraFor, initialCamera } from './app/camera';
 import { readPad } from './app/gamepad';
 import { nextScreen, type Screen } from './app/flow';
@@ -58,7 +60,10 @@ function start(r: Renderer): void {
     if (code === 'KeyF') toggleFullscreen();
   });
   // Keys and pointers unlock audio through the player's own listeners; lab mode never gets here.
-  const sfx = createSfxPlayer(window, { enabled: !params.has('mute') });
+  const audio = !params.has('mute') && typeof AudioContext === 'function';
+  const render = audio ? createRenderService() : null;
+  const sfx = createSfxPlayer(window, { enabled: audio, render: render?.sfx });
+  const music = createMusicPlayer({ enabled: audio, render: render?.track, context: sfx.context });
 
   let prevCam = initialCamera(world, GRID.w, GRID.h);
   let cam = prevCam;
@@ -85,6 +90,7 @@ function start(r: Renderer): void {
       screen = next;
     }
     sfx.tick(world, screen);
+    music.tick(world, screen);
   });
 
   // The canvas fills the window.

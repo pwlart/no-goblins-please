@@ -24,6 +24,8 @@ export interface SfxSamples {
   right: Float32Array<ArrayBuffer>;
 }
 
+/** Render rate of the recipes, like the exported WAV files and MAM's reference renders. */
+export const SFX_SAMPLE_RATE = 48000;
 /** Render length for a recipe without `durationMs`; the silent tail is trimmed afterwards. */
 export const DEFAULT_DURATION_MS = 600;
 /** Fade at the end of the render window, so a sound cut short there does not click. */
