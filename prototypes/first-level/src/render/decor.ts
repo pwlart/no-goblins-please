@@ -1,6 +1,7 @@
 import type { Assets } from './assets';
 import { cellOrigin } from './entity-draw';
 import type { Renderer, Tex } from './gl';
+import { LIGHT_SOURCES, type LightSource } from './light';
 import { Atlas, Cell, hashInts } from './paint';
 import { frameRect } from './sprites';
 import { columnZones, drawCell, overlayCell, tileHash, tileTexture } from './tiles';
@@ -15,16 +16,6 @@ import { T, type Level } from '../sim/level';
  */
 
 export type DecorKind = 'torch' | 'candle' | 'grave' | 'chain' | 'grass' | 'crack' | 'puddle';
-
-/** The light a prop gives, at full strength (the light pass applies the flicker). World px. */
-export interface DecorLight {
-  radius: number;
-  /** 0xRRGGBB. */
-  color: number;
-  intensity: number;
-  /** How much it flickers, 0 (steady) to 1 (down to dark). */
-  flicker: number;
-}
 
 export interface Decor {
   kind: DecorKind;
@@ -43,14 +34,9 @@ export interface Decor {
   variant: number;
   /** Mirrored: a torch whose wall is on its right. */
   flip: boolean;
-  light?: DecorLight;
+  /** The light a torch or candle gives at full strength: its kind's in the light pass's `LIGHT_SOURCES`. */
+  light?: LightSource;
 }
-
-/** The lights of torches and candles (the same as the light pass's own table). */
-export const DECOR_LIGHTS = {
-  torch: { radius: 96, color: 0xff9a48, intensity: 1.6, flicker: 0.25 },
-  candle: { radius: 48, color: 0xffc27a, intensity: 1, flicker: 0.18 },
-} as const satisfies Record<string, DecorLight>;
 
 const TILE = 16;
 /** Pixel column of a torch's flame in its cell, unmirrored, and the row its flame stands on (x1 px). */
@@ -106,13 +92,13 @@ export function decorFor(level: Level): Decor[] {
           y: ty * TILE + TORCH_FLAME.base - TORCH_FLAME_RISE,
           variant: post,
           flip,
-          light: { ...DECOR_LIGHTS.torch },
+          light: { ...LIGHT_SOURCES.torch },
         });
         break;
       }
       case 'u': {
         const [col, row] = WICKS_X1[0];
-        out.push({ kind: 'candle', x: tx * TILE + col + 0.5, y: ty * TILE + row - 1, variant: 0, flip: false, light: { ...DECOR_LIGHTS.candle } });
+        out.push({ kind: 'candle', x: tx * TILE + col + 0.5, y: ty * TILE + row - 1, variant: 0, flip: false, light: { ...LIGHT_SOURCES.candle } });
         break;
       }
       case 'g':

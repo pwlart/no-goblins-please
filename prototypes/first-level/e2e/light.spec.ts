@@ -79,6 +79,25 @@ test('the pillar casts a shadow in High and Standard, and Low has no shadow diff
   expect(errors).toEqual([]);
 });
 
+test("level1's own torches light it: the wall beside the first torch is warm and bright, and dark without them", async ({ page }) => {
+  // The first torch hangs on the left wall (tile column 0) with its flame at world (26.5, 173). The
+  // camera at (0, 100) puts it at layer y 73; the wall pixel 18 px left of it.
+  const errors = await openLab(page, '&level=level1');
+  const [lit, unlit] = await page.evaluate(() => {
+    const lab = window.lab!;
+    const wall: [number, number][] = [[8, 73]];
+    lab.renderAt(0, 100, 'all');
+    const before = lab.canvasAt(wall)[0];
+    lab.setDecor([]);
+    lab.renderAt(0, 100, 'all');
+    return [before, lab.canvasAt(wall)[0]];
+  });
+  expect(sum(lit)).toBeGreaterThan(sum(unlit) + 60);
+  // Warm: red gains more than blue.
+  expect(lit[0] - unlit[0]).toBeGreaterThan(lit[2] - unlit[2]);
+  expect(errors).toEqual([]);
+});
+
 test('Low with a burning fire flask in view logs no WebGL warnings', async ({ page }) => {
   const warnings = await webglWarnings(page);
   const errors = await openLab(page, `${LEVEL}&quality=low`);

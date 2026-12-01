@@ -14,11 +14,10 @@ import { heroAnimation, INITIAL_HERO_ANIM } from './render/hero-anim';
 import { createEntityAnim, resetEntityAnim, updateEntityAnim } from './render/entity-anim';
 import { createAtmosphere, createAtmosphereFx, resetAtmosphere, updateAtmosphere } from './render/atmosphere';
 import { zoneInView } from './render/parallax';
-import type { LightDecor } from './render/light';
 import { AutoQuality, qualityParam } from './render/quality';
 import { captureDrawState, lerpDrawState } from './render/snapshot';
 import { drawWorld } from './render/world-draw';
-import { uploadDecorSheet } from './render/decor';
+import { levelDecor, uploadDecorSheet } from './render/decor';
 import { uploadTilesets } from './render/tiles';
 import { drawUi } from './render/hud';
 import { layerCamera, scaledView } from './render/view';
@@ -93,8 +92,6 @@ function start(r: Renderer, assets: Assets): void {
   const entities = createEntityAnim();
   const atmosphere = createAtmosphere(FX_OPTIONS);
   const atmosphereFx = createAtmosphereFx(r, assets);
-  // The torches and candles that light the level: Task 25 places them from its `i` and `u`.
-  const decor: LightDecor[] = [];
   // Without `?quality=`: High, stepping down while the first frames are too slow.
   const auto = QUALITY === null ? new AutoQuality(FX_OPTIONS.quality) : null;
   const greybox = params.has('greybox');
@@ -178,7 +175,8 @@ function start(r: Renderer, assets: Assets): void {
     const { ix, iy, fx, fy } = layerCamera(draw.cam.x, draw.cam.y, r.density);
     drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time, draw });
     drawUi(scaledView(r), world, screen, frameCount);
-    r.present(fx, fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, time, decor));
+    // The light follows the same drawn state as the sprites; the level's torches and candles light it.
+    r.present(fx, fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, { time, draw, decor: levelDecor(world.level) }));
     // Each new zone, and the boss arena once it locks, is measured again: the title screen is light.
     auto?.enter(world.boss?.locked ? 'arena lock' : zoneInView(world.level, draw.cam.x, r.view.w));
     if (auto?.measuring) {

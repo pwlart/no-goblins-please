@@ -1,6 +1,6 @@
 import { cameraFor, initialCamera, type Camera } from './camera';
 import type { Assets } from '../render/assets';
-import { atmosphereLightning, createAtmosphere, createAtmosphereFx, LIVE_TICK, updateAtmosphere, type Atmosphere } from '../render/atmosphere';
+import { atmosphereLightning, createAtmosphere, createAtmosphereFx, updateAtmosphere, type Atmosphere } from '../render/atmosphere';
 import type { Renderer } from '../render/gl';
 import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/hero-anim';
 import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../render/entity-anim';
@@ -8,6 +8,7 @@ import { captureDrawState } from '../render/snapshot';
 import { drawWorld } from '../render/world-draw';
 import { drawUi } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
+import { levelDecor } from '../render/decor';
 import { computeLayout } from '../render/layout';
 import { drawParallax } from '../render/parallax';
 import type { LightDecor } from '../render/light';
@@ -48,8 +49,8 @@ export interface Lab {
   /** Changes the render quality from the next tick and frame on, as the automatic step-down will. */
   setQuality(quality: Quality): void;
   /**
-   * Sets the decoration that gives light (`torch`, `candle`; world px), as Task 25 will place it from
-   * the level. Loading a level or a replay clears it.
+   * Replaces the decoration that gives light (`torch`, `candle`; world px) with `decor`. Loading a level
+   * or a replay gives it back the level's own torches and candles (`levelDecor`).
    */
   setDecor(decor: LightDecor[]): void;
   /**
@@ -107,7 +108,8 @@ export function createLab(cfg: LabConfig): Lab {
   let quality = cfg.quality;
   let atmosphere: Atmosphere = createAtmosphere({ quality, rain: cfg.rain });
   const fx = createAtmosphereFx(r, cfg.assets);
-  let decor: LightDecor[] = [];
+  /** The torches and candles that light the scene: the level's own, unless `setDecor` replaced them. */
+  let decor: readonly LightDecor[] = [];
   /** One simulation tick, then the camera and the render-side state, as in the game loop. */
   const advance = (input: number): void => {
     step(world, input);
@@ -122,7 +124,7 @@ export function createLab(cfg: LabConfig): Lab {
     const draw = captureDrawState(world, cam);
     drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere, draw });
     if (ui) drawUi(scaledView(r), world, 'play', 0);
-    r.present(fracX, fracY, cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy, LIVE_TICK, decor));
+    r.present(fracX, fracY, cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy, { draw, decor }));
   };
 
   const adopt = (w: World): void => {
@@ -133,7 +135,9 @@ export function createLab(cfg: LabConfig): Lab {
     cam = initialCamera(w, r.view.w, r.view.h);
   };
   const fresh = (): World => createWorld(parseLevel(cfg.levelText(levelName)), cfg.seed, cfg.options);
-  adopt(fresh());
+  const first = fresh();
+  adopt(first);
+  decor = levelDecor(first.level);
 
   return {
     step(n, input = 0) {
@@ -151,16 +155,16 @@ export function createLab(cfg: LabConfig): Lab {
       cfg.levelText(name);
       levelName = name;
       replay = null;
-      decor = [];
       adopt(fresh());
+      decor = levelDecor(world.level);
     },
     loadReplay(json) {
       const loaded = JSON.parse(json) as Replay;
       levelName = loaded.level;
       replay = loaded;
-      decor = [];
       // No inputs: the run only builds the starting world, including the replay's start override.
       adopt(runReplay(cfg.levelText(levelName), { ...loaded, inputs: [] }).world);
+      decor = levelDecor(world.level);
     },
     playReplay(ticks = Infinity) {
       if (!replay) throw new Error('No replay loaded');

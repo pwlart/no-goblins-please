@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { levelDecor } from '../../src/render/decor';
 import {
   ambientLight,
   collectLights,
@@ -12,7 +14,7 @@ import {
   type LightDecor,
   type RecentEvent,
 } from '../../src/render/light';
-import { createMotion, placeBetweenTicks, SNAP_DISTANCE, trackMotion, type PlaceProjectile } from '../../src/render/motion';
+import { captureDrawState, entityShift, lerpDrawState, SNAP_DISTANCE, type DrawState } from '../../src/render/snapshot';
 import { AUTO_FRAMES, AutoQuality, FRAME_BUDGET_MS, percentile95, qualityParam } from '../../src/render/quality';
 import { SUB } from '../../src/sim/fixed';
 import { parseLevel } from '../../src/sim/level';
@@ -31,6 +33,9 @@ const LEVEL = parseLevel(
     '#'.repeat(40),
   ].join('\n'),
 );
+
+/** The camera, which the lights do not read. */
+const CAM = { x: 0, y: 0 };
 
 function world(): World {
   return createWorld(LEVEL, 1, { jumpMode: 'fixed' });
@@ -188,70 +193,107 @@ describe('collectLights', () => {
 });
 
 describe('moving lights', () => {
-  /** A world with nothing but `projectiles`, tracked at tick 10, moved by `move`, tracked at tick 11. */
-  function tracked(projectiles: Projectile[], move: () => void): { w: World; motion: ReturnType<typeof createMotion> } {
+  /**
+   * A world with nothing but `projectiles`: the drawn state after tick 10, `move`, the drawn state after
+   * tick 11, as the game loop takes them.
+   */
+  function stepped(projectiles: Projectile[], move: (w: World) => void): { w: World; prev: DrawState; cur: DrawState } {
     const w = world();
     w.boss = null;
     w.enemies = [];
     w.projectiles = projectiles;
-    const motion = createMotion();
     w.tick = 10;
-    trackMotion(motion, w);
-    move();
+    const prev = captureDrawState(w, CAM);
+    move(w);
     w.tick = 11;
-    trackMotion(motion, w);
-    return { w, motion };
+    return { w, prev, cur: captureDrawState(w, CAM) };
   }
 
   it('follow a flying flask and an ember between the previous and the current tick', () => {
     const flask = projectile('flask', 'fly', 100, 60, 6, 6);
     const ember = projectile('ember', 'fly', 300, 80, 6, 6);
-    const { w, motion } = tracked([flask, ember], () => {
+    const { w, prev, cur } = stepped([flask, ember], () => {
       flask.body.x += 4 * SUB;
       flask.body.y -= 2 * SUB;
       ember.body.y += 6 * SUB;
     });
-    const lights = (alpha: number): Light[] => collectLights(w, w.level, [], [], 11, placeBetweenTicks(motion, 11, alpha));
+    const lights = (alpha: number): Light[] => collectLights(w, w.level, [], [], 11, lerpDrawState(prev, cur, alpha));
     // Centres: the flask from (103, 63) to (107, 61), the ember from (303, 83) to (303, 89).
     expect(lightAt(lights(0), 103, 63)).toBeDefined();
     expect(lightAt(lights(0), 303, 83)).toBeDefined();
     expect(lightAt(lights(0.5), 105, 62)).toBeDefined();
     expect(lightAt(lights(0.5), 303, 86)).toBeDefined();
     expect(lightAt(lights(1), 107, 61)).toBeDefined();
-    // Without a placement: the current tick.
+    // Without a drawn state: the current tick.
     expect(lightAt(collectLights(w, w.level, [], [], 11), 107, 61)).toBeDefined();
   });
 
-  it('start where they are: a new body, a stale track, a jump', () => {
+  it('sit where their sprites are drawn: the same position the sprites shift to', () => {
     const flask = projectile('flask', 'fly', 100, 60, 6, 6);
-    const { motion } = tracked([flask], () => {
-      flask.body.x += (SNAP_DISTANCE + 8) * SUB;
+    const { w, prev, cur } = stepped([flask], () => {
+      flask.body.x += 5 * SUB;
     });
-    const now = { x: 100 + SNAP_DISTANCE + 8, y: 60 };
-    expect(placeBetweenTicks(motion, 11, 0.5)(flask)).toEqual(now);
-    // A body the tracker has not seen (a flask that just ignited gets a new one).
+    const draw = lerpDrawState(prev, cur, 0.5);
+    const light = collectLights(w, w.level, [], [], 11, draw)[0];
+    const shift = entityShift(draw, flask.id, flask.body.x, flask.body.y);
+    // The sprite snaps to whole pixels; the light stays smooth, less than a pixel from it.
+    expect(Math.abs(light.x - (flask.body.x / SUB + shift.dx + 3))).toBeLessThan(1);
+    expect(light.y).toBe(flask.body.y / SUB + shift.dy + 3);
+  });
+
+  it('start where they are: a new projectile, one the drawn state lacks, a jump', () => {
+    const flask = projectile('flask', 'fly', 100, 60, 6, 6);
     const fire = projectile('flask', 'burn', 200, 150, 24, 10, FLASK_BURN);
-    expect(placeBetweenTicks(motion, 11, 0.5)(fire)).toEqual({ x: 200, y: 150 });
-    // A track from an older tick.
-    expect(placeBetweenTicks(motion, 12, 0.5)(flask)).toEqual(now);
+    const { w, prev, cur } = stepped([flask], (now) => {
+      flask.body.x += (SNAP_DISTANCE + 8) * SUB;
+      // A projectile thrown in this tick: the previous state has no such id.
+      now.projectiles.push(fire);
+    });
+    const draw = lerpDrawState(prev, cur, 0.5);
+    const lights = collectLights(w, w.level, [], [], 11, draw);
+    // The flask jumped further than SNAP_DISTANCE: at its current centre.
+    expect(lightAt(lights, 100 + SNAP_DISTANCE + 8 + 3, 63)).toBeDefined();
+    // The new fire where it is, above the middle of its flames.
+    expect(lightAt(lights, 212, 152)).toBeDefined();
+    // A projectile the drawn state does not know (taken before it existed): its current position.
+    const ember = projectile('ember', 'fly', 300, 80, 6, 6);
+    w.projectiles.push(ember);
+    expect(lightAt(collectLights(w, w.level, [], [], 11, draw), 303, 83)).toBeDefined();
   });
 
   it('let the sparks start at the spear as it is drawn sliding into the wall', () => {
     // The spear flies 8 px and sticks with its tip at (400, 120) in the tick of the event.
     const spear = projectile('spear', 'fly', 376, 120, 16, 3);
-    const { w, motion } = tracked([spear], () => {
+    const { w, prev, cur } = stepped([spear], () => {
       spear.body.x += 8 * SUB;
       spear.state = 'stuck';
     });
     const stick: RecentEvent = { type: 'spearStick', x: 400 * SUB, y: 120 * SUB, data: 0, tick: 11 };
-    const spark = (place: PlaceProjectile, tick: number): Light | undefined =>
-      collectLights(w, w.level, [], [stick], tick, place).find((l) => l.color === LIGHT_SOURCES.spark.color);
-    expect(spark(placeBetweenTicks(motion, 11, 0.5), 11)).toMatchObject({ x: 396, y: 121 });
-    expect(spark(placeBetweenTicks(motion, 11, 1), 11)).toMatchObject({ x: 400, y: 121 });
+    const spark = (draw: DrawState, tick: number): Light | undefined =>
+      collectLights(w, w.level, [], [stick], tick, draw).find((l) => l.color === LIGHT_SOURCES.spark.color);
+    expect(spark(lerpDrawState(prev, cur, 0.5), 11)).toMatchObject({ x: 396, y: 121 });
+    expect(spark(lerpDrawState(prev, cur, 1), 11)).toMatchObject({ x: 400, y: 121 });
     // A tick later the spear rests: the sparks stay at its tip.
     w.tick = 12;
-    trackMotion(motion, w);
-    expect(spark(placeBetweenTicks(motion, 12, 0.5), 12)).toMatchObject({ x: 400, y: 121 });
+    expect(spark(lerpDrawState(cur, captureDrawState(w, CAM), 0.5), 12)).toMatchObject({ x: 400, y: 121 });
+  });
+});
+
+describe("the level's decoration", () => {
+  it("lights every torch and candle of level1 at its flame with the one table's values", () => {
+    const level = parseLevel(readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8'));
+    const w = createWorld(level, 1, { jumpMode: 'fixed' });
+    const decor = levelDecor(level);
+    const lights = collectLights(w, level, decor, [], 0);
+    const torches = decor.filter((d) => d.kind === 'torch');
+    const candles = decor.filter((d) => d.kind === 'candle');
+    expect(torches.length).toBeGreaterThan(10);
+    expect(candles.length).toBeGreaterThan(3);
+    for (const d of torches) expectSource(lightAt(lights, d.x, d.y), 'torch');
+    for (const d of candles) expectSource(lightAt(lights, d.x, d.y), 'candle');
+    // The level's other lights at tick 0 are its enemies' and the boss's, none from the other props.
+    const fromDecor = lights.filter((l) => decor.some((d) => d.x === l.x && d.y === l.y));
+    expect(fromDecor).toHaveLength(torches.length + candles.length);
   });
 });
 

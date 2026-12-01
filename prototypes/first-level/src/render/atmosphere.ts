@@ -2,7 +2,6 @@ import type { Assets } from './assets';
 import { floorLine, fogTint, FogPass, mistAmount, MoonbeamPass, type FogParams } from './fog';
 import type { Renderer } from './gl';
 import { ambientLight, collectLights, LightBuffer, RECENT_TICKS, stuckSpearAt, type LightDecor, type LightFrameParams, type RecentEvent } from './light';
-import { createMotion, placeBetweenTicks, trackMotion, type Motion } from './motion';
 import { isStormZone, zoneBlend, zoneInView } from './parallax';
 import {
   armourBurst,
@@ -22,6 +21,7 @@ import {
 } from './particles';
 import type { Quality } from './quality';
 import { SoftQuads, worldView, type ScreenFrame, type ScreenPass, type ScreenStage } from './screen';
+import type { DrawState } from './snapshot';
 import {
   createLightning,
   drawRain,
@@ -74,8 +74,6 @@ export interface Atmosphere {
   armourTick: number | null;
   /** The events of the last `RECENT_TICKS` ticks: light that outlives its tick (sparks). */
   recent: RecentEvent[];
-  /** Where the projectiles were after the previous and the current tick: moving lights are drawn between. */
-  motion: Motion;
   /** Tick of the last update; a smaller world tick means the world was replaced. */
   tick: number;
 }
@@ -89,7 +87,6 @@ export function createAtmosphere(opts: AtmosphereOptions): Atmosphere {
     enemies: [],
     armourTick: null,
     recent: [],
-    motion: createMotion(),
     tick: 0,
   };
 }
@@ -101,7 +98,6 @@ export function resetAtmosphere(a: Atmosphere): void {
   a.enemies = [];
   a.armourTick = null;
   a.recent = [];
-  a.motion = createMotion();
   a.tick = 0;
 }
 
@@ -173,7 +169,6 @@ export function updateAtmosphere(a: Atmosphere, world: World, camX: number, camY
 
   a.recent = a.recent.filter((ev) => world.tick - ev.tick < RECENT_TICKS);
   for (const ev of world.events) a.recent.push({ ...ev, tick: world.tick });
-  trackMotion(a.motion, world);
 
   a.enemies = world.enemies.map((e) => ({ id: e.id, kind: e.kind, x: e.body.x + (e.body.w >> 1), y: e.body.y + (e.body.h >> 1) }));
 }
@@ -254,14 +249,26 @@ const FLASH_ALPHA = 0.5;
 const FLASH_RGB = 0xdce6ff;
 const NO_DECOR: readonly LightDecor[] = [];
 
+export interface StageOptions {
+  /** The moment the frame shows (default: the current tick, live). */
+  time?: FrameTime;
+  /**
+   * Where every body with an id is drawn between two ticks (see `lerpDrawState`), as given to
+   * `drawWorld`: the lights on projectiles follow their sprites. Without it: the current tick.
+   */
+  draw?: DrawState;
+  /** The decoration that gives light, torches and candles (the game passes `levelDecor`). Default: none. */
+  decor?: readonly LightDecor[];
+}
+
 export interface AtmosphereFx {
   /**
    * The full-resolution passes of a frame. Behind the playfield: fog and moonbeams (High only). In
    * front of it: the thin ground mist, rain, glow and the lightning flash. And the light: the world's
-   * point lights, `decor`'s torches and candles, and the zone's ambience. `layerX`, `layerY` is the
-   * camera in whole layer pixels as given to `drawWorld`; `t` the moment the frame shows.
+   * point lights, the decoration's torches and candles, and the zone's ambience. `layerX`, `layerY` is
+   * the camera in whole layer pixels as given to `drawWorld`.
    */
-  stage(world: World, a: Atmosphere, layerX: number, layerY: number, t?: FrameTime, decor?: readonly LightDecor[]): ScreenStage;
+  stage(world: World, a: Atmosphere, layerX: number, layerY: number, opts?: StageOptions): ScreenStage;
 }
 
 /** Creates the GPU side of the atmosphere for a renderer. */
@@ -272,13 +279,14 @@ export function createAtmosphereFx(r: Renderer, assets: Assets): AtmosphereFx {
   const lightBuffer = new LightBuffer(r.gl);
   const drops: Drop[] = [];
   return {
-    stage(world, a, layerX, layerY, t = LIVE_TICK, decor = NO_DECOR) {
+    stage(world, a, layerX, layerY, opts = {}) {
+      const t = opts.time ?? LIVE_TICK;
       const plan = stagePlan(a, world.tick, t);
       const camX = layerX / r.density;
       const camY = layerY / r.density;
       const storm = zoneBlend(world.level, camX, r.view.w);
       const lightParams: LightFrameParams = {
-        lights: collectLights(world, world.level, decor, t.still ? [] : a.recent, world.tick, placeBetweenTicks(a.motion, world.tick, t.alpha)),
+        lights: collectLights(world, world.level, opts.decor ?? NO_DECOR, t.still ? [] : a.recent, world.tick, opts.draw),
         map: world.map,
         quality: a.quality,
         ambience: ambientLight(world.level, camX, r.view.w, plan.lightning),

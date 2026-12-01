@@ -1,11 +1,11 @@
 import { zoneColour } from './fog';
 import { createProgram, uniform } from './gl';
 import type { Layout } from './layout';
-import { AT_TICK, type PlaceProjectile } from './motion';
 import type { Quality } from './quality';
 import { bindTarget, type LitFrame, type Rgb, type ScreenFrame, type WorldView } from './screen';
 import { LIGHT_FS, LIGHT_VS } from './shaders/light.glsl';
 import { hash32, MOON } from './sky';
+import type { DrawState, Point } from './snapshot';
 import type { Enemy } from '../sim/enemies';
 import type { SimEvent } from '../sim/events';
 import { SUB } from '../sim/fixed';
@@ -38,7 +38,7 @@ export interface Light {
 
 /**
  * A decoration that may give light: `torch` and `candle` do, any other kind does not. World px of the
- * light's centre. Task 25 places them from the level's `i` torches and `u` candles.
+ * light's centre. The level's own come from `levelDecor` (its `i` torches and `u` candles).
  */
 export interface LightDecor {
   kind: string;
@@ -60,6 +60,7 @@ export interface LightSource {
   flicker: number;
 }
 
+/** Every kind of light, the decoration's torches and candles included: the one table of light values. */
 export const LIGHT_SOURCES = {
   torch: { radius: 96, color: 0xff9a48, intensity: 1.6, flicker: 0.25 },
   candle: { radius: 48, color: 0xffc27a, intensity: 1, flicker: 0.18 },
@@ -141,9 +142,11 @@ function censerOpen(e: Enemy): number {
  * - the Bell Warden's core until the boss is dead (fading while it dies, flaring on a hit)
  * - sparks for `SPARK_TICKS` after a `spearStick` in `events`, fading
  * Lightning is no point light: it raises the ambient (`ambientLight`). Flicker is applied here, from
- * a hash of the tick and the light's id. `place` says where the frame draws each projectile (see
- * `motion.ts`): the lights of flasks, embers and fire, and the sparks' origin at their spear, follow
- * it. `level` is the world's level, where Task 25's decoration comes from; nothing here reads it yet.
+ * a hash of the tick and the light's id. `draw` is where the frame draws each body (by id, see
+ * `lerpDrawState`), the same state the sprites are drawn from: the lights of flasks, embers and fire,
+ * and the sparks' origin at their spear, follow their sprites between ticks. Without it, or for a
+ * projectile it lacks, the current tick. `level` is the world's level; the decoration comes in
+ * through `decor` (the game passes `levelDecor(level)`), so nothing here reads it.
  */
 export function collectLights(
   w: World,
@@ -151,9 +154,11 @@ export function collectLights(
   decor: readonly LightDecor[],
   events: readonly RecentEvent[],
   tick: number,
-  place: PlaceProjectile = AT_TICK,
+  draw?: DrawState,
 ): Light[] {
   const out: Light[] = [];
+  /** The top left of a projectile's body as the frame draws it, world px. */
+  const place = (p: Projectile): Point => draw?.byId.get(p.id) ?? { x: p.body.x / SUB, y: p.body.y / SUB };
   const add = (s: LightSource, x: number, y: number, id: number, scale = 1): void => {
     const intensity = s.intensity * scale * (1 - s.flicker * flickerNoise(tick, id));
     if (intensity > 0) out.push({ x, y, radius: s.radius, color: s.color, intensity, flicker: s.flicker });

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { noAssets } from '../../src/render/assets';
-import { DECOR_LIGHTS, decorFor, drawDecor, type Decor } from '../../src/render/decor';
+import { decorFor, drawDecor, type Decor } from '../../src/render/decor';
 import type { Renderer, Tex } from '../../src/render/gl';
+import { LIGHT_SOURCES } from '../../src/render/light';
 import { autotile, buildTileset, drawTiles, EDGE_BOTTOM, EDGE_LEFT, EDGE_RIGHT, EDGE_TOP } from '../../src/render/tiles';
 import { A } from '../../src/sim/input';
 import { parseLevel, T, zoneAt, type Level } from '../../src/sim/level';
@@ -177,14 +178,14 @@ describe('decorFor', () => {
   it('turns the markers into torches and candles with light, gravestones and chains', () => {
     const torches = kinds('torch');
     expect(torches).toHaveLength(2);
-    for (const t of torches) expect(t.light).toEqual(DECOR_LIGHTS.torch);
+    for (const t of torches) expect(t.light).toEqual(LIGHT_SOURCES.torch);
     // The first hangs on the wall to its left, its flame above the tile; the second stands free.
     expect(Math.floor(torches[0].x / 16)).toBe(1);
     expect(torches[0].flip).toBe(false);
     expect(torches[0].y).toBeLessThan(2 * 16);
     const candles = kinds('candle');
     expect(candles).toHaveLength(2);
-    for (const c of candles) expect(c.light).toEqual(DECOR_LIGHTS.candle);
+    for (const c of candles) expect(c.light).toEqual(LIGHT_SOURCES.candle);
     expect(kinds('grave')).toHaveLength(1);
     expect(kinds('grave')[0]).toMatchObject({ x: 5 * 16 + 8, y: 4 * 16 });
     const chains = kinds('chain');
