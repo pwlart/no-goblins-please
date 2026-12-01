@@ -1,0 +1,59 @@
+name: pages
+
+# Publishes the concept gallery (docs/) and the first-level prototype (play/)
+# to GitHub Pages. The repository owner sets Settings > Pages > Source to
+# "GitHub Actions" once; after that every push to main updates the site.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'prototypes/first-level/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototypes/first-level/package-lock.json
+      - name: Build the first-level prototype as a single file
+        working-directory: prototypes/first-level
+        run: |
+          npm ci
+          npm run build:single
+      - name: Put the gallery and the game together
+        run: |
+          mkdir -p _site/play
+          cp -R docs/. _site/
+          cp prototypes/first-level/dist-single/no-goblins-please-first-level.html _site/play/index.html
+          cp prototypes/first-level/docs/stills/bridge.png _site/play/cover.png
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
