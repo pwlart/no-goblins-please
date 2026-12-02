@@ -18,7 +18,7 @@ import type { WeaponKind } from './projectiles';
  *   P player start, S checkpoint, E level end, h Hollow spawner, v Bellbat, c Censer, F Spire Fiend,
  *   M mimic, T treasure guardian, j thief,
  *   A armour pickup, k knives, f fire flask, s sickle, R rubber chicken,
- *   (the second R is the second rubber chicken), $ relic, * coin, K key, Y golden spear,
+ *   (the second R, counted from the left, is the second rubber chicken), $ relic, * coin, K key, Y golden spear,
  *   W boss start (bottom centre of the tile), L arena lock line, G arena gate.
  *
  * The boss arena: the hero's centre reaching the `L` column starts the fight, and the `G` tiles

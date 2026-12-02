@@ -80,12 +80,13 @@ export function createPickups(w: World): Pickup[] {
     const y = (ty + 1) * TILE - PICKUP_SIZE_SUB;
     pickups.push({ id: w.nextId++, kind, x, y, homeX: x, homeY: y, taken: false, hidden });
   };
-  let chickens = 0;
+  // The `R` further right (then lower) is the second rubber chicken, so one high up at the end of the level
+  // never takes the first one's place in reading order.
+  const chickenAt = w.level.entities.filter((e) => PICKUP_KINDS[e.kind] === 'chicken').sort((a, b) => a.tx - b.tx || a.ty - b.ty);
   for (const e of w.level.entities) {
     let kind = PICKUP_KINDS[e.kind];
     if (kind === undefined) continue;
-    // The second `R` of the level is the second rubber chicken.
-    if (kind === 'chicken' && chickens++ > 0) kind = 'chicken2';
+    if (kind === 'chicken' && chickenAt.indexOf(e) > 0) kind = 'chicken2';
     put(kind, e.tx, e.ty, false);
   }
   // Every thief carries a drop: created hidden, revealed where he stands when he is hit.

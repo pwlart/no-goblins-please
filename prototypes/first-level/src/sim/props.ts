@@ -214,7 +214,7 @@ export function createChests(w: World): Map<number, ChestContent> {
 /** Runs once per tick, after the hero and the triggers. The behaviour of each kind arrives with the kind. */
 export function updateProps(w: World): void {
   const body = w.hero.body;
-  const reach: Rect = { x: body.x - px(1), y: body.y, w: body.w + px(2), h: body.h };
+  const reach: Rect = { x: body.x - px(1), y: body.y, w: body.w + px(2), h: body.h + px(1) };
   updateFire(w);
   for (const p of w.props) {
     if (p.kind === 'breaking') updateBreaking(w, p);
@@ -227,7 +227,7 @@ export function updateProps(w: World): void {
     else if (p.kind === 'chest' && p.state === 'idle') {
       if (p.tiles.some((i) => overlaps(body, tileRect(w, i)))) openChest(w, p);
     } else if (p.kind === 'door' && p.state === 'idle' && w.key) {
-      // The door is solid, so the hero touches it from the side or below; one sub-pixel of reach each way.
+      // The door is solid, so the hero touches it from the side, from above (standing on it) or from below; 1 px of reach each way.
       if (p.tiles.some((i) => overlaps(reach, tileRect(w, i)))) {
         w.key = false;
         openProp(w, p);
