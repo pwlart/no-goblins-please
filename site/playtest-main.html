@@ -5,7 +5,7 @@
         <h1 id="title">No Goblins <em>Please</em></h1>
         <p class="lead">Carry a spear through a moonlit cloister, cross the storm bridge and face the Bell Warden in this gothic arcade platformer.</p>
         <div class="actions">
-          <a class="button" href="play/index.html">Play the first level <span aria-hidden="true">→</span></a>
+          <a class="button" href="play/index.html">Play in your browser <span aria-hidden="true">→</span></a>
           <a class="minor" href="play/index.html" download="no-goblins-please-@@VERSION@@.html">Download offline HTML</a>
         </div>
         <p class="platforms">Windows · macOS · Linux<br>Desktop browser with WebGL2</p>
@@ -60,12 +60,18 @@
         <p>Open a GitHub issue with the playtest version, operating system, browser and input device. Name the spot, the steps you took, what you expected and what happened. A short report from a run that went smoothly helps too.</p>
         <div class="actions">
           <a class="button" href="https://github.com/pwlart/no-goblins-please/issues/new">Report a playtest</a>
-          <a href="https://github.com/pwlart/no-goblins-please/blob/@@TAG@@/docs/playtest-plan.md">Full playtest plan</a>
+          <a href="https://github.com/pwlart/no-goblins-please/blob/main/docs/playtest-plan.md">Playtest plan and roadmap</a>
         </div>
       </div>
       <aside class="native" aria-labelledby="cpp">
-        <h3 id="cpp">From browser to C++20</h3>
-        <p>This preview runs in TypeScript and WebGL2. The proposed native port starts with movement and collisions. Recorded inputs will let us compare the two simulations tick by tick before adding native graphics and audio.</p>
+        <h3 id="cpp">Try the native replay tool</h3>
+        <p>The first C++20 build, <code>ngp-replay</code>, runs in a terminal. It reads a recording from the browser game and prints the controls pressed on each tick when run with <code>--frames</code>. Across three recordings, all 18,077 ticks matched the browser decoder.</p>
+        <p>On Windows or Linux, sign in to GitHub, choose the x64 archive for your system under <strong>Artifacts</strong> and extract both ZIPs. The bundled replay should report 1,310 ticks. On Apple silicon we tested a local build. The guide covers all three platforms.</p>
+        <div class="actions">
+          <a href="https://github.com/pwlart/no-goblins-please/actions/runs/46771498431">Windows and Linux replay builds</a>
+          <a href="https://github.com/pwlart/no-goblins-please/blob/main/native/README.md">Build and run the tool</a>
+        </div>
+        <p><strong>The next playable milestone is one jump in one room.</strong> We’ll compare the take-off and landing tick by tick, then put the same C++ movement code behind the browser and desktop controls. For now, the browser hosts the playable level.</p>
       </aside>
     </section>
   </main>
