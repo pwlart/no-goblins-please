@@ -253,12 +253,67 @@ export function spearQuiver(sinceStuck: number): number {
   return sinceStuck < QUIVER_TICKS ? (sinceStuck >> 1) & 1 : 0;
 }
 
+/** The letters of the fire art from cool to hot; where copies of the flames overlap, the hotter letter wins. */
+const FIRE_HEAT = '.ofy';
+
+/** The frame without its blank columns left and right. */
+function trimColumns(frame: string[]): string[] {
+  let first = frame[0].length;
+  let last = -1;
+  for (const line of frame) {
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === '.') continue;
+      first = Math.min(first, i);
+      last = Math.max(last, i);
+    }
+  }
+  return frame.map((line) => line.slice(first, last + 1));
+}
+
+/** Lays `frame` into `out` with its left edge at column `x0` (columns outside are cut); the hotter letter wins. */
+function stampFlames(out: string[][], frame: string[], x0: number): void {
+  for (let j = 0; j < frame.length; j++) {
+    for (let i = 0; i < frame[j].length; i++) {
+      const x = x0 + i;
+      const ch = frame[j][i];
+      if (x >= 0 && x < out[j].length && FIRE_HEAT.indexOf(ch) > FIRE_HEAT.indexOf(out[j][x])) out[j][x] = ch;
+    }
+  }
+}
+
+/** Burn frames by animation frame and width; a fire is 24 to 48 px wide, so this stays small. */
+const burnFrames = new Map<string, string[]>();
+
+/**
+ * Frame `index` of the burning fire's animation, `width` px wide: the flames of the art without their
+ * blank margins, three times, merged so that inner outlines vanish. One copy stands at each edge (the right
+ * one mirrored), the third in the middle shows the other frame, so it flickers out of step. As the fire
+ * spreads, the outer copies move out with its edges; the flames always cover the whole width.
+ */
+export function burnFrame(index: number, width: number): string[] {
+  const key = `${index}:${width}`;
+  const cached = burnFrames.get(key);
+  if (cached) return cached;
+  const frames = PROJECTILE_FALLBACK.flask.anims.burn.frames;
+  const edge = trimColumns(frames[index]);
+  const middle = trimColumns(frames[(index + 1) % frames.length]);
+  const out = edge.map(() => new Array<string>(width).fill('.'));
+  stampFlames(out, edge, 0);
+  stampFlames(out, edge.map((line) => [...line].reverse().join('')), width - edge[0].length);
+  stampFlames(out, middle, (width - middle[0].length) >> 1);
+  const frame = out.map((row) => row.join(''));
+  burnFrames.set(key, frame);
+  return frame;
+}
+
 function drawProjectile(v: Renderer, p: Projectile, tick: number, camX: number, camY: number, ds: DrawState | undefined): void {
   const { dx, dy } = entityShift(ds, p.id, p.body.x, p.body.y);
   const set: FallbackSet | undefined = PROJECTILE_FALLBACK[p.kind];
   const anim = set?.anims[projectileAnimation(p.kind, p.state)];
   if (!set || !anim) return;
-  const frame = anim.frames[fallbackFrameIndex(anim, tick)];
+  const index = fallbackFrameIndex(anim, tick);
+  // Burning fire is as wide as its body, which grows while the fire spreads.
+  const frame = p.state === 'burn' ? burnFrame(index, toPx(p.body.x + p.body.w) - toPx(p.body.x)) : anim.frames[index];
   const x = toPx(p.body.x) + ((toPx(p.body.x + p.body.w) - toPx(p.body.x) - frame[0].length) >> 1);
   const y = toPx(p.body.y) + ((toPx(p.body.y + p.body.h) - toPx(p.body.y) - frame.length) >> 1);
   const quiver = p.kind === 'spear' && p.state === 'stuck' ? spearQuiver(SPEAR_STUCK_TICKS - p.timer) : 0;

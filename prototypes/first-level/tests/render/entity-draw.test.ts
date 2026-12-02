@@ -33,7 +33,9 @@ import { PROJECTILE_KINDS, PROJECTILE_STATES } from '../../src/sim/projectiles';
 import { parseLevel } from '../../src/sim/level';
 import { createWorld, step } from '../../src/sim/world';
 import { captureDrawState, lerpDrawState } from '../../src/render/snapshot';
-import { BOSS_H, BOSS_WEAK_Y } from '../../src/sim/tuning';
+import { BOSS_H, BOSS_WEAK_Y, FLASK_BURN, FLASK_BURN_W, FLASK_SPREAD_W } from '../../src/sim/tuning';
+import { toPx } from '../../src/sim/fixed';
+import { A } from '../../src/sim/input';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const sheetJson = (name: string): Record<string, any> => JSON.parse(readFileSync(`assets/sprites/${name}.json`, 'utf8'));
@@ -370,6 +372,74 @@ describe('stuck spears', () => {
     const rest = draw(100);
     expect(shaking[0][1]).toBe(fresh[0][1] + 1);
     expect(rest[0][1]).toBe(fresh[0][1]);
+  });
+});
+
+describe('burning fire', () => {
+  /** A room with a floor: the hero throws a flask from the ground, and it bursts into fire on the floor. */
+  const FLOOR = ['---', '#'.repeat(30), ...Array.from({ length: 6 }, () => '#'.padEnd(29, '.') + '#'), '#.P'.padEnd(29, '.') + '#', '#'.repeat(30)].join('\n');
+
+  /** The columns (world px) the drawn flames cover, and the body's left and right edge in world px. */
+  function drawnFire(w: ReturnType<typeof createWorld>): { covered: Set<number>; left: number; right: number; xs: number[] } {
+    const { r, rects } = recorder();
+    drawProjectiles(r, w, 0, 0);
+    const fire = w.projectiles.find((p) => p.state === 'burn')!;
+    const covered = new Set<number>();
+    for (const [x, , wPx] of rects) for (let c = x; c < x + wPx; c++) covered.add(c);
+    return { covered, left: toPx(fire.body.x), right: toPx(fire.body.x + fire.body.w), xs: rects.map((q) => q[0]) };
+  }
+
+  it('is drawn across the whole width of its body, from the first tick of the burn to the last, as it spreads', () => {
+    const w = createWorld(parseLevel(FLOOR), 1, SIM);
+    w.weapon = 'flask';
+    step(w, A.Throw);
+    for (let i = 0; i < 120 && !w.projectiles.some((p) => p.state === 'burn'); i++) step(w, 0);
+    const widths: number[] = [];
+    while (w.projectiles.some((p) => p.state === 'burn')) {
+      const { covered, left, right, xs } = drawnFire(w);
+      widths.push(right - left);
+      // Every column of the body has flames, and nothing is drawn outside it.
+      for (let c = left; c < right; c++) expect(covered.has(c), `column ${c} of ${left} to ${right}`).toBe(true);
+      expect(Math.min(...xs)).toBe(left);
+      expect(Math.max(...covered)).toBe(right - 1);
+      step(w, 0);
+    }
+    // The first and the last tick of the burn: FLASK_BURN_W and FLASK_SPREAD_W.
+    expect(widths[0]).toBe(FLASK_BURN_W);
+    expect(widths[widths.length - 1]).toBe(FLASK_SPREAD_W);
+    expect(widths).toHaveLength(FLASK_BURN);
+  });
+
+  it('keeps its pixel art: only the fire palette, and more flame tongues as it spreads', () => {
+    const fireAt = (wPx: number): number[][] => {
+      const w = createWorld(parseLevel(ROOM), 1, SIM);
+      w.projectiles = [
+        {
+          id: 1,
+          kind: 'flask',
+          body: { x: 256 * 40, y: 256 * 40, w: 256 * wPx, h: 256 * 10, vx: 0, vy: 0, onGround: true, onLadder: false },
+          dir: 1,
+          state: 'burn',
+          timer: 30,
+          owner: 'hero',
+          volley: 1,
+          hits: [],
+        },
+      ];
+      const { r, rects } = recorder();
+      drawProjectiles(r, w, 0, 0);
+      return rects;
+    };
+    const palette = new Set(Object.values(PROJECTILE_FALLBACK.flask.palette));
+    for (const width of [FLASK_BURN_W, 36, FLASK_SPREAD_W]) {
+      const rects = fireAt(width);
+      for (const q of rects) expect(palette.has(q[4]), `colour ${q[4].toString(16)}`).toBe(true);
+      // The top rows hold separate tongues, not one flat block.
+      const top = rects.filter((q) => q[1] <= 42);
+      expect(top.length, `tongues at ${width} px`).toBeGreaterThanOrEqual(2);
+      // Wider fire, more tongues.
+      if (width === FLASK_SPREAD_W) expect(top.length).toBeGreaterThan(fireAt(FLASK_BURN_W).filter((q) => q[1] <= 42).length);
+    }
   });
 });
 

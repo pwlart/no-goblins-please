@@ -178,7 +178,8 @@ export function collectLights(
     const at = place(p);
     const cx = at.x + b.w / 2 / SUB;
     if (p.kind === 'flask' && p.state === 'burn') {
-      add(LIGHT_SOURCES.fire, cx, at.y + FIRE_LIGHT_Y, placeId(b.x / SUB, b.y / SUB), Math.min(1, p.timer / FIRE_FADE_TICKS));
+      // Keyed on the fire's centre, which stays put while the fire spreads (its left edge moves).
+      add(LIGHT_SOURCES.fire, cx, at.y + FIRE_LIGHT_Y, placeId((b.x + (b.w >> 1)) / SUB, b.y / SUB), Math.min(1, p.timer / FIRE_FADE_TICKS));
     } else {
       add(p.kind === 'flask' ? LIGHT_SOURCES.flask : LIGHT_SOURCES.ember, cx, at.y + b.h / 2 / SUB, p.kind === 'flask' ? FLASK_ID : EMBER_ID);
     }
