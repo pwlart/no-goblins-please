@@ -230,6 +230,7 @@ function updateCrumbling(w: World, p: Prop): void {
   if (p.state === 'idle' && heroOn(w, p)) {
     p.state = 'triggered';
     p.timer = CRUMBLE_TICKS;
+    return;
   }
   if (p.state !== 'triggered') return;
   if (--p.timer > 0) return;
@@ -244,9 +245,15 @@ function updateCrumbling(w: World, p: Prop): void {
  */
 function updateHiddenLadder(w: World, p: Prop): void {
   if (p.state !== 'idle') return;
+  // The ladder's own zone is meant: the Hollows that guard it are the ones in its zone.
   const zone = zoneAt(w.level, p.tx);
-  const spawners = w.spawners.filter((s) => s.kind === 'hollow' && zoneAt(w.level, s.tx) === zone);
-  if (spawners.length === 0 || !spawners.every((s) => s.spawned >= HOLLOW_MAX_TOTAL && s.alive === 0)) return;
+  let found = false;
+  for (const s of w.spawners) {
+    if (s.kind !== 'hollow' || zoneAt(w.level, s.tx) !== zone) continue;
+    if (s.spawned < HOLLOW_MAX_TOTAL || s.alive !== 0) return;
+    found = true;
+  }
+  if (!found) return;
   openProp(w, p);
   emit(w, 'ladderReveal', p.tx * TILE, p.ty * TILE, p.id);
 }
