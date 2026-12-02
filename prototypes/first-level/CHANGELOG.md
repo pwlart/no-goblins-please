@@ -7,6 +7,7 @@
 - New art and sounds for all of it, drawn and synthesized in code.
 - Testing helper `?god` (app layer only, the simulation and replays are untouched): the hero cannot be hurt and a pit fall returns him to safe ground; a `GOD` marker with the hero's tile shows in the corner.
 - One climb in the level got an extra stepping stone, so every hop of it is short.
+- One ledge no longer blocks the way it hangs over: it is a thin platform now, passable in both directions.
 - The bot got a stuck escape and no longer counts treasure as progress, so it never needs a hidden place. Stored replays regenerated: `full-run.json` is 10282 frames (was 10012), `boss-only.json` 5772 (was 5928) and `greybox-gate-bot.json` 1310 (unchanged).
 
 ### Native follow-up for the repository owner
