@@ -3,6 +3,7 @@ import { px } from './fixed';
 import { A } from './input';
 import { isClimbTile, tileAt, type TileMap } from './level';
 import { DEATH_LINES, TRAP_LINES } from './lines';
+import { pullLever } from './props';
 import { stuckSpearPlatforms, throwWeapon } from './projectiles';
 import { nextInt } from './rng';
 import { moveBody, solidOverlap, TILE, type Body, type Rect } from './physics';
@@ -141,6 +142,9 @@ function updateGround(w: World, h: Hero, input: number, pressed: number): void {
   const down = (input & A.Down) !== 0;
   const jump = (pressed & A.Jump) !== 0;
   if (dir !== 0) h.facing = dir;
+
+  // Up at a lever pulls it; a ladder at the centre of the body wins (then he climbs).
+  if (up && !ladderAtCentre(map, b)) pullLever(w);
 
   // A Jump press wins over grabbing: it jumps, or with Down drops through a ladder top.
   const ladder = !jump && (down ? !up && ladderBelow(map, b) : up && ladderAtCentre(map, b));

@@ -349,10 +349,36 @@ export function propHit(w: World, p: Projectile): boolean {
     for (const i of prop.tiles) {
       if (!overlaps(p.body, tileRect(w, i))) continue;
       if (prop.kind === 'cracked') hitCracked(w, prop, p);
+      else if (prop.kind === 'switch' || prop.kind === 'niche') trigger(w, prop);
       return true;
     }
   }
   return false;
+}
+
+/**
+ * Opens the gate a lever, wall switch or niche is linked to, once (emits `lever`, then `gateOpen`). A prop
+ * with no link, or whose gate is open already, does nothing.
+ */
+function trigger(w: World, src: Prop): void {
+  if (src.state !== 'idle' || src.link === -1) return;
+  const gate = w.props[src.link];
+  if (gate.kind !== 'gate' || gate.state !== 'idle') return;
+  src.state = 'open';
+  emit(w, 'lever', src.tx * TILE, src.ty * TILE, src.id);
+  openProp(w, gate);
+  emit(w, 'gateOpen', gate.tx * TILE, gate.ty * TILE, gate.id);
+}
+
+/**
+ * The hero pulls the lever his body overlaps (Up, and no ladder at his centre; the hero decides that).
+ * A lever without a link does nothing.
+ */
+export function pullLever(w: World): void {
+  const body = w.hero.body;
+  for (const p of w.props) {
+    if (p.kind === 'lever' && p.state === 'idle' && p.tiles.some((i) => overlaps(body, tileRect(w, i)))) trigger(w, p);
+  }
 }
 
 /** One hit on a cracked wall; the wall remembers the last volley (as timer, volley id + 1) so a fan counts once. */
