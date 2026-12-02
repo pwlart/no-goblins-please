@@ -12,6 +12,8 @@ import { drawMenu, drawTitle } from './title';
 
 const MARGIN = 4;
 const TEXT = 0xe8ecf4ff;
+/** The spare weapon's name, dimmed. */
+const SPARE_TEXT = 0x7a8298ff;
 const ARMOUR_ON = 0xc8ccd8ff;
 const ARMOUR_OFF = 0x4a5068ff;
 const LIFE = 0xd85a5aff;
@@ -48,7 +50,9 @@ function drawIcon(r: Renderer, rows: string[], x: number, y: number, rgba: numbe
  */
 export function drawHud(r: Renderer, w: World): void {
   drawIcon(r, SHIELD, MARGIN, MARGIN, w.hero.armour ? ARMOUR_ON : ARMOUR_OFF, !w.hero.armour);
-  drawText(r, w.weapon.toUpperCase(), MARGIN + 10, MARGIN + 1, TEXT);
+  const name = w.weapon.toUpperCase();
+  drawText(r, name, MARGIN + 10, MARGIN + 1, TEXT);
+  if (w.spare !== null) drawText(r, w.spare.toUpperCase(), MARGIN + 10 + textWidth(name) + 6, MARGIN + 1, SPARE_TEXT);
 
   const score = String(Math.min(999999, w.score)).padStart(6, '0');
   const scoreX = r.grid.w - MARGIN - textWidth(score);

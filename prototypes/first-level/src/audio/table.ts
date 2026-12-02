@@ -48,7 +48,8 @@ export const SOUND_TABLE: Record<SimEventType, string | null> = {
   bossWindup: 'boss-windup',
   bossSlam: 'boss-slam',
   bossDie: 'boss-die',
-  swap: null,
+  /** The hero swaps the active and the spare weapon. */
+  swap: 'swap',
 };
 
 const THROW_SOUNDS: Record<WeaponKind, string> = {

@@ -94,6 +94,7 @@ Recipes for the synthesizer in `src/audio/synth/`, one JSON file per sound in `a
 | `pickup-chicken` | Code, this repository (`audio-src/sfx/pickup-chicken.json`) | Synthesizer recipe | MIT | placeholder |
 | `pickup-weapon` | Code, this repository (`audio-src/sfx/pickup-weapon.json`) | Synthesizer recipe | MIT | placeholder |
 | `spear-stick` | Code, this repository (`audio-src/sfx/spear-stick.json`) | Synthesizer recipe | MIT | placeholder |
+| `swap` | Code, this repository (`audio-src/sfx/swap.json`) | Synthesizer recipe | MIT | placeholder |
 | `throw-flask` | Code, this repository (`audio-src/sfx/throw-flask.json`) | Synthesizer recipe | MIT | placeholder |
 | `throw-knife` | Code, this repository (`audio-src/sfx/throw-knife.json`) | Synthesizer recipe | MIT | placeholder |
 | `throw-sickle` | Code, this repository (`audio-src/sfx/throw-sickle.json`) | Synthesizer recipe | MIT | placeholder |

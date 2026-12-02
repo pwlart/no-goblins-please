@@ -21,8 +21,9 @@ Needs a browser with WebGL2 (a current Chrome, Edge, Firefox or Safari). Develop
 | Action | Keyboard | Gamepad (standard mapping) |
 | --- | --- | --- |
 | Move, climb ladders, crouch | Arrow keys or A, D, W, S | D-pad or left stick |
-| Jump | Z, K or Space | A |
+| Jump | Z or Space | A |
 | Throw the spear or the weapon in hand | X or J | B or X |
+| Swap weapon | K | Y |
 | Pause | Esc or P | Start |
 | Fullscreen | F | |
 

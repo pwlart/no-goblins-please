@@ -20,6 +20,7 @@ export function padToActions(pad: PadState | null): number {
   if (held(13) || y >= STICK_DEAD_ZONE) bits |= A.Down;
   if (held(0)) bits |= A.Jump;
   if (held(1) || held(2)) bits |= A.Throw;
+  if (held(3)) bits |= A.Swap;
   if (held(9)) bits |= A.Pause;
   return bits;
 }

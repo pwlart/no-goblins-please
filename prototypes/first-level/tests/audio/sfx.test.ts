@@ -147,6 +147,11 @@ describe('cue tracker', () => {
     expect(next([ev('levelEnd')])).toEqual([]);
   });
 
+  test('a swap plays the swap sound', () => {
+    const { next } = setup();
+    expect(next([ev('swap')])).toEqual(['swap']);
+  });
+
   test('plays nothing again while no tick runs', () => {
     const { w, cues, next } = setup();
     expect(next([ev('jump')])).toEqual(['jump']);
