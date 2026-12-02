@@ -191,6 +191,20 @@ describe('collectLights', () => {
     };
     expect(fire(2)).toBeLessThan(fire(30) * 0.5);
   });
+
+  it('keeps the fire flickering in step while it spreads around its fixed centre', () => {
+    const w = world();
+    w.boss = null;
+    w.enemies = [];
+    const fire = (x: number, width: number): number => {
+      // The same fire, the same tick and a burn timer above the fade: only the width changes.
+      w.projectiles = [{ ...projectile('flask', 'burn', x, 150, width, 10, 30), id: 7 }];
+      return collectLights(w, w.level, [], [], 500)[0].intensity;
+    };
+    const start = fire(200, 24);
+    expect(fire(194, 36)).toBe(start);
+    expect(fire(188, 48)).toBe(start);
+  });
 });
 
 describe('moving lights', () => {
