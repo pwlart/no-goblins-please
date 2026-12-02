@@ -8,7 +8,7 @@ import { createWorld, step, type World } from '../../src/sim/world';
 
 const FIXED = { jumpMode: 'fixed' } as const;
 
-/** A room: wall in column 0 and 29, floor in row 6, a 3-tile ledge (columns 10-14) lifted to row 4 as a raised floor is not needed; the pit is columns 18-21. */
+/** A room: walls in columns 0 and 29, floor in rows 6-7 with a pit in columns 18-21; the guardian stands in column 24. */
 function room(): World {
   const rows: string[][] = [];
   for (let r = 0; r < 8; r++) {

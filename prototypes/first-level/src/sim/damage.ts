@@ -2,8 +2,8 @@ import { spawnPlaced, type Enemy } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
 import { killHero } from './hero';
-import { overlaps, TILE, type Rect } from './physics';
-import { parseThief } from './level';
+import { isOneWayTile, overlaps, TILE, type Rect } from './physics';
+import { parseThief, T, tileAt } from './level';
 import { KEPT_PROPS, propTileCode, setPropTiles, type PropState } from './props';
 import type { WeaponKind } from './projectiles';
 import { ARMOUR_FULL_SCORE, ARMOUR_MAX, CHICKEN_SCORE, COIN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE, RELIC_SCORE } from './tuning';
@@ -68,7 +68,7 @@ const PICKUP_KINDS: Record<string, Pickup['kind']> = {
 };
 
 /** The level letters that make a pickup. */
-export const PICKUP_LETTERS = 'AkfsR$*KY';
+export const PICKUP_LETTERS = Object.keys(PICKUP_KINDS).join('');
 
 const PICKUP_SIZE_SUB = px(PICKUP_SIZE);
 
@@ -110,12 +110,30 @@ export function snapshotRespawn(w: World): RespawnState {
   };
 }
 
-/** A hit thief shows his drop where he stood: centred on him, its bottom on his feet. */
+/**
+ * A hit thief shows his drop on the ground: at his x, on the first solid or one-way tile top at or below his
+ * feet. Over a pit (no ground below) it lies where he last stood on the ground (`Enemy.aux`: centre x, feet y).
+ */
 export function revealThiefDrop(w: World, e: Enemy): void {
   const p = w.pickups[w.placed[e.placed].drop];
   const b = e.body;
-  p.x = b.x + (b.w >> 1) - (PICKUP_SIZE_SUB >> 1);
-  p.y = b.y + b.h - PICKUP_SIZE_SUB;
+  let cx = b.x + (b.w >> 1);
+  let bottom = b.y + b.h;
+  const tx = Math.floor(cx / TILE);
+  let ground = -1;
+  for (let ty = Math.max(0, Math.floor(bottom / TILE)); ty < w.map.h; ty++) {
+    if (tileAt(w.map, tx, ty) === T.Solid || isOneWayTile(w.map, tx, ty)) {
+      ground = ty;
+      break;
+    }
+  }
+  if (ground >= 0) bottom = ground * TILE;
+  else {
+    cx = e.aux[0];
+    bottom = e.aux[1];
+  }
+  p.x = cx - (PICKUP_SIZE_SUB >> 1);
+  p.y = bottom - PICKUP_SIZE_SUB;
   p.hidden = false;
 }
 
