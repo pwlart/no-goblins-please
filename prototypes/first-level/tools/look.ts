@@ -127,12 +127,13 @@ const nicheCam = {
   x: Math.max(0, niche.tx * 16 + 8 - 160),
   y: Math.min(level.h * 16 - 180, Math.max(0, niche.ty * 16 + 8 - 90)),
 };
-// Ticks of the golden replay: the zones start at 0, 1819, 4405, 4636, 6610 and 8741; the checkpoint is at 4503, the boss intro at 8780, the boss dies at 9578.
+// Ticks of the golden replay: the zones start at 0, 1819, 4189, 4420, 6394 and 8592; the checkpoint is at 4287, the arena locks and the
+// boss intro starts at 8631 (the fight at 8781), the boss starts dying at 9824 and is dead at 10012, the last tick.
 // The marchers' loop repeats every `MARCH_LOOP` ticks; 290 into a lap, six figures stand on the ridge, the first at the edge.
 const MARCH_TICK = 3 * MARCH_LOOP + 290;
 const MARCH_CAM = { x: 6500, y: 20 };
-// Lightning strikes at 7192 on the bridge: two ticks later the bolt and the afterglow are at their brightest.
-const STRIKE_TICK = 7194;
+// Lightning strikes at 6819 on the bridge: two ticks later the bolt and the afterglow are at their brightest.
+const STRIKE_TICK = 6821;
 // The boss waits at the right edge of the view during his intro (the camera follows the hero); this camera shows him whole.
 const BOSS_CAM = { x: 6806, y: 14 };
 const VIEW = { w: 320, h: 180 };
@@ -159,6 +160,14 @@ const bossWhole = (s: Scene): string | null => {
   const right = s.cam.x + VIEW.w;
   return s.boss.x0 >= s.cam.x && s.boss.x1 <= right ? null : `the boss (${s.boss.x0} to ${s.boss.x1}) is not whole in the view (${Math.round(s.cam.x)} to ${Math.round(right)})`;
 };
+/** The boss is in `state` (for example `intro`). */
+const inState =
+  (state: string) =>
+  (s: Scene): string | null =>
+    s.boss?.state === state ? null : `expected the boss in state "${state}", found "${s.boss?.state ?? 'no boss'}"`;
+/** The fight runs: after the intro, before the boss starts dying. */
+const fighting = (s: Scene): string | null =>
+  s.boss && !['dormant', 'intro', 'dying', 'dead'].includes(s.boss.state) ? null : `expected the boss fight, found the boss "${s.boss?.state ?? 'no boss'}"`;
 const marchersOnRidge = (s: Scene): string | null =>
   marchersAt(s.tick).length === MARCHERS ? null : `expected ${MARCHERS} marchers on the ridge, found ${marchersAt(s.tick).length}`;
 
@@ -167,18 +176,18 @@ const SHOTS: Shot[] = [
   { kind: 'lab', name: 'gate', tick: 900, expect: inZone('gate') },
   { kind: 'lab', name: 'cloister', tick: 2600, expect: inZone('cloister') },
   { kind: 'lab', name: 'niche', tick: 3300, cam: nicheCam, expect: inZone('cloister') },
-  { kind: 'lab', name: 'shrine', tick: 4430, expect: inZone('shrine') },
-  { kind: 'lab', name: 'checkpoint', tick: 4520, expect: inZone('shrine') },
+  { kind: 'lab', name: 'shrine', tick: 4214, expect: inZone('shrine') },
+  { kind: 'lab', name: 'checkpoint', tick: 4304, expect: inZone('shrine') },
   { kind: 'lab', name: 'cliff', tick: 5400, expect: inZone('cliff') },
   // The bridge in a strike: the bolt, the lit sky and the wet deck. The same place a moment of calm later.
   { kind: 'lab', name: 'bridge', tick: STRIKE_TICK, expect: struck('bridge', 4) },
-  { kind: 'lab', name: 'bridge-calm', tick: 7300, expect: inZone('bridge') },
-  { kind: 'lab', name: 'boss-intro', tick: 8880, cam: BOSS_CAM, expect: bossWhole },
-  { kind: 'lab', name: 'boss-fight', tick: 9350, expect: (s) => inZone('arena')(s) ?? bossWhole(s) },
+  { kind: 'lab', name: 'bridge-calm', tick: 6927, expect: inZone('bridge') },
+  { kind: 'lab', name: 'boss-intro', tick: 8731, cam: BOSS_CAM, expect: (s) => inState('intro')(s) ?? bossWhole(s) },
+  { kind: 'lab', name: 'boss-fight', tick: 9201, expect: (s) => inZone('arena')(s) ?? fighting(s) ?? bossWhole(s) },
   { kind: 'screen', name: 'ending', query: '&screen=ending&age=40', wait: 2 },
   { kind: 'screen', name: 'credits', query: '&screen=ending&age=420', wait: 2 },
   // Hero right under a torch on the bridge: his colours must stay cool silver in warm light.
-  { kind: 'lab', name: 'bridge-torch', tick: 6700, expect: beside('bridge', 36) },
+  { kind: 'lab', name: 'bridge-torch', tick: 6505, expect: beside('bridge', 36) },
   // The cuboctahedron hangs at the top left of the first zone's sky. The marchers walk the far ridge, which the
   // camera shows at x 6500 (a bridge view; the hero is elsewhere). Each egg has a full frame and a close-up.
   { kind: 'lab', name: 'egg-cuboctahedron', tick: 900, expect: inZone('gate') },
