@@ -531,6 +531,20 @@ export const PROJECTILE_FALLBACK: Record<string, FallbackSet> = {
     palette: { o: 0x5a3a14ff, b: 0xb08a50ff, m: 0xe0c070ff },
     anims: { fly: loop(SHARD_STEPS, 15) },
   },
+  // Placeholder art of the traps (12x3 and 12x12 px): the arrow flies to the right, the rock is a rough grey stone.
+  arrow: {
+    palette: { o: OUTLINE, h: 0x8a6a3aff, m: 0xe0e8f0ff },
+    anims: { fly: loop([['.ooooooooo..', 'hhhhhhhhhmmo', '.ooooooooo..']], 1) },
+  },
+  rock: {
+    palette: { o: OUTLINE, g: 0x8a8a96ff, l: 0xb4b4c0ff },
+    anims: {
+      fly: loop(
+        [['....oooo....', '..ooggllo...', '.oglllggoo..', '.ogllgggggo.', 'oggggggggggo', 'oggggggggggo', 'oggggggggggo', 'oggggggggggo', '.oggggggggo.', '.oggggggggo.', '..ooggggoo..', '....oooo....']],
+        1,
+      ),
+    },
+  },
 };
 
 /** Sheet name to fallback, for the enemies, the boss and the items. */

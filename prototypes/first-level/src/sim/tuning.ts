@@ -229,3 +229,17 @@ export const CRACKED_HP = 3;
 export const BLAST_RADIUS = 32;
 /** Hits of damage an enemy in the blast takes. */
 export const BLAST_DAMAGE = 3;
+
+/** Spikes: a period in ticks, and how many ticks at the end of each period they are out (phase from the world tick). */
+export const SPIKES_PERIOD = 120;
+export const SPIKES_OUT = 42;
+/** Arrow of the arrow trap: 4 px per tick, 12x3 px, its bottom 22 px above the floor (a crouching hero, 20 px, ducks under it). */
+export const ARROW_SPEED = 1024;
+export const ARROW_W = 12;
+export const ARROW_H = 3;
+export const ARROW_ABOVE_FLOOR = 22;
+/** Ticks until a stepped-on slab can fire again. */
+export const ARROW_REARM = 120;
+/** Ticks a falling rock wobbles before it drops, and its size in px. */
+export const ROCK_WOBBLE = 20;
+export const ROCK_SIZE = 12;

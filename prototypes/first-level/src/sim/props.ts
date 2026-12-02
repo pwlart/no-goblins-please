@@ -4,8 +4,26 @@ import { emit } from './events';
 import { px } from './fixed';
 import { parseChests, parseLinks, T, tileAt, zoneAt, type ChestContent } from './level';
 import { overlaps, TILE, type Rect } from './physics';
-import type { Projectile } from './projectiles';
-import { ARMOUR_FULL_SCORE, ARMOUR_MAX, BLAST_DAMAGE, BLAST_RADIUS, BREAK_CROUCH_TICKS, CRACKED_HP, CRUMBLE_TICKS, HOLLOW_MAX_TOTAL } from './tuning';
+import { spawnTrapProjectile, type Projectile } from './projectiles';
+import {
+  ARMOUR_FULL_SCORE,
+  ARMOUR_MAX,
+  ARROW_ABOVE_FLOOR,
+  ARROW_H,
+  ARROW_REARM,
+  ARROW_SPEED,
+  ARROW_W,
+  BLAST_DAMAGE,
+  BLAST_RADIUS,
+  BREAK_CROUCH_TICKS,
+  CRACKED_HP,
+  CRUMBLE_TICKS,
+  HOLLOW_MAX_TOTAL,
+  ROCK_SIZE,
+  ROCK_WOBBLE,
+  SPIKES_OUT,
+  SPIKES_PERIOD,
+} from './tuning';
 import { takeWeapon } from './weapons';
 import type { World } from './world';
 
@@ -194,6 +212,9 @@ export function updateProps(w: World): void {
     if (p.kind === 'breaking') updateBreaking(w, p);
     else if (p.kind === 'crumbling') updateCrumbling(w, p);
     else if (p.kind === 'hiddenLadder') updateHiddenLadder(w, p);
+    else if (p.kind === 'spikes') updateSpikes(w, p);
+    else if (p.kind === 'slab') updateSlab(w, p);
+    else if (p.kind === 'rock') updateRock(w, p);
     else if (p.kind === 'chest' && p.state === 'idle') {
       if (p.tiles.some((i) => overlaps(body, tileRect(w, i)))) openChest(w, p);
     } else if (p.kind === 'door' && p.state === 'idle' && w.key) {
@@ -239,6 +260,89 @@ function updateCrumbling(w: World, p: Prop): void {
   p.state = 'gone';
   setPropTiles(w, p, propTileCode(p));
   emit(w, 'crumble', p.tx * TILE, p.ty * TILE, p.id);
+}
+
+/**
+ * Spikes are out for the last SPIKES_OUT ticks of every SPIKES_PERIOD ticks of the world tick (state `armed`
+ * while out) and hurt, as a trap, a hero who overlaps their tiles then.
+ */
+function updateSpikes(w: World, p: Prop): void {
+  const out = w.tick % SPIKES_PERIOD >= SPIKES_PERIOD - SPIKES_OUT;
+  const was = p.state === 'armed';
+  p.state = out ? 'armed' : 'idle';
+  if (!out) return;
+  if (!was) emit(w, 'spikesOut', p.tx * TILE, p.ty * TILE, p.id);
+  const body = w.hero.body;
+  if (p.tiles.some((i) => overlaps(body, tileRect(w, i)))) hurtHero(w, body.x + (body.w >> 1), true);
+}
+
+/**
+ * An arrow-trap slab fires its linked shooter when the hero stands on it, shows itself from then on (`seen`)
+ * and re-arms ARROW_REARM ticks later (state `triggered` while it waits).
+ */
+function updateSlab(w: World, p: Prop): void {
+  if (p.state === 'triggered') {
+    if (--p.timer <= 0) p.state = 'idle';
+    return;
+  }
+  if (p.state !== 'idle' || !heroOn(w, p)) return;
+  p.state = 'triggered';
+  p.timer = ARROW_REARM;
+  p.seen = true;
+  if (p.link !== -1 && w.props[p.link].kind === 'shooter') fireShooter(w, w.props[p.link]);
+}
+
+/**
+ * Sends an arrow out of the shooter (the letter `<` or `>` of its tile says which way). The floor of the
+ * row below the shooter's row is the reference: the arrow's bottom lies ARROW_ABOVE_FLOOR px above it, so a
+ * standing hero is hit and a crouching one is not.
+ */
+function fireShooter(w: World, s: Prop): void {
+  const dir = w.level.props[s.id].letter === '<' ? -1 : 1;
+  const floor = (s.ty + s.h + 1) * TILE;
+  const aw = px(ARROW_W);
+  const ah = px(ARROW_H);
+  spawnTrapProjectile(
+    w,
+    'arrow',
+    { x: dir === 1 ? (s.tx + s.w) * TILE : s.tx * TILE - aw, y: floor - px(ARROW_ABOVE_FLOOR) - ah, w: aw, h: ah, vx: dir * ARROW_SPEED, vy: 0, onGround: false, onLadder: false },
+    dir,
+  );
+  emit(w, 'arrowFire', s.tx * TILE, s.ty * TILE, s.id);
+}
+
+/**
+ * A falling rock wobbles ROCK_WOBBLE ticks once the hero is beneath it (in its column, below it, nothing solid
+ * between), then drops as a projectile and is gone (`gone`) until a respawn.
+ */
+function updateRock(w: World, p: Prop): void {
+  if (p.state === 'idle') {
+    if (!heroBeneath(w, p)) return;
+    p.state = 'triggered';
+    p.timer = ROCK_WOBBLE;
+    emit(w, 'rockWobble', p.tx * TILE, p.ty * TILE, p.id);
+    return;
+  }
+  if (p.state !== 'triggered' || --p.timer > 0) return;
+  p.state = 'gone';
+  const size = px(ROCK_SIZE);
+  spawnTrapProjectile(
+    w,
+    'rock',
+    { x: p.tx * TILE + ((TILE - size) >> 1), y: (p.ty + 1) * TILE - size, w: size, h: size, vx: 0, vy: 0, onGround: false, onLadder: false },
+    1,
+  );
+}
+
+/** The centre of the hero is in the rock's column, his head is below the rock and no solid tile lies between. */
+function heroBeneath(w: World, p: Prop): boolean {
+  const b = w.hero.body;
+  const col = Math.floor((b.x + (b.w >> 1)) / TILE);
+  if (!p.tiles.some((i) => i % w.map.w === col)) return false;
+  const top = Math.floor(b.y / TILE);
+  if (top <= p.ty) return false;
+  for (let ty = p.ty + 1; ty <= top; ty++) if (tileAt(w.map, col, ty) === T.Solid) return false;
+  return true;
 }
 
 /**
