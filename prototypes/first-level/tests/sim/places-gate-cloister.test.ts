@@ -313,10 +313,9 @@ describe('place 3: the bell on the high column', () => {
 });
 
 describe('place 4: the roof gallery over the cloister', () => {
-  it('climbs from ledge to ledge, a stone in each wide gap, to an armour pickup and a coin trail', () => {
+  it('climbs from ledge to ledge, a solid stone in the wide gap, to an armour pickup and a coin trail', () => {
     const w = startAt(83, 10, calm());
     const crumble = propAt(w, 'crumbling', 89, mapRow(8));
-    const stone = propAt(w, 'crumbling', 97, mapRow(6));
     const hop = (): void => {
       step(w, A.Right | A.Jump);
       until(w, A.Right, (q) => q.hero.state === 'stand', 80);
@@ -338,7 +337,6 @@ describe('place 4: the roof gallery over the cloister', () => {
     walkX(96 * 16 - 8);
     hop();
     expect(feetPx(w)).toBe(10 * 16);
-    expect(stone.state).toBe('triggered');
     walkX(97 * 16 + 13);
     hop();
     expect(feetPx(w)).toBe(9 * 16);
@@ -346,7 +344,6 @@ describe('place 4: the roof gallery over the cloister', () => {
     hop();
     expect(feetPx(w)).toBe(7 * 16);
     expect(crumble.state).toBe('gone');
-    expect(stone.state).toBe('gone');
     const armour = w.hero.armour;
     walkX(110 * 16 + 4);
     expect(w.hero.armour).toBe(armour + 1);
@@ -386,17 +383,31 @@ describe('place 4: the roof gallery over the cloister', () => {
     expect(feetPx(w)).toBe(11 * 16);
   });
 
-  it('keeps the new stone inside the place rectangle, as a prop of its own', () => {
-    const w = startAt(83, 10, calm());
+  it('has a solid stone that stays: ledge 2 to the stone and on to ledge 3 works any number of times', () => {
+    const w = startAt(97, 5, calm());
     const area = w.secrets.get(4)!;
-    for (const [c, r] of [[97, 6], [98, 6]]) {
+    for (const c of [97, 98]) {
+      expect(w.map.tiles[mapRow(6) * w.map.w + c]).toBe(T.Solid);
       const x = c * TILE;
-      const y = mapRow(r) * TILE;
+      const y = mapRow(6) * TILE;
       expect(x >= area.x && x + TILE <= area.x + area.w && y >= area.y && y + TILE <= area.y + area.h).toBe(true);
     }
-    const stone = propAt(w, 'crumbling', 97, mapRow(6));
-    expect(stone.tiles.length).toBe(2);
-    expect(stone).not.toBe(propAt(w, 'crumbling', 89, mapRow(8)));
+    // No prop stands on the stone: it is plain level tiles.
+    expect(w.props.some((p) => p.tiles.includes(mapRow(6) * w.map.w + 97))).toBe(false);
+    for (let round = 0; round < 3; round++) {
+      const q = startAt(91, 6, calm());
+      until(q, A.Right, (r) => cx(r) >= 96 * 16 - 8, 400);
+      step(q, A.Right | A.Jump);
+      until(q, A.Right, (r) => r.hero.state === 'stand', 80);
+      expect(feetPx(q)).toBe(10 * 16);
+      // Stand on it as long as you like.
+      play(q, [[0, 120 + round * 60]]);
+      expect(feetPx(q)).toBe(10 * 16);
+      until(q, A.Right, (r) => cx(r) >= 97 * 16 + 13, 400);
+      step(q, A.Right | A.Jump);
+      until(q, A.Right, (r) => r.hero.state === 'stand', 80);
+      expect(feetPx(q)).toBe(9 * 16);
+    }
   });
 });
 

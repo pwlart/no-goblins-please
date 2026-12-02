@@ -6,7 +6,7 @@
 - Hidden rooms are covered by stone until found. The camera band opens smoothly for a hero far above or below the old band; on the main route it equals 1.0 at every tick.
 - New art and sounds for all of it, drawn and synthesized in code.
 - Testing helper `?god` (app layer only, the simulation and replays are untouched): the hero cannot be hurt and a pit fall returns him to safe ground; a `GOD` marker shows in the corner.
-- Place 4 (roof gallery): one more crumbling stepping stone in the wide gap, so every hop of the climb is one tile.
+- Place 4 (roof gallery): one more (solid) stepping stone in the wide gap, so every hop of the climb is one tile.
 - The bot got a stuck escape and no longer counts treasure as progress, so it never needs a hidden place. Stored replays regenerated: `full-run.json` is 10394 frames (was 10012), `boss-only.json` 5928 and `greybox-gate-bot.json` 1310 (both unchanged).
 
 ### Native follow-up for the repository owner
