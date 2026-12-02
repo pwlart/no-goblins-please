@@ -4,7 +4,7 @@ import { emit, type SimEventType } from './events';
 import { px } from './fixed';
 import { T, type Level } from './level';
 import { moveBody, overlaps, TILE, type Body, type Rect } from './physics';
-import { burnStrikes, ignite, inFlight, type Projectile } from './projectiles';
+import { burnStrikes, ignite, inFlight, shareFanHit, type Projectile } from './projectiles';
 import {
   BOSS_DYING,
   BOSS_H,
@@ -372,8 +372,9 @@ function approach(hero: Body, body: Body): number {
  * judged when it first touches the body: at the weak spot's height (the core shows through the
  * armour all across the body) it does 1 damage, anywhere else it bounces off with `bossBlock` and
  * is gone. On a hit spears and knives are spent, a flask bursts into fire and a sickle pierces
- * (once per boss, by id). Fire does not hurt the boss: it burns on the floor, far below the weak
- * spot (the burn check below only counts fire overlapping the weak spot, which never happens).
+ * (once per boss, by id). The other knives of a fan that hit skip the boss and fly on through it,
+ * so a fan does 1 damage at most. Fire does not hurt the boss: it burns on the floor, far below the
+ * weak spot (the burn check below only counts fire overlapping the weak spot, which never happens).
  * Before the fight, during the intro and once dying, projectiles pass. The last hit starts `dying`.
  */
 export function hitBoss(w: World): void {
@@ -399,6 +400,7 @@ function hitBy(w: World, b: Boss, p: Projectile): boolean {
   if (!inFlight(p) || p.hits.includes(b.id) || !overlaps(p.body, b.body)) return true;
   if (atHeightOf(p.body, weak)) {
     damage(w, b);
+    shareFanHit(w, p, b.id);
     if (p.kind !== 'sickle') return p.kind === 'flask' ? ignite(w, p) : false;
     p.hits.push(b.id);
     return true;

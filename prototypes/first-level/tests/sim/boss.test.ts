@@ -15,6 +15,7 @@ import {
   FLASK_BURN,
   GRAVITY,
   HIT_FLASH_TICKS,
+  KNIFE_LIFE,
   START_LIVES,
   WALK,
 } from '../../src/sim/tuning';
@@ -442,10 +443,29 @@ describe('the Bell Warden', () => {
     });
 
     it('takes a hit from knives thrown from a jump', () => {
-      // The fan spreads over the weak spot and the armoured body in one tick: the hit lands, other knives are blocked.
-      const events = realThrow('knives', 12);
-      expect(events).toContain('bossHit');
-      expect(events[0]).toBe('bossHit');
+      // One knife of the fan hits the weak spot; the other two skip the boss it has already hit.
+      expect(realThrow('knives', 12)).toEqual(['bossHit']);
+    });
+
+    it('takes exactly one hit from a fan of knives at the weak spot, however many knives reach it', () => {
+      const w = fresh();
+      startFight(w);
+      faceBoss(w);
+      const b = bossOf(w);
+      const weak = weakSpot(b);
+      // Three knives of one fan resting on the weak spot, with their full range left.
+      const fan = [0, 1, 2].map((i) => heroShot(w, 'knives', weak.x + px(2 * i), weak.y + px(4 + 3 * i), 10, 3));
+      for (const p of fan) {
+        p.volley = fan[0].id;
+        p.timer = KNIFE_LIFE;
+      }
+      const events: SimEvent[] = [];
+      for (let i = 0; i < 5; i++) events.push(...tick(w));
+      expect(events.filter((e) => e.type === 'bossHit').map((e) => e.data)).toEqual([BOSS_HP - 1]);
+      expect(events.filter((e) => e.type === 'bossBlock')).toEqual([]);
+      expect(b.hp).toBe(BOSS_HP - 1);
+      // The two that skipped the boss are still there.
+      expect(ofKind(w, 'knives')).toHaveLength(2);
     });
 
     it('takes a hit from a sickle thrown from the ground at a middle distance, rising diagonally through the weak spot height', () => {

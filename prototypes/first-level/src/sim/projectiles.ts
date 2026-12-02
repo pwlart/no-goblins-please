@@ -1,4 +1,4 @@
-import { enemyHitBy, enemyTargetable, sweepDeadEnemies } from './enemies';
+import { enemyHitBy, enemyHittable, enemyTargetable, sweepDeadEnemies } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
 import type { Hero } from './hero';
@@ -59,7 +59,10 @@ export interface Projectile {
   owner: 'hero' | 'enemy';
   /** Id of the first projectile of the same throw (a knife fan shares one); a lone projectile has its own id. */
   volley: number;
-  /** Ids of the enemies (and the boss) this projectile has hit already (the sickle hits each only once). */
+  /**
+   * Ids of the enemies (and the boss) this projectile skips: those it has hit already (the sickle hits
+   * each only once per way) and, for a knife, those another knife of its fan has hit.
+   */
   hits: number[];
 }
 
@@ -405,7 +408,9 @@ function outsideMap(map: TileMap, b: Body): boolean {
 /**
  * Hero projectiles against enemies. Spears and knives are spent on the first hit, the flask bursts
  * into fire, the sickle pierces (each enemy once, by id), burning fire hits every
- * FLASK_BURN_INTERVAL ticks. Stuck spears hit nothing.
+ * FLASK_BURN_INTERVAL ticks. Stuck spears hit nothing. A fan of knives damages each target once:
+ * the other knives of the fan skip it and fly on (a blocked knife shares nothing, so a closed Censer
+ * stops every knife that reaches it).
  */
 export function hitEnemies(w: World): void {
   const kept: Projectile[] = [];
@@ -426,17 +431,29 @@ export function hitEnemies(w: World): void {
 function hitFlying(w: World, p: Projectile): boolean {
   for (let j = 0; j < w.enemies.length; j++) {
     const e = w.enemies[j];
-    if (!enemyTargetable(e) || !overlaps(p.body, e.body)) continue;
+    if (!enemyTargetable(e) || p.hits.includes(e.id) || !overlaps(p.body, e.body)) continue;
     if (p.kind === 'sickle') {
-      if (p.hits.includes(e.id)) continue;
       p.hits.push(e.id);
       enemyHitBy(w, e, p);
       continue;
     }
+    if (enemyHittable(e)) shareFanHit(w, p, e.id);
     enemyHitBy(w, e, p);
     return p.kind === 'flask' ? ignite(w, p) : false;
   }
   return true;
+}
+
+/**
+ * A knife of a fan has damaged target `id` (an enemy or the boss): every other knife of its fan
+ * still in play skips that target from now on. Does nothing for other kinds (only knives share a volley).
+ */
+export function shareFanHit(w: World, p: Projectile, id: number): void {
+  if (p.kind !== 'knives') return;
+  for (let i = 0; i < w.projectiles.length; i++) {
+    const q = w.projectiles[i];
+    if (q !== p && q.kind === 'knives' && q.owner === 'hero' && q.volley === p.volley && !q.hits.includes(id)) q.hits.push(id);
+  }
 }
 
 /** Fire hits in the tick it starts burning and then every FLASK_BURN_INTERVAL ticks. */
