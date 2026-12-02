@@ -8,10 +8,17 @@ target_include_directories(ngp_core PUBLIC native/include PRIVATE native/vendor)
 
 add_executable(ngp-replay native/src/replay_cli.cpp)
 target_include_directories(ngp-replay PRIVATE native/vendor)
-target_link_libraries(ngp-replay PRIVATE ngp_core)
+target_include_directories(ngp-replay SYSTEM PRIVATE native/vendor/cli11/include native/vendor/spdlog/include)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    target_compile_options(ngp-replay PRIVATE /utf-8 /Zc:__cplusplus)
+endif()
+find_package(Threads REQUIRED)
+target_link_libraries(ngp-replay PRIVATE ngp_core Threads::Threads)
 
 install(TARGETS ngp-replay RUNTIME DESTINATION bin)
 install(FILES LICENSE native/vendor/nlohmann/LICENSE.MIT DESTINATION licences)
+install(FILES native/vendor/cli11/LICENSE-CLI11.txt native/vendor/spdlog/LICENSE-spdlog.txt
+    native/vendor/spdlog/include/spdlog/fmt/bundled/fmt.license.rst DESTINATION licences)
 install(FILES prototypes/first-level/replays/greybox-gate-bot.json
     prototypes/first-level/replays/running-jump-throw.json DESTINATION replays)
 install(FILES prototypes/first-level/levels/test-room.txt DESTINATION levels)

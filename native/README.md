@@ -10,7 +10,7 @@
 | Linux | A C++20 compiler such as GCC or Clang, CMake 3.20 or newer, Make or Ninja, and Python 3.8 or newer for CTest |
 | Windows 10/11 | Visual Studio Build Tools with **Desktop development with C++**, the MSVC toolset, Windows SDK and **C++ CMake tools for Windows**. Install Python 3.8 or newer for CTest. Open **Developer PowerShell for Visual Studio**. |
 
-Use Git to clone the sources or extract a source archive. The C++ build and tests work offline. The JSON reader is the same pinned header used by MAM. [Dependency and licence](vendor/nlohmann/upstream.json)
+Use Git to clone the sources or extract a source archive. The C++ build and tests work offline. The command-line tool uses CLI11 for arguments and spdlog for messages. The core uses the same JSON reader as MAM. [CLI11](vendor/cli11/upstream.json) · [spdlog](vendor/spdlog/upstream.json) · [JSON reader](vendor/nlohmann/upstream.json)
 
 ## Build and run
 
@@ -25,6 +25,14 @@ cmake --install build/native --config Release --prefix build/playtest
 ```
 
 In PowerShell the executable is also available as `.\build\playtest\bin\ngp-replay.exe`. The sample prints `greybox-gate | 1310 ticks | seed 1 | jump fixed`. Add `--frames` before the filename to print one decimal action mask per tick. The OS-specific CI archives contain this executable, the sample replay and the licences. [Native builds](https://github.com/pwlart/no-goblins-please/actions/workflows/native.yml)
+
+Use `--help` for the available modes. A successful run writes its result to standard output. Add `-v` or `--verbose` for a diagnostic on standard error. For example, from the unpacked folder:
+
+```sh
+./bin/ngp-replay -v --trace levels/test-room.txt replays/running-jump-throw.json > run.jsonl
+```
+
+The terminal shows `[ngp-replay] [info] Loaded test-room | 48 ticks | seed 1`. The file contains 48 JSON objects, one per line. Errors use `[ngp-replay] [error]`. Exit codes are 0 for success, 1 for a replay or I/O error and 2 for invalid arguments.
 
 ## Trace the test room
 
