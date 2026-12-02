@@ -13,8 +13,10 @@ import { Hasher } from './hash';
 import { createHero, HERO_STATES, updateHero, type Hero } from './hero';
 import type { Level, TileMap } from './level';
 import type { Body } from './physics';
+import { createProps, PROP_STATES, updateProps, type Prop } from './props';
 import {
   PROJECTILE_KINDS,
+  PROJECTILE_OWNERS,
   PROJECTILE_STATES,
   hitEnemies,
   updateProjectiles,
@@ -46,7 +48,7 @@ export interface World {
   level: Level;
   /**
    * The world's own tiles: a copy of the level's, so closing the arena gates changes only this world.
-   * The tiles differ from the level's only while `boss.locked`.
+   * The tiles differ from the level's only by the gates (closed while `boss.locked`) and the props' tiles.
    */
   map: TileMap;
   options: SimOptions;
@@ -68,6 +70,8 @@ export interface World {
   /** The weapon in the second slot, or null. */
   spare: WeaponKind | null;
   pickups: Pickup[];
+  /** The level's stateful objects, in `Level.props` order; they own tiles of `map`. */
+  props: Prop[];
   enemies: Enemy[];
   /** Id for the next enemy, boss, projectile or pickup created. */
   nextId: number;
@@ -109,12 +113,13 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     weapon: 'spear',
     spare: null,
     pickups: [],
+    props: [],
     enemies: [],
     nextId: 1,
     spawners: createSpawners(level),
     placed: createPlaced(level),
     checkpointsReached: [],
-    respawn: { taken: [], weapon: 'spear', spare: null, spawners: [], placedKilled: [] },
+    respawn: { taken: [], weapon: 'spear', spare: null, spawners: [], placedKilled: [], props: [] },
     boss: null,
     hitStop: 0,
     pressLatch: 0,
@@ -122,13 +127,14 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
   spawnPlaced(w);
   w.boss = createBoss(w);
   w.pickups = createPickups(w);
+  w.props = createProps(w);
   w.respawn = snapshotRespawn(w);
   return w;
 }
 
 /**
  * Advances the world by one tick. Order while playing: projectiles, hero, triggers (pickups,
- * checkpoints, level end), spawners and enemies, the boss, hero projectiles against enemies and then
+ * checkpoints, level end), props, spawners and enemies, the boss, hero projectiles against enemies and then
  * the boss, then enemies and the boss against the hero.
  */
 export function step(w: World, input: number): void {
@@ -145,6 +151,7 @@ export function step(w: World, input: number): void {
     updateProjectiles(w);
     updateHero(w, input);
     if (w.mode === 'play') updateTriggers(w);
+    if (w.mode === 'play') updateProps(w);
     if (w.mode === 'play') {
       updateEnemies(w);
       updateBoss(w);
@@ -273,7 +280,7 @@ export function hashWorld(w: World): number {
     hs.add(p.dir);
     hs.add(PROJECTILE_STATES.indexOf(p.state));
     hs.add(p.timer);
-    hs.add(p.owner === 'hero' ? 0 : 1);
+    hs.add(PROJECTILE_OWNERS.indexOf(p.owner));
     hs.add(p.volley);
     hs.add(p.hits.length);
     for (let j = 0; j < p.hits.length; j++) hs.add(p.hits[j]);
@@ -290,7 +297,19 @@ export function hashWorld(w: World): number {
   hs.add(h.throwCooldown);
   hs.add(h.animTick);
 
-  // `map` differs from the level's tiles only by the gates, which are closed exactly while `locked`.
+  // `map` differs from the level's tiles by the gates and the props' tiles, both hashed through their state:
+  // the gates are closed exactly while the boss is `locked`, a prop's tiles follow its state.
+  for (let i = 0; i < w.props.length; i++) {
+    const p = w.props[i];
+    hs.add(PROP_STATES.indexOf(p.state));
+    hs.add(p.timer);
+    hs.add(p.hp);
+    hs.add(p.seen ? 1 : 0);
+    const snap = w.respawn.props[i];
+    hs.add(PROP_STATES.indexOf(snap.state));
+    hs.add(snap.timer);
+    hs.add(snap.hp);
+  }
   const b = w.boss;
   hs.add(b === null ? 0 : 1);
   if (b !== null) {

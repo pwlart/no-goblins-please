@@ -4,6 +4,7 @@ import { px } from './fixed';
 import type { Hero } from './hero';
 import { T, tileAt, type TileMap } from './level';
 import { isOneWayTile, overlaps, solidOverlap, TILE, type Body, type Rect } from './physics';
+import { propHit } from './props';
 import {
   FLASK_AIR_VX,
   FLASK_AIR_VY,
@@ -47,6 +48,10 @@ export type ProjectileKind = (typeof PROJECTILE_KINDS)[number];
 export const PROJECTILE_STATES = ['fly', 'stuck', 'burn', 'return'] as const;
 export type ProjectileState = (typeof PROJECTILE_STATES)[number];
 
+/** Who sent a projectile: the hero, an enemy or the boss, or a trap of the level. Only grows at the end (it feeds the hash). */
+export const PROJECTILE_OWNERS = ['hero', 'enemy', 'trap'] as const;
+export type ProjectileOwner = (typeof PROJECTILE_OWNERS)[number];
+
 export interface Projectile {
   /** From `World.nextId`, so the renderer can follow a projectile from tick to tick. */
   id: number;
@@ -56,7 +61,7 @@ export interface Projectile {
   state: ProjectileState;
   /** Ticks left in the current state, where the state has a limit. */
   timer: number;
-  owner: 'hero' | 'enemy';
+  owner: ProjectileOwner;
   /** Id of the first projectile of the same throw (a knife fan shares one); a lone projectile has its own id. */
   volley: number;
   /**
@@ -214,6 +219,8 @@ export function updateProjectiles(w: World): void {
         throw new Error(`Unhandled projectile kind: ${String(unreachable)}`);
       }
     }
+    // A spear checks itself before it sticks; a flask meets props with its fire (later).
+    if (alive && p.kind !== 'spear' && p.kind !== 'flask' && inFlight(p) && propHit(w, p)) alive = false;
     if (alive) kept.push(p);
   }
   w.projectiles = kept;
@@ -364,6 +371,8 @@ function updateSpear(w: World, p: Projectile): boolean {
   if (p.state !== 'fly') return true;
 
   b.x += b.vx;
+  // A prop it acts on spends the spear before it can stick (the prop's tile may be solid or empty).
+  if (propHit(w, p)) return false;
   if (solidOverlap(w.map, b.x, b.y, b.w, b.h)) {
     b.x = stuckX(w.map, b, p.dir);
     b.vx = 0;

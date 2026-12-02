@@ -1,7 +1,7 @@
 import { emit, type SimEventType } from './events';
 import { px } from './fixed';
 import { A } from './input';
-import { T, tileAt, type TileMap } from './level';
+import { isClimbTile, tileAt, type TileMap } from './level';
 import { DEATH_LINES } from './lines';
 import { stuckSpearPlatforms, throwWeapon } from './projectiles';
 import { nextInt } from './rng';
@@ -297,8 +297,9 @@ function centreCol(b: Body): number {
   return Math.floor((b.x + (b.w >> 1)) / TILE);
 }
 
+/** A ladder or a chain: the hero climbs both the same way. */
 function isLadder(map: TileMap, tx: number, ty: number): boolean {
-  return tileAt(map, tx, ty) === T.Ladder;
+  return isClimbTile(tileAt(map, tx, ty));
 }
 
 /** The body's centre point is on a ladder tile. */

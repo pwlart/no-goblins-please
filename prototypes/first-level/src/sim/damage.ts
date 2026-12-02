@@ -3,6 +3,7 @@ import { emit } from './events';
 import { px } from './fixed';
 import { killHero } from './hero';
 import { overlaps, TILE, type Rect } from './physics';
+import { KEPT_PROPS, propTileCode, setPropTiles, type PropState } from './props';
 import type { WeaponKind } from './projectiles';
 import { ARMOUR_FULL_SCORE, ARMOUR_MAX, CHICKEN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE } from './tuning';
 import { takeWeapon } from './weapons';
@@ -23,7 +24,7 @@ export interface Pickup {
  * Pickups taken before the checkpoint stay taken, all others come back. The hero keeps
  * the weapon he had at the checkpoint. Spawners return to their state, spawned enemies are removed
  * and placed enemies come back unless they were killed before the checkpoint.
- * Projectiles are always cleared.
+ * Projectiles are always cleared. Props reset or stay as `KEPT_PROPS` says.
  */
 export interface RespawnState {
   taken: boolean[];
@@ -36,6 +37,11 @@ export interface RespawnState {
    * dead; all others are recreated in their initial state with new ids.
    */
   placedKilled: boolean[];
+  /**
+   * State, timer and hit points of every prop (`World.props` order). A respawn restores them for the props
+   * that reset and leaves the kept ones (`KEPT_PROPS`) as the hero left them.
+   */
+  props: { state: PropState; timer: number; hp: number }[];
 }
 
 const PICKUP_KINDS: Record<string, Pickup['kind']> = {
@@ -72,6 +78,7 @@ export function snapshotRespawn(w: World): RespawnState {
     spare: w.spare,
     spawners: w.spawners.map((s) => ({ cooldown: s.cooldown, spawned: s.spawned })),
     placedKilled: w.placed.map((p) => p.killed),
+    props: w.props.map((p) => ({ state: p.state, timer: p.timer, hp: p.hp })),
   };
 }
 
@@ -90,6 +97,15 @@ export function restoreRespawn(w: World): void {
   }
   for (let i = 0; i < w.placed.length; i++) w.placed[i].killed = w.respawn.placedKilled[i];
   spawnPlaced(w);
+  for (let i = 0; i < w.props.length; i++) {
+    const p = w.props[i];
+    if (KEPT_PROPS.has(p.kind)) continue;
+    const snap = w.respawn.props[i];
+    p.state = snap.state;
+    p.timer = snap.timer;
+    p.hp = snap.hp;
+    setPropTiles(w, p, propTileCode(p));
+  }
 }
 
 /**

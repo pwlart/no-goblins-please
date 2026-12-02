@@ -1,5 +1,5 @@
 import { px } from './fixed';
-import { T, tileAt, type TileMap } from './level';
+import { isClimbTile, T, tileAt, type TileMap } from './level';
 
 /** Axis-aligned rectangle in sub-units, `x` and `y` at the top left. */
 export interface Rect {
@@ -52,10 +52,10 @@ export function solidOverlap(map: TileMap, x: number, y: number, w: number, h: n
   return false;
 }
 
-/** One-way platforms and the top tile of each ladder hold bodies that come from above. */
+/** One-way platforms and the top tile of each ladder or chain hold bodies that come from above. */
 export function isOneWayTile(map: TileMap, tx: number, ty: number): boolean {
   const t = tileAt(map, tx, ty);
-  return t === T.OneWay || (t === T.Ladder && tileAt(map, tx, ty - 1) !== T.Ladder);
+  return t === T.OneWay || (isClimbTile(t) && !isClimbTile(tileAt(map, tx, ty - 1)));
 }
 
 /**
