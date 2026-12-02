@@ -85,6 +85,7 @@ function heroShot(w: World, kind: ProjectileKind, x: number, y: number, wPx: num
     state: 'fly',
     timer: 0,
     owner: 'hero',
+    volley: 0,
     hits: [],
   };
   w.projectiles.push(p);
@@ -135,6 +136,7 @@ function enemyShard(w: World, x: number, y: number): void {
     state: 'fly',
     timer: 0,
     owner: 'enemy',
+    volley: 0,
     hits: [],
   });
 }
@@ -440,7 +442,10 @@ describe('the Bell Warden', () => {
     });
 
     it('takes a hit from knives thrown from a jump', () => {
-      expect(realThrow('knives', 12)).toEqual(['bossHit']);
+      // The fan spreads over the weak spot and the armoured body in one tick: the hit lands, other knives are blocked.
+      const events = realThrow('knives', 12);
+      expect(events).toContain('bossHit');
+      expect(events[0]).toBe('bossHit');
     });
 
     it('takes a hit from a sickle thrown from the ground close to it, rising through the weak spot height', () => {

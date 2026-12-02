@@ -46,6 +46,7 @@ function emberAt(w: World, body: Partial<Projectile['body']>): Projectile {
     state: 'fly',
     timer: 0,
     owner: 'enemy',
+    volley: 0,
     hits: [],
   };
 }

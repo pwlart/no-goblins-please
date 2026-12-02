@@ -242,6 +242,7 @@ describe('cue tracker', () => {
       state: 'fly',
       timer: 0,
       owner: 'enemy',
+      volley: 0,
       hits: [],
     });
     const first = ember();

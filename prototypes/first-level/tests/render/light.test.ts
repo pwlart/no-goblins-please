@@ -54,6 +54,7 @@ function projectile(kind: Projectile['kind'], state: Projectile['state'], x: num
     state,
     timer,
     owner: kind === 'ember' ? 'enemy' : 'hero',
+    volley: 0,
     hits: [],
   };
 }

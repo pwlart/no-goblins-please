@@ -20,7 +20,7 @@ import { px } from '../sim/fixed';
 import { A } from '../sim/input';
 import { T, tileAt, type TileMap } from '../sim/level';
 import { isOneWayTile, overlaps, solidOverlap, TILE, type Body, type Rect } from '../sim/physics';
-import { launchBody, type WeaponKind } from '../sim/projectiles';
+import { heroThrowsInPlay, launchBody, type WeaponKind } from '../sim/projectiles';
 import { GRAVITY, MAX_FALL, MAX_HERO_PROJECTILES, WALK } from '../sim/tuning';
 import type { World } from '../sim/world';
 
@@ -89,9 +89,7 @@ function throwReady(w: World): boolean {
   const h = w.hero;
   if ((h.prevInput & A.Throw) !== 0 || h.throwCooldown > 1) return false;
   if (h.state === 'climb' || h.state === 'hurt' || h.state === 'dead') return false;
-  let count = 0;
-  for (let i = 0; i < w.projectiles.length; i++) if (w.projectiles[i].owner === 'hero') count++;
-  return count < MAX_HERO_PROJECTILES;
+  return heroThrowsInPlay(w) < MAX_HERO_PROJECTILES;
 }
 
 /** Hittable enemies near the hero: a throw that touches one hurts it. */

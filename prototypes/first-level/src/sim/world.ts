@@ -274,6 +274,7 @@ export function hashWorld(w: World): number {
     hs.add(PROJECTILE_STATES.indexOf(p.state));
     hs.add(p.timer);
     hs.add(p.owner === 'hero' ? 0 : 1);
+    hs.add(p.volley);
     hs.add(p.hits.length);
     for (let j = 0; j < p.hits.length; j++) hs.add(p.hits[j]);
   }

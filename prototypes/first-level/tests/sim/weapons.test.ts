@@ -14,7 +14,9 @@ import {
   GRAVITY,
   KNIFE_COOLDOWN,
   KNIFE_H,
+  KNIFE_LIFE,
   KNIFE_SPEED,
+  KNIFE_SPREAD_VY,
   KNIFE_W,
   MAX_HERO_PROJECTILES,
   SICKLE_SIZE,
@@ -81,7 +83,7 @@ describe('knives', () => {
     const w = worldWith('knives');
     const b = w.hero.body;
     run(w, A.Throw);
-    const p = w.projectiles[0];
+    const p = w.projectiles.find((q) => q.body.vy === 0)!;
     expect(p.kind).toBe('knives');
     expect(p.body.x).toBe(b.x + b.w);
     expect(p.body.y).toBe(b.y + px(10));
@@ -92,8 +94,60 @@ describe('knives', () => {
     expect(p.hits).toEqual([]);
     const y = p.body.y;
     run(w, 0, 3);
-    expect(w.projectiles[0].body.y).toBe(y);
-    expect(w.projectiles[0].body.x).toBe(b.x + b.w + 3 * KNIFE_SPEED);
+    expect(p.body.y).toBe(y);
+    expect(p.body.x).toBe(b.x + b.w + 3 * KNIFE_SPEED);
+  });
+
+  it('a knife throw sends three knives: straight, slightly up, slightly down', () => {
+    const w = worldWith('knives');
+    const events = w.events.length;
+    run(w, A.Throw);
+    expect(w.projectiles).toHaveLength(3);
+    expect(w.projectiles.every((p) => p.kind === 'knives' && p.owner === 'hero')).toBe(true);
+    expect(w.projectiles.map((p) => p.body.vy)).toEqual([0, -KNIFE_SPREAD_VY, KNIFE_SPREAD_VY]);
+    expect(new Set(w.projectiles.map((p) => p.volley)).size).toBe(1);
+    expect(w.projectiles[0].volley).toBe(w.projectiles[0].id);
+    expect(w.events.slice(events).filter((e) => e.type === 'throw')).toHaveLength(1);
+  });
+
+  it('vanish after KNIFE_LIFE ticks', () => {
+    const w = worldWith('knives');
+    run(w, A.Throw);
+    run(w, 0, KNIFE_LIFE - 1);
+    expect(w.projectiles).toHaveLength(3);
+    run(w, 0);
+    expect(w.projectiles).toHaveLength(0);
+  });
+
+  it('one fan counts once towards the limit', () => {
+    const w = worldWith('knives');
+    run(w, A.Throw);
+    run(w, 0, KNIFE_COOLDOWN);
+    run(w, A.Throw);
+    expect(w.projectiles).toHaveLength(6);
+    run(w, 0, KNIFE_COOLDOWN);
+    run(w, A.Throw);
+    expect(w.projectiles).toHaveLength(6);
+  });
+
+  it('a fan under a low ceiling: the straight knife flies on, the rest vanish', () => {
+    const rows: string[] = [];
+    for (let i = 0; i < 7; i++) rows.push('#' + '.'.repeat(38) + '#');
+    rows[5] = '#...' + '#'.repeat(20) + '.'.repeat(15) + '#';
+    rows[6] = '#..P' + '.'.repeat(35) + '#';
+    rows.push('#'.repeat(40));
+    const w = createWorld(map(...rows), 1, FIXED);
+    w.weapon = 'knives';
+    run(w, A.Down);
+    run(w, A.Down | A.Throw);
+    expect(w.hero.state).toBe('crouch');
+    expect(w.projectiles).toHaveLength(3);
+    run(w, A.Down, 3);
+    const live = w.projectiles.map((p) => p.body.vy);
+    expect(live).toContain(0);
+    expect(live).not.toContain(-KNIFE_SPREAD_VY);
+    run(w, 0, KNIFE_LIFE);
+    expect(w.projectiles).toHaveLength(0);
   });
 
   it('can be thrown again after KNIFE_COOLDOWN ticks, earlier than a spear', () => {
@@ -101,22 +155,23 @@ describe('knives', () => {
     run(w, A.Throw);
     run(w, 0, KNIFE_COOLDOWN - 2);
     run(w, A.Throw);
-    expect(w.projectiles).toHaveLength(1);
+    expect(w.projectiles).toHaveLength(3);
     run(w, 0);
     run(w, A.Throw);
-    expect(w.projectiles).toHaveLength(2);
+    expect(w.projectiles).toHaveLength(6);
     expect(KNIFE_COOLDOWN).toBeLessThan(THROW_COOLDOWN);
   });
 
   it('are removed on the first enemy hit', () => {
     const w = worldWith('knives');
-    const e = addEnemy(w, 100, 3);
-    const f = addEnemy(w, 120, 3);
+    const e = addEnemy(w, 100, 10);
+    const f = addEnemy(w, 120, 10);
     run(w, A.Throw);
     run(w, 0, 20);
     expect(w.projectiles).toHaveLength(0);
-    expect(e.hp).toBe(2);
-    expect(f.hp).toBe(3);
+    // All three knives of the fan reach the near enemy and are spent on it; none reaches the far one.
+    expect(e.hp).toBe(7);
+    expect(f.hp).toBe(10);
   });
 
   it('are removed on a wall', () => {
