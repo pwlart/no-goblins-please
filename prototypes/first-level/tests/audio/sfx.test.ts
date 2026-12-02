@@ -8,8 +8,9 @@ import { createCenser } from '../../src/sim/enemies/censer';
 import { createFiend } from '../../src/sim/enemies/fiend';
 import type { SimEvent, SimEventType } from '../../src/sim/events';
 import { parseLevel } from '../../src/sim/level';
-import type { Projectile } from '../../src/sim/projectiles';
-import { createWorld, type World } from '../../src/sim/world';
+import { A } from '../../src/sim/input';
+import { WEAPON_KINDS, type Projectile, type WeaponKind } from '../../src/sim/projectiles';
+import { createWorld, step, type World } from '../../src/sim/world';
 
 /** Every simulation event type once. A missing or unknown key is a type error. */
 const EVENT_TYPES: Record<SimEventType, true> = {
@@ -159,18 +160,29 @@ describe('cue tracker', () => {
     expect(cues(w, 'pause')).toEqual(['ui-select']);
   });
 
-  test('throws sound like the weapon the hero held when he threw', () => {
+  test('throws sound like the weapon the event names, whatever the hero holds afterwards', () => {
     const { w, next } = setup();
-    expect(next([ev('throw')])).toEqual(['throw-spear']);
-    w.weapon = 'knives';
-    expect(next([])).toEqual([]);
+    const thrown = (kind: WeaponKind): SimEvent => ev('throw', WEAPON_KINDS.indexOf(kind));
+    expect(next([thrown('spear')])).toEqual(['throw-spear']);
     // A flask picked up in the same tick, after the throw: the knife flew.
     w.weapon = 'flask';
-    expect(next([ev('throw'), ev('pickup', 0)])).toEqual(['throw-knife', 'pickup-weapon']);
-    expect(next([ev('throw')])).toEqual(['throw-flask']);
-    w.weapon = 'sickle';
-    next([]);
-    expect(next([ev('throw')])).toEqual(['throw-sickle']);
+    expect(next([thrown('knives'), ev('pickup', 0)])).toEqual(['throw-knife', 'pickup-weapon']);
+    expect(next([thrown('flask')])).toEqual(['throw-flask']);
+    w.weapon = 'spear';
+    expect(next([thrown('sickle')])).toEqual(['throw-sickle']);
+  });
+
+  test('a swap and a throw in the same tick sound like the weapon swapped in', () => {
+    const w = fresh();
+    w.enemies = [];
+    const cues = createCueTracker();
+    cues(w, 'play');
+    expect(w.weapon).toBe('spear');
+    w.spare = 'knives';
+    step(w, A.Swap | A.Throw);
+    expect(w.weapon).toBe('knives');
+    expect(w.events.filter((e) => e.type === 'throw').map((e) => e.data)).toEqual([WEAPON_KINDS.indexOf('knives')]);
+    expect(cues(w, 'play')).toEqual(['swap', 'throw-knife']);
   });
 
   test('pickups sound by kind', () => {
