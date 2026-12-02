@@ -44,6 +44,7 @@ function spear(w: World, x: number, y: number, vx: number): Projectile {
     state: 'fly',
     timer: 0,
     owner: 'hero',
+    volley: 0,
     hits: [],
   };
   w.projectiles.push(p);

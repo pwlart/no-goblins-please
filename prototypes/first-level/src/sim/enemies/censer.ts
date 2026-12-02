@@ -96,7 +96,8 @@ function lobEmber(w: World, e: Enemy, dx: number): void {
     onGround: false,
     onLadder: false,
   };
-  w.projectiles.push({ id: w.nextId++, kind: 'ember', body, dir: vx < 0 ? -1 : 1, state: 'fly', timer: 0, owner: 'enemy', hits: [] });
+  const id = w.nextId++;
+  w.projectiles.push({ id, kind: 'ember', body, dir: vx < 0 ? -1 : 1, state: 'fly', timer: 0, owner: 'enemy', volley: id, hits: [] });
 }
 
 /** Embers that overlap the hero hurt him and are gone. */

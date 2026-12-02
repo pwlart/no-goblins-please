@@ -16,6 +16,8 @@ import {
   HERO_H,
   KNIFE_COOLDOWN,
   KNIFE_H,
+  KNIFE_LIFE,
+  KNIFE_SPREAD_VY,
   KNIFE_SPEED,
   KNIFE_W,
   MAX_FALL,
@@ -51,6 +53,8 @@ export interface Projectile {
   /** Ticks left in the current state, where the state has a limit. */
   timer: number;
   owner: 'hero' | 'enemy';
+  /** Id of the first projectile of the same throw (a knife fan shares one); a lone projectile has its own id. */
+  volley: number;
   /** Ids of the enemies (and the boss) this projectile has hit already (the sickle hits each only once). */
   hits: number[];
 }
@@ -130,18 +134,31 @@ export function launchBody(h: Hero, kind: WeaponKind): Body {
   };
 }
 
+/** Distinct throws of the hero in play: a fan counts once, burning fire not at all. */
+export function heroThrowsInPlay(w: World): number {
+  const seen: number[] = [];
+  for (let i = 0; i < w.projectiles.length; i++) {
+    const p = w.projectiles[i];
+    if (p.owner !== 'hero' || p.state === 'burn') continue;
+    if (!seen.includes(p.volley)) seen.push(p.volley);
+  }
+  return seen.length;
+}
+
 /** Throws the hero's current weapon if the cooldown and the limit allow it. Returns whether it was thrown. */
 export function throwWeapon(w: World): boolean {
   const h = w.hero;
   if (h.throwCooldown > 0) return false;
-  let count = 0;
-  for (let i = 0; i < w.projectiles.length; i++) {
-    if (w.projectiles[i].owner === 'hero') count++;
-  }
-  if (count >= MAX_HERO_PROJECTILES) return false;
+  if (heroThrowsInPlay(w) >= MAX_HERO_PROJECTILES) return false;
 
   const body = launchBody(h, w.weapon);
-  w.projectiles.push({ id: w.nextId++, kind: w.weapon, body, dir: h.facing, state: 'fly', timer: 0, owner: 'hero', hits: [] });
+  const volley = w.nextId;
+  const spreads = w.weapon === 'knives' ? [0, -KNIFE_SPREAD_VY, KNIFE_SPREAD_VY] : [body.vy];
+  for (let i = 0; i < spreads.length; i++) {
+    const b = { ...body, vy: spreads[i] };
+    const timer = w.weapon === 'knives' ? KNIFE_LIFE : 0;
+    w.projectiles.push({ id: w.nextId++, kind: w.weapon, body: b, dir: h.facing, state: 'fly', timer, owner: 'hero', volley, hits: [] });
+  }
   h.throwCooldown = launchOf(w.weapon, h.facing).cooldown;
   emit(w, 'throw', h.facing === 1 ? body.x : body.x + body.w, body.y);
   return true;
@@ -214,11 +231,12 @@ function updateShockwave(w: World, p: Projectile): boolean {
   return inArena && !touchesSolid(w.map, b);
 }
 
-/** Flies straight; gone on the first wall or at the map edge. */
+/** Flies on its fan line for KNIFE_LIFE ticks; gone on the first wall, at the map edge or when the time is up. */
 function updateKnife(w: World, p: Projectile): boolean {
   const b = p.body;
   b.x += b.vx;
-  return !touchesSolid(w.map, b) && !outsideMap(w.map, b);
+  b.y += b.vy;
+  return --p.timer > 0 && !touchesSolid(w.map, b) && !outsideMap(w.map, b);
 }
 
 /** Falls with half gravity and pierces enemies; gone on any solid tile or outside the map. */

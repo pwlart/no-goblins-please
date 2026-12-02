@@ -211,6 +211,7 @@ describe('drawing without assets', () => {
       state: 'fly',
       timer: 0,
       owner: 'hero',
+      volley: 0,
       hits: [],
     });
     drawProjectiles(r, w, 0, 0);
@@ -355,6 +356,7 @@ describe('stuck spears', () => {
       state: 'stuck' as const,
       timer,
       owner: 'hero' as const,
+      volley: 0,
       hits: [],
     });
     const draw = (timer: number): number[][] => {
@@ -453,6 +455,7 @@ describe('which draws count as actors (light capped and cooled)', () => {
       state: 'fly',
       timer: 0,
       owner: 'hero',
+      volley: 0,
       hits: [],
     });
     const m = marks();

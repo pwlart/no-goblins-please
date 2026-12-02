@@ -317,14 +317,16 @@ function enemyProjectile(
   vx: number,
   vy: number,
 ): Projectile {
+  const id = world.nextId++;
   return {
-    id: world.nextId++,
+    id,
     kind,
     body: { x, y, w, h, vx, vy, onGround: false, onLadder: false },
     dir: vx < 0 ? -1 : 1,
     state: 'fly',
     timer: 0,
     owner: 'enemy',
+    volley: id,
     hits: [],
   };
 }

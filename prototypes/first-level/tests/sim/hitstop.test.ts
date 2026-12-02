@@ -55,6 +55,7 @@ function hitWeakSpot(w: World): SimEvent[] {
     state: 'fly',
     timer: 0,
     owner: 'hero',
+    volley: 0,
     hits: [],
   };
   w.projectiles.push(p);

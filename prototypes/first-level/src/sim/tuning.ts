@@ -34,6 +34,10 @@ export const KNIFE_H = 3;
 export const KNIFE_SPEED = 1536;
 /** Ticks between two throws of knives. */
 export const KNIFE_COOLDOWN = 8;
+/** The outer knives of a fan fly 1 px per tick up or down. */
+export const KNIFE_SPREAD_VY = 256;
+/** Ticks a knife flies before it vanishes (about 84 px at 6 px per tick). */
+export const KNIFE_LIFE = 14;
 /** Fire flask: 6x6 px, thrown in an arc. It burns where it lands. */
 export const FLASK_SIZE = 6;
 export const FLASK_VX = 640;
@@ -47,7 +51,7 @@ export const FLASK_BURN_INTERVAL = 15;
 export const SICKLE_SIZE = 10;
 export const SICKLE_VX = 512;
 export const SICKLE_VY = -1152;
-/** Projectiles of the hero (all kinds together) that may be in flight, burning or stuck at once. */
+/** Throws of the hero (a knife fan counts once, burning fire not at all) that may be in play at once. */
 export const MAX_HERO_PROJECTILES = 2;
 
 /** Knockback when the hero loses his armour: 1.5 px per tick away from the source, then a hop. */
