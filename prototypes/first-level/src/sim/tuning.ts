@@ -55,6 +55,10 @@ export const KNOCKBACK_VX = 384;
 export const KNOCKBACK_VY = -640;
 /** Ticks without damage after losing the armour. */
 export const INVULN_TICKS = 90;
+/** Most armour layers the hero can wear. */
+export const ARMOUR_MAX = 2;
+/** Score for an armour pickup taken at full armour. */
+export const ARMOUR_FULL_SCORE = 500;
 /** Edge length of the square pickup boxes, in world pixels. */
 export const PICKUP_SIZE = 12;
 /** Score for the rubber chicken. */

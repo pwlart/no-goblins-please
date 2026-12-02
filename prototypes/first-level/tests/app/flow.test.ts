@@ -94,12 +94,12 @@ describe('continueGame', () => {
     w.checkpoint = { tx: 2, ty: 1 };
     w.lives = 0;
     w.mode = 'gameover';
-    w.hero.armour = false;
+    w.hero.armour = 0;
     w.hero.body.x = 0;
     continueGame(w);
     expect(w.lives).toBe(START_LIVES);
     expect(w.mode).toBe('play');
-    expect(w.hero.armour).toBe(true);
+    expect(w.hero.armour).toBe(1);
     expect(w.hero.body.x >> 8).toBeGreaterThanOrEqual(32);
     step(w, 0);
     expect(w.mode).toBe('play');

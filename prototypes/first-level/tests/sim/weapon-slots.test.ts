@@ -132,7 +132,7 @@ describe('weapon slots', () => {
     walkTo(w, 11 * 16 + 4); // flask, then sickle
     expect(w.weapon).toBe('sickle');
     expect(w.spare).toBe('flask');
-    w.hero.armour = false;
+    w.hero.armour = 0;
     w.hero.invuln = 0;
     w.hero.state = 'stand';
     // Kill the hero by hand through the normal path.

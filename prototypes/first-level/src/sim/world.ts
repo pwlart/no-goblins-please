@@ -282,7 +282,7 @@ export function hashWorld(w: World): number {
   addBody(hs, h.body);
   hs.add(HERO_STATES.indexOf(h.state));
   hs.add(h.facing);
-  hs.add(h.armour ? 1 : 0);
+  hs.add(h.armour);
   hs.add(h.invuln);
   hs.add(h.jumpVx);
   hs.add(h.prevInput);

@@ -70,7 +70,7 @@ describe('the default follow-up', () => {
     expect(w.hero.body.x).toBe(x0);
     for (let t = 0; t < 40; t++) step(w, followUp(w, GOAL));
     expect(w.score).toBe(HOLLOW_SCORE);
-    expect(w.hero.armour).toBe(true);
+    expect(w.hero.armour).toBe(1);
   });
 
   it('walks on in front of an enemy that never becomes hittable', () => {

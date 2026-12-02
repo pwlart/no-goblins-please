@@ -62,7 +62,7 @@ export function heroAnimation(
   tick: number,
   meta?: SheetMeta,
 ): HeroAnimState {
-  const variant = h.state === 'dead' || !h.armour ? 'shirt' : 'armour';
+  const variant = h.state === 'dead' || h.armour <= 0 ? 'shirt' : 'armour';
   const base = stateAnimation(h);
   const canThrow = h.state !== 'climb' && h.state !== 'hurt' && h.state !== 'dead';
 

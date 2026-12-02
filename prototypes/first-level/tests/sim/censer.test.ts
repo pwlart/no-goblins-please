@@ -175,7 +175,7 @@ describe('Censer', () => {
     const w = createWorld(room(6, 12), 1, FIXED);
     w.projectiles.push(emberAt(w, { x: w.hero.body.x, y: w.hero.body.y }));
     step(w, 0);
-    expect(w.hero.armour).toBe(false);
+    expect(w.hero.armour).toBe(0);
     expect(w.events.some((e) => e.type === 'armourBreak')).toBe(true);
     expect(embers(w)).toHaveLength(0);
 

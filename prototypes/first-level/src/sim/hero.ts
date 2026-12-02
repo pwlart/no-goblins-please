@@ -27,7 +27,8 @@ export interface Hero {
   body: Body;
   facing: 1 | -1;
   state: HeroState;
-  armour: boolean;
+  /** Layers worn: 0 shirt, 1 armour, 2 extra layer. */
+  armour: number;
   invuln: number;
   /** Horizontal speed kept through a jump or fall in `fixed` jump mode. */
   jumpVx: number;
@@ -61,7 +62,7 @@ export function createHero(map: TileMap, tx: number, ty: number): Hero {
     body,
     facing: 1,
     state: body.onGround ? 'stand' : 'fall',
-    armour: true,
+    armour: 1,
     invuln: 0,
     jumpVx: 0,
     prevInput: 0,

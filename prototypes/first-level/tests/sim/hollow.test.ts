@@ -106,17 +106,17 @@ describe('Hollow spawner', () => {
 
   it('is harmless for the first ticks of the rise and harms afterwards', () => {
     const w = createWorld(room(NEAR, 8), 1, FIXED);
-    w.hero.armour = true;
+    w.hero.armour = 1;
     untilSpawn(w);
     w.hero.invuln = 0;
     const e = w.enemies[0];
     w.hero.body.x = e.body.x;
     w.hero.body.y = e.body.y;
     run(w, 0, HOLLOW_HIDDEN - 1);
-    expect(w.hero.armour).toBe(true);
+    expect(w.hero.armour).toBe(1);
     const events = run(w, 0, 2);
     expect(count(events, 'hit')).toBe(1);
-    expect(w.hero.armour).toBe(false);
+    expect(w.hero.armour).toBe(0);
   });
 
   it('is killed by a spear: enemyHit, enemyDie, 100 score, spear gone', () => {
@@ -246,7 +246,7 @@ describe('Hollow and respawn', () => {
     expect(w.spawners[0].spawned).toBe(1);
     expect(w.enemies).toHaveLength(1);
 
-    w.hero.armour = false;
+    w.hero.armour = 0;
     w.hero.invuln = 0;
     w.enemies[0].state = 'walk';
     w.enemies[0].body.x = w.hero.body.x;

@@ -63,7 +63,7 @@ describe('hurtHero with armour', () => {
     run(w, 0, 2);
     hurtHero(w, centre(w) + px(10));
     const events = [...w.events];
-    expect(w.hero.armour).toBe(false);
+    expect(w.hero.armour).toBe(0);
     expect(w.hero.state).toBe('hurt');
     expect(w.hero.invuln).toBe(INVULN_TICKS);
     expect(w.hero.body.vx).toBe(-KNOCKBACK_VX);
@@ -93,16 +93,16 @@ describe('hurtHero with armour', () => {
     const w = createWorld(room('#..P......#'), 1, FIXED);
     run(w, 0, 2);
     hurtHero(w, centre(w) + px(10));
-    w.hero.armour = true; // e.g. a pickup right after the hit
+    w.hero.armour = 1; // e.g. a pickup right after the hit
     run(w, 0, 10);
     expect(w.hero.invuln).toBeGreaterThan(0);
     hurtHero(w, centre(w) + px(10));
-    expect(w.hero.armour).toBe(true);
+    expect(w.hero.armour).toBe(1);
     expect(w.mode).toBe('play');
 
     runUntil(w, 0, () => w.hero.invuln === 0);
     hurtHero(w, centre(w) + px(10));
-    expect(w.hero.armour).toBe(false);
+    expect(w.hero.armour).toBe(0);
     expect(w.hero.state).toBe('hurt');
   });
 
@@ -123,7 +123,7 @@ describe('hurtHero with armour', () => {
     const w = createWorld(room('#..P......#'), 1, FIXED);
     w.mode = 'dying';
     hurtHero(w, 0);
-    expect(w.hero.armour).toBe(true);
+    expect(w.hero.armour).toBe(1);
   });
 });
 
@@ -131,7 +131,7 @@ describe('death and respawn', () => {
   it('hit without armour: dying, then a respawn at the checkpoint with armour and one life fewer', () => {
     const w = createWorld(room('#..P......#'), 1, FIXED);
     run(w, 0, 2);
-    w.hero.armour = false;
+    w.hero.armour = 0;
     hurtHero(w, centre(w) + px(10));
     expect(w.mode).toBe('dying');
     expect(w.hero.state).toBe('dead');
@@ -141,7 +141,7 @@ describe('death and respawn', () => {
     run(w, 0);
     expect(w.mode).toBe('play');
     expect(w.lives).toBe(START_LIVES - 1);
-    expect(w.hero.armour).toBe(true);
+    expect(w.hero.armour).toBe(1);
     expect(w.hero.state).toBe('stand');
     expect(w.hero.body.x).toBe(3 * TILE + ((TILE - w.hero.body.w) >> 1));
   });
@@ -150,7 +150,7 @@ describe('death and respawn', () => {
     const w = createWorld(room('#..P......#'), 1, FIXED);
     w.lives = 1;
     run(w, 0, 2);
-    w.hero.armour = false;
+    w.hero.armour = 0;
     hurtHero(w, 0);
     run(w, 0, DEATH_TICKS);
     expect(w.mode).toBe('gameover');
@@ -159,7 +159,7 @@ describe('death and respawn', () => {
 
   it('a pit kills even with armour', () => {
     const w = createWorld(map('#.......#', '#.P.....#', '##...####'), 1, FIXED);
-    expect(w.hero.armour).toBe(true);
+    expect(w.hero.armour).toBe(1);
     const events = runUntil(w, 0, () => w.mode === 'dying');
     expect(count(events, 'death')).toBe(1);
   });
@@ -178,8 +178,8 @@ describe('pickups', () => {
 
   it('an armour pickup restores the armour and emits pickup with its index', () => {
     const w = createWorld(room('#.P.A.....#'), 1, FIXED);
-    w.hero.armour = false;
-    const events = runUntil(w, A.Right, () => w.hero.armour);
+    w.hero.armour = 0;
+    const events = runUntil(w, A.Right, () => w.hero.armour > 0);
     expect(events.filter((e) => e.type === 'pickup').map((e) => e.data)).toEqual([0]);
     expect(w.pickups[0].taken).toBe(true);
   });
@@ -203,7 +203,7 @@ describe('checkpoints and level end', () => {
     expect(count(more, 'checkpoint')).toBe(0);
     expect(w.checkpointsReached).toHaveLength(1);
 
-    w.hero.armour = false;
+    w.hero.armour = 0;
     hurtHero(w, 0);
     run(w, 0, DEATH_TICKS);
     expect(w.mode).toBe('play');
@@ -229,14 +229,14 @@ describe('checkpoints and level end', () => {
     run(w, A.Throw);
     expect(w.projectiles.length).toBeGreaterThan(0);
 
-    w.hero.armour = false;
+    w.hero.armour = 0;
     hurtHero(w, 0);
     run(w, 0, DEATH_TICKS);
     expect(w.mode).toBe('play');
     expect(w.pickups.map((p) => p.taken)).toEqual([true, false, false]);
     expect(w.weapon).toBe('sickle');
     expect(w.projectiles).toHaveLength(0);
-    expect(w.hero.armour).toBe(true);
+    expect(w.hero.armour).toBe(1);
   });
 
   it('the level end sets won and the world then only counts ticks', () => {

@@ -197,7 +197,7 @@ export function createLab(cfg: LabConfig): Lab {
     state: () => ({
       tick: world.tick,
       mode: world.mode,
-      hero: { x: world.hero.body.x, y: world.hero.body.y, armour: world.hero.armour },
+      hero: { x: world.hero.body.x, y: world.hero.body.y, armour: world.hero.armour > 0 },
       lives: world.lives,
       score: world.score,
     }),

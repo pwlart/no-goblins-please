@@ -149,7 +149,7 @@ function drawHeroBox(r: Renderer, world: World, camX: number, camY: number, ds: 
     y0 + dy - camY,
     toPx(b.x + b.w) - x0,
     toPx(b.y + b.h) - y0,
-    hero.armour ? HERO_ARMOUR : HERO_BARE,
+    hero.armour > 0 ? HERO_ARMOUR : HERO_BARE,
   );
 }
 
