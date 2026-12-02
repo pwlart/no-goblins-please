@@ -1,0 +1,152 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A chest lid opens: a low wooden creak, a thump and a small glint.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 520,
+  "nodes": [
+    {
+      "id": "creak",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 110,
+        "freqEnd": 190,
+        "sweepMs": 260
+      }
+    },
+    {
+      "id": "creakHp",
+      "type": "ngp-filter",
+      "input": "creak",
+      "params": {
+        "mode": "hp",
+        "cutoff": 40
+      }
+    },
+    {
+      "id": "creakLp",
+      "type": "ngp-filter",
+      "input": "creakHp",
+      "params": {
+        "mode": "lp",
+        "cutoff": 900
+      }
+    },
+    {
+      "id": "creakEnv",
+      "type": "ngp-env",
+      "input": "creakLp",
+      "params": {
+        "attackMs": 20,
+        "holdMs": 200,
+        "decayMs": 80
+      }
+    },
+    {
+      "id": "rasp",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "raspF",
+      "type": "ngp-filter",
+      "input": "rasp",
+      "params": {
+        "mode": "bp",
+        "cutoff": 700,
+        "cutoffEnd": 1400,
+        "sweepMs": 250,
+        "q": 4
+      }
+    },
+    {
+      "id": "raspEnv",
+      "type": "ngp-env",
+      "input": "raspF",
+      "params": {
+        "attackMs": 10,
+        "holdMs": 180,
+        "decayMs": 80
+      }
+    },
+    {
+      "id": "thump",
+      "type": "kick",
+      "params": {
+        "f0": 120,
+        "fend": 55,
+        "pitchDecayMs": 12,
+        "ampDecayMs": 90,
+        "gain": 0.5
+      }
+    },
+    {
+      "id": "glint",
+      "type": "kick",
+      "params": {
+        "f0": 1760,
+        "fend": 1760,
+        "pitchDecayMs": 1,
+        "ampDecayMs": 150,
+        "gain": 0.12
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "creakEnv",
+        "gainPercent": 22
+      },
+      {
+        "id": "raspEnv",
+        "gainPercent": 14
+      },
+      {
+        "id": "thump",
+        "gainPercent": 100
+      },
+      {
+        "id": "glint",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "creak",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "creakEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "rasp",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "raspEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 13440,
+      "nodeId": "thump",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 15840,
+      "nodeId": "glint",
+      "type": "Trigger"
+    }
+  ]
+}

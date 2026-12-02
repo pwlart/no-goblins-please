@@ -8,7 +8,7 @@
  * No DOM here: tests and tools render the same recipes in Node.
  */
 import landing from '../../../../audio/landing.json';
-import type { Rack } from './synth/rack';
+import type { Rack, RackNode } from './synth/rack';
 import { renderRack } from './synth/render';
 
 /** MAM's rack layout plus the render length the game uses (MAM takes the length on its command line). */
@@ -44,10 +44,37 @@ const byId = <T>(files: Record<string, T>): Record<string, T> => {
   return out;
 };
 
+/** The same recipe an octave higher: every oscillator and filter frequency doubled (the sound keeps its length). */
+export function octaveUp(recipe: SfxRecipe): SfxRecipe {
+  const up = (params: RackNode['params'], keys: string[]): RackNode['params'] => {
+    if (!params) return params;
+    const out = { ...params };
+    for (const k of keys) {
+      const v = out[k];
+      if (typeof v === 'number') out[k] = v * 2;
+    }
+    return out;
+  };
+  return {
+    ...recipe,
+    nodes: recipe.nodes.map((n) =>
+      n.type === 'ngp-osc'
+        ? { ...n, params: up(n.params, ['freq', 'freqEnd']) }
+        : n.type === 'ngp-filter'
+          ? { ...n, params: up(n.params, ['cutoff', 'cutoffEnd']) }
+          : n,
+    ),
+  };
+}
+
+const FILES = byId(import.meta.glob<SfxRecipe>('/audio-src/sfx/*.json', { import: 'default', eager: true }));
+
 /** Sound id -> recipe. */
 export const RECIPES: Readonly<Record<string, SfxRecipe>> = {
-  ...byId(import.meta.glob<SfxRecipe>('/audio-src/sfx/*.json', { import: 'default', eager: true })),
+  ...FILES,
   land: landing as SfxRecipe,
+  /** The second rubber chicken: the first one's squeak an octave higher. */
+  'pickup-chicken2': octaveUp(FILES['pickup-chicken']),
 };
 
 /** Sound id -> URL of a MAM render. Eager, so the single-file build inlines them. */

@@ -1,0 +1,118 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Something breaks apart: a sharp crack and a spray of shards.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 420,
+  "nodes": [
+    {
+      "id": "crack",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "crackF",
+      "type": "ngp-filter",
+      "input": "crack",
+      "params": {
+        "mode": "bp",
+        "cutoff": 1800,
+        "q": 1.2
+      }
+    },
+    {
+      "id": "crackEnv",
+      "type": "ngp-env",
+      "input": "crackF",
+      "params": {
+        "attackMs": 1,
+        "decayMs": 70
+      }
+    },
+    {
+      "id": "shards",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "shardsF",
+      "type": "ngp-filter",
+      "input": "shards",
+      "params": {
+        "mode": "hp",
+        "cutoff": 4200,
+        "q": 1.5
+      }
+    },
+    {
+      "id": "shardsEnv",
+      "type": "ngp-env",
+      "input": "shardsF",
+      "params": {
+        "attackMs": 3,
+        "holdMs": 40,
+        "decayMs": 190
+      }
+    },
+    {
+      "id": "boom",
+      "type": "kick",
+      "params": {
+        "f0": 150,
+        "fend": 50,
+        "pitchDecayMs": 12,
+        "ampDecayMs": 140,
+        "gain": 0.55
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "crackEnv",
+        "gainPercent": 85
+      },
+      {
+        "id": "shardsEnv",
+        "gainPercent": 25
+      },
+      {
+        "id": "boom",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "crack",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "crackEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "boom",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "shards",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "shardsEnv",
+      "type": "Trigger"
+    }
+  ]
+}

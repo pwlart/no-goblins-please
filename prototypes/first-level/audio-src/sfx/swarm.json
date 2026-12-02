@@ -1,0 +1,176 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The bats are loosed: a rising flutter of wings and shrill squeaks.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 580,
+  "nodes": [
+    {
+      "id": "wings",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "wingsF",
+      "type": "ngp-filter",
+      "input": "wings",
+      "params": {
+        "mode": "bp",
+        "cutoff": 1800,
+        "cutoffEnd": 3600,
+        "sweepMs": 450,
+        "q": 1.2
+      }
+    },
+    {
+      "id": "wingsEnv",
+      "type": "ngp-env",
+      "input": "wingsF",
+      "params": {
+        "attackMs": 40,
+        "holdMs": 150,
+        "decayMs": 300
+      }
+    },
+    {
+      "id": "sq1",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "square",
+        "freq": 2200,
+        "freqEnd": 3400,
+        "sweepMs": 90,
+        "duty": 0.25
+      }
+    },
+    {
+      "id": "sq1Hp",
+      "type": "ngp-filter",
+      "input": "sq1",
+      "params": {
+        "mode": "hp",
+        "cutoff": 40
+      }
+    },
+    {
+      "id": "sq1Lp",
+      "type": "ngp-filter",
+      "input": "sq1Hp",
+      "params": {
+        "mode": "lp",
+        "cutoff": 5000
+      }
+    },
+    {
+      "id": "sq1Env",
+      "type": "ngp-env",
+      "input": "sq1Lp",
+      "params": {
+        "attackMs": 2,
+        "holdMs": 30,
+        "decayMs": 50
+      }
+    },
+    {
+      "id": "sq2",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "square",
+        "freq": 2900,
+        "freqEnd": 4000,
+        "sweepMs": 80,
+        "duty": 0.25
+      }
+    },
+    {
+      "id": "sq2Hp",
+      "type": "ngp-filter",
+      "input": "sq2",
+      "params": {
+        "mode": "hp",
+        "cutoff": 40
+      }
+    },
+    {
+      "id": "sq2Lp",
+      "type": "ngp-filter",
+      "input": "sq2Hp",
+      "params": {
+        "mode": "lp",
+        "cutoff": 5000
+      }
+    },
+    {
+      "id": "sq2Env",
+      "type": "ngp-env",
+      "input": "sq2Lp",
+      "params": {
+        "attackMs": 2,
+        "holdMs": 25,
+        "decayMs": 45
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "wingsEnv",
+        "gainPercent": 55
+      },
+      {
+        "id": "sq1Env",
+        "gainPercent": 12
+      },
+      {
+        "id": "sq2Env",
+        "gainPercent": 12
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "wings",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "wingsEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2880,
+      "nodeId": "sq1",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2880,
+      "nodeId": "sq1Env",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 8640,
+      "nodeId": "sq2",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 8640,
+      "nodeId": "sq2Env",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 14400,
+      "nodeId": "sq1",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 14400,
+      "nodeId": "sq1Env",
+      "type": "Trigger"
+    }
+  ]
+}

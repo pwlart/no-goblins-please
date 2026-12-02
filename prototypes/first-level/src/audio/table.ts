@@ -32,7 +32,7 @@ export const SOUND_TABLE: Record<SimEventType, string | null> = {
   /** Damage. With data 0 it is a closed Censer blocking (`enemy-block`), or the killing blow, which `enemy-die` covers. */
   enemyHit: 'enemy-hit',
   enemyDie: 'enemy-die',
-  /** By pickup kind (`PICKUP_SOUNDS`); data -1 is the rubber chicken. */
+  /** By pickup kind (`PICKUP_SOUNDS`); data -1 is the rubber chicken, -2 the second one (an octave higher). */
   pickup: 'pickup-weapon',
   checkpoint: 'checkpoint',
   /**
@@ -50,27 +50,30 @@ export const SOUND_TABLE: Record<SimEventType, string | null> = {
   bossDie: 'boss-die',
   /** The hero swaps the active and the spare weapon. */
   swap: 'swap',
-  /** Silent until the sounds of the hidden places arrive. */
-  found: null,
-  chestOpen: null,
-  doorOpen: null,
-  floorBreak: null,
-  crumble: null,
-  ladderReveal: null,
-  wallHit: null,
-  wallBreak: null,
-  burn: null,
-  explode: null,
-  lever: null,
-  gateOpen: null,
-  spikesOut: null,
-  arrowFire: null,
-  rockWobble: null,
-  rockShatter: null,
-  ropeCut: null,
-  chandelierCrash: null,
-  toll: null,
-  swarm: null,
+  /** A hidden place is found: the relic's jingle. */
+  found: 'relic',
+  chestOpen: 'chest',
+  doorOpen: 'door',
+  floorBreak: 'break',
+  crumble: 'crumble',
+  /** The hidden ladder drops down in a rattle of dust. */
+  ladderReveal: 'crumble',
+  /** A blow on a cracked wall that holds: the dull clunk of a blocked hit. */
+  wallHit: 'enemy-block',
+  wallBreak: 'break',
+  /** A flask or fuse catches fire. */
+  burn: 'ember',
+  explode: 'explode',
+  lever: 'lever',
+  gateOpen: 'door',
+  spikesOut: 'spikes',
+  arrowFire: 'arrow',
+  rockWobble: 'crumble',
+  rockShatter: 'break',
+  ropeCut: 'ropeCut',
+  chandelierCrash: 'break',
+  toll: 'toll',
+  swarm: 'swarm',
 };
 
 const THROW_SOUNDS: Record<WeaponKind, string> = {
@@ -84,9 +87,9 @@ const THROW_SOUNDS: Record<WeaponKind, string> = {
 const PICKUP_SOUNDS: Record<Pickup['kind'], string> = {
   armour: 'pickup-armour',
   chicken: 'pickup-chicken',
-  chicken2: 'pickup-chicken',
-  relic: 'pickup-weapon',
-  coin: 'pickup-weapon',
+  chicken2: 'pickup-chicken2',
+  relic: 'relic',
+  coin: 'coin',
   key: 'pickup-weapon',
   golden: 'pickup-weapon',
   spear: 'pickup-weapon',
@@ -154,7 +157,7 @@ function eventSound(events: readonly SimEvent[], i: number, w: CueView): string 
       return kind === undefined ? SOUND_TABLE.throw : THROW_SOUNDS[kind];
     }
     case 'pickup': {
-      if (e.data < 0) return PICKUP_SOUNDS.chicken;
+      if (e.data < 0) return e.data === -2 ? PICKUP_SOUNDS.chicken2 : PICKUP_SOUNDS.chicken;
       const p = w.pickups[e.data];
       return p === undefined ? SOUND_TABLE.pickup : PICKUP_SOUNDS[p.kind];
     }

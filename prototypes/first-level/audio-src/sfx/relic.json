@@ -1,0 +1,97 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A relic found: a bright rising three-note chime with a sparkle.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 560,
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "kick",
+      "params": {
+        "f0": 880,
+        "fend": 880,
+        "pitchDecayMs": 1,
+        "ampDecayMs": 170,
+        "gain": 0.25
+      }
+    },
+    {
+      "id": "n2",
+      "type": "kick",
+      "params": {
+        "f0": 1108.7,
+        "fend": 1108.7,
+        "pitchDecayMs": 1,
+        "ampDecayMs": 170,
+        "gain": 0.22
+      }
+    },
+    {
+      "id": "n3",
+      "type": "kick",
+      "params": {
+        "f0": 1318.5,
+        "fend": 1318.5,
+        "pitchDecayMs": 1,
+        "ampDecayMs": 260,
+        "gain": 0.25
+      }
+    },
+    {
+      "id": "n4",
+      "type": "kick",
+      "params": {
+        "f0": 2637,
+        "fend": 2637,
+        "pitchDecayMs": 1,
+        "ampDecayMs": 120,
+        "gain": 0.1
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "n1",
+        "gainPercent": 100
+      },
+      {
+        "id": "n2",
+        "gainPercent": 100
+      },
+      {
+        "id": "n3",
+        "gainPercent": 100
+      },
+      {
+        "id": "n4",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "n1",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4320,
+      "nodeId": "n2",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 8640,
+      "nodeId": "n3",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 8640,
+      "nodeId": "n4",
+      "type": "Trigger"
+    }
+  ]
+}

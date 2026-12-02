@@ -6,8 +6,9 @@ import type { Renderer } from './gl';
 import { drawBoss, drawCorpses, drawEnemies, drawPickups, drawProjectiles, drawPropSprites } from './entity-draw';
 import { createEntityAnim, type EntityAnimState } from './entity-anim';
 import { drawGreybox } from './greybox';
-import { drawDecor, levelDecor } from './decor';
+import { createStatueMemory, drawDecor, levelDecor, updateStatues, type StatueMemory } from './decor';
 import { heroSpriteOrigin, type HeroAnimState } from './hero-anim';
+import { darkRooms, roomLit } from './light';
 import { drawParallax, zoneBlend } from './parallax';
 import { drawParticles } from './particles';
 import { heroShift, type DrawState } from './snapshot';
@@ -40,6 +41,9 @@ export interface WorldDrawOptions {
 }
 
 const NO_ENTITIES = createEntityAnim();
+
+/** What each game's statues have done so far: render-side only, the simulation never reads it. */
+const STATUES = new WeakMap<World, StatueMemory>();
 
 /**
  * Draws the world into the pixel layers: sky and parallax into the background layer, tiles,
@@ -83,7 +87,12 @@ export function drawWorld(
 
   r.beginPixels();
   drawTiles(r, world, camX, camY);
-  drawDecor(r, world.level, assets, levelDecor(world.level), camX, camY, world.tick);
+  let statues = STATUES.get(world);
+  if (!statues) STATUES.set(world, (statues = createStatueMemory()));
+  const decor = levelDecor(world.level);
+  const hb = world.hero.body;
+  updateStatues(statues, decor, world.level, { x: toPx(hb.x + (hb.w >> 1)), facing: world.hero.facing });
+  drawDecor(r, world.level, assets, decor, camX, camY, world.tick, statues);
   const st = opts.entities ?? NO_ENTITIES;
   drawPropSprites(r, world, camX, camY);
   drawPickups(r, world, assets, camX, camY, opts.draw);
@@ -91,9 +100,27 @@ export function drawWorld(
   drawEnemies(r, world, assets, st, camX, camY, opts.draw);
   drawCorpses(r, world, assets, st, camX, camY);
   drawProjectiles(r, world, camX, camY, opts.draw);
+  drawDarkness(r, world, camX, camY);
   drawHero(r, world, assets, anim, camX, camY, a ? heroFlash(a, world.tick, t) : false, opts.draw);
   if (a) drawParticles(r, a.particles, camX, camY, t.alpha);
   r.endPixels();
+}
+
+/**
+ * Blacks out every dark room in view that has no burning flask in it, over the tiles, props and bodies
+ * (the hero is drawn on top, so he can still be steered). `camX`, `camY` are whole layer pixels.
+ */
+export function drawDarkness(r: Renderer, world: World, camX: number, camY: number): void {
+  const d = r.density;
+  for (const room of darkRooms(world.level)) {
+    if (roomLit(room, world)) continue;
+    const x = room.x * d - camX;
+    const y = room.y * d - camY;
+    const w = room.w * d;
+    const h = room.h * d;
+    if (x + w <= 0 || y + h <= 0 || x >= r.grid.w || y >= r.grid.h) continue;
+    r.rect(x, y, w, h, 0x000000ff);
+  }
 }
 
 function drawHero(

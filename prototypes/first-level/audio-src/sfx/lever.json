@@ -1,0 +1,148 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A lever is pulled: a metal clack, a short ratchet and a clunk.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 300,
+  "nodes": [
+    {
+      "id": "clack",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "clackF",
+      "type": "ngp-filter",
+      "input": "clack",
+      "params": {
+        "mode": "bp",
+        "cutoff": 2600,
+        "q": 3
+      }
+    },
+    {
+      "id": "clackEnv",
+      "type": "ngp-env",
+      "input": "clackF",
+      "params": {
+        "attackMs": 1,
+        "decayMs": 25
+      }
+    },
+    {
+      "id": "ratchet",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "square",
+        "freq": 520,
+        "duty": 0.25
+      }
+    },
+    {
+      "id": "ratchetHp",
+      "type": "ngp-filter",
+      "input": "ratchet",
+      "params": {
+        "mode": "hp",
+        "cutoff": 40
+      }
+    },
+    {
+      "id": "ratchetLp",
+      "type": "ngp-filter",
+      "input": "ratchetHp",
+      "params": {
+        "mode": "lp",
+        "cutoff": 2400
+      }
+    },
+    {
+      "id": "ratchetEnv",
+      "type": "ngp-env",
+      "input": "ratchetLp",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 8,
+        "decayMs": 14
+      }
+    },
+    {
+      "id": "clunk",
+      "type": "kick",
+      "params": {
+        "f0": 190,
+        "fend": 80,
+        "pitchDecayMs": 8,
+        "ampDecayMs": 70,
+        "gain": 0.5
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "clackEnv",
+        "gainPercent": 55
+      },
+      {
+        "id": "ratchetEnv",
+        "gainPercent": 30
+      },
+      {
+        "id": "clunk",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "clack",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "clackEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2160,
+      "nodeId": "ratchet",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2160,
+      "nodeId": "ratchetEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4080,
+      "nodeId": "ratchet",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4080,
+      "nodeId": "ratchetEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 6000,
+      "nodeId": "ratchet",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 6000,
+      "nodeId": "ratchetEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 8160,
+      "nodeId": "clunk",
+      "type": "Trigger"
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Stone crumbles: a dry rattle of falling bits.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 460,
+  "nodes": [
+    {
+      "id": "dust",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "dustF",
+      "type": "ngp-filter",
+      "input": "dust",
+      "params": {
+        "mode": "bp",
+        "cutoff": 1500,
+        "cutoffEnd": 600,
+        "sweepMs": 400,
+        "q": 0.8
+      }
+    },
+    {
+      "id": "dustEnv",
+      "type": "ngp-env",
+      "input": "dustF",
+      "params": {
+        "attackMs": 5,
+        "holdMs": 120,
+        "decayMs": 280
+      }
+    },
+    {
+      "id": "bits",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "bitsF",
+      "type": "ngp-filter",
+      "input": "bits",
+      "params": {
+        "mode": "bp",
+        "cutoff": 3200,
+        "q": 2
+      }
+    },
+    {
+      "id": "bitsEnv",
+      "type": "ngp-env",
+      "input": "bitsF",
+      "params": {
+        "attackMs": 2,
+        "decayMs": 30
+      }
+    },
+    {
+      "id": "low",
+      "type": "kick",
+      "params": {
+        "f0": 90,
+        "fend": 45,
+        "pitchDecayMs": 15,
+        "ampDecayMs": 120,
+        "gain": 0.3
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "dustEnv",
+        "gainPercent": 60
+      },
+      {
+        "id": "bitsEnv",
+        "gainPercent": 40
+      },
+      {
+        "id": "low",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "dust",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "dustEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "low",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1920,
+      "nodeId": "bits",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1920,
+      "nodeId": "bitsEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 7200,
+      "nodeId": "bits",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 7200,
+      "nodeId": "bitsEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 12480,
+      "nodeId": "bits",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 12480,
+      "nodeId": "bitsEnv",
+      "type": "Trigger"
+    }
+  ]
+}

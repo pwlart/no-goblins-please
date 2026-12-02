@@ -1,0 +1,132 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "An arrow trap fires: a twang and a fast whoosh.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 300,
+  "nodes": [
+    {
+      "id": "twang",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "triangle",
+        "freq": 330,
+        "freqEnd": 190,
+        "sweepMs": 150
+      }
+    },
+    {
+      "id": "twangHp",
+      "type": "ngp-filter",
+      "input": "twang",
+      "params": {
+        "mode": "hp",
+        "cutoff": 40
+      }
+    },
+    {
+      "id": "twangLp",
+      "type": "ngp-filter",
+      "input": "twangHp",
+      "params": {
+        "mode": "lp",
+        "cutoff": 2200
+      }
+    },
+    {
+      "id": "twangEnv",
+      "type": "ngp-env",
+      "input": "twangLp",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 30,
+        "decayMs": 150
+      }
+    },
+    {
+      "id": "whoosh",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "whooshF",
+      "type": "ngp-filter",
+      "input": "whoosh",
+      "params": {
+        "mode": "bp",
+        "cutoff": 1200,
+        "cutoffEnd": 4200,
+        "sweepMs": 160,
+        "q": 1
+      }
+    },
+    {
+      "id": "whooshEnv",
+      "type": "ngp-env",
+      "input": "whooshF",
+      "params": {
+        "attackMs": 10,
+        "holdMs": 30,
+        "decayMs": 110
+      }
+    },
+    {
+      "id": "click",
+      "type": "kick",
+      "params": {
+        "f0": 700,
+        "fend": 200,
+        "pitchDecayMs": 5,
+        "ampDecayMs": 30,
+        "gain": 0.35
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "twangEnv",
+        "gainPercent": 40
+      },
+      {
+        "id": "whooshEnv",
+        "gainPercent": 40
+      },
+      {
+        "id": "click",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "twang",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "twangEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "click",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "whoosh",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "whooshEnv",
+      "type": "Trigger"
+    }
+  ]
+}

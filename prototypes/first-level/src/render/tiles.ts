@@ -1395,6 +1395,8 @@ function levelArt(level: Level): LevelArt {
       if (STONE_PROPS.has(g.kind)) stone[i] = T.Solid;
     }
   });
+  // A false wall (`w`) is empty to the simulation but stone to the eye: it is autotiled as a wall tile like its neighbours.
+  for (const m of level.decor) if (m.kind === 'w') stone[m.ty * w + m.tx] = T.Solid;
   const code = (tx: number, ty: number): number => (tx < 0 || ty < 0 || tx >= w || ty >= h ? -1 : stone[ty * w + tx]);
   const parts = ROW_PARTS * TILESET_COLUMNS;
   for (let ty = 0; ty < h; ty++) {

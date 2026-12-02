@@ -70,6 +70,7 @@ Recipes for the synthesizer in `src/audio/synth/`, one JSON file per sound in `a
 | Sound | Source | Made by | Licence | Status |
 | --- | --- | --- | --- | --- |
 | `armour-break` | Code, this repository (`audio-src/sfx/armour-break.json`) | Synthesizer recipe | MIT | placeholder |
+| `arrow` | Code, this repository (`audio-src/sfx/arrow.json`) | Synthesizer recipe | MIT | placeholder |
 | `bellbat-swoop` | Code, this repository (`audio-src/sfx/bellbat-swoop.json`) | Synthesizer recipe | MIT | placeholder |
 | `boss-block` | Code, this repository (`audio-src/sfx/boss-block.json`) | Synthesizer recipe | MIT | placeholder |
 | `boss-die` | Code, this repository (`audio-src/sfx/boss-die.json`) | Synthesizer recipe | MIT | placeholder |
@@ -79,26 +80,39 @@ Recipes for the synthesizer in `src/audio/synth/`, one JSON file per sound in `a
 | `boss-intro-thunder` | Code, this repository (`audio-src/sfx/boss-intro-thunder.json`) | Synthesizer recipe | MIT | placeholder |
 | `boss-slam` | Code, this repository (`audio-src/sfx/boss-slam.json`) | Synthesizer recipe | MIT | placeholder |
 | `boss-windup` | Code, this repository (`audio-src/sfx/boss-windup.json`) | Synthesizer recipe | MIT | placeholder |
+| `break` | Code, this repository (`audio-src/sfx/break.json`) | Synthesizer recipe | MIT | placeholder |
 | `censer-open` | Code, this repository (`audio-src/sfx/censer-open.json`) | Synthesizer recipe | MIT | placeholder |
 | `checkpoint` | Code, this repository (`audio-src/sfx/checkpoint.json`) | Synthesizer recipe | MIT | placeholder |
+| `chest` | Code, this repository (`audio-src/sfx/chest.json`) | Synthesizer recipe | MIT | placeholder |
+| `coin` | Code, this repository (`audio-src/sfx/coin.json`) | Synthesizer recipe | MIT | placeholder |
+| `crumble` | Code, this repository (`audio-src/sfx/crumble.json`) | Synthesizer recipe | MIT | placeholder |
 | `death` | Code, this repository (`audio-src/sfx/death.json`) | Synthesizer recipe | MIT | placeholder |
+| `door` | Code, this repository (`audio-src/sfx/door.json`) | Synthesizer recipe | MIT | placeholder |
 | `ember` | Code, this repository (`audio-src/sfx/ember.json`) | Synthesizer recipe | MIT | placeholder |
 | `enemy-block` | Code, this repository (`audio-src/sfx/enemy-block.json`) | Synthesizer recipe | MIT | placeholder |
 | `enemy-die` | Code, this repository (`audio-src/sfx/enemy-die.json`) | Synthesizer recipe | MIT | placeholder |
 | `enemy-hit` | Code, this repository (`audio-src/sfx/enemy-hit.json`) | Synthesizer recipe | MIT | placeholder |
 | `enemy-spawn` | Code, this repository (`audio-src/sfx/enemy-spawn.json`) | Synthesizer recipe | MIT | placeholder |
+| `explode` | Code, this repository (`audio-src/sfx/explode.json`) | Synthesizer recipe | MIT | placeholder |
 | `fiend-dive` | Code, this repository (`audio-src/sfx/fiend-dive.json`) | Synthesizer recipe | MIT | placeholder |
 | `hit` | Code, this repository (`audio-src/sfx/hit.json`) | Synthesizer recipe | MIT | placeholder |
 | `jump` | Code, this repository (`audio-src/sfx/jump.json`) | Synthesizer recipe | MIT | placeholder |
+| `lever` | Code, this repository (`audio-src/sfx/lever.json`) | Synthesizer recipe | MIT | placeholder |
 | `pickup-armour` | Code, this repository (`audio-src/sfx/pickup-armour.json`) | Synthesizer recipe | MIT | placeholder |
 | `pickup-chicken` | Code, this repository (`audio-src/sfx/pickup-chicken.json`) | Synthesizer recipe | MIT | placeholder |
+| `pickup-chicken2` | Code, this repository (`audio-src/sfx/pickup-chicken.json`, every frequency doubled in `src/audio/sfx.ts`) | Synthesizer recipe | MIT | placeholder |
 | `pickup-weapon` | Code, this repository (`audio-src/sfx/pickup-weapon.json`) | Synthesizer recipe | MIT | placeholder |
+| `relic` | Code, this repository (`audio-src/sfx/relic.json`) | Synthesizer recipe | MIT | placeholder |
+| `ropeCut` | Code, this repository (`audio-src/sfx/ropeCut.json`) | Synthesizer recipe | MIT | placeholder |
 | `spear-stick` | Code, this repository (`audio-src/sfx/spear-stick.json`) | Synthesizer recipe | MIT | placeholder |
+| `spikes` | Code, this repository (`audio-src/sfx/spikes.json`) | Synthesizer recipe | MIT | placeholder |
 | `swap` | Code, this repository (`audio-src/sfx/swap.json`) | Synthesizer recipe | MIT | placeholder |
+| `swarm` | Code, this repository (`audio-src/sfx/swarm.json`) | Synthesizer recipe | MIT | placeholder |
 | `throw-flask` | Code, this repository (`audio-src/sfx/throw-flask.json`) | Synthesizer recipe | MIT | placeholder |
 | `throw-knife` | Code, this repository (`audio-src/sfx/throw-knife.json`) | Synthesizer recipe | MIT | placeholder |
 | `throw-sickle` | Code, this repository (`audio-src/sfx/throw-sickle.json`) | Synthesizer recipe | MIT | placeholder |
 | `throw-spear` | Code, this repository (`audio-src/sfx/throw-spear.json`) | Synthesizer recipe | MIT | placeholder |
+| `toll` | Code, this repository (`audio-src/sfx/toll.json`) | Synthesizer recipe | MIT | placeholder |
 | `ui-confirm` | Code, this repository (`audio-src/sfx/ui-confirm.json`) | Synthesizer recipe | MIT | placeholder |
 | `ui-select` | Code, this repository (`audio-src/sfx/ui-select.json`) | Synthesizer recipe | MIT | placeholder |
 | `land` | Code, this repository (`../../audio/landing.json`, shared with the audio notes in `../../audio/README.md`) | Synthesizer recipe | MIT | placeholder |

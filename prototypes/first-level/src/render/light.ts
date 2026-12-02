@@ -10,7 +10,7 @@ import type { DrawState, Point } from './snapshot';
 import type { Enemy } from '../sim/enemies';
 import type { SimEvent } from '../sim/events';
 import { SUB } from '../sim/fixed';
-import { T, type Level, type TileMap } from '../sim/level';
+import { parseDark, T, type Level, type TileMap } from '../sim/level';
 import type { Projectile } from '../sim/projectiles';
 import { BOSS_DYING, CENSER_CLOSING, CENSER_OPENING } from '../sim/tuning';
 import type { World } from '../sim/world';
@@ -107,6 +107,43 @@ const EMBER_ID = 0x3e3b0a;
 /** Flicker seed of the lights of props: this plus the prop's id. */
 const PROP_LIGHT_ID = 0x5a0000;
 const TILE_PX = 16;
+
+/** A dark room in world px (the level's `dark:` header, tiles times 16). */
+export interface DarkRoom {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const DARK_ROOMS = new WeakMap<Level, DarkRoom[]>();
+
+/** The level's dark rooms in world px, worked out once per level. Only the renderer reads them. */
+export function darkRooms(level: Level): readonly DarkRoom[] {
+  let rooms = DARK_ROOMS.get(level);
+  if (!rooms) {
+    rooms = parseDark(level).map((r) => ({ x: r.x * TILE_PX, y: r.y * TILE_PX, w: r.w * TILE_PX, h: r.h * TILE_PX }));
+    DARK_ROOMS.set(level, rooms);
+  }
+  return rooms;
+}
+
+/** True when the centre of `x`, `y` (world px) lies in the room. */
+function inRoom(room: DarkRoom, x: number, y: number): boolean {
+  return x >= room.x && x < room.x + room.w && y >= room.y && y < room.y + room.h;
+}
+
+/**
+ * A dark room shows its contents only while a burning flask lies inside it (the centre of the fire's
+ * body is in the room). Reads the world, never writes it.
+ */
+export function roomLit(room: DarkRoom, w: Pick<World, 'projectiles'>): boolean {
+  return w.projectiles.some((p) => {
+    if (p.kind !== 'flask' || p.state !== 'burn') return false;
+    const b = p.body;
+    return inRoom(room, (b.x + b.w / 2) / SUB, (b.y + b.h / 2) / SUB);
+  });
+}
 
 /**
  * Flicker at `tick` of the light with id `id`, 0 to 1: smooth value noise over the ticks, a slow and
@@ -221,7 +258,9 @@ export function collectLights(
     }
     add(LIGHT_SOURCES.spark, ev.x / SUB + dx, ev.y / SUB + 1 + dy, 0, left * left);
   }
-  return out;
+  // A dark room stays black while no fire burns in it, so nothing inside it shines either.
+  const black = darkRooms(level).filter((room) => !roomLit(room, w));
+  return black.length === 0 ? out : out.filter((l) => !black.some((room) => inRoom(room, l.x, l.y)));
 }
 
 /** The stuck spear whose tip (and top) is where the `spearStick` event `ev` happened, if it is still there. */

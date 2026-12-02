@@ -1,0 +1,132 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A door or gate opens: stone grinding with a heavy rumble.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 580,
+  "nodes": [
+    {
+      "id": "grind",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "grindF",
+      "type": "ngp-filter",
+      "input": "grind",
+      "params": {
+        "mode": "bp",
+        "cutoff": 380,
+        "cutoffEnd": 220,
+        "sweepMs": 450,
+        "q": 2
+      }
+    },
+    {
+      "id": "grindEnv",
+      "type": "ngp-env",
+      "input": "grindF",
+      "params": {
+        "attackMs": 30,
+        "holdMs": 340,
+        "decayMs": 160
+      }
+    },
+    {
+      "id": "rumble",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 62,
+        "freqEnd": 48,
+        "sweepMs": 400
+      }
+    },
+    {
+      "id": "rumbleHp",
+      "type": "ngp-filter",
+      "input": "rumble",
+      "params": {
+        "mode": "hp",
+        "cutoff": 40
+      }
+    },
+    {
+      "id": "rumbleLp",
+      "type": "ngp-filter",
+      "input": "rumbleHp",
+      "params": {
+        "mode": "lp",
+        "cutoff": 220
+      }
+    },
+    {
+      "id": "rumbleEnv",
+      "type": "ngp-env",
+      "input": "rumbleLp",
+      "params": {
+        "attackMs": 40,
+        "holdMs": 340,
+        "decayMs": 160
+      }
+    },
+    {
+      "id": "clunk",
+      "type": "kick",
+      "params": {
+        "f0": 140,
+        "fend": 60,
+        "pitchDecayMs": 10,
+        "ampDecayMs": 80,
+        "gain": 0.45
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "grindEnv",
+        "gainPercent": 70
+      },
+      {
+        "id": "rumbleEnv",
+        "gainPercent": 55
+      },
+      {
+        "id": "clunk",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "grind",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "grindEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "rumble",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "rumbleEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 22080,
+      "nodeId": "clunk",
+      "type": "Trigger"
+    }
+  ]
+}

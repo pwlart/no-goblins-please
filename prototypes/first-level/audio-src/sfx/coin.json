@@ -1,0 +1,119 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A coin: a short two-note 8-bit blip, high.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 220,
+  "nodes": [
+    {
+      "id": "a",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "square",
+        "freq": 987.8,
+        "duty": 0.5
+      }
+    },
+    {
+      "id": "aHp",
+      "type": "ngp-filter",
+      "input": "a",
+      "params": {
+        "mode": "hp",
+        "cutoff": 40
+      }
+    },
+    {
+      "id": "aLp",
+      "type": "ngp-filter",
+      "input": "aHp",
+      "params": {
+        "mode": "lp",
+        "cutoff": 4500
+      }
+    },
+    {
+      "id": "aEnv",
+      "type": "ngp-env",
+      "input": "aLp",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 40,
+        "decayMs": 40
+      }
+    },
+    {
+      "id": "b",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "square",
+        "freq": 1318.5,
+        "duty": 0.5
+      }
+    },
+    {
+      "id": "bHp",
+      "type": "ngp-filter",
+      "input": "b",
+      "params": {
+        "mode": "hp",
+        "cutoff": 40
+      }
+    },
+    {
+      "id": "bLp",
+      "type": "ngp-filter",
+      "input": "bHp",
+      "params": {
+        "mode": "lp",
+        "cutoff": 4500
+      }
+    },
+    {
+      "id": "bEnv",
+      "type": "ngp-env",
+      "input": "bLp",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 60,
+        "decayMs": 90
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "aEnv",
+        "gainPercent": 30
+      },
+      {
+        "id": "bEnv",
+        "gainPercent": 30
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "a",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "aEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 3360,
+      "nodeId": "b",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 3360,
+      "nodeId": "bEnv",
+      "type": "Trigger"
+    }
+  ]
+}
