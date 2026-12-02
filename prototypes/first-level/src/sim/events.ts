@@ -52,7 +52,11 @@ export type SimEventType =
   /** A rock starts to wobble; data is the prop id. */
   | 'rockWobble'
   /** A fallen rock shatters. */
-  | 'rockShatter';
+  | 'rockShatter'
+  /** A sickle cuts a rope; data is the prop id. */
+  | 'ropeCut'
+  /** The fallen chandelier crashes. */
+  | 'chandelierCrash';
 
 /** Something that happened during one tick, for sound, effects and tests. `x` and `y` are in sub-units. */
 export interface SimEvent {

@@ -216,7 +216,7 @@ export function collectLights(
 /** The stuck spear whose tip (and top) is where the `spearStick` event `ev` happened, if it is still there. */
 export function stuckSpearAt(w: World, ev: SimEvent): Projectile | undefined {
   return w.projectiles.find(
-    (p) => p.kind === 'spear' && p.state === 'stuck' && p.body.y === ev.y && (p.dir === 1 ? p.body.x + p.body.w : p.body.x) === ev.x,
+    (p) => (p.kind === 'spear' || p.kind === 'golden') && p.state === 'stuck' && p.body.y === ev.y && (p.dir === 1 ? p.body.x + p.body.w : p.body.x) === ev.x,
   );
 }
 

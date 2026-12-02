@@ -452,6 +452,13 @@ export const PROJECTILE_FALLBACK: Record<string, FallbackSet> = {
       stuck: loop([hideTip(SPEAR_FLY, SPEAR_TIP_HIDDEN)], 1),
     },
   },
+  golden: {
+    palette: { o: OUTLINE, h: 0x8a6a3aff, m: 0xf0c840ff, f: 0xfff0a0ff },
+    anims: {
+      fly: loop([SPEAR_FLY], 1),
+      stuck: loop([hideTip(SPEAR_FLY, SPEAR_TIP_HIDDEN)], 1),
+    },
+  },
   knives: {
     palette: { o: OUTLINE, k: 0xc0c8d8ff, w: 0xffffffff, h: 0x8a6a3aff },
     anims: {
@@ -535,6 +542,15 @@ export const PROJECTILE_FALLBACK: Record<string, FallbackSet> = {
   arrow: {
     palette: { o: OUTLINE, h: 0x8a6a3aff, m: 0xe0e8f0ff },
     anims: { fly: loop([['.ooooooooo..', 'hhhhhhhhhmmo', '.ooooooooo..']], 1) },
+  },
+  chandelier: {
+    palette: { o: OUTLINE, b: 0x8a6a3aff, y: 0xf0c840ff },
+    anims: {
+      fly: loop(
+        [['......oo......', '.....obbo.....', '..oooobboooo..', '.obbbbbbbbbbo.', '..oooooooooo..', '..oy.oyyo.yo..', '..oy.oyyo.yo..', '...o..oo..o...']],
+        1,
+      ),
+    },
   },
   rock: {
     palette: { o: OUTLINE, g: 0x8a8a96ff, l: 0xb4b4c0ff },

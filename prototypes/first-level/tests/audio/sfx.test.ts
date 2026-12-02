@@ -50,6 +50,8 @@ const EVENT_TYPES: Record<SimEventType, true> = {
   arrowFire: true,
   rockWobble: true,
   rockShatter: true,
+  ropeCut: true,
+  chandelierCrash: true,
 };
 
 /** The ids the plan asks for, at least. */

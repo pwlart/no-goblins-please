@@ -177,9 +177,7 @@ export function updateTriggers(w: World): void {
     } else if (p.kind === 'relic') takeRelic(w);
     else if (p.kind === 'coin') w.score += COIN_SCORE;
     else if (p.kind === 'key') w.key = true;
-    else if (p.kind === 'golden') {
-      // The golden spear has no effect of its own yet; it is taken and heard.
-    } else takeWeapon(w, p.kind);
+    else takeWeapon(w, p.kind);
     emit(w, 'pickup', p.x, p.y, p.kind === 'chicken' ? -1 : p.kind === 'chicken2' ? -2 : i);
   }
 

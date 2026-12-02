@@ -26,6 +26,9 @@ export const SPEAR_W = 16;
 export const SPEAR_H = 3;
 /** Ticks a spear stays stuck in a wall before it disappears. */
 export const SPEAR_STUCK_TICKS = 120;
+/** The golden spear pierces this many enemies before it is spent, and stays stuck twice as long as the spear. */
+export const GOLDEN_PIERCE = 3;
+export const GOLDEN_STUCK_TICKS = 240;
 /** Ticks between two throws. */
 export const THROW_COOLDOWN = 12;
 /** Knives: 10x3 px, flying straight at 6 px per tick. */
@@ -243,3 +246,5 @@ export const ARROW_REARM = 120;
 /** Ticks a falling rock wobbles before it drops, and its size in px. */
 export const ROCK_WOBBLE = 20;
 export const ROCK_SIZE = 12;
+/** Hits of damage a falling chandelier does to each enemy it lands on. */
+export const CHANDELIER_DAMAGE = 4;

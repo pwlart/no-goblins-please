@@ -249,7 +249,7 @@ export type ChestContent =
   | { kind: 'relic' }
   | { kind: 'weapon'; weapon: WeaponKind };
 
-const CHEST_WEAPONS: readonly string[] = ['spear', 'knives', 'flask', 'sickle'];
+const CHEST_WEAPONS: readonly string[] = ['spear', 'knives', 'flask', 'sickle', 'golden'];
 
 /** The `;`-separated entries of a header value; no key gives none. */
 function entries(level: Level, key: string): string[] {
