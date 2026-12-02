@@ -96,8 +96,10 @@ export const BELLBAT_TRIGGER = 128;
 export const BELLBAT_SPEED = 384;
 /** Vertical swing around the start height, in sub-units per unit of the sine table (24 px at +-256). */
 export const BELLBAT_SWING = 24;
-/** Ticks per step of the sine phase. */
-export const BELLBAT_PHASE_TICKS = 2;
+/** Ticks per step of the sine phase (64 steps, one dip through the throwing line per second). */
+export const BELLBAT_PHASE_TICKS = 1;
+/** Ticks a waking Bellbat takes to drop straight down from its perch to the start of its wave. */
+export const BELLBAT_DROP = 20;
 /** A Bellbat further than this many world pixels (horizontally) from the hero is removed. */
 export const BELLBAT_DESPAWN = 320;
 

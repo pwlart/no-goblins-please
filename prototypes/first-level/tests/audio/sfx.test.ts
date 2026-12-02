@@ -217,7 +217,7 @@ describe('cue tracker', () => {
     w.enemies = [bat, censer, fiend];
     expect(next([])).toEqual([]);
 
-    bat.state = 'swoop';
+    bat.state = 'drop';
     censer.state = 'opening';
     fiend.state = 'hover';
     expect(next([])).toEqual(['bellbat-swoop', 'censer-open']);

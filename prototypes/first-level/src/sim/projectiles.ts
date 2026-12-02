@@ -13,6 +13,7 @@ import {
   FLASK_VX,
   FLASK_VY,
   GRAVITY,
+  HERO_H,
   KNIFE_COOLDOWN,
   KNIFE_H,
   KNIFE_SPEED,
@@ -77,6 +78,14 @@ export function stuckSpearPlatforms(w: World): Rect[] {
 /** Top of a projectile the hero throws now: his chest, standing or crouching. In sub-units. */
 export function throwY(h: Hero): number {
   return h.body.y + (h.state === 'crouch' ? CROUCH_CHEST : CHEST);
+}
+
+/**
+ * Centre height of a level throw from the standing chest: the feet minus the standing height, plus
+ * the chest offset and half the spear's 3 px height (rounded to 1 px). Does not depend on crouching.
+ */
+export function chestLineY(h: Hero): number {
+  return h.body.y + h.body.h - px(HERO_H) + CHEST + px(1);
 }
 
 interface Launch {

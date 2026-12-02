@@ -75,7 +75,7 @@ const INTRO_SOUNDS = ['boss-intro-thunder', 'boss-intro-bell', 'boss-intro-roar'
  * to `to`. A summoned Bellbat starts in `pass`, so a new one swoops at once.
  */
 const STATE_CUES: { kind: string; from?: string; to: string; id: string }[] = [
-  { kind: 'bellbat', from: 'hang', to: 'swoop', id: 'bellbat-swoop' },
+  { kind: 'bellbat', from: 'hang', to: 'drop', id: 'bellbat-swoop' },
   { kind: 'bellbat', to: 'pass', id: 'bellbat-swoop' },
   /** The lid lifts. */
   { kind: 'censer', from: 'closed', to: 'opening', id: 'censer-open' },
