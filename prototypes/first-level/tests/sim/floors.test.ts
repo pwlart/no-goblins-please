@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { restoreRespawn } from '../../src/sim/damage';
+import { enemyHitBy, sweepDeadEnemies } from '../../src/sim/enemies';
+import type { Projectile } from '../../src/sim/projectiles';
 import { A } from '../../src/sim/input';
 import { parseLevel, T } from '../../src/sim/level';
 import { TILE } from '../../src/sim/physics';
@@ -58,10 +60,24 @@ describe('breaking floor', () => {
   it('is never broken by walking, standing or jumping over it', () => {
     const w = floorWorld('~');
     const p = w.props[0];
-    run(w, A.Right, 200);
-    run(w, A.Left, 200);
-    for (let i = 0; i < 20; i++) run(w, A.Jump, 1), run(w, 0, 40);
+    // Standing still on it.
+    standOn(w, 4, 4);
     run(w, 0, 200);
+    expect(w.hero.body.onGround).toBe(true);
+    expect(p.state).not.toBe('gone');
+    // Jumping from it, again and again.
+    for (let i = 0; i < 6; i++) {
+      standOn(w, 4, 4);
+      run(w, 0, 2);
+      run(w, A.Jump, 1);
+      run(w, 0, 60);
+    }
+    expect(p.state).not.toBe('gone');
+    // Walking across it, both ways.
+    standOn(w, 2, 4);
+    run(w, A.Right, 90);
+    run(w, A.Left, 90);
+    run(w, A.Right | A.Jump, 40);
     expect(p.state).not.toBe('gone');
     expect(w.map.tiles[p.tiles[0]]).toBe(T.Solid);
   });
@@ -106,13 +122,17 @@ describe('crumbling ledge', () => {
     const w = floorWorld('_');
     const p = w.props[0];
     standOn(w, 4, 4);
-    run(w, 0, 2);
+    let first = 0;
+    while (p.state === 'idle' && first < 10) {
+      step(w, 0);
+      first++;
+    }
     expect(p.state).toBe('triggered');
-    // He leaves it at once.
+    // He leaves it at once. It falls on the 30th tick after the tick he first stood on it.
     standOn(w, 7, 4);
-    expect(count(w, 'crumble', 20, 0)).toBe(0);
+    expect(count(w, 'crumble', CRUMBLE_TICKS - 1, 0)).toBe(0);
     expect(p.state).toBe('triggered');
-    expect(count(w, 'crumble', 12, 0)).toBe(1);
+    expect(count(w, 'crumble', 1, 0)).toBe(1);
     expect(p.state).toBe('gone');
     expect(w.map.tiles[p.tiles[0]]).toBe(T.Empty);
   });
@@ -134,7 +154,7 @@ describe('hidden ladder', () => {
   function ladderWorld(extra: string[] = []): World {
     const air = '#' + '.'.repeat(10) + '#';
     return world(
-      ['############', air, '#..+.......#', '#..+..h..h.#', '#P.........#', '############'],
+      ['############', air, '#..+.......#', '#..+..h..h.#', '#P.........#', '######.#####'],
       ['zones: gate:0, cloister:8', ...extra],
     );
   }
@@ -166,6 +186,53 @@ describe('hidden ladder', () => {
     expect(count(w, 'ladderReveal', 3, 0)).toBe(1);
     expect(p.state).toBe('open');
     expect(w.map.tiles[p.tiles[0]]).toBe(T.Ladder);
+  });
+
+  it('with a real spawner: reveals exactly when all Hollows are spawned and dead', () => {
+    const w = ladderWorld();
+    const p = w.props[0];
+    const s = w.spawners[0];
+    w.hero.body.x = s.tx * TILE - 8 * TILE;
+    let kills = 0;
+    for (let i = 0; i < 3000 && p.state === 'idle'; i++) {
+      step(w, 0);
+      // Kill every Hollow as soon as it can be hit; the ladder must not appear before the last one is dead.
+      for (const e of w.enemies) {
+        if (e.kind === 'hollow' && e.hp > 0 && e.state !== 'rise') {
+          enemyHitBy(w, e, null as unknown as Projectile);
+          kills++;
+        }
+      }
+      sweepDeadEnemies(w);
+      // Never open while a Hollow is still to come or alive.
+      if ((p.state as string) === 'open') expect([s.spawned, s.alive]).toEqual([HOLLOW_MAX_TOTAL, 0]);
+      else expect(kills < HOLLOW_MAX_TOTAL || s.spawned === HOLLOW_MAX_TOTAL).toBe(true);
+    }
+    expect(kills).toBe(HOLLOW_MAX_TOTAL);
+    expect(s.spawned).toBe(HOLLOW_MAX_TOTAL);
+    expect(s.alive).toBe(0);
+    expect(p.state).toBe('open');
+  });
+
+  it('counts a Hollow that left play by falling into a pit', () => {
+    // No floor under the spawner: every Hollow falls out of the map.
+    const air = '#' + '.'.repeat(10) + '#';
+    const w = world(
+      ['############', air, '#..+.......#', '#..+..h....#', '#P.........#', '######.#####'],
+      ['zones: gate:0'],
+    );
+    const p = w.props[0];
+    const s = w.spawners[0];
+    w.hero.body.x = s.tx * TILE - 4 * TILE;
+    let revealedAt = -1;
+    for (let i = 0; i < 4000 && revealedAt < 0; i++) {
+      step(w, 0);
+      expect(s.alive).toBeGreaterThanOrEqual(0);
+      if (p.state === 'open') revealedAt = i;
+    }
+    expect(revealedAt).toBeGreaterThan(0);
+    expect(s.spawned).toBe(HOLLOW_MAX_TOTAL);
+    expect(s.alive).toBe(0);
   });
 
   it('stays after a respawn', () => {
