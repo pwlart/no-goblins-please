@@ -55,7 +55,7 @@ export interface Spawner {
 }
 
 export const ENEMY_KINDS = ['hollow', 'bellbat', 'censer', 'fiend'] as const;
-export const ENEMY_STATES = ['rise', 'walk', 'hang', 'swoop', 'closed', 'opening', 'open', 'closing', 'perch', 'hover', 'dodge', 'windup', 'dive', 'recover', 'pass', 'drop'] as const;
+export const ENEMY_STATES = ['rise', 'walk', 'hang', 'swoop', 'closed', 'opening', 'open', 'closing', 'perch', 'hover', 'dodge', 'windup', 'dive', 'recover', 'pass', 'drop', 'dazed'] as const;
 
 const PLACED_KINDS: Record<string, PlacedEnemy['kind']> = { v: 'bellbat', c: 'censer', F: 'fiend' };
 

@@ -4,6 +4,7 @@ import { TILE, type Body } from '../physics';
 import type { Projectile } from '../projectiles';
 import { nextInt } from '../rng';
 import {
+  FIEND_DAZED,
   FIEND_DIVE_MIN,
   FIEND_DIVE_SPEED,
   FIEND_DIVE_SPREAD,
@@ -129,7 +130,7 @@ function diveVelocity(dx: number, dy: number, speed: number): [number, number] {
  * FIEND_DODGE_COOLDOWN ticks), then back to hover. `windup`: still for FIEND_WINDUP ticks; the hero's
  * centre at its start is the dive target. `dive`: straight at the target at FIEND_DIVE_SPEED
  * (Chebyshev-normalised) for up to FIEND_DIVE_TICKS ticks, or until a step reaches the target.
- * `recover`: one tick of hover movement, then `hover`. Ignores tiles; never removed.
+ * `dazed`: still and hittable for FIEND_DAZED ticks after a dive, no dodging. `recover`: one tick of hover movement, then `hover`. Ignores tiles; never removed.
  */
 export function updateFiend(w: World, e: Enemy): boolean {
   const b = e.body;
@@ -170,17 +171,23 @@ export function updateFiend(w: World, e: Enemy): boolean {
       const ry = e.aux[TARGET_Y] - cy;
       if (Math.max(Math.abs(rx), Math.abs(ry)) <= FIEND_DIVE_SPEED) {
         moveBy(e, rx, ry, FIEND_DIVE_SPEED);
-        e.state = 'recover';
-        drawDiveCountdown(w, e);
+        e.state = 'dazed';
+        e.timer = FIEND_DAZED;
       } else {
         moveBy(e, e.aux[VX], e.aux[VY], FIEND_DIVE_SPEED);
         if (--e.timer <= 0) {
-          e.state = 'recover';
-          drawDiveCountdown(w, e);
+          e.state = 'dazed';
+          e.timer = FIEND_DAZED;
         }
       }
       break;
     }
+    case 'dazed':
+      if (--e.timer <= 0) {
+        e.state = 'recover';
+        drawDiveCountdown(w, e);
+      }
+      break;
     default: {
       // hover and recover
       if (cx !== centreX(h)) e.dir = cx > centreX(h) ? 1 : -1;

@@ -3,7 +3,7 @@ import { enemyHitBy, type Enemy } from '../../src/sim/enemies';
 import { px } from '../../src/sim/fixed';
 import { parseLevel, type Level } from '../../src/sim/level';
 import type { Projectile } from '../../src/sim/projectiles';
-import { FIEND_SCORE, FIEND_WINDUP, HIT_FLASH_TICKS } from '../../src/sim/tuning';
+import { FIEND_DAZED, FIEND_SCORE, FIEND_WINDUP, HIT_FLASH_TICKS } from '../../src/sim/tuning';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../../src/sim/world';
 
 const FIXED: SimOptions = { jumpMode: 'fixed' };
@@ -144,8 +144,8 @@ describe('Spire Fiend', () => {
     expect(f.state).toBe('windup');
     expect(f.body.x).toBe(still.x);
     expect(f.body.y).toBe(still.y);
-    for (let i = 0; i < 60 && f.state !== 'recover'; i++) run(w, 1);
-    expect(f.state).toBe('recover');
+    for (let i = 0; i < 60 && f.state !== 'dazed'; i++) run(w, 1);
+    expect(f.state).toBe('dazed');
     // It ended at the old target, not at the hero's new position.
     expect(Math.abs(cx(f) - target.x)).toBeLessThan(px(2));
     expect(Math.abs(cy(f) - target.y)).toBeLessThan(px(2));
@@ -198,6 +198,75 @@ describe('Spire Fiend', () => {
     f.body.y = w.hero.body.y;
     f.state = 'windup';
     f.timer = 99;
+    w.hero.armour = 1;
+    step(w, 0);
+    expect(w.hero.armour).toBe(0);
+  });
+
+  it('winds up for 36 ticks before the dive', () => {
+    expect(FIEND_WINDUP).toBe(36);
+    const w = createWorld(room(14, 5), 1, FIXED);
+    expect(ticksUntil(w, 'windup', 400)).toBeGreaterThan(0);
+    const f = fiendOf(w);
+    let n = 0;
+    while (f.state === 'windup') {
+      run(w, 1);
+      n++;
+    }
+    expect(n).toBe(36);
+    expect(f.state).toBe('dive');
+  });
+
+  it('is dazed for 60 ticks at the end of every dive', () => {
+    const w = createWorld(room(14, 5), 1, FIXED);
+    const f = fiendOf(w);
+    for (let dive = 0; dive < 2; dive++) {
+      expect(ticksUntil(w, 'dive', 600)).toBeGreaterThanOrEqual(0);
+      expect(ticksUntil(w, 'dazed', 100)).toBeGreaterThanOrEqual(0);
+      run(w, 1); // the first dazed tick clears the dive velocity
+      const x = f.body.x;
+      const y = f.body.y;
+      for (let i = 1; i < FIEND_DAZED; i++) {
+        expect(f.state).toBe('dazed');
+        expect(f.body.vx).toBe(0);
+        expect(f.body.vy).toBe(0);
+        expect(f.body.x).toBe(x);
+        expect(f.body.y).toBe(y);
+        run(w, 1);
+      }
+      expect(f.state).toBe('recover');
+      run(w, 1);
+      expect(f.state).toBe('hover');
+    }
+  });
+
+  it('is dazed after a dive that runs out of ticks too', () => {
+    const w = createWorld(room(14, 5), 1, FIXED);
+    const f = fiendOf(w);
+    expect(ticksUntil(w, 'dive', 600)).toBeGreaterThanOrEqual(0);
+    f.aux[2] += px(2000); // a target too far to reach within the dive
+    expect(ticksUntil(w, 'dazed', 100)).toBeGreaterThanOrEqual(0);
+    expect(f.timer).toBe(FIEND_DAZED);
+  });
+
+  it('does not dodge while dazed', () => {
+    const w = createWorld(room(14, 5), 1, FIXED);
+    const f = fiendOf(w);
+    expect(ticksUntil(w, 'dazed', 600)).toBeGreaterThanOrEqual(0);
+    run(w, 5);
+    spear(w, cx(f) - px(30), cy(f), px(4));
+    run(w, 12);
+    expect(f.state).toBe('dazed');
+    expect(f.hp).toBe(4);
+  });
+
+  it('still hurts on touch while dazed', () => {
+    const w = createWorld(room(14, 5), 1, FIXED);
+    const f = fiendOf(w);
+    f.state = 'dazed';
+    f.timer = 30;
+    f.body.x = w.hero.body.x;
+    f.body.y = w.hero.body.y;
     w.hero.armour = 1;
     step(w, 0);
     expect(w.hero.armour).toBe(0);
