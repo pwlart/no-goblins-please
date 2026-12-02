@@ -12,9 +12,9 @@
  * A combination that fails (the browser does not start, the frame loop stops, no result after three times real time plus 60 s) becomes a "Failed" line in the report and the others go on; the exit code is then 1.
  *
  * Options (all `--name=value`):
- *   --from=6600       first recorded tick. Default: the bridge storm (the bridge starts at tick 6610).
- *   --ticks=2700      ticks recorded (45 s). The boss arena locks at tick 8780, so the default window ends
- *                     about nine seconds into the boss fight.
+ *   --from=6380       first recorded tick. Default: just before the bridge storm (the bridge starts at tick 6394).
+ *   --ticks=2700      ticks recorded (45 s). The boss arena locks at tick 8631, so the default window ends
+ *                     about seven and a half seconds into the boss fight (the replay ends at tick 10012).
  *   --warmup=180      ticks drawn before `from` and not recorded (at least 180, 3 s).
  *   --full            the whole run: from 0, to its end, no warm-up.
  *   --sizes=1080p,4k  canvas sizes. `1080p`: a 1920x1080 window. `4k`: the same window at a device scale
@@ -68,7 +68,7 @@ const num = (name: string, def: number): number => {
   return v;
 };
 const full = args.has('full');
-const from = full ? 0 : num('from', 6600);
+const from = full ? 0 : num('from', 6380);
 const ticks = full ? Infinity : num('ticks', 2700);
 const warmup = full ? 0 : num('warmup', 180);
 if (!full && warmup < 180) fail('--warmup must be at least 180 ticks (3 s)');
