@@ -46,6 +46,11 @@ export const FLASK_VY = -768;
 export const FLASK_BURN_W = 24;
 export const FLASK_BURN_H = 10;
 export const FLASK_BURN = 60;
+/** Thrown from a jump or fall the flask drops steeply: sideways speed and downward speed in sub-units per tick. */
+export const FLASK_AIR_VX = 128;
+export const FLASK_AIR_VY = 384;
+/** Width in px the fire has spread to on its last tick (it starts at FLASK_BURN_W, centre fixed). */
+export const FLASK_SPREAD_W = 48;
 export const FLASK_BURN_INTERVAL = 15;
 /** Sickle: 10x10 px, thrown diagonally up and forward like a boomerang. It pierces enemies and the hero catches it. */
 export const SICKLE_SIZE = 10;
