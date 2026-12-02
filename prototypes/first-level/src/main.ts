@@ -4,7 +4,7 @@ import { createMusicPlayer } from './audio/music-player';
 import { createSfxPlayer } from './audio/player';
 import { createWorkerRenderService } from './audio/render-worker';
 import { cameraFor, initialCamera } from './app/camera';
-import { createGodState, stepGod } from './app/god';
+import { createGodState, godReadout, LEVEL1_ROW_OFFSET, stepGod } from './app/god';
 import { readPad } from './app/gamepad';
 import { moveCursor, nextScreen, TITLE_ITEMS, type MenuState, type Screen } from './app/flow';
 import { loadOptions, OPTION_ROWS, saveOptions, stepOption, type Options } from './app/options';
@@ -334,6 +334,7 @@ function start(r: Renderer, assets: Assets): void {
       options,
       version: pkg.version,
       god: GOD,
+      godPos: GOD ? godReadout(world, LEVEL === 'level1' ? LEVEL1_ROW_OFFSET : 0) : undefined,
     });
     // The light follows the same drawn state as the sprites; the level's torches and candles light it.
     r.present(bg.fx, bg.fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, { time, draw, backdrop: { x: bg.ix / r.density, y: bg.iy / r.density }, decor: levelDecor(world.level) }));

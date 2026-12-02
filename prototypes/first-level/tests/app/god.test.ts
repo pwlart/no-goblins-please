@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGodState, SAFE_GROUND_TICKS, stepGod } from '../../src/app/god';
+import { createGodState, godReadout, SAFE_GROUND_TICKS, stepGod } from '../../src/app/god';
 import { parseLevel } from '../../src/sim/level';
 import { hurtHero } from '../../src/sim/damage';
 import { createWorld, step } from '../../src/sim/world';
@@ -87,5 +87,13 @@ describe('stepGod', () => {
     const start = world().hero.body;
     expect(w.hero.body.x).toBe(start.x);
     expect(w.hero.body.y).toBe(start.y);
+  });
+
+  it('reads the hero tile as column and row, minus the rows above the map', () => {
+    const w = world();
+    for (let i = 0; i < 30; i++) step(w, 0);
+    // Column 2, standing in row 12 of the file (the floor is row 13).
+    expect(godReadout(w, 0)).toBe('X 2 Y 12');
+    expect(godReadout(w, 4)).toBe('X 2 Y 8');
   });
 });

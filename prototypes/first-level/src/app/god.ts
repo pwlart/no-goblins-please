@@ -63,3 +63,17 @@ function onFragileGround(w: World): boolean {
   }
   return false;
 }
+
+/** Rows above the design's map in `level1`: file row = map row + 4. */
+export const LEVEL1_ROW_OFFSET = 4;
+
+/**
+ * The hero's tile for a bug report, as "X col Y row": the column of his centre and the row of his feet
+ * (the tile he stands in), in the design's map coordinates (`rowOffset` file rows above the map).
+ */
+export function godReadout(w: World, rowOffset: number): string {
+  const b = w.hero.body;
+  const col = Math.floor((b.x + (b.w >> 1)) / TILE);
+  const row = Math.floor((b.y + b.h - 1) / TILE) - rowOffset;
+  return `X ${col} Y ${row}`;
+}
