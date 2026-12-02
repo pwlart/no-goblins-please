@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { noAssets } from '../../src/render/assets';
 import { createStatueMemory, decorFor, drawDecor, fireflyPositions, statueLook, updateStatues, windowLit, type Decor } from '../../src/render/decor';
 import type { Renderer, Tex } from '../../src/render/gl';
-import { drawTiles } from '../../src/render/tiles';
+import { drawSealed, drawTiles, sealedPlaces } from '../../src/render/tiles';
 import { parseLevel, T } from '../../src/sim/level';
 import { createWorld, type World } from '../../src/sim/world';
 
@@ -180,5 +181,56 @@ describe('the fireflies', () => {
       for (const q of rec.rects) expect(q[2] * q[3]).toBeLessThanOrEqual(4);
     }
     expect(drawn).toBeGreaterThan(10);
+  });
+});
+
+describe('hidden rooms', () => {
+  // A room of 3 x 2 tiles in solid rock under a corridor; its place is number 1.
+  const room = (interior: string): string[] => ['############', '#P.........#', '############', `###${interior}######`, `###${interior}######`, '############'];
+  const open = (): World => createWorld(parseLevel(['zones: cloister:0', 'secrets: 1=3,3,3,2', '---', ...room('...')].join('\n')), 1, { jumpMode: 'fixed' });
+  const solid = (): World => createWorld(parseLevel(['zones: cloister:0', '---', ...room('###')].join('\n')), 1, { jumpMode: 'fixed' });
+
+  /** The cell on screen at every tile position after drawing tiles, then the cover. */
+  function seen(w: World, cover: boolean): Map<string, string> {
+    const rec = recorder();
+    drawTiles(rec.r, w, 0, 0);
+    if (cover) drawSealed(rec.r, w, 0, 0);
+    const at = new Map<string, string>();
+    for (const c of rec.cells) at.set(`${c.x},${c.y}`, `${c.sx},${c.sy}`);
+    return at;
+  }
+
+  it('is a room in the rock: only a place whose surroundings are stone is sealed', () => {
+    expect(sealedPlaces(open().level)).toEqual([1]);
+    // The same rectangle in the open corridor is no room.
+    const corridor = createWorld(parseLevel(['zones: cloister:0', 'secrets: 1=2,1,3,1', '---', ...room('...')].join('\n')), 1, { jumpMode: 'fixed' });
+    expect(sealedPlaces(corridor.level)).toEqual([]);
+  });
+
+  it('is drawn as solid rock until its place is found, whatever lies inside', () => {
+    const w = open();
+    expect(w.level.tiles[3 * 12 + 4]).toBe(T.Empty);
+    const sealed = seen(w, true);
+    const rock = seen(solid(), false);
+    for (let ty = 3; ty <= 4; ty++) for (let tx = 3; tx <= 5; tx++) expect(sealed.get(`${tx * 16},${ty * 16}`), `tile ${tx},${ty}`).toBe(rock.get(`${tx * 16},${ty * 16}`));
+    // The stone around it is drawn as if the room were filled in: no edge towards the room.
+    expect([...sealed.entries()].sort()).toEqual([...rock.entries()].sort());
+  });
+
+  it('shows the room once its place is found, and draws nothing then', () => {
+    const w = open();
+    const before = seen(w, true);
+    w.found = 1;
+    const rec = recorder();
+    drawSealed(rec.r, w, 0, 0);
+    expect(rec.cells).toHaveLength(0);
+    const after = seen(w, true);
+    expect(after.get(`${3 * 16},${3 * 16}`)).toBeUndefined();
+    expect(before.get(`${3 * 16},${3 * 16}`)).toBeDefined();
+  });
+
+  it('seals exactly the crypt, the chapel and the cellar of level 1, and leaves the open places alone', () => {
+    const level = parseLevel(readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8'));
+    expect(sealedPlaces(level)).toEqual([1, 6, 7]);
   });
 });

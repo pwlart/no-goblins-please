@@ -484,30 +484,28 @@ describe('the thief in the cloister', () => {
 describe('every place reached is optional', () => {
   const LEVEL_TEXT = readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8');
   const REPLAY = JSON.parse(readFileSync(new URL('../../replays/full-run.json', import.meta.url), 'utf8')) as Replay;
+  /** Place 5 (the window) is found by walking past it on the floor of the cloister, which is the main route. Place 2 may be found by chance. */
+  const ALLOWED = [2, 5];
 
-  it('lets the bot walk the gate and the cloister without a floor breaking or a secret entered by force', () => {
+  it('lets the bot win without a floor breaking, a bell tolling, a chest opening or a secret entered, except the window and by chance the statue', () => {
     const events: string[] = [];
+    const entered = new Set<number>();
     const run = runReplay(LEVEL_TEXT, REPLAY, {
       until: (w) => {
         for (const e of w.events) events.push(e.type);
-        return heroCol(w) >= 206;
+        const b = w.hero.body;
+        const x = b.x + (b.w >> 1);
+        const y = b.y + (b.h >> 1);
+        for (const [n, r] of w.secrets) if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) entered.add(n);
+        return false;
       },
     });
     const w = run.world;
-    expect(heroCol(w)).toBeGreaterThanOrEqual(206);
-    // Nothing that needs a crouch, a wait or a ring: no floor breaks, no ledge crumbles, no bell tolls.
-    expect(events).not.toContain('floorBreak');
-    expect(events).not.toContain('crumble');
-    expect(events).not.toContain('toll');
-    // Of the eight places only the window (place 5, found by walking in front of it) and the chain up to the beam over
-    // the tower (place 8, on the way: the bot's search values the points there) are found.
-    expect(w.found & ~(placeBit(5) | placeBit(8))).toBe(0);
-    expect(w.relics).toBeLessThanOrEqual(1);
-  });
-
-  it('wins the whole run with nothing found beyond those two places', () => {
-    const w = runReplay(LEVEL_TEXT, REPLAY).world;
     expect(w.mode).toBe('won');
-    expect(w.found & ~(placeBit(5) | placeBit(8))).toBe(0);
+    for (const type of ['floorBreak', 'crumble', 'toll', 'chestOpen', 'doorOpen', 'gateOpen']) expect(events, type).not.toContain(type);
+    expect([...entered].filter((n) => !ALLOWED.includes(n))).toEqual([]);
+    expect(w.found & ~ALLOWED.reduce((bits, n) => bits | placeBit(n), 0)).toBe(0);
+    // The relic of place 2 is the only one the bot can come by.
+    expect(w.relics).toBeLessThanOrEqual(1);
   });
 });

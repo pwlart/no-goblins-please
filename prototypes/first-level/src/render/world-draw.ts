@@ -13,7 +13,7 @@ import { drawParallax, zoneBlend } from './parallax';
 import { drawParticles } from './particles';
 import { heroShift, type DrawState } from './snapshot';
 import { drawSky } from './sky';
-import { drawTiles } from './tiles';
+import { drawSealed, drawTiles } from './tiles';
 import { scaledView } from './view';
 import { toPx } from '../sim/fixed';
 import type { World } from '../sim/world';
@@ -100,6 +100,7 @@ export function drawWorld(
   drawEnemies(r, world, assets, st, camX, camY, opts.draw);
   drawCorpses(r, world, assets, st, camX, camY);
   drawProjectiles(r, world, camX, camY, opts.draw);
+  drawSealed(r, world, camX, camY);
   drawDarkness(r, world, camX, camY);
   drawHero(r, world, assets, anim, camX, camY, a ? heroFlash(a, world.tick, t) : false, opts.draw);
   if (a) drawParticles(r, a.particles, camX, camY, t.alpha);

@@ -22,6 +22,7 @@ import type { HeroState } from '../sim/hero';
 import { A } from '../sim/input';
 import { parseLevel, type Level } from '../sim/level';
 import { TILE } from '../sim/physics';
+import { COIN_SCORE, RELIC_SCORE } from '../sim/tuning';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
 import { centreX, followUp, idle } from './follow-up';
 
@@ -89,6 +90,20 @@ const SCORE = {
   /** Per point of damage to the boss. */
   perBossHit: 1000,
 } as const;
+
+/**
+ * Points the hidden places pay: relics, coins and the points of opened chests. The search does not count them,
+ * so it never goes out of its way for a secret (what lies on its own route it may still pick up).
+ */
+function treasure(w: World): number {
+  let n = w.relics * RELIC_SCORE;
+  for (const p of w.pickups) if (p.kind === 'coin' && p.taken) n += COIN_SCORE;
+  for (const p of w.props) {
+    const content = p.kind === 'chest' && p.state === 'open' ? w.chests.get(p.id) : undefined;
+    if (content?.kind === 'points') n += content.points;
+  }
+  return n;
+}
 
 /** What a rollout led to, measured from the world it started in. */
 interface Outcome {
@@ -162,7 +177,7 @@ function rollout(start: World, prefix: readonly number[], length: number, goal: 
     won: w.mode === 'won',
     lifeLost: w.mode === 'dying' || w.mode === 'gameover',
     armourLost,
-    points: w.score - start.score,
+    points: w.score - start.score - (treasure(w) - treasure(start)),
     standing,
     enemyHits,
     bossHits,
@@ -262,6 +277,9 @@ export function runBot(
     if (world.mode === 'dying') {
       play(0);
       rest = [];
+      // After the respawn the walk back starts from scratch: it is no dead end.
+      closest = Infinity;
+      closestAt = world.tick;
       continue;
     }
     const distance = Math.abs(goal - centreX(world.hero.body));
