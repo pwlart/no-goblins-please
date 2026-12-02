@@ -156,7 +156,13 @@ function drawMarkers(r: Renderer, world: World, room: DarkRoom, camX: number, ca
     }
   }
   for (const p of world.props) {
-    if (p.kind !== 'switch' || p.tx < tx0 || p.tx >= tx0 + tw || p.ty < ty0 || p.ty >= ty0 + th || tileSealed(world, p.tx, p.ty)) continue;
+    if (p.kind !== 'switch') continue;
+    // A switch sits in the wall of the room, so it belongs to the room when it touches or lies in it.
+    if (p.tx + p.w < tx0 || p.tx > tx0 + tw || p.ty + p.h < ty0 || p.ty > ty0 + th) continue;
+    // The switch's own tiles keep their look under the rock cover, so ask about the room tile next to it.
+    const inX = Math.min(Math.max(p.tx, tx0), tx0 + tw - 1);
+    const inY = Math.min(Math.max(p.ty, ty0), ty0 + th - 1);
+    if (tileSealed(world, inX, inY)) continue;
     at(p.tx, p.ty, SWITCH_INSET, SWITCH_INSET, p.w * tile - 2 * SWITCH_INSET, p.h * tile - 2 * SWITCH_INSET);
   }
 }

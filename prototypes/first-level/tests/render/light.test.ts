@@ -690,4 +690,21 @@ describe('dark room markers', () => {
     drawDarkness(found.r, w, 0, 0);
     expect(lit(found.rects, 12 * 16 + 8, 3 * 16 + 8)).toBe(true);
   });
+
+  it('marks the switch and the chain of the real cellar once its place is found, and shows nothing before', () => {
+    const level = parseLevel(readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8'));
+    const w = createWorld(level, 1, { jumpMode: 'fixed' });
+    const glow = (): number[][] => {
+      const rec = recorder();
+      drawDarkness(rec.r, w, 140 * 16, 18 * 16);
+      return rec.rects;
+    };
+    const at = (rects: number[][], tx: number, ty: number): boolean => lit(rects, tx * 16 + 8 - 140 * 16, ty * 16 + 8 - 18 * 16);
+    expect(glow().filter((r) => r[4] !== 0x000000ff)).toEqual([]);
+    w.found |= 1 << 6;
+    const rects = glow();
+    expect(at(rects, 147, 22)).toBe(true);
+    expect(at(rects, 147, 23)).toBe(true);
+    expect(at(rects, 149, 21)).toBe(true);
+  });
 });
