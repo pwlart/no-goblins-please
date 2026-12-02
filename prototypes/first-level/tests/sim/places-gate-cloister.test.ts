@@ -313,9 +313,10 @@ describe('place 3: the bell on the high column', () => {
 });
 
 describe('place 4: the roof gallery over the cloister', () => {
-  it('climbs from ledge to ledge, two tiles higher each time, to an armour pickup and a coin trail', () => {
+  it('climbs from ledge to ledge, a stone in each wide gap, to an armour pickup and a coin trail', () => {
     const w = startAt(83, 10, calm());
     const crumble = propAt(w, 'crumbling', 89, mapRow(8));
+    const stone = propAt(w, 'crumbling', 97, mapRow(6));
     const hop = (): void => {
       step(w, A.Right | A.Jump);
       until(w, A.Right, (q) => q.hero.state === 'stand', 80);
@@ -333,18 +334,43 @@ describe('place 4: the roof gallery over the cloister', () => {
     expect(crumble.state).toBe('triggered');
     hop();
     expect(feetPx(w)).toBe(11 * 16);
-    walkX(97 * 16 - 6);
+    // Ledge 2 to the stone, then on: two one-tile hops, mid-window presses.
+    walkX(96 * 16 - 8);
+    hop();
+    expect(feetPx(w)).toBe(10 * 16);
+    expect(stone.state).toBe('triggered');
+    walkX(97 * 16 + 13);
     hop();
     expect(feetPx(w)).toBe(9 * 16);
     walkX(105 * 16 - 6);
     hop();
     expect(feetPx(w)).toBe(7 * 16);
     expect(crumble.state).toBe('gone');
+    expect(stone.state).toBe('gone');
     const armour = w.hero.armour;
     walkX(110 * 16 + 4);
     expect(w.hero.armour).toBe(armour + 1);
     expect(w.score).toBeGreaterThanOrEqual(200);
     expect(w.found & placeBit(4)).toBe(placeBit(4));
+  });
+
+  it('gives each hop a margin of at least 10 px: a run-up jump works from a wide stretch of the ledge', () => {
+    // Press Jump at every half pixel from `from` to `to` while running right; count those that land on `feet`.
+    const margin = (tx: number, mapY: number, from: number, to: number, feet: number): number => {
+      let n = 0;
+      for (let x = from; x <= to; x += 0.5) {
+        const w = startAt(tx, mapY, calm());
+        until(w, A.Right, (q) => cx(q) >= x, 600);
+        step(w, A.Right | A.Jump);
+        until(w, A.Right, (q) => q.hero.state === 'stand' && q.hero.body.onGround, 120);
+        if (Math.abs(feetPx(w) - feet) < 1) n++;
+      }
+      return n / 2;
+    };
+    // Ledge 2 to the stone, the stone to ledge 3, and ledge 3 to ledge 4 (single tile gap, no stone).
+    expect(margin(91, 6, 91 * 16 + 8, 97 * 16 + 4, 10 * 16)).toBeGreaterThanOrEqual(10);
+    expect(margin(97, 5, 97 * 16 + 1, 99 * 16 + 4, 9 * 16)).toBeGreaterThanOrEqual(10);
+    expect(margin(99, 4, 99 * 16 + 8, 106 * 16 + 4, 7 * 16)).toBeGreaterThanOrEqual(10);
   });
 
   it('can still be jumped once the crumbling ledge has fallen: the gap is two tiles', () => {
@@ -358,6 +384,19 @@ describe('place 4: the roof gallery over the cloister', () => {
     step(w, A.Right | A.Jump);
     until(w, A.Right, (q) => q.hero.state === 'stand', 80);
     expect(feetPx(w)).toBe(11 * 16);
+  });
+
+  it('keeps the new stone inside the place rectangle, as a prop of its own', () => {
+    const w = startAt(83, 10, calm());
+    const area = w.secrets.get(4)!;
+    for (const [c, r] of [[97, 6], [98, 6]]) {
+      const x = c * TILE;
+      const y = mapRow(r) * TILE;
+      expect(x >= area.x && x + TILE <= area.x + area.w && y >= area.y && y + TILE <= area.y + area.h).toBe(true);
+    }
+    const stone = propAt(w, 'crumbling', 97, mapRow(6));
+    expect(stone.tiles.length).toBe(2);
+    expect(stone).not.toBe(propAt(w, 'crumbling', 89, mapRow(8)));
   });
 });
 
