@@ -40,6 +40,10 @@ describe('crossfade', () => {
     expect(layerBottom(camMax, 12, 180)).toBe(11 * 16 - camMax);
     expect(layerBottom(camMax - 10, 12, 180)).toBeCloseTo(11 * 16 - camMax + 2);
   });
+
+  it('puts the backdrop of the 25-row level 1 where the 18-row level had it (a camera 64 px lower)', () => {
+    for (const dy of [0, -10, -50]) expect(layerBottom(172 + dy, 25, 180)).toBeCloseTo(layerBottom(108 + dy, 18, 180), 9);
+  });
 });
 
 describe('sky', () => {

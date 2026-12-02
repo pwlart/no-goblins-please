@@ -40,13 +40,33 @@ function gaps(level: Level, ty: number, from: number, to: number): [number, numb
 }
 
 describe('level1', () => {
-  it('is 18 tiles high, with the six parts in order and rain from the cliff path on', () => {
-    expect(LEVEL.h).toBe(18);
+  it('is 25 tiles high, with the six parts in order and rain from the cliff path on', () => {
+    expect(LEVEL.h).toBe(25);
     const starts = PARTS.map(partStart);
     expect(starts[0]).toBe(0);
     expect([...starts].sort((a, b) => a - b)).toEqual(starts);
     expect(zoneAt(LEVEL, LEVEL.w - 1)).toBe('arena');
     expect(rainStart(LEVEL)).toBe(partStart('cliff'));
+  });
+
+  it('still kills in every pit column of 1.0: the three new bottom rows are empty there', () => {
+    const old = parseLevel(read('../fixtures/level1-1.0.txt'));
+    expect(old.h).toBe(18);
+    const pits: number[] = [];
+    for (let tx = 0; tx < old.w; tx++) if (tileAt(old, tx, old.h - 1) === T.Empty) pits.push(tx);
+    expect(pits.length).toBeGreaterThan(0);
+    for (const tx of pits) {
+      for (let ty = LEVEL.h - 3; ty < LEVEL.h; ty++) expect(tileAt(LEVEL, tx, ty), `pit ${tx},${ty}`).toBe(T.Empty);
+      const w = createWorld(LEVEL, 1, { jumpMode: 'fixed' });
+      w.hero = createHero(w.map, tx, LEVEL.h - 5);
+      const lives = w.lives;
+      let fell = false;
+      for (let i = 0; i < 400 && !fell; i++) {
+        step(w, 0);
+        fell = w.hero.body.y >= w.map.h * TILE || w.lives < lives;
+      }
+      expect(fell, `a hero falling in column ${tx} dies`).toBe(true);
+    }
   });
 
   it('puts the encounters of the design into their parts', () => {
