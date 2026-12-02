@@ -35,11 +35,19 @@ function banded(levelH: number, viewH: number): boolean {
   return (levelH - CAMERA_BOTTOM_ROWS) * 16 - viewH >= CAMERA_TOP_ROW * 16;
 }
 
-/** Vertical camera range [lo, hi]: the whole level, narrowed to the 1.0 band when that band still fills the view. */
-function verticalRange(levelH: number, viewH: number): [number, number] {
-  return banded(levelH, viewH)
-    ? [CAMERA_TOP_ROW * 16, (levelH - CAMERA_BOTTOM_ROWS) * 16 - viewH]
-    : [0, Math.max(0, levelH * 16 - viewH)];
+/**
+ * Vertical camera range [lo, hi]: the whole level, narrowed to the 1.0 band when that band still fills the view.
+ * The band opens only for a hero whose centre is so high or so low that the camera, following him with its
+ * slack, could not reach him inside the band (the hidden places above the roofs and below the floor). The main
+ * route never does, so it is framed as in 1.0.
+ */
+function verticalRange(levelH: number, viewH: number, heroY: number): [number, number] {
+  const fullHi = Math.max(0, levelH * 16 - viewH);
+  if (!banded(levelH, viewH)) return [0, fullHi];
+  const lo = CAMERA_TOP_ROW * 16;
+  const hi = (levelH - CAMERA_BOTTOM_ROWS) * 16 - viewH;
+  const half = viewH / 2;
+  return [Math.max(0, Math.min(lo, heroY - (half - VERTICAL_SLACK))), Math.min(fullHi, Math.max(hi, heroY - (half + VERTICAL_SLACK)))];
 }
 
 /**
@@ -50,9 +58,9 @@ export function framedMapH(levelH: number, viewH: number): number {
   return banded(levelH, viewH) ? levelH - CAMERA_BOTTOM_ROWS : levelH;
 }
 
-function clampY(v: number, levelH: number, viewH: number): number {
+function clampY(v: number, levelH: number, viewH: number, heroY: number): number {
   if (levelH * 16 <= viewH) return clampAxis(v, levelH * 16, viewH);
-  const [lo, hi] = verticalRange(levelH, viewH);
+  const [lo, hi] = verticalRange(levelH, viewH, heroY);
   return clamp(v, lo, hi);
 }
 
@@ -81,7 +89,7 @@ export function initialCamera(w: World, viewW: number, viewH: number): Camera {
   const c = heroCentre(w);
   return {
     x: clampAxis(c.x - viewW / 2, w.level.w * 16, viewW),
-    y: clampY(c.y - viewH / 2, w.level.h, viewH),
+    y: clampY(c.y - viewH / 2, w.level.h, viewH, c.y),
   };
 }
 
@@ -105,6 +113,6 @@ export function cameraFor(w: World, prev: Camera, viewW: number, viewH: number):
 
   return {
     x: clampAxis(x, w.level.w * 16, viewW),
-    y: clampY(y, w.level.h, viewH),
+    y: clampY(y, w.level.h, viewH, c.y),
   };
 }
