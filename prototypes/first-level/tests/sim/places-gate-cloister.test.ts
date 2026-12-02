@@ -453,20 +453,25 @@ describe('place 6: the chapel in the wall block', () => {
 });
 
 describe('place 7: the dark cellar under the hall', () => {
-  /** A hero in the hall with the flask picked up, dropped into the cellar through the breaking floor. */
+  /** A hero in the hall, dropped into the cellar through the breaking floor; the fire flask lies in the cellar, by the way to the barricade. */
   function intoCellar(): World {
     const w = startAt(154, 14, calm());
     until(w, A.Right, (q) => heroCol(q) >= 161, 400);
-    expect(w.weapon).toBe('flask');
+    expect(w.weapon).not.toBe('flask');
     expect(playEvents(w, A.Down, 30)).toContain('floorBreak');
     play(w, [[0, 60]]);
+    expect(until(w, A.Right, (q) => q.weapon === 'flask', 200)).toBe(true);
     return w;
   }
 
   it('lies in the dark, with a fire flask near the hole', () => {
     expect(parseDark(LEVEL1)).toHaveLength(1);
-    const flask = LEVEL1.entities.find((e) => e.kind === 'f' && e.tx > 150 && e.tx < 170)!;
-    expect(Math.abs(flask.tx - 160)).toBeLessThanOrEqual(4);
+    // Every flask of the level lies inside the cellar: the main route carries none (it gives what 1.0 gave).
+    const flasks = LEVEL1.entities.filter((e) => e.kind === 'f');
+    const inCellar = flasks.filter((e) => e.tx >= 148 && e.tx < 177 && e.ty >= 20);
+    expect(inCellar).toHaveLength(1);
+    expect(flasks.filter((e) => e.ty < 20 && e.tx >= 148 && e.tx < 177)).toHaveLength(0);
+    expect(Math.abs(inCellar[0].tx - 160)).toBeLessThanOrEqual(4);
     const w = intoCellar();
     expect(feetPx(w)).toBe(24 * 16);
     expect(w.found & placeBit(7)).toBe(placeBit(7));
