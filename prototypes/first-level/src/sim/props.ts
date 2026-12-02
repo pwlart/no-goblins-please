@@ -2,7 +2,8 @@ import { hurtHero, takeRelic } from './damage';
 import { enemyHitBy, enemyTargetable, sweepDeadEnemies } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
-import { parseChests, parseLinks, T, tileAt, zoneAt, type ChestContent } from './level';
+import { createSwarmBellbat } from './enemies/bellbat';
+import { parseChests, parseLinks, T, tileAt, zoneAt, type ChestContent, type Level } from './level';
 import { overlaps, TILE, type Rect } from './physics';
 import { spawnTrapProjectile, type Projectile } from './projectiles';
 import {
@@ -14,6 +15,8 @@ import {
   ARROW_SPEED,
   ARROW_W,
   BLAST_DAMAGE,
+  BELL_SWARM,
+  BELL_TOLLS,
   BLAST_RADIUS,
   BREAK_CROUCH_TICKS,
   CRACKED_HP,
@@ -145,6 +148,11 @@ export function createProps(w: World): Prop[] {
   for (const [sx, sy, tx, ty] of parseLinks(w.level)) {
     const from = owner.get(sy * w.level.w + sx);
     const to = owner.get(ty * w.level.w + tx);
+    // A bell's link ends at the top tile of its chain, which is not a prop.
+    if (from !== undefined && to === undefined && props[from].kind === 'bell' && w.map.tiles[ty * w.level.w + tx] === T.Chain) {
+      props[from].link = -1;
+      continue;
+    }
     if (from === undefined || to === undefined) {
       throw new Error(`Bad "links" header entry "${sx},${sy}>${tx},${ty}": no prop at the ${from === undefined ? 'source' : 'target'} tile`);
     }
@@ -215,6 +223,7 @@ export function updateProps(w: World): void {
     else if (p.kind === 'spikes') updateSpikes(w, p);
     else if (p.kind === 'slab') updateSlab(w, p);
     else if (p.kind === 'rock') updateRock(w, p);
+    else if (p.kind === 'bell') updateBell(w, p);
     else if (p.kind === 'chest' && p.state === 'idle') {
       if (p.tiles.some((i) => overlaps(body, tileRect(w, i)))) openChest(w, p);
     } else if (p.kind === 'door' && p.state === 'idle' && w.key) {
@@ -459,10 +468,71 @@ export function propHit(w: World, p: Projectile): boolean {
       if (!overlaps(p.body, tileRect(w, i))) continue;
       if (prop.kind === 'cracked') hitCracked(w, prop, p);
       else if (prop.kind === 'switch' || prop.kind === 'niche') trigger(w, prop);
+      else if (prop.kind === 'bell') tollBell(w, prop);
       return true;
     }
   }
   return false;
+}
+
+interface Chain {
+  x: number;
+  top: number;
+  bottom: number;
+}
+
+const chains = new WeakMap<Level, Map<number, Chain | null>>();
+
+/** The chain a bell hangs on: the run of chain tiles from the top tile its `links` entry names, downwards. */
+function bellChain(w: World, p: Prop): Chain | null {
+  let byBell = chains.get(w.level);
+  if (byBell === undefined) chains.set(w.level, (byBell = new Map()));
+  const known = byBell.get(p.id);
+  if (known !== undefined) return known;
+  let chain: Chain | null = null;
+  for (const [sx, sy, tx, ty] of parseLinks(w.level)) {
+    if (!p.tiles.includes(sy * w.level.w + sx) || tileAt(w.map, tx, ty) !== T.Chain) continue;
+    let bottom = ty;
+    while (tileAt(w.map, tx, bottom + 1) === T.Chain) bottom++;
+    chain = { x: tx, top: ty, bottom };
+  }
+  byBell.set(p.id, chain);
+  return chain;
+}
+
+/**
+ * The bell counts its tolls in `hp` (kept through a respawn). The hero climbing its chain tolls it once for
+ * every chain tile he reaches that lies higher than any he has reached since he last stood off the chain
+ * (`timer` is that highest row + 1, 0 when none).
+ */
+function updateBell(w: World, p: Prop): void {
+  const chain = bellChain(w, p);
+  const b = w.hero.body;
+  const row = Math.floor((b.y + (b.h >> 1)) / TILE);
+  const on = chain !== null && w.hero.state === 'climb' && Math.floor((b.x + (b.w >> 1)) / TILE) === chain.x && row >= chain.top && row <= chain.bottom;
+  if (!on) {
+    p.timer = 0;
+    return;
+  }
+  if (p.timer !== 0 && row + 1 >= p.timer) return;
+  p.timer = row + 1;
+  tollBell(w, p);
+}
+
+/**
+ * One toll of the bell (`toll`, data = tolls so far). The BELL_TOLLS-th toll releases the swarm
+ * (`swarm`): BELL_SWARM Bellbats at the bell. Tolls while the swarm is out or after it is beaten do nothing.
+ */
+export function tollBell(w: World, p: Prop): void {
+  if (p.state !== 'idle') return;
+  p.hp++;
+  const cx = (p.tx * 2 + p.w) * (TILE >> 1);
+  const cy = (p.ty * 2 + p.h) * (TILE >> 1);
+  emit(w, 'toll', cx, cy, p.hp);
+  if (p.hp < BELL_TOLLS) return;
+  p.state = 'triggered';
+  emit(w, 'swarm', cx, cy, p.id);
+  for (let i = 0; i < BELL_SWARM; i++) w.enemies.push(createSwarmBellbat(w, w.nextId++, cx, cy, i, p.id));
 }
 
 /** The rope is cut: the chandelier it is linked to is let go and falls as a trap projectile. */

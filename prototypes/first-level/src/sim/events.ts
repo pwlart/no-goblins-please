@@ -56,7 +56,11 @@ export type SimEventType =
   /** A sickle cuts a rope; data is the prop id. */
   | 'ropeCut'
   /** The fallen chandelier crashes. */
-  | 'chandelierCrash';
+  | 'chandelierCrash'
+  /** The bell tolls; data is the number of tolls so far. */
+  | 'toll'
+  /** The 13th toll releases the swarm of Bellbats. */
+  | 'swarm';
 
 /** Something that happened during one tick, for sound, effects and tests. `x` and `y` are in sub-units. */
 export interface SimEvent {

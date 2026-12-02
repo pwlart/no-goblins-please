@@ -4,6 +4,10 @@ import { chestLineY } from '../projectiles';
 import { TILE, type Body } from '../physics';
 import { isin } from '../trig';
 import {
+  BELL_SWARM,
+  BELL_SWARM_DESCENT,
+  BELL_SWARM_PHASE,
+  BELL_SWARM_SPREAD,
   BELLBAT_DESPAWN,
   BELLBAT_DROP,
   BELLBAT_H,
@@ -21,6 +25,8 @@ import type { Enemy } from './index';
 
 /** Layout of `Enemy.aux` for a Bellbat (empty while it hangs). */
 const DROP_FROM = 0; // hanging height the drop starts from, sub-units
+/** A swarm bat of a bell carries the bell's prop id + 1 here (0 or absent: not a swarm bat). */
+export const SWARM_OF = 1;
 
 const W_SUB = px(BELLBAT_W);
 const H_SUB = px(BELLBAT_H);
@@ -51,6 +57,28 @@ export function createSummonedBellbat(w: World, id: number, tx: number, ty: numb
   const e = createBellbat(id, tx, ty, -1);
   e.state = 'pass';
   e.dir = heroCentreX(w) >= centreX(e) ? 1 : -1;
+  return e;
+}
+
+/** A bat of a bell's swarm: awake, no spawner, no placement, never despawns. */
+export function isSwarmBat(e: Enemy): boolean {
+  return e.kind === 'bellbat' && e.aux.length > SWARM_OF && e.aux[SWARM_OF] > 0;
+}
+
+/**
+ * Bat number `i` of the swarm of the bell with prop id `bell`, released at (`cx`, `cy`) (sub-units): awake in
+ * `swoop`, spread sideways and along its wave, flying towards the hero's side. It sinks from the bell to its
+ * wave (see `updateBellbat`).
+ */
+export function createSwarmBellbat(w: World, id: number, cx: number, cy: number, i: number, bell: number): Enemy {
+  const e = createBellbat(id, 0, 0, -1);
+  e.body.x = cx - (W_SUB >> 1) + (((2 * i - (BELL_SWARM - 1)) * px(BELL_SWARM_SPREAD)) >> 1);
+  e.body.y = cy - (H_SUB >> 1);
+  e.state = 'swoop';
+  e.dir = heroCentreX(w) >= centreX(e) ? 1 : -1;
+  e.timer = i * BELL_SWARM_PHASE;
+  e.originY = chestLineY(w.hero) - (H_SUB >> 1) - 256 * BELLBAT_SWING;
+  e.aux = [0, bell + 1];
   return e;
 }
 
@@ -96,10 +124,14 @@ export function updateBellbat(w: World, e: Enemy): boolean {
   b.x += b.vx;
   const phase =
     e.state === 'pass' ? Math.floor(e.timer / BELLBAT_PASS_PHASE_TICKS) : BELLBAT_SWOOP_PHASE + Math.floor(e.timer / BELLBAT_PHASE_TICKS);
-  const y = e.originY + isin(phase) * BELLBAT_SWING;
+  let y = e.originY + isin(phase) * BELLBAT_SWING;
+  const swarm = isSwarmBat(e);
+  // A swarm bat sinks from the bell to its wave instead of jumping there.
+  if (swarm) y = b.y + Math.max(-BELL_SWARM_DESCENT, Math.min(BELL_SWARM_DESCENT, y - b.y));
   b.vy = y - b.y;
   b.y = y;
   e.timer++;
+  if (swarm) return true;
   const arena = w.boss?.arena;
   if (e.state === 'pass' && arena !== undefined) return b.x + b.w > arena.left && b.x < arena.right;
   return Math.abs(centreX(e) - heroCentreX(w)) <= px(BELLBAT_DESPAWN);

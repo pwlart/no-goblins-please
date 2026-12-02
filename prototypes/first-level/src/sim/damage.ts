@@ -6,7 +6,7 @@ import { isOneWayTile, overlaps, TILE, type Rect } from './physics';
 import { parseThief, T, tileAt } from './level';
 import { KEPT_PROPS, propTileCode, setPropTiles, type PropState } from './props';
 import type { WeaponKind } from './projectiles';
-import { ARMOUR_FULL_SCORE, ARMOUR_MAX, CHICKEN_SCORE, COIN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE, RELIC_SCORE } from './tuning';
+import { ARMOUR_FULL_SCORE, ARMOUR_MAX, BELL_TOLLS, CHICKEN_SCORE, COIN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE, RELIC_SCORE } from './tuning';
 import { takeWeapon } from './weapons';
 import type { World } from './world';
 
@@ -95,6 +95,8 @@ export function createPickups(w: World): Pickup[] {
     if (drop === null) throw new Error('The level has a thief "j" but no "thief:" header');
     put(drop, e.tx, e.ty, true);
   }
+  // Every bell carries a relic, created hidden and revealed when the last bat of its swarm dies.
+  for (const g of w.level.props) if (g.kind === 'bell') put('relic', g.tx, g.ty, true);
   return pickups;
 }
 
@@ -137,6 +139,50 @@ export function revealThiefDrop(w: World, e: Enemy): void {
   p.hidden = false;
 }
 
+/** Index into `World.pickups` of the relic of the bell with prop id `bell`: the bells' relics are the last pickups, in bell order. */
+function bellRelicIndex(w: World, bell: number): number {
+  const bells = w.level.props.filter((g) => g.kind === 'bell').length;
+  const ordinal = w.level.props.slice(0, bell).filter((g) => g.kind === 'bell').length;
+  return w.pickups.length - bells + ordinal;
+}
+
+/**
+ * The last bat of a bell's swarm has died: the bell is spent and its relic lies on the ground below the bat,
+ * or at the hero's feet when the bat died in a wall or over a pit. A relic is never lost: it is a kept pickup.
+ */
+export function revealBellRelic(w: World, e: Enemy, bell: number): void {
+  w.props[bell].state = 'open';
+  const p = w.pickups[bellRelicIndex(w, bell)];
+  const b = e.body;
+  const cx = b.x + (b.w >> 1);
+  const tx = Math.floor(cx / TILE);
+  let x = cx - (PICKUP_SIZE_SUB >> 1);
+  let y = -1;
+  for (let ty = Math.max(0, Math.floor((b.y + b.h) / TILE)); ty < w.map.h; ty++) {
+    if (tileAt(w.map, tx, ty) === T.Solid || isOneWayTile(w.map, tx, ty)) {
+      y = ty * TILE - PICKUP_SIZE_SUB;
+      break;
+    }
+  }
+  if (y < 0 || inSolid(w, x, y)) {
+    const h = w.hero.body;
+    x = h.x + (h.w >> 1) - (PICKUP_SIZE_SUB >> 1);
+    y = h.y + h.h - PICKUP_SIZE_SUB;
+  }
+  p.x = x;
+  p.y = y;
+  p.hidden = false;
+}
+
+function inSolid(w: World, x: number, y: number): boolean {
+  for (let ty = Math.floor(y / TILE); ty <= Math.floor((y + PICKUP_SIZE_SUB - 1) / TILE); ty++) {
+    for (let tx = Math.floor(x / TILE); tx <= Math.floor((x + PICKUP_SIZE_SUB - 1) / TILE); tx++) {
+      if (tileAt(w.map, tx, ty) === T.Solid) return true;
+    }
+  }
+  return false;
+}
+
 /** Returns the level state to the last checkpoint. The hero itself is rebuilt by the caller. */
 export function restoreRespawn(w: World): void {
   for (let i = 0; i < w.pickups.length; i++) {
@@ -162,6 +208,13 @@ export function restoreRespawn(w: World): void {
   spawnPlaced(w);
   for (let i = 0; i < w.props.length; i++) {
     const p = w.props[i];
+    if (p.kind === 'bell') {
+      // A swarm that was out is gone with the bats; the bell goes back one toll, so one more toll releases a new one.
+      if (p.state === 'triggered') {
+        p.state = 'idle';
+        p.hp = BELL_TOLLS - 1;
+      }
+    }
     if (KEPT_PROPS.has(p.kind)) continue;
     const snap = w.respawn.props[i];
     p.state = snap.state;
