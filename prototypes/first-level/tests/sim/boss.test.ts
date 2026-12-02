@@ -448,8 +448,8 @@ describe('the Bell Warden', () => {
       expect(events[0]).toBe('bossHit');
     });
 
-    it('takes a hit from a sickle thrown from the ground close to it, rising through the weak spot height', () => {
-      expect(realThrow('sickle', null, 28)).toEqual(['bossHit']);
+    it('takes a hit from a sickle thrown from the ground at a middle distance, rising diagonally through the weak spot height', () => {
+      expect(realThrow('sickle', null, 48)).toEqual(['bossHit']);
     });
 
     it('blocks a spear thrown from the ground or early in a jump, below the weak spot height', () => {

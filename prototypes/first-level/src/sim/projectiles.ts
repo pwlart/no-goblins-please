@@ -23,8 +23,9 @@ import {
   MAX_FALL,
   MAX_HERO_PROJECTILES,
   SICKLE_SIZE,
-  SICKLE_VX,
-  SICKLE_VY,
+  SICKLE_LIFE,
+  SICKLE_OUT,
+  SICKLE_SPEED,
   SPEAR_H,
   SPEAR_SPEED,
   SPEAR_STUCK_TICKS,
@@ -40,7 +41,7 @@ export type WeaponKind = (typeof WEAPON_KINDS)[number];
 export const PROJECTILE_KINDS = [...WEAPON_KINDS, 'ember', 'shockwave', 'shard'] as const;
 export type ProjectileKind = (typeof PROJECTILE_KINDS)[number];
 
-export const PROJECTILE_STATES = ['fly', 'stuck', 'burn'] as const;
+export const PROJECTILE_STATES = ['fly', 'stuck', 'burn', 'return'] as const;
 export type ProjectileState = (typeof PROJECTILE_STATES)[number];
 
 export interface Projectile {
@@ -108,7 +109,7 @@ function launchOf(kind: WeaponKind, dir: 1 | -1): Launch {
     case 'flask':
       return { w: px(FLASK_SIZE), h: px(FLASK_SIZE), vx: dir * FLASK_VX, vy: FLASK_VY, cooldown: THROW_COOLDOWN };
     case 'sickle':
-      return { w: px(SICKLE_SIZE), h: px(SICKLE_SIZE), vx: dir * SICKLE_VX, vy: SICKLE_VY, cooldown: THROW_COOLDOWN };
+      return { w: px(SICKLE_SIZE), h: px(SICKLE_SIZE), vx: dir * SICKLE_SPEED, vy: -SICKLE_SPEED, cooldown: THROW_COOLDOWN };
     case 'spear':
       return { w: SPEAR_W_SUB, h: SPEAR_H_SUB, vx: dir * SPEAR_SPEED, vy: 0, cooldown: THROW_COOLDOWN };
     default: {
@@ -239,13 +240,29 @@ function updateKnife(w: World, p: Projectile): boolean {
   return --p.timer > 0 && !touchesSolid(w.map, b) && !outsideMap(w.map, b);
 }
 
-/** Falls with half gravity and pierces enemies; gone on any solid tile or outside the map. */
+/**
+ * Flies diagonally up and forward for SICKLE_OUT ticks, turns and comes back along the same line (its hits
+ * are cleared, so each enemy can be hit again). Gone on any solid tile, outside the map, after SICKLE_LIFE
+ * ticks, or when it overlaps the hero on the way back (he catches it).
+ */
 function updateSickle(w: World, p: Projectile): boolean {
   const b = p.body;
-  b.vy = Math.min(b.vy + ((GRAVITY / 2) | 0), MAX_FALL);
   b.x += b.vx;
   b.y += b.vy;
-  return !touchesSolid(w.map, b) && !leftMap(w.map, b);
+  p.timer++;
+  if (p.timer === SICKLE_OUT) {
+    p.state = 'return';
+    b.vx = -b.vx;
+    b.vy = -b.vy;
+    p.hits = [];
+  }
+  if (p.timer >= SICKLE_LIFE || touchesSolid(w.map, b) || leftMap(w.map, b)) return false;
+  return !(p.state === 'return' && overlaps(b, w.hero.body));
+}
+
+/** A hero projectile that can hit things: flying out or, for the sickle, coming back. */
+export function inFlight(p: Projectile): boolean {
+  return p.state === 'fly' || p.state === 'return';
 }
 
 /** In flight: an arc that turns into fire on a floor or wall. Burning: counts down. */
@@ -364,7 +381,7 @@ export function hitEnemies(w: World): void {
     let alive = true;
     if (p.owner === 'hero') {
       if (p.state === 'burn') hitBurning(w, p);
-      else if (p.state === 'fly') alive = hitFlying(w, p);
+      else if (inFlight(p)) alive = hitFlying(w, p);
     }
     if (alive) kept.push(p);
   }

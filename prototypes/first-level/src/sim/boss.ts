@@ -4,7 +4,7 @@ import { emit, type SimEventType } from './events';
 import { px } from './fixed';
 import { T, type Level } from './level';
 import { moveBody, overlaps, TILE, type Body, type Rect } from './physics';
-import { burnStrikes, ignite, type Projectile } from './projectiles';
+import { burnStrikes, ignite, inFlight, type Projectile } from './projectiles';
 import {
   BOSS_DYING,
   BOSS_H,
@@ -396,7 +396,7 @@ function hitBy(w: World, b: Boss, p: Projectile): boolean {
     if (burnStrikes(p) && overlaps(p.body, weak)) damage(w, b);
     return true;
   }
-  if (p.state !== 'fly' || p.hits.includes(b.id) || !overlaps(p.body, b.body)) return true;
+  if (!inFlight(p) || p.hits.includes(b.id) || !overlaps(p.body, b.body)) return true;
   if (atHeightOf(p.body, weak)) {
     damage(w, b);
     if (p.kind !== 'sickle') return p.kind === 'flask' ? ignite(w, p) : false;

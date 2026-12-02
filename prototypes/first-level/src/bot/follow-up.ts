@@ -11,7 +11,7 @@
  * In the boss fight it faces the boss and jumps the shockwaves; the planner's macros do the rest.
  *
  * Everywhere it throws when the throw would hit a target: the path of the current weapon (straight
- * for the spear and the knives, an arc for the flask and the sickle) is predicted against the targets
+ * for the spear and the knives, an arc for the flask, a diagonal out-and-back line for the sickle) is predicted against the targets
  * where they are now, and a solid tile on the way blocks the throw.
  */
 import { bossFightRunning, weakSpot, type Boss } from '../sim/boss';
@@ -21,12 +21,12 @@ import { A } from '../sim/input';
 import { T, tileAt, type TileMap } from '../sim/level';
 import { isOneWayTile, overlaps, solidOverlap, TILE, type Body, type Rect } from '../sim/physics';
 import { heroThrowsInPlay, launchBody, type WeaponKind } from '../sim/projectiles';
-import { GRAVITY, MAX_FALL, MAX_HERO_PROJECTILES, WALK } from '../sim/tuning';
+import { GRAVITY, MAX_FALL, MAX_HERO_PROJECTILES, SICKLE_LIFE, SICKLE_OUT, WALK } from '../sim/tuning';
 import type { World } from '../sim/world';
 
 /** Straight throws (spear, knives) count only for targets up to this far, in sub-units. */
 const THROW_RANGE = px(128);
-/** Ticks an arc (flask, sickle) is predicted for. */
+/** Ticks an arc (flask) is predicted for. */
 const ARC_TICKS = 90;
 /** Targets further away than this from the hero's centre, in sub-units, are not considered. */
 const TARGET_RANGE = px(240);
@@ -127,14 +127,20 @@ function pathHits(
 ): boolean {
   const p: Rect = { x: start.x, y: start.y, w: start.w, h: start.h };
   const straight = kind === 'spear' || kind === 'knives';
-  const gravity = kind === 'flask' ? GRAVITY : kind === 'sickle' ? (GRAVITY / 2) | 0 : 0;
+  const gravity = kind === 'flask' ? GRAVITY : 0;
+  let vx = start.vx;
   let vy = start.vy;
-  const ticks = straight ? Math.ceil(THROW_RANGE / Math.abs(start.vx)) : ARC_TICKS;
+  const ticks = straight ? Math.ceil(THROW_RANGE / Math.abs(start.vx)) : kind === 'sickle' ? SICKLE_LIFE : ARC_TICKS;
   for (let t = 0; t <= ticks; t++) {
     if (t > 0) {
       vy = Math.min(vy + gravity, MAX_FALL);
-      p.x += start.vx;
+      p.x += vx;
       p.y += vy;
+      // The sickle turns and comes back along the same line.
+      if (kind === 'sickle' && t === SICKLE_OUT) {
+        vx = -vx;
+        vy = -vy;
+      }
     }
     if (p.y + p.h > 0 && solidOverlap(map, p.x, Math.max(p.y, 0), p.w, p.h - Math.max(0, -p.y))) return false;
     for (let i = 0; i < enemies.length; i++) if (overlaps(p, enemies[i])) return true;

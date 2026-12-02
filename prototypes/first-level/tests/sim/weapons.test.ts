@@ -3,7 +3,7 @@ import type { Enemy } from '../../src/sim/enemies';
 import { px } from '../../src/sim/fixed';
 import { A } from '../../src/sim/input';
 import { parseLevel, type Level } from '../../src/sim/level';
-import type { WeaponKind } from '../../src/sim/projectiles';
+import { heroThrowsInPlay, throwWeapon, type WeaponKind } from '../../src/sim/projectiles';
 import {
   FLASK_BURN,
   FLASK_BURN_H,
@@ -19,9 +19,10 @@ import {
   KNIFE_SPREAD_VY,
   KNIFE_W,
   MAX_HERO_PROJECTILES,
+  SICKLE_LIFE,
+  SICKLE_OUT,
   SICKLE_SIZE,
-  SICKLE_VX,
-  SICKLE_VY,
+  SICKLE_SPEED,
   THROW_COOLDOWN,
 } from '../../src/sim/tuning';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../../src/sim/world';
@@ -288,7 +289,7 @@ describe('fire flask', () => {
 });
 
 describe('sickle', () => {
-  it('spawns in front with its start velocity and falls with half gravity', () => {
+  it('spawns in front and flies diagonally up and forward, without gravity', () => {
     const w = worldWith('sickle');
     const b = w.hero.body;
     run(w, A.Throw);
@@ -298,10 +299,14 @@ describe('sickle', () => {
     expect(p.body.y).toBe(b.y + px(10));
     expect(p.body.w).toBe(px(SICKLE_SIZE));
     expect(p.body.h).toBe(px(SICKLE_SIZE));
-    expect(p.body.vx).toBe(SICKLE_VX);
-    expect(p.body.vy).toBe(SICKLE_VY);
-    run(w, 0);
-    expect(w.projectiles[0].body.vy).toBe(SICKLE_VY + GRAVITY / 2);
+    expect(p.body.vx).toBe(SICKLE_SPEED);
+    expect(p.body.vy).toBe(-SICKLE_SPEED);
+    const x0 = p.body.x;
+    const y0 = p.body.y;
+    run(w, 0, 5);
+    expect(w.projectiles[0].body.vy).toBe(-SICKLE_SPEED);
+    expect(w.projectiles[0].body.x).toBe(x0 + 5 * SICKLE_SPEED);
+    expect(w.projectiles[0].body.y).toBe(y0 - 5 * SICKLE_SPEED);
   });
 
   it('throws to the left from the back edge when facing left', () => {
@@ -310,25 +315,88 @@ describe('sickle', () => {
     const p = w.projectiles[0];
     expect(p.dir).toBe(-1);
     expect(p.body.x).toBe(w.hero.body.x - px(SICKLE_SIZE));
-    expect(p.body.vx).toBe(-SICKLE_VX);
+    expect(p.body.vx).toBe(-SICKLE_SPEED);
   });
 
-  it('passes through two enemies in a row and hits each once', () => {
+  it('turns after SICKLE_OUT ticks and flies back along the same line', () => {
     const w = worldWith('sickle');
-    const a = addEnemy(w, 70, 5, 80);
-    const b = addEnemy(w, 90, 5, 80);
     run(w, A.Throw);
-    run(w, 0, 30);
-    expect(a.hp).toBe(4);
-    expect(b.hp).toBe(4);
-    expect(w.projectiles).toHaveLength(1);
-    expect(w.projectiles[0].hits).toEqual([a.id, b.id]);
-    run(w, 0, 150);
-    expect(a.hp).toBe(4);
-    expect(b.hp).toBe(4);
+    const start = { x: w.projectiles[0].body.x, y: w.projectiles[0].body.y };
+    w.projectiles[0].hits.push(99);
+    run(w, 0, SICKLE_OUT - 1);
+    expect(w.projectiles[0].state).toBe('fly');
+    expect(w.projectiles[0].hits).toEqual([99]);
+    run(w, 0);
+    const t = w.projectiles[0];
+    expect(t.state).toBe('return');
+    expect(t.body.vx).toBe(-SICKLE_SPEED);
+    expect(t.body.vy).toBe(SICKLE_SPEED);
+    expect(t.hits).toEqual([]);
+    expect(t.body.x).toBe(start.x + SICKLE_OUT * SICKLE_SPEED);
+    expect(t.body.y).toBe(start.y - SICKLE_OUT * SICKLE_SPEED);
+    // Keep the hero out of the way so the sickle is not caught.
+    w.hero.body.x = 30 * TILE;
+    run(w, 0, SICKLE_OUT - 1);
+    expect(w.projectiles[0].body.x).toBe(start.x + SICKLE_SPEED);
+    expect(w.projectiles[0].body.y).toBe(start.y - SICKLE_SPEED);
   });
 
-  it('is removed on a wall', () => {
+  it('hits an enemy once on the way out and once on the way back', () => {
+    const w = worldWith('sickle');
+    const e = addEnemy(w, 70, 10, 120);
+    run(w, A.Throw);
+    // Hold the Hollow still so only the sickle acts on it.
+    const home = e.body.x;
+    for (let i = 0; i < SICKLE_OUT - 1; i++) {
+      e.body.x = home;
+      run(w, 0);
+    }
+    expect(e.hp).toBe(9);
+    for (let i = 0; i < SICKLE_OUT + 20; i++) {
+      e.body.x = home;
+      run(w, 0);
+    }
+    expect(e.hp).toBe(8);
+  });
+
+  it('is caught by the hero: removed without a hit, armour unchanged, and the next throw is allowed', () => {
+    const w = worldWith('sickle');
+    w.hero.armour = 1;
+    run(w, A.Throw);
+    // A second hero throw in play, so the limit of two is reached and a third throw is refused.
+    w.projectiles.push({
+      id: w.nextId++,
+      kind: 'spear',
+      body: { x: 30 * TILE, y: 6 * TILE, w: px(16), h: px(3), vx: 0, vy: 0, onGround: false, onLadder: false },
+      dir: 1,
+      state: 'stuck',
+      timer: 100000,
+      owner: 'hero',
+      volley: w.nextId,
+      hits: [],
+    });
+    w.hero.throwCooldown = 0;
+    expect(heroThrowsInPlay(w)).toBe(MAX_HERO_PROJECTILES);
+    expect(throwWeapon(w)).toBe(false);
+    let hits = 0;
+    let ticks = 0;
+    while (w.projectiles.some((p) => p.kind === 'sickle') && ticks < SICKLE_LIFE) {
+      run(w, 0);
+      ticks++;
+      hits += w.events.filter((ev) => ev.type === 'hit').length;
+    }
+    // Caught on the way back, not timed out.
+    expect(ticks).toBeLessThan(SICKLE_LIFE);
+    expect(w.projectiles.some((p) => p.kind === 'sickle')).toBe(false);
+    expect(hits).toBe(0);
+    expect(w.hero.armour).toBe(1);
+    expect(heroThrowsInPlay(w)).toBe(1);
+    run(w, 0);
+    w.hero.throwCooldown = 0;
+    expect(throwWeapon(w)).toBe(true);
+  });
+
+  it('vanishes on a solid tile', () => {
     const w = worldWith('sickle');
     w.hero.body.x = 18 * TILE;
     run(w, A.Throw);
@@ -336,10 +404,27 @@ describe('sickle', () => {
     expect(w.projectiles).toHaveLength(0);
   });
 
-  it('is removed when it lands on the floor', () => {
+  it('vanishes at the map edge', () => {
+    const w = worldWith('sickle');
+    run(w, A.Left | A.Throw);
+    w.hero.body.x = 30 * TILE;
+    // Put the sickle next to the left map edge, flying left, so it leaves the map.
+    w.projectiles[0].body.x = px(1);
+    w.projectiles[0].body.y = 5 * TILE;
+    run(w, 0, 2);
+    expect(w.projectiles).toHaveLength(0);
+  });
+
+  it('vanishes after SICKLE_LIFE ticks', () => {
     const w = worldWith('sickle');
     run(w, A.Throw);
-    run(w, 0, 120);
+    w.hero.body.x = 30 * TILE;
+    // Out of the way of walls, the floor and the hero, so only the time limit ends the flight.
+    w.projectiles[0].body.x = 10 * TILE;
+    w.projectiles[0].body.y = 0;
+    run(w, 0, SICKLE_LIFE - 2);
+    expect(w.projectiles).toHaveLength(1);
+    run(w, 0, 2);
     expect(w.projectiles).toHaveLength(0);
   });
 });

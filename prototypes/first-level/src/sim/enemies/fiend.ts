@@ -1,7 +1,7 @@
 import { hurtHero } from '../damage';
 import { px } from '../fixed';
 import { TILE, type Body } from '../physics';
-import type { Projectile } from '../projectiles';
+import { inFlight, type Projectile } from '../projectiles';
 import { nextInt } from '../rng';
 import {
   FIEND_DAZED,
@@ -89,7 +89,7 @@ function approachingProjectile(w: World, e: Enemy): Projectile | null {
   const range = px(FIEND_DODGE_RANGE);
   for (let i = 0; i < w.projectiles.length; i++) {
     const p = w.projectiles[i];
-    if (p.owner !== 'hero' || p.state !== 'fly') continue;
+    if (p.owner !== 'hero' || !inFlight(p)) continue;
     const dx = cx - centreX(p.body);
     if (Math.abs(dx) > range || Math.abs(cy - centreY(p.body)) > range) continue;
     if (dx * p.body.vx > 0) return p;

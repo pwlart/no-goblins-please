@@ -47,10 +47,14 @@ export const FLASK_BURN_W = 24;
 export const FLASK_BURN_H = 10;
 export const FLASK_BURN = 60;
 export const FLASK_BURN_INTERVAL = 15;
-/** Sickle: 10x10 px, thrown in a high arc with half gravity. It pierces enemies. */
+/** Sickle: 10x10 px, thrown diagonally up and forward like a boomerang. It pierces enemies and the hero catches it. */
 export const SICKLE_SIZE = 10;
-export const SICKLE_VX = 512;
-export const SICKLE_VY = -1152;
+/** Sickle speed on each axis in sub-units per tick (3 px). */
+export const SICKLE_SPEED = 768;
+/** Ticks the sickle flies out before it turns and comes back along the same line. */
+export const SICKLE_OUT = 30;
+/** Ticks after which the sickle vanishes at the latest. */
+export const SICKLE_LIFE = 90;
 /** Throws of the hero (a knife fan counts once, burning fire not at all) that may be in play at once. */
 export const MAX_HERO_PROJECTILES = 2;
 
