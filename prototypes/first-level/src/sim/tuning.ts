@@ -278,3 +278,12 @@ export const THIEF_SPEED = 512;
 /** A fleeing thief further than this many px (horizontally) from the hero is off screen and gone for good. */
 export const THIEF_GONE = 200;
 export const THIEF_SCORE = 200;
+
+/** The bell: the 13th toll (a hero projectile on it, or one new chain tile climbed upwards) releases its swarm. */
+export const BELL_TOLLS = 13;
+/** Bellbats in the swarm, spread this many px apart around the bell, each BELL_SWARM_PHASE ticks further along its wave. */
+export const BELL_SWARM = 6;
+export const BELL_SWARM_SPREAD = 8;
+export const BELL_SWARM_PHASE = 10;
+/** A swarm bat sinks from the bell towards its wave at most this many sub-units per tick. */
+export const BELL_SWARM_DESCENT = 512;

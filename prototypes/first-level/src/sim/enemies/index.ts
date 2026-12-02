@@ -1,11 +1,11 @@
-import { PICKUP_LETTERS, revealThiefDrop } from '../damage';
+import { PICKUP_LETTERS, revealBellRelic, revealThiefDrop } from '../damage';
 import { emit } from '../events';
 import type { Level } from '../level';
 import { overlaps, type Body } from '../physics';
 import type { Projectile } from '../projectiles';
 import { BELLBAT_SCORE, CENSER_SCORE, FIEND_SCORE, GUARDIAN_SCORE, HIT_FLASH_TICKS, HOLLOW_COOLDOWN, HOLLOW_SCORE, MIMIC_SCORE, THIEF_SCORE } from '../tuning';
 import type { World } from '../world';
-import { createBellbat, touchBellbat, updateBellbat } from './bellbat';
+import { createBellbat, isSwarmBat, SWARM_OF, touchBellbat, updateBellbat } from './bellbat';
 import { censerVulnerable, createCenser, embersTouchHero, updateCenser } from './censer';
 import { createFiend, touchFiend, updateFiend } from './fiend';
 import { createGuardian, touchGuardian, updateGuardian } from './guardian';
@@ -210,6 +210,7 @@ export function enemyHitBy(w: World, e: Enemy, _p: Projectile | null): void {
   emit(w, 'enemyDie', cx, cy);
   if (e.placed >= 0) w.placed[e.placed].killed = true;
   if (e.kind === 'thief') revealThiefDrop(w, e);
+  if (isSwarmBat(e) && !w.enemies.some((o) => o !== e && o.hp > 0 && isSwarmBat(o) && o.aux[SWARM_OF] === e.aux[SWARM_OF])) revealBellRelic(w, e, e.aux[SWARM_OF] - 1);
   removeFromSpawner(w, e);
 }
 
