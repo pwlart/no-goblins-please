@@ -136,6 +136,8 @@ export interface UiState {
   optionsCursor: number;
   options: Options;
   version: string;
+  /** The test godmode (`?god`) is on: a marker stays in the corner. */
+  god?: boolean;
 }
 
 /** For the lab, which draws the playing HUD only. */
@@ -194,5 +196,6 @@ export function drawUi(r: Renderer, w: World, screen: Screen, ui: UiState): void
   r.beginUi();
   if (screen === 'play' || screen === 'pause' || screen === 'gameover') drawHud(r, w);
   drawScreen(r, screen, ui);
+  if (ui.god) drawText(r, 'GOD', 2, r.grid.h - 9, 0xff4040ff);
   r.endUi();
 }

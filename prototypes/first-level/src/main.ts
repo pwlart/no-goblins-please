@@ -4,6 +4,7 @@ import { createMusicPlayer } from './audio/music-player';
 import { createSfxPlayer } from './audio/player';
 import { createWorkerRenderService } from './audio/render-worker';
 import { cameraFor, initialCamera } from './app/camera';
+import { createGodState, stepGod } from './app/god';
 import { readPad } from './app/gamepad';
 import { moveCursor, nextScreen, TITLE_ITEMS, type MenuState, type Screen } from './app/flow';
 import { loadOptions, OPTION_ROWS, saveOptions, stepOption, type Options } from './app/options';
@@ -47,6 +48,8 @@ function storage(): Storage | null {
 /** The player's options; the address (`?grid=`, `?quality=`) wins over them for the grid and the quality. */
 let options: Options = loadOptions(storage());
 /** `?debug` (or `?screen=`) exposes the current screen and menu state on `window.__ui`, for the e2e. */
+/** `?god`: the hero cannot be hurt, for playtesting only (`app/god.ts`). */
+const GOD = params.has('god');
 const DEBUG = params.has('debug') || params.has('screen');
 /** Page loads of this tab so far, counted only while debugging. */
 const LOADS = DEBUG ? countLoad() : 0;
@@ -158,6 +161,7 @@ function start(r: Renderer, assets: Assets): void {
   const menu: MenuState = { cursor: 0, back: 'title' };
   let optionsCursor = 0;
   let prevInput = 0;
+  let godState = createGodState();
   let heroAnim = INITIAL_HERO_ANIM;
   const entities = createEntityAnim();
   const atmosphere = createAtmosphere(FX_OPTIONS);
@@ -233,7 +237,13 @@ function start(r: Renderer, assets: Assets): void {
 
     stepped = screen === 'play';
     if (stepped) {
-      step(world, input);
+      if (GOD) {
+        if (stepGod(world, input, godState)) {
+          cam = initialCamera(world, r.view.w, r.view.h);
+          curDraw = captureDrawState(world, cam);
+          prevDraw = curDraw;
+        }
+      } else step(world, input);
       heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, assets.sheets['hero-armour']?.meta);
       updateEntityAnim(entities, world, entityMeta);
       cam = cameraFor(world, cam, r.view.w, r.view.h);
@@ -244,13 +254,17 @@ function start(r: Renderer, assets: Assets): void {
     const next = nextScreen(screen, world, pressed, age, menu, optionsBack(screen, optionsCursor));
     menuTick(pressed);
     if (next !== screen) {
-      if (screen === 'gameover' && next === 'play') continueGame(world);
+      if (screen === 'gameover' && next === 'play') {
+        continueGame(world);
+        godState = createGodState();
+      }
       // A new run: the ending is over, or the title starts after the jump option changed.
       const fresh =
         (screen === 'ending' && next === 'title') ||
         (screen === 'title' && next === 'play' && world.options.jumpMode !== options.jumpMode);
       if (fresh) {
         world = newWorld();
+        godState = createGodState();
         heroAnim = INITIAL_HERO_ANIM;
         resetEntityAnim(entities);
         resetAtmosphere(atmosphere);
@@ -319,6 +333,7 @@ function start(r: Renderer, assets: Assets): void {
       optionsCursor,
       options,
       version: pkg.version,
+      god: GOD,
     });
     // The light follows the same drawn state as the sprites; the level's torches and candles light it.
     r.present(bg.fx, bg.fy, greybox ? {} : atmosphereFx.stage(world, atmosphere, ix, iy, { time, draw, backdrop: { x: bg.ix / r.density, y: bg.iy / r.density }, decor: levelDecor(world.level) }));

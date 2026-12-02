@@ -76,6 +76,7 @@ Add these to the address, for example `index.html?level=test-room&grid=640`. Swi
 | `?greybox` | Draws plain coloured boxes instead of the art, tiles and decoration. | lab or debug |
 | `?lab` | Lab mode: no real-time loop and no audio; the tests drive the simulation through `window.lab`. | lab or debug |
 | `?nopost` | In lab mode, skips the post-processing chain. | lab or debug |
+| `?god` | Testing helper: the hero cannot be hurt (no damage, no lives or score lost); a fall into a pit puts him back on the last safe ground. A red `GOD` marks the corner. For playtesting only. | lab or debug |
 | `?debug` | Exposes the screen and menu state on `window.__ui` and the audio state on `window.__audio` (the e2e reads them). | lab or debug |
 | `?screen=options`, `controls` or `ending` | Starts on that screen (implies `?debug`). | lab or debug |
 | `?age=N` | With `?screen=`, starts N ticks into that screen. | lab or debug |
