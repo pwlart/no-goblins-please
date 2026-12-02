@@ -192,7 +192,7 @@ export function drawBoss(
 export function drawPickups(r: Renderer, world: World, assets: Assets, camX: number, camY: number, ds?: DrawState): void {
   for (let i = 0; i < world.pickups.length; i++) {
     const p = world.pickups[i];
-    if (p.taken) continue;
+    if (p.taken || p.hidden) continue;
     drawPickup(r, world, assets, p, i, camX, camY, ds);
   }
 }

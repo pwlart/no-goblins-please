@@ -20,7 +20,13 @@ export type SimEventType =
   | 'bossWindup'
   | 'bossSlam'
   | 'bossDie'
-  | 'swap';
+  | 'swap'
+  /** A hidden place is found for the first time; data is its number (1 to 13). */
+  | 'found'
+  /** A chest opens; data is the prop id. */
+  | 'chestOpen'
+  /** A door opens with the key; data is the prop id. */
+  | 'doorOpen';
 
 /** Something that happened during one tick, for sound, effects and tests. `x` and `y` are in sub-units. */
 export interface SimEvent {

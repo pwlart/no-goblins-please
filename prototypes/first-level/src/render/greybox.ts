@@ -101,7 +101,7 @@ export function drawGreybox(
   }
 
   for (const p of world.pickups) {
-    if (p.taken) continue;
+    if (p.taken || p.hidden) continue;
     const size = toPx(PICKUP_SIZE_SUB);
     const { dx, dy } = entityShift(ds, p.id, p.x, p.y);
     r.rect(toPx(p.x) + dx - camX, toPx(p.y) + dy - camY, size, size, p.kind === 'chicken' ? CHICKEN : PICKUP);

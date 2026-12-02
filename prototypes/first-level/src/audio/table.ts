@@ -50,6 +50,10 @@ export const SOUND_TABLE: Record<SimEventType, string | null> = {
   bossDie: 'boss-die',
   /** The hero swaps the active and the spare weapon. */
   swap: 'swap',
+  /** Silent until the sounds of the hidden places arrive. */
+  found: null,
+  chestOpen: null,
+  doorOpen: null,
 };
 
 const THROW_SOUNDS: Record<WeaponKind, string> = {
@@ -62,6 +66,11 @@ const THROW_SOUNDS: Record<WeaponKind, string> = {
 const PICKUP_SOUNDS: Record<Pickup['kind'], string> = {
   armour: 'pickup-armour',
   chicken: 'pickup-chicken',
+  chicken2: 'pickup-chicken',
+  relic: 'pickup-weapon',
+  coin: 'pickup-weapon',
+  key: 'pickup-weapon',
+  golden: 'pickup-weapon',
   spear: 'pickup-weapon',
   knives: 'pickup-weapon',
   flask: 'pickup-weapon',

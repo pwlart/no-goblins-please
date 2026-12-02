@@ -76,6 +76,10 @@ export const ARMOUR_FULL_SCORE = 500;
 export const PICKUP_SIZE = 12;
 /** Score for the rubber chicken. */
 export const CHICKEN_SCORE = 1;
+/** Score for a relic, taken from the floor or out of a chest. */
+export const RELIC_SCORE = 1000;
+/** Score for a coin. */
+export const COIN_SCORE = 50;
 
 /** The Hollow: a spawner wakes when the hero is within this many world pixels horizontally. */
 export const HOLLOW_RANGE = 160;
