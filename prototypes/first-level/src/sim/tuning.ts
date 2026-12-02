@@ -268,6 +268,8 @@ export const GUARDIAN_W = 14;
 export const GUARDIAN_H = 28;
 export const GUARDIAN_HP = 6;
 export const GUARDIAN_SPEED = 128;
+/** How far (px) his centre may stray from where he was placed: he never walks out of the chapel's false wall. */
+export const GUARDIAN_LEASH = 64;
 export const GUARDIAN_SCORE = 1500;
 
 /** The thief: a 12x24 px runner that flees once when the hero comes within THIEF_WAKE px, harmless, one hit. */

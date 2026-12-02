@@ -327,6 +327,26 @@ describe('place 6: the chapel in the wall block', () => {
     expect(w.found & placeBit(6)).toBe(placeBit(6));
   });
 
+  it('lets the hero leave through the false wall again, with the golden spear and without a teleport', () => {
+    // The guardian is left out (his fight has its own tests); armour pays for the arrows of the slab (in and out).
+    const w = startAt(139, 14, (q) => {
+      calm()(q);
+      q.hero.armour = 3;
+    });
+    expect(until(w, A.Left, (q) => q.weapon === 'golden', 400)).toBe(true);
+    // Back out the way he came in: walk right, jumping when something is in the way.
+    const lives = w.lives;
+    let out = false;
+    for (let i = 0; i < 600 && !out; i++) {
+      step(w, A.Right | (i % 40 === 0 ? A.Jump : 0));
+      out = cx(w) > 141 * 16;
+    }
+    expect(out).toBe(true);
+    play(w, [[0, 40]]);
+    expect(feetPx(w)).toBe(19 * 16);
+    expect(w.lives).toBe(lives);
+  });
+
   it('keeps the guardian in his room, even with the door open', () => {
     const w = startAt(150, 14, calm('guardian'));
     const guardian = w.enemies.find((e) => e.kind === 'guardian')!;
@@ -350,12 +370,12 @@ describe('place 6: the chapel in the wall block', () => {
       for (let i = 0; i < 80; i++) step(w, duck ? A.Down : 0);
       expect(w.hero.armour, duck ? 'crouching' : 'standing').toBe(duck ? armour : armour - 1);
       // After the first shot the slab shows itself.
-      expect(propAt(w, 'slab', 134, mapRow(16)).seen).toBe(true);
+      expect(propAt(w, 'slab', 134, mapRow(15)).seen).toBe(true);
     }
   });
 
   it('lets a sickle cut the rope: the chandelier falls on the guardian and takes four of his six hits', () => {
-    const w = startAt(128, 15, (q) => {
+    const w = startAt(128, 14, (q) => {
       calm('guardian')(q);
       q.weapon = 'sickle';
     });
