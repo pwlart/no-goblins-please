@@ -248,3 +248,33 @@ export const ROCK_WOBBLE = 20;
 export const ROCK_SIZE = 12;
 /** Hits of damage a falling chandelier does to each enemy it lands on. */
 export const CHANDELIER_DAMAGE = 4;
+
+/** The mimic: a 16x12 px chest that sleeps (harmless, cannot be hit) until the hero is within MIMIC_WAKE px, then hops at him. */
+export const MIMIC_W = 16;
+export const MIMIC_H = 12;
+export const MIMIC_HP = 3;
+/** Wake distance in px: horizontal, centre to centre, with the hero within MIMIC_WAKE_Y px vertically. */
+export const MIMIC_WAKE = 48;
+export const MIMIC_WAKE_Y = 32;
+/** Ticks the mimic rests on the ground between two hops. */
+export const MIMIC_HOP_TICKS = 40;
+/** A hop's start speed up and sideways, in sub-units per tick. */
+export const MIMIC_HOP_VY = 768;
+export const MIMIC_HOP_VX = 256;
+export const MIMIC_SCORE = 300;
+
+/** The treasure guardian: a 14x28 px walker that turns at walls and edges and never leaves its room. */
+export const GUARDIAN_W = 14;
+export const GUARDIAN_H = 28;
+export const GUARDIAN_HP = 6;
+export const GUARDIAN_SPEED = 128;
+export const GUARDIAN_SCORE = 1500;
+
+/** The thief: a 12x24 px runner that flees once when the hero comes within THIEF_WAKE px, harmless, one hit. */
+export const THIEF_W = 12;
+export const THIEF_H = 24;
+export const THIEF_WAKE = 160;
+export const THIEF_SPEED = 512;
+/** A fleeing thief further than this many px (horizontally) from the hero is off screen and gone for good. */
+export const THIEF_GONE = 200;
+export const THIEF_SCORE = 200;
