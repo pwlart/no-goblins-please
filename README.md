@@ -6,6 +6,8 @@ A hard 2D action platformer that plays like a 1980s arcade game and looks like a
 
 ## Play the release candidate
 
+[Play on pwl.art](https://www.pwl.art/no-goblins-please/) · [Read the project changelog](CHANGELOG.md)
+
 Download the playtest ZIP from the [release page](https://github.com/pwlart/no-goblins-please/releases), extract it and open `no-goblins-please/index.html`. Choose **Play** to start in a WebGL2-capable browser. Press Space to confirm and jump, use the arrows to move, and press X to throw. The shrine halfway through the level is your checkpoint.
 
 If you are building from source, use Node.js 22. In `prototypes/first-level/`, run `npm ci` once, then `npm run dev -- --open`. [Controls and known gaps](prototypes/first-level/README.md) · [Playtest plan and native roadmap](docs/playtest-plan.md)
