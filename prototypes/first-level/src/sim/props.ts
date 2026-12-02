@@ -1,0 +1,184 @@
+import { parseLinks, T, tileAt } from './level';
+import { overlaps, TILE, type Rect } from './physics';
+import type { Projectile } from './projectiles';
+import type { World } from './world';
+
+/**
+ * Stateful level objects (see the letter table at the top of `level.ts`). A prop owns a group of tiles and
+ * writes them into the world's tile copy (`World.map`), the way the arena gates do; the level itself never
+ * changes. The order is the order of the letter table and only grows at the end (it feeds the hash and the
+ * stored replays).
+ */
+export const PROP_KINDS = [
+  'hiddenLadder',
+  'breaking',
+  'crumbling',
+  'cracked',
+  'barricade',
+  'door',
+  'gate',
+  'lever',
+  'spikes',
+  'slab',
+  'shooter',
+  'barrel',
+  'rock',
+  'switch',
+  'niche',
+  'rope',
+  'chandelier',
+  'bell',
+  'chest',
+] as const;
+export type PropKind = (typeof PROP_KINDS)[number];
+
+/** What a prop is doing; each kind uses the ones it needs. Only grows at the end. */
+export const PROP_STATES = ['idle', 'armed', 'triggered', 'open', 'gone'] as const;
+export type PropState = (typeof PROP_STATES)[number];
+
+/**
+ * The props a respawn leaves as the hero left them: what he has discovered or opened stays so. All
+ * other props go back to the state of the checkpoint (see `RespawnState.props`).
+ */
+export const KEPT_PROPS: ReadonlySet<PropKind> = new Set<PropKind>([
+  'cracked',
+  'barricade',
+  'door',
+  'gate',
+  'lever',
+  'switch',
+  'niche',
+  'bell',
+  'chest',
+  'hiddenLadder',
+  'barrel',
+]);
+
+/** Kinds whose tiles are solid until the prop is open or gone. */
+const SOLID_KINDS: ReadonlySet<PropKind> = new Set<PropKind>([
+  'breaking',
+  'crumbling',
+  'cracked',
+  'barricade',
+  'door',
+  'gate',
+  'slab',
+  'shooter',
+  'barrel',
+  'switch',
+  'niche',
+]);
+
+/** Kinds a thrown weapon acts on: the weapon is spent on them and never sticks. */
+const HIT_KINDS: ReadonlySet<PropKind> = new Set<PropKind>(['cracked', 'switch', 'niche', 'bell']);
+
+export interface Prop {
+  /** Index into `Level.props`, the group this prop was made from. */
+  id: number;
+  kind: PropKind;
+  /** Bounding box in tiles. */
+  tx: number;
+  ty: number;
+  w: number;
+  h: number;
+  /** Tile indices (`ty * map.w + tx`) the prop owns. */
+  tiles: number[];
+  state: PropState;
+  /** Ticks left of whatever the current state counts down. */
+  timer: number;
+  hp: number;
+  /** Index into `World.props` of the prop this one opens or fires, or -1. */
+  link: number;
+  /** The hero has seen it (a slab shows itself after the first time); kept through a respawn. */
+  seen: boolean;
+}
+
+/** The tile code a prop writes for its current state. */
+export function propTileCode(p: Prop): number {
+  if (p.kind === 'hiddenLadder') return p.state === 'open' ? T.Ladder : T.Empty;
+  if (SOLID_KINDS.has(p.kind)) return p.state === 'open' || p.state === 'gone' ? T.Empty : T.Solid;
+  return T.Empty;
+}
+
+/** Makes a prop of every prop group of the level, writes their tiles into the world's map and resolves the links. */
+export function createProps(w: World): Prop[] {
+  const props: Prop[] = w.level.props.map((g, id) => ({
+    id,
+    kind: g.kind as PropKind,
+    tx: g.tx,
+    ty: g.ty,
+    w: g.w,
+    h: g.h,
+    tiles: g.tiles.slice(),
+    state: 'idle',
+    timer: 0,
+    hp: 0,
+    link: -1,
+    seen: false,
+  }));
+  const owner = new Map<number, number>();
+  props.forEach((p, i) => p.tiles.forEach((t) => owner.set(t, i)));
+  for (const [sx, sy, tx, ty] of parseLinks(w.level)) {
+    const from = owner.get(sy * w.level.w + sx);
+    const to = owner.get(ty * w.level.w + tx);
+    if (from === undefined || to === undefined) {
+      throw new Error(`Bad "links" header entry "${sx},${sy}>${tx},${ty}": no prop at the ${from === undefined ? 'source' : 'target'} tile`);
+    }
+    if (props[from].link !== -1) throw new Error(`Bad "links" header entry "${sx},${sy}>${tx},${ty}": the source prop has a link already`);
+    props[from].link = to;
+  }
+  for (const p of props) writeTiles(w, p, propTileCode(p));
+  return props;
+}
+
+function writeTiles(w: World, p: Prop, code: number): void {
+  for (const i of p.tiles) w.map.tiles[i] = code;
+}
+
+/**
+ * Writes `code` into every tile of the prop (in the world's map). A stuck spear whose tip lies in a tile
+ * of the prop that is no longer solid is removed, so no spear hangs in the air.
+ */
+export function setPropTiles(w: World, p: Prop, code: number): void {
+  writeTiles(w, p, code);
+  if (code === T.Solid) return;
+  w.projectiles = w.projectiles.filter((q) => !(q.kind === 'spear' && q.state === 'stuck' && tipInOpenTile(w, p, q)));
+}
+
+function tipInOpenTile(w: World, p: Prop, q: Projectile): boolean {
+  const b = q.body;
+  const tx = Math.floor((q.dir === 1 ? b.x + b.w - 1 : b.x) / TILE);
+  const ty = Math.floor((b.y + (b.h >> 1)) / TILE);
+  return p.tiles.includes(ty * w.map.w + tx) && tileAt(w.map, tx, ty) !== T.Solid;
+}
+
+/** Opens a prop: state `open` and the tiles of that state. What opening means per kind comes with the kinds. */
+export function openProp(w: World, p: Prop): void {
+  p.state = 'open';
+  setPropTiles(w, p, propTileCode(p));
+}
+
+/** Runs once per tick, after the hero and the triggers. The behaviour of each kind arrives with the kind. */
+export function updateProps(_w: World): void {
+  // Nothing moves on its own yet.
+}
+
+/**
+ * A hero projectile in flight that overlaps a prop it acts on (cracked wall, wall switch, niche, bell):
+ * true when it hit and is spent, so it never sticks. What the hit does to the prop comes with the kinds.
+ */
+export function propHit(w: World, p: Projectile): boolean {
+  if (p.owner !== 'hero' || (p.state !== 'fly' && p.state !== 'return')) return false;
+  for (const prop of w.props) {
+    if (!HIT_KINDS.has(prop.kind) || prop.state === 'gone') continue;
+    for (const i of prop.tiles) {
+      if (overlaps(p.body, tileRect(w, i))) return true;
+    }
+  }
+  return false;
+}
+
+function tileRect(w: World, index: number): Rect {
+  const tx = index % w.map.w;
+  return { x: tx * TILE, y: ((index - tx) / w.map.w) * TILE, w: TILE, h: TILE };
+}
