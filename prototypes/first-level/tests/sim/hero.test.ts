@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { SimEvent, SimEventType } from '../../src/sim/events';
+import { hurtHero } from '../../src/sim/damage';
 import { px } from '../../src/sim/fixed';
 import { A } from '../../src/sim/input';
 import { T, parseLevel, type Level } from '../../src/sim/level';
@@ -130,7 +131,48 @@ describe('jumping', () => {
       expect(w.hero.body.vx).toBe(WALK);
       expect(w.hero.body.x).toBe(x + WALK);
     }
-    expect(w.hero.facing).toBe(1);
+    expect(w.hero.facing).toBe(-1);
+  });
+
+  it('turns in mid-air without changing the arc (fixed jumps)', () => {
+    const turned = createWorld(testRoom(), 1, FIXED);
+    const straight = createWorld(testRoom(), 1, FIXED);
+    run(turned, A.Right, 10);
+    run(straight, A.Right, 10);
+    run(turned, A.Right | A.Jump);
+    run(straight, A.Right | A.Jump);
+    run(turned, A.Right, 3);
+    run(straight, A.Right, 3);
+    for (let i = 0; i < 15; i++) {
+      run(turned, A.Left);
+      run(straight, 0);
+      expect(turned.hero.facing).toBe(-1);
+      expect(turned.hero.body.vx).toBe(WALK);
+      expect(turned.hero.body.x).toBe(straight.hero.body.x);
+      expect(turned.hero.body.y).toBe(straight.hero.body.y);
+    }
+  });
+
+  it('a throw in mid-air goes the way the hero faces', () => {
+    const w = createWorld(testRoom(), 1, FIXED);
+    run(w, A.Right, 10);
+    run(w, A.Right | A.Jump, 4);
+    run(w, A.Left);
+    expect(w.hero.facing).toBe(-1);
+    run(w, A.Throw);
+    expect(w.projectiles.length).toBeGreaterThan(0);
+    expect(w.projectiles[0].body.vx).toBeLessThan(0);
+  });
+
+  it('does not turn while hurt', () => {
+    const w = createWorld(testRoom(), 1, FIXED);
+    run(w, A.Right, 3);
+    hurtHero(w, w.hero.body.x - px(8));
+    expect(w.hero.state).toBe('hurt');
+    const facing = w.hero.facing;
+    run(w, facing === 1 ? A.Left : A.Right);
+    expect(w.hero.state).toBe('hurt');
+    expect(w.hero.facing).toBe(facing);
   });
 
   it('reverses in the air in air mode when Left is held', () => {
