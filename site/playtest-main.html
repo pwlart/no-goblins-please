@@ -65,14 +65,15 @@
         </div>
       </div>
       <aside class="native" aria-labelledby="cpp">
-        <h3 id="cpp">Try the native replay tool</h3>
-        <p>The first C++20 build, <code>ngp-replay</code>, runs in a terminal. It reads a recording from the browser game and prints the controls pressed on each tick when run with <code>--frames</code>. Across four recordings, including the running jump and throw, all 18,125 ticks matched the browser decoder.</p>
-        <p>On Windows or Linux, sign in to GitHub, choose the x64 archive for your system under <strong>Artifacts</strong> and extract both ZIPs. The bundled replay should report 1,310 ticks. On Apple silicon we tested a local build. The guide covers all three platforms.</p>
+        <h3 id="cpp">Trace the C++ test room</h3>
+        <p>The C++20 replay tool now simulates the running jump and spear throw. Across five recordings, the hero and spear positions and the order of events matched the browser on all 715 ticks.</p>
+        <p>For Windows or Linux, sign in to GitHub, choose your x64 build under <strong>Artifacts</strong> and unpack both ZIPs. On Apple silicon, the same core passed in a local build.</p>
+        <p>From the unpacked folder, run <code>./bin/ngp-replay --trace levels/test-room.txt replays/running-jump-throw.json</code>. Look for the jump and throw on tick 3, spear impact on tick 31 and landing on tick 38. Add <code>-v</code> for a short diagnostic while saving the trace to a file.</p>
         <div class="actions">
-          <a href="https://github.com/pwlart/no-goblins-please/actions/runs/46771498431">Windows and Linux replay builds</a>
-          <a href="https://github.com/pwlart/no-goblins-please/blob/main/native/README.md">Build and run the tool</a>
+          <a href="https://github.com/pwlart/no-goblins-please/actions/runs/46840137863">Windows and Linux replay builds</a>
+          <a href="https://github.com/pwlart/no-goblins-please/blob/0acf981bac092e22d1096031a7d5c9d7927eaa60/native/README.md#build-and-run">Command-line guide</a>
         </div>
-        <p><strong>Next up in C++20 is a running jump and throw in one room.</strong> We’ll follow the hero and spear from take-off to landing, then use the same game code on macOS, Linux and Windows and in the browser via WebAssembly. Today you can play the full first level in your browser.</p>
+        <p><strong>Next comes a room you can play.</strong> We’ll connect the C++ simulation to the browser’s controls and graphics through WebAssembly, then open the same room in a desktop window on macOS, Linux and Windows.</p>
       </aside>
     </section>
   </main>
