@@ -10,7 +10,8 @@
  * and at 3840x2160 (the same window at a device scale factor of 2), in both pixel grids, into
  * `build/look/` (git-ignored) as `<name>-<grid>-<size>.png`, for example `bridge-320-1080p.png`.
  *
- * The ticks are those of the current `replays/full-run.json`. Before it opens a browser the script plays the replay
+ * The ticks come from the current `replays/full-run.json` (zone starts, checkpoint, boss intro, bridge strike, plus a
+ * fixed offset per still). Before it opens a browser the script plays the replay
  * once in Node, with the game's own simulation, camera and lightning schedule, and checks every lab still against
  * what its name promises (the zone under the hero, a torch beside him, a strike just before, the boss whole in
  * view, six marchers on the ridge). A regenerated replay that moves a scene fails with a list of the stills to fix,
@@ -104,8 +105,8 @@ interface LabShot {
   cam?: { x: number; y: number };
   clip?: Clip;
   /**
-   * What the still must show. The ticks are those of the current `replays/full-run.json`; when a regenerated
-   * replay moves the scene, this fails loudly instead of writing a wrong picture. Returns what is wrong, or null.
+   * What the still must show. The ticks are found in the current `replays/full-run.json`; when a regenerated
+   * replay changes the scene, this fails loudly instead of writing a wrong picture. Returns what is wrong, or null.
    */
   expect: (s: Scene) => string | null;
 }
@@ -135,13 +136,55 @@ const nicheCam = {
   x: Math.max(0, niche.tx * 16 + 8 - 160),
   y: Math.min(level.h * 16 - 180, Math.max(0, niche.ty * 16 + 8 - 90)),
 };
-// Ticks of the golden replay: the zones start at 0, 1819, 4189, 4420, 6394 and 8592; the checkpoint is at 4287, the arena locks and the
-// boss intro starts at 8631 (the fight at 8781), the boss starts dying at 9824 and is dead at 10012, the last tick.
+/**
+ * Where the replay stands at the named moments. They are read from `replays/full-run.json` by playing it once in Node
+ * (the game's own simulation, camera and lightning schedule), so a regenerated replay moves the stills with it.
+ */
+interface Marks {
+  /** First tick the hero's centre is in each zone. */
+  zoneStart: Map<string, number>;
+  /** Tick of the first checkpoint touched. */
+  checkpoint: number;
+  /** Tick the boss intro starts (the arena locks). */
+  bossIntro: number;
+  /** Tick of the first lightning strike while the hero is on the bridge. */
+  bridgeStrike: number;
+}
+
+function findMarks(): Marks {
+  const replay = JSON.parse(readFileSync(new URL('replays/full-run.json', root), 'utf8')) as Replay;
+  const world = runReplay(levelText, { ...replay, inputs: [] }).world;
+  const atmosphere = createAtmosphere({ quality: 'high', rain: true });
+  let cam = initialCamera(world, 320, 180);
+  const zoneStart = new Map<string, number>();
+  let checkpoint = -1;
+  let bossIntro = -1;
+  let bridgeStrike = -1;
+  let lastStrike: number | null = null;
+  for (const input of decodeInputs(replay.inputs)) {
+    step(world, input);
+    cam = cameraFor(world, cam, 320, 180);
+    updateAtmosphere(atmosphere, world, cam.x, cam.y, 320, 180);
+    const zone = zoneAt(world.level, Math.floor((world.hero.body.x + world.hero.body.w / 2) / SUB) >> 4);
+    if (!zoneStart.has(zone)) zoneStart.set(zone, world.tick);
+    if (checkpoint < 0 && world.checkpointsReached.length > 0) checkpoint = world.tick;
+    if (bossIntro < 0 && world.events.some((ev) => ev.type === 'bossIntro' && ev.data === 0)) bossIntro = world.tick;
+    // A new strike while the hero is on the bridge (the field keeps the latest strike, which may be an older one from the cliff).
+    const strike = atmosphere.lightning.strike;
+    if (bridgeStrike < 0 && zone === 'bridge' && strike !== null && strike !== lastStrike) bridgeStrike = strike;
+    lastStrike = strike;
+  }
+  for (const [name, tick] of Object.entries({ checkpoint, bossIntro, bridgeStrike })) if (tick < 0) fail(`The replay has no ${name}; look.ts cannot place its stills.`);
+  for (const zone of ['gate', 'cloister', 'shrine', 'cliff', 'bridge', 'arena']) if (!zoneStart.has(zone)) fail(`The replay never enters zone "${zone}".`);
+  return { zoneStart, checkpoint, bossIntro, bridgeStrike };
+}
+const marks = findMarks();
+const zoneAtTick = (zone: string, offset: number): number => marks.zoneStart.get(zone)! + offset;
 // The marchers' loop repeats every `MARCH_LOOP` ticks; 290 into a lap, six figures stand on the ridge, the first at the edge.
 const MARCH_TICK = 3 * MARCH_LOOP + 290;
 const MARCH_CAM = { x: 6500, y: 20 };
-// Lightning strikes at 6819 on the bridge: two ticks later the bolt and the afterglow are at their brightest.
-const STRIKE_TICK = 6821;
+// Lightning strikes on the bridge at `marks.bridgeStrike`: two ticks later the bolt and the afterglow are at their brightest.
+const STRIKE_TICK = marks.bridgeStrike + 2;
 // The boss waits at the right edge of the view during his intro (the camera follows the hero); this camera shows him whole.
 const BOSS_CAM = { x: 6806, y: 14 };
 const VIEW = { w: 320, h: 180 };
@@ -182,20 +225,20 @@ const marchersOnRidge = (s: Scene): string | null =>
 const SHOTS: Shot[] = [
   { kind: 'screen', name: 'title', query: '', wait: 30 },
   { kind: 'lab', name: 'gate', tick: 900, expect: inZone('gate') },
-  { kind: 'lab', name: 'cloister', tick: 2600, expect: inZone('cloister') },
-  { kind: 'lab', name: 'niche', tick: 3300, cam: nicheCam, expect: inZone('cloister') },
-  { kind: 'lab', name: 'shrine', tick: 4214, expect: inZone('shrine') },
-  { kind: 'lab', name: 'checkpoint', tick: 4304, expect: inZone('shrine') },
-  { kind: 'lab', name: 'cliff', tick: 5400, expect: inZone('cliff') },
+  { kind: 'lab', name: 'cloister', tick: zoneAtTick('cloister', 780), expect: inZone('cloister') },
+  { kind: 'lab', name: 'niche', tick: zoneAtTick('cloister', 1480), cam: nicheCam, expect: inZone('cloister') },
+  { kind: 'lab', name: 'shrine', tick: zoneAtTick('shrine', 25), expect: inZone('shrine') },
+  { kind: 'lab', name: 'checkpoint', tick: marks.checkpoint + 17, expect: inZone('shrine') },
+  { kind: 'lab', name: 'cliff', tick: zoneAtTick('cliff', 980), expect: inZone('cliff') },
   // The bridge in a strike: the bolt, the lit sky and the wet deck. The same place a moment of calm later.
   { kind: 'lab', name: 'bridge', tick: STRIKE_TICK, expect: struck('bridge', 4) },
-  { kind: 'lab', name: 'bridge-calm', tick: 6927, expect: inZone('bridge') },
-  { kind: 'lab', name: 'boss-intro', tick: 8731, cam: BOSS_CAM, expect: (s) => inState('intro')(s) ?? bossWhole(s) },
-  { kind: 'lab', name: 'boss-fight', tick: 9201, expect: (s) => inZone('arena')(s) ?? fighting(s) ?? bossWhole(s) },
+  { kind: 'lab', name: 'bridge-calm', tick: STRIKE_TICK + 106, expect: inZone('bridge') },
+  { kind: 'lab', name: 'boss-intro', tick: marks.bossIntro + 100, cam: BOSS_CAM, expect: (s) => inState('intro')(s) ?? bossWhole(s) },
+  { kind: 'lab', name: 'boss-fight', tick: marks.bossIntro + 570, expect: (s) => inZone('arena')(s) ?? fighting(s) ?? bossWhole(s) },
   { kind: 'screen', name: 'ending', query: '&screen=ending&age=40', wait: 2 },
   { kind: 'screen', name: 'credits', query: '&screen=ending&age=420', wait: 2 },
   // Hero right under a torch on the bridge: his colours must stay cool silver in warm light.
-  { kind: 'lab', name: 'bridge-torch', tick: 6505, expect: beside('bridge', 36) },
+  { kind: 'lab', name: 'bridge-torch', tick: zoneAtTick('bridge', 111), expect: beside('bridge', 36) },
   // The cuboctahedron hangs at the top left of the first zone's sky. The marchers walk the far ridge, which the
   // camera shows at x 6500 (a bridge view; the hero is elsewhere). Each egg has a full frame and a close-up.
   { kind: 'lab', name: 'egg-cuboctahedron', tick: 900, expect: inZone('gate') },
@@ -261,7 +304,7 @@ function checkScenes(shots: LabShot[]): void {
     if (wrong) problems.push(`${sh.name} (tick ${sh.tick}): ${wrong}`);
   }
   if (problems.length > 0) {
-    fail(`The stills no longer match the replay:\n  ${problems.join('\n  ')}\nDid replays/full-run.json change? Pick new ticks in tools/look.ts.`);
+    fail(`The stills no longer match the replay:\n  ${problems.join('\n  ')}\nPick other offsets in tools/look.ts.`);
   }
 }
 checkScenes(wanted.filter((s): s is LabShot => s.kind === 'lab'));

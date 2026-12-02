@@ -7,7 +7,7 @@ import { parseDark, parseLinks, parseSecrets, T, tileAt, zoneAt } from '../../sr
 import { TILE } from '../../src/sim/physics';
 import { HOLLOW_MAX_TOTAL, RELIC_SCORE } from '../../src/sim/tuning';
 import { step, type World } from '../../src/sim/world';
-import { A, calm, feetPx, heroCol, LEVEL1, mapRow, placeBit, play, press, propAt, startAt, until, walkTo } from './places';
+import { A, ALLOWED_PLACES, calm, feetPx, heroCol, LEVEL1, mapRow, placeBit, play, press, propAt, startAt, until, walkTo } from './places';
 
 /** The hero's centre x in world pixels. */
 const cx = (w: World): number => (w.hero.body.x + (w.hero.body.w >> 1)) / 256;
@@ -486,8 +486,7 @@ describe('the thief in the cloister', () => {
 describe('every place reached is optional', () => {
   const LEVEL_TEXT = readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8');
   const REPLAY = JSON.parse(readFileSync(new URL('../../replays/full-run.json', import.meta.url), 'utf8')) as Replay;
-  /** Place 5 (the window) is found by walking past it on the floor of the cloister, which is the main route. Place 2 may be found by chance. */
-  const ALLOWED = [2, 5];
+  const ALLOWED = ALLOWED_PLACES;
 
   it('lets the bot win without a floor breaking, a bell tolling, a chest opening or a secret entered, except the window and by chance the statue', () => {
     const events: string[] = [];

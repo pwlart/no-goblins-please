@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { runBot } from '../../src/bot/bot';
 import { runReplay, type Replay } from '../../src/replay/replay';
+import { ALLOWED_PLACES, placeBit } from '../sim/places';
 import { START_LIVES } from '../../src/sim/tuning';
 import { hashWorld, type World } from '../../src/sim/world';
 
@@ -41,5 +42,21 @@ describe('the golden full run: the bot on level1, seed 1, fixed jump arc', () =>
 
   it('loses no life on the way', () => {
     expect(stored.lives).toBe(START_LIVES);
+  });
+
+  it('the full run breaks no floor and needs no hidden place', () => {
+    const events: string[] = [];
+    const replay = runReplay(LEVEL, STORED, {
+      until: (w) => {
+        for (const e of w.events) events.push(e.type);
+        return false;
+      },
+    });
+    expect(replay.world.mode).toBe('won');
+    expect(events).not.toContain('floorBreak');
+    expect(events).not.toContain('crumble');
+    expect(stored.tick).toBeGreaterThanOrEqual(MIN_TICKS);
+    expect(stored.tick).toBeLessThanOrEqual(MAX_TICKS);
+    expect(stored.found & ~ALLOWED_PLACES.reduce((bits, n) => bits | placeBit(n), 0)).toBe(0);
   });
 });
