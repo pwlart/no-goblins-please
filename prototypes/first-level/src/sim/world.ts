@@ -73,6 +73,8 @@ export interface World {
   chests: Map<number, ChestContent>;
   /** Index into `DEATH_LINES` of the latest death, -1 before the first. */
   deathLine: number;
+  /** The latest death was caused by a trap: `deathLine` then indexes `TRAP_LINES`. */
+  deathByTrap: boolean;
   /** Respawn point in tile coordinates. */
   checkpoint: { tx: number; ty: number };
   mode: WorldMode;
@@ -124,6 +126,7 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     secrets: new Map(),
     chests: new Map(),
     deathLine: -1,
+    deathByTrap: false,
     checkpoint: { tx: start.tx, ty: start.ty },
     mode: 'play',
     modeTimer: 0,
@@ -245,6 +248,7 @@ export function hashWorld(w: World): number {
   hs.add(w.score);
   hs.add(w.chicken ? 1 : 0);
   hs.add(w.deathLine);
+  if (w.deathByTrap) hs.add(9);
   hs.add(w.hitStop);
   hs.add(w.pressLatch);
   hs.add(w.checkpoint.tx);

@@ -222,3 +222,10 @@ export const WEAPON_REPEAT_SCORE = 100;
 export const BREAK_CROUCH_TICKS = 30;
 /** Ticks from the first step on a crumbling ledge until it falls. */
 export const CRUMBLE_TICKS = 30;
+
+/** Hits of any weapon a cracked wall takes before it breaks. */
+export const CRACKED_HP = 3;
+/** Half the side of the square an explosion reaches around the barrel's centre, in px. */
+export const BLAST_RADIUS = 32;
+/** Hits of damage an enemy in the blast takes. */
+export const BLAST_DAMAGE = 3;

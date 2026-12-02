@@ -32,7 +32,15 @@ export type SimEventType =
   /** A crumbling ledge falls; data is the prop id. */
   | 'crumble'
   /** The hidden ladder appears; data is the prop id. */
-  | 'ladderReveal';
+  | 'ladderReveal'
+  /** A thrown weapon hits a cracked wall; data is the prop id. */
+  | 'wallHit'
+  /** A cracked wall breaks; data is the prop id. */
+  | 'wallBreak'
+  /** A barricade burns away; data is the prop id. */
+  | 'burn'
+  /** A dynamite barrel goes off; data is the prop id. */
+  | 'explode';
 
 /** Something that happened during one tick, for sound, effects and tests. `x` and `y` are in sub-units. */
 export interface SimEvent {

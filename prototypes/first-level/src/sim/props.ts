@@ -1,10 +1,11 @@
-import { takeRelic } from './damage';
+import { hurtHero, takeRelic } from './damage';
+import { enemyHitBy, enemyTargetable, sweepDeadEnemies } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
 import { parseChests, parseLinks, T, tileAt, zoneAt, type ChestContent } from './level';
 import { overlaps, TILE, type Rect } from './physics';
 import type { Projectile } from './projectiles';
-import { ARMOUR_FULL_SCORE, ARMOUR_MAX, BREAK_CROUCH_TICKS, CRUMBLE_TICKS, HOLLOW_MAX_TOTAL } from './tuning';
+import { ARMOUR_FULL_SCORE, ARMOUR_MAX, BLAST_DAMAGE, BLAST_RADIUS, BREAK_CROUCH_TICKS, CRACKED_HP, CRUMBLE_TICKS, HOLLOW_MAX_TOTAL } from './tuning';
 import { takeWeapon } from './weapons';
 import type { World } from './world';
 
@@ -117,7 +118,7 @@ export function createProps(w: World): Prop[] {
     tiles: g.tiles.slice(),
     state: 'idle',
     timer: 0,
-    hp: 0,
+    hp: g.kind === 'cracked' ? CRACKED_HP : 0,
     link: -1,
     seen: false,
   }));
@@ -188,6 +189,7 @@ export function createChests(w: World): Map<number, ChestContent> {
 export function updateProps(w: World): void {
   const body = w.hero.body;
   const reach: Rect = { x: body.x - px(1), y: body.y, w: body.w + px(2), h: body.h };
+  updateFire(w);
   for (const p of w.props) {
     if (p.kind === 'breaking') updateBreaking(w, p);
     else if (p.kind === 'crumbling') updateCrumbling(w, p);
@@ -271,19 +273,94 @@ function openChest(w: World, p: Prop): void {
   emit(w, 'chestOpen', p.tx * TILE, p.ty * TILE, p.id);
 }
 
+/** Barricades and barrels the fire of the hero's flasks touches, and the barrels that are due to go off. */
+function updateFire(w: World): void {
+  const fires: Rect[] = [];
+  for (const q of w.projectiles) {
+    if (q.owner === 'hero' && q.kind === 'flask' && q.state === 'burn') {
+      const b = q.body;
+      fires.push({ x: b.x - px(1), y: b.y - px(1), w: b.w + px(2), h: b.h + px(2) });
+    }
+  }
+  const due: number[] = [];
+  for (const p of w.props) {
+    if (p.kind === 'barrel' && p.state === 'triggered') due.push(p.id);
+    else if ((p.kind === 'barrel' || p.kind === 'barricade') && p.state === 'idle' && fires.some((f) => p.tiles.some((i) => overlaps(f, tileRect(w, i))))) {
+      if (p.kind === 'barricade') burnAway(w, p);
+      else due.push(p.id);
+    }
+  }
+  for (const id of due) {
+    const p = w.props[id];
+    if (p.state === 'gone') continue;
+    p.state = 'gone';
+    setPropTiles(w, p, propTileCode(p));
+    const cx = (p.tx * 2 + p.w) * (TILE >> 1);
+    const cy = (p.ty * 2 + p.h) * (TILE >> 1);
+    explode(w, cx, cy);
+  }
+}
+
+function burnAway(w: World, p: Prop): void {
+  p.state = 'gone';
+  setPropTiles(w, p, propTileCode(p));
+  emit(w, 'burn', p.tx * TILE, p.ty * TILE, p.id);
+}
+
+function breakCracked(w: World, p: Prop): void {
+  p.hp = 0;
+  p.state = 'gone';
+  setPropTiles(w, p, propTileCode(p));
+  emit(w, 'wallBreak', p.tx * TILE, p.ty * TILE, p.id);
+}
+
+/**
+ * An explosion around (`cx`, `cy`) (sub-units): a square box of BLAST_RADIUS to each side. Cracked walls in
+ * it break, barricades burn, other barrels go off on the next tick, enemies take BLAST_DAMAGE hits and the
+ * hero is hurt (by a trap). Emits `explode`.
+ */
+export function explode(w: World, cx: number, cy: number): void {
+  emit(w, 'explode', cx, cy);
+  const r = px(BLAST_RADIUS);
+  const box: Rect = { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r };
+  for (const p of w.props) {
+    if (p.state === 'gone' || !p.tiles.some((i) => overlaps(box, tileRect(w, i)))) continue;
+    if (p.kind === 'cracked') breakCracked(w, p);
+    else if (p.kind === 'barricade') burnAway(w, p);
+    else if (p.kind === 'barrel' && p.state === 'idle') p.state = 'triggered';
+  }
+  for (const e of w.enemies) {
+    if (!enemyTargetable(e) || !overlaps(box, e.body)) continue;
+    for (let i = 0; i < BLAST_DAMAGE && e.hp > 0; i++) enemyHitBy(w, e, null);
+  }
+  sweepDeadEnemies(w);
+  if (overlaps(box, w.hero.body)) hurtHero(w, cx, true);
+}
+
 /**
  * A hero projectile in flight that overlaps a prop it acts on (cracked wall, wall switch, niche, bell):
- * true when it hit and is spent, so it never sticks. What the hit does to the prop comes with the kinds.
+ * true when it hit and is spent, so it never sticks. A hit on a cracked wall costs it one hit point; the
+ * knives of one fan count once. What a hit does to the other kinds comes with the kinds.
  */
 export function propHit(w: World, p: Projectile): boolean {
   if (p.owner !== 'hero' || (p.state !== 'fly' && p.state !== 'return')) return false;
   for (const prop of w.props) {
     if (!HIT_KINDS.has(prop.kind) || prop.state === 'gone') continue;
     for (const i of prop.tiles) {
-      if (overlaps(p.body, tileRect(w, i))) return true;
+      if (!overlaps(p.body, tileRect(w, i))) continue;
+      if (prop.kind === 'cracked') hitCracked(w, prop, p);
+      return true;
     }
   }
   return false;
+}
+
+/** One hit on a cracked wall; the wall remembers the last volley (as timer, volley id + 1) so a fan counts once. */
+function hitCracked(w: World, prop: Prop, p: Projectile): void {
+  if (prop.timer === p.volley + 1) return;
+  prop.timer = p.volley + 1;
+  emit(w, 'wallHit', prop.tx * TILE, prop.ty * TILE, prop.id);
+  if (--prop.hp <= 0) breakCracked(w, prop);
 }
 
 function tileRect(w: World, index: number): Rect {
