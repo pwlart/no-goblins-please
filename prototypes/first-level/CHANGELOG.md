@@ -5,6 +5,7 @@
 - A death keeps what was discovered: relics, chickens, the key, opened doors, levers, chests, broken walls, burnt barricades, the bell, switches, niches and the found places. Enemies, armour, weapon and coin pickups, floors, ledges and traps return to their state at the checkpoint (a floor or ledge that broke before the checkpoint stays broken). Death lines for traps.
 - Hidden rooms are covered by stone until found. The camera band opens smoothly for a hero far above or below the old band; on the main route it equals 1.0 at every tick.
 - New art and sounds for all of it, drawn and synthesized in code.
+- Testing helper `?god` (app layer only, the simulation and replays are untouched): the hero cannot be hurt and a pit fall returns him to safe ground; a `GOD` marker shows in the corner.
 - The bot got a stuck escape and no longer counts treasure as progress, so it never needs a hidden place. Stored replays regenerated: `full-run.json` is 10394 frames (was 10012), `boss-only.json` 5928 and `greybox-gate-bot.json` 1310 (both unchanged).
 
 ### Native follow-up for the repository owner
