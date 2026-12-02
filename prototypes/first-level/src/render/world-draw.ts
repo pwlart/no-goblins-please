@@ -8,14 +8,15 @@ import { createEntityAnim, type EntityAnimState } from './entity-anim';
 import { drawGreybox } from './greybox';
 import { createStatueMemory, drawDecor, levelDecor, updateStatues, type StatueMemory } from './decor';
 import { heroSpriteOrigin, type HeroAnimState } from './hero-anim';
-import { darkRooms, roomLit } from './light';
+import { darkRooms, roomLit, type DarkRoom } from './light';
 import { drawParallax, zoneBlend } from './parallax';
 import { drawParticles } from './particles';
 import { heroShift, type DrawState } from './snapshot';
 import { drawSky } from './sky';
-import { drawSealed, drawTiles } from './tiles';
+import { drawSealed, drawTiles, tileSealed } from './tiles';
 import { scaledView } from './view';
 import { toPx } from '../sim/fixed';
+import { T } from '../sim/level';
 import type { World } from '../sim/world';
 
 export interface WorldDrawOptions {
@@ -121,6 +122,42 @@ export function drawDarkness(r: Renderer, world: World, camX: number, camY: numb
     const h = room.h * d;
     if (x + w <= 0 || y + h <= 0 || x >= r.grid.w || y >= r.grid.h) continue;
     r.rect(x, y, w, h, 0x000000ff);
+    drawMarkers(r, world, room, camX, camY);
+  }
+}
+
+/** The faint glow (0xRRGGBB at its dimmest and brightest) that marks switches and chains in a black room. */
+const MARKER_DIM = [0x5c, 0x3e, 0x16] as const;
+const MARKER_PULSE_TICKS = 90;
+/** Width of a chain's glow in world px, and the inset of a switch's. */
+const CHAIN_GLOW = 4;
+const SWITCH_INSET = 3;
+
+/**
+ * Wall switches and chain tiles inside a black room glow faintly and steadily (a slow pulse), so the hero
+ * can find them without light. Not drawn for a hidden room that is not found yet: it still reads as rock.
+ */
+function drawMarkers(r: Renderer, world: World, room: DarkRoom, camX: number, camY: number): void {
+  const d = r.density;
+  const k = 0.75 + 0.25 * Math.sin((world.tick / MARKER_PULSE_TICKS) * 2 * Math.PI);
+  const colour = ((Math.round(MARKER_DIM[0] * k) << 24) | (Math.round(MARKER_DIM[1] * k) << 16) | (Math.round(MARKER_DIM[2] * k) << 8) | 0xff) >>> 0;
+  const tile = 16;
+  const tx0 = room.x / tile;
+  const ty0 = room.y / tile;
+  const tw = room.w / tile;
+  const th = room.h / tile;
+  const at = (tx: number, ty: number, ox: number, oy: number, w: number, h: number): void =>
+    r.rect((tx * tile + ox) * d - camX, (ty * tile + oy) * d - camY, w * d, h * d, colour);
+  for (let ty = ty0; ty < ty0 + th; ty++) {
+    for (let tx = tx0; tx < tx0 + tw; tx++) {
+      if (world.map.tiles[ty * world.map.w + tx] === T.Chain && !tileSealed(world, tx, ty)) {
+        at(tx, ty, (tile - CHAIN_GLOW) / 2, 0, CHAIN_GLOW, tile);
+      }
+    }
+  }
+  for (const p of world.props) {
+    if (p.kind !== 'switch' || p.tx < tx0 || p.tx >= tx0 + tw || p.ty < ty0 || p.ty >= ty0 + th || tileSealed(world, p.tx, p.ty)) continue;
+    at(p.tx, p.ty, SWITCH_INSET, SWITCH_INSET, p.w * tile - 2 * SWITCH_INSET, p.h * tile - 2 * SWITCH_INSET);
   }
 }
 

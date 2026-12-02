@@ -1655,6 +1655,13 @@ export function sealedPlaces(level: Level): number[] {
   return levelArt(level).sealed.map((room) => room.place);
 }
 
+/** True while tile `tx`, `ty` lies inside a hidden room whose place is not found yet (it is painted as rock). */
+export function tileSealed(world: World, tx: number, ty: number): boolean {
+  return levelArt(world.level).sealed.some(
+    (room) => (world.found & (1 << (room.place - 1))) === 0 && room.cells.some((c) => c.tx === tx && c.ty === ty),
+  );
+}
+
 /**
  * Paints every hidden room whose place is not found yet as solid wall, over everything drawn inside it (props,
  * pickups, enemies, decoration), so nothing of it shows from outside. Call it after the world's bodies and before
