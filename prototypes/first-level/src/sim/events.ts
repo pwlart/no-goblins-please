@@ -26,7 +26,13 @@ export type SimEventType =
   /** A chest opens; data is the prop id. */
   | 'chestOpen'
   /** A door opens with the key; data is the prop id. */
-  | 'doorOpen';
+  | 'doorOpen'
+  /** A breaking floor gives way; data is the prop id. */
+  | 'floorBreak'
+  /** A crumbling ledge falls; data is the prop id. */
+  | 'crumble'
+  /** The hidden ladder appears; data is the prop id. */
+  | 'ladderReveal';
 
 /** Something that happened during one tick, for sound, effects and tests. `x` and `y` are in sub-units. */
 export interface SimEvent {

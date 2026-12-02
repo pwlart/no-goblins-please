@@ -37,6 +37,9 @@ const EVENT_TYPES: Record<SimEventType, true> = {
   found: true,
   chestOpen: true,
   doorOpen: true,
+  floorBreak: true,
+  crumble: true,
+  ladderReveal: true,
 };
 
 /** The ids the plan asks for, at least. */
