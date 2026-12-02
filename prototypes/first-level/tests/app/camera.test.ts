@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cameraFor, initialCamera } from '../../src/app/camera';
+import { cameraFor, EASE, initialCamera, VERTICAL_SLACK } from '../../src/app/camera';
 import { px } from '../../src/sim/fixed';
 import { createHero } from '../../src/sim/hero';
 import { parseLevel } from '../../src/sim/level';
@@ -192,7 +192,7 @@ describe('the camera on the whole main route equals 1.0', () => {
       cam = cameraFor(w, cam, VW, VH);
       const cy = centreY();
       const dy = cy - (ref + VH / 2);
-      if (Math.abs(dy) > 40) ref = ref + (cy - Math.sign(dy) * 40 - VH / 2 - ref) / 8;
+      if (Math.abs(dy) > VERTICAL_SLACK) ref = ref + (cy - Math.sign(dy) * VERTICAL_SLACK - VH / 2 - ref) * EASE;
       ref = clampOld(ref);
       const diff = Math.abs(cam.y - ROWS_ABOVE_PX - ref);
       if (diff > 1e-6) {
@@ -203,4 +203,28 @@ describe('the camera on the whole main route equals 1.0', () => {
     expect(w.mode).toBe('won');
     expect([...deviating], `deviating columns (worst ${worst} px)`).toEqual([]);
   }, 60_000);
+});
+
+describe('the camera never snaps while the band opens', () => {
+  const W = createWorld(parseLevel(readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8')), 1, { jumpMode: 'fixed' });
+  /** Moves the hero's centre in y from `from` to `to` over `ticks` ticks at column 200 and returns the biggest camera step. */
+  function sweep(from: number, to: number, ticks: number, settle: number): number {
+    place(W, 200 * 16 + 8, from);
+    let c = initialCamera(W, VW, VH);
+    for (let i = 0; i < settle; i++) c = cameraFor(W, c, VW, VH);
+    let worst = 0;
+    for (let i = 1; i <= ticks; i++) {
+      place(W, 200 * 16 + 8, from + ((to - from) * i) / ticks);
+      const n = cameraFor(W, c, VW, VH);
+      worst = Math.max(worst, Math.abs(n.y - c.y));
+      c = n;
+    }
+    return worst;
+  }
+  // A step of the camera is at most the ease share of the distance the hero moved past the slack, plus the hero's own step.
+  const BOUND = 4;
+  it('rises through the top threshold', () => expect(sweep(140, 20, 240, 100)).toBeLessThan(BOUND));
+  it('falls back through the top threshold', () => expect(sweep(20, 140, 240, 100)).toBeLessThan(BOUND));
+  it('falls through the bottom threshold', () => expect(sweep(300, 420, 240, 100)).toBeLessThan(BOUND));
+  it('rises back through the bottom threshold', () => expect(sweep(420, 300, 240, 100)).toBeLessThan(BOUND));
 });
