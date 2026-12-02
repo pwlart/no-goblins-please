@@ -54,6 +54,9 @@ export const SOUND_TABLE: Record<SimEventType, string | null> = {
   found: null,
   chestOpen: null,
   doorOpen: null,
+  floorBreak: null,
+  crumble: null,
+  ladderReveal: null,
 };
 
 const THROW_SOUNDS: Record<WeaponKind, string> = {

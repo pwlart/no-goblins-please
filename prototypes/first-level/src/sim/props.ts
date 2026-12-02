@@ -1,10 +1,10 @@
 import { takeRelic } from './damage';
 import { emit } from './events';
 import { px } from './fixed';
-import { parseChests, parseLinks, T, tileAt, type ChestContent } from './level';
+import { parseChests, parseLinks, T, tileAt, zoneAt, type ChestContent } from './level';
 import { overlaps, TILE, type Rect } from './physics';
 import type { Projectile } from './projectiles';
-import { ARMOUR_FULL_SCORE, ARMOUR_MAX } from './tuning';
+import { ARMOUR_FULL_SCORE, ARMOUR_MAX, BREAK_CROUCH_TICKS, CRUMBLE_TICKS, HOLLOW_MAX_TOTAL } from './tuning';
 import { takeWeapon } from './weapons';
 import type { World } from './world';
 
@@ -189,7 +189,10 @@ export function updateProps(w: World): void {
   const body = w.hero.body;
   const reach: Rect = { x: body.x - px(1), y: body.y, w: body.w + px(2), h: body.h };
   for (const p of w.props) {
-    if (p.kind === 'chest' && p.state === 'idle') {
+    if (p.kind === 'breaking') updateBreaking(w, p);
+    else if (p.kind === 'crumbling') updateCrumbling(w, p);
+    else if (p.kind === 'hiddenLadder') updateHiddenLadder(w, p);
+    else if (p.kind === 'chest' && p.state === 'idle') {
       if (p.tiles.some((i) => overlaps(body, tileRect(w, i)))) openChest(w, p);
     } else if (p.kind === 'door' && p.state === 'idle' && w.key) {
       // The door is solid, so the hero touches it from the side or below; one sub-pixel of reach each way.
@@ -200,6 +203,52 @@ export function updateProps(w: World): void {
       }
     }
   }
+}
+
+/** The hero is on the ground and the tile under the centre column of his body belongs to the prop. */
+function heroOn(w: World, p: Prop): boolean {
+  const b = w.hero.body;
+  if (!b.onGround) return false;
+  const tx = Math.floor((b.x + (b.w >> 1)) / TILE);
+  const ty = Math.floor((b.y + b.h) / TILE);
+  return p.tiles.includes(ty * w.map.w + tx);
+}
+
+/** A breaking floor gives way only under a hero who crouches on it for BREAK_CROUCH_TICKS ticks in a row. */
+function updateBreaking(w: World, p: Prop): void {
+  if (p.state === 'gone') return;
+  p.timer = w.hero.state === 'crouch' && heroOn(w, p) ? p.timer + 1 : 0;
+  if (p.timer < BREAK_CROUCH_TICKS) return;
+  p.state = 'gone';
+  p.timer = 0;
+  setPropTiles(w, p, propTileCode(p));
+  emit(w, 'floorBreak', p.tx * TILE, p.ty * TILE, p.id);
+}
+
+/** A crumbling ledge falls CRUMBLE_TICKS ticks after the hero first stands on it, whether he stays or not. */
+function updateCrumbling(w: World, p: Prop): void {
+  if (p.state === 'idle' && heroOn(w, p)) {
+    p.state = 'triggered';
+    p.timer = CRUMBLE_TICKS;
+  }
+  if (p.state !== 'triggered') return;
+  if (--p.timer > 0) return;
+  p.state = 'gone';
+  setPropTiles(w, p, propTileCode(p));
+  emit(w, 'crumble', p.tx * TILE, p.ty * TILE, p.id);
+}
+
+/**
+ * The hidden ladder appears once every Hollow spawner of its zone is spent (all its Hollows spawned) and
+ * their Hollows are dead. A level with no spawner in the zone never reveals it.
+ */
+function updateHiddenLadder(w: World, p: Prop): void {
+  if (p.state !== 'idle') return;
+  const zone = zoneAt(w.level, p.tx);
+  const spawners = w.spawners.filter((s) => s.kind === 'hollow' && zoneAt(w.level, s.tx) === zone);
+  if (spawners.length === 0 || !spawners.every((s) => s.spawned >= HOLLOW_MAX_TOTAL && s.alive === 0)) return;
+  openProp(w, p);
+  emit(w, 'ladderReveal', p.tx * TILE, p.ty * TILE, p.id);
 }
 
 /** A chest opens once and pays out its content (the same as the matching pickup would). */

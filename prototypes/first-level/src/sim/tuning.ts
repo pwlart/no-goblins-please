@@ -217,3 +217,8 @@ export const HIT_STOP_BOSS_EVERY = 5;
 
 /** Score for picking up the kind of weapon already in hand. */
 export const WEAPON_REPEAT_SCORE = 100;
+
+/** Continuous crouching ticks on a breaking floor before it gives way. */
+export const BREAK_CROUCH_TICKS = 30;
+/** Ticks from the first step on a crumbling ledge until it falls. */
+export const CRUMBLE_TICKS = 30;
