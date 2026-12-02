@@ -78,3 +78,6 @@ export function propAt(w: World, kind: string, tx: number, ty: number): World['p
 
 /** Bit of place `n` in `World.found`. */
 export const placeBit = (n: number): number => 1 << (n - 1);
+
+/** The only hidden places the golden full run may enter or find: place 5 (the window) lies on the main route, place 2 may be found by chance. */
+export const ALLOWED_PLACES: readonly number[] = [2, 5];
