@@ -20,6 +20,8 @@ const EASE = 1 / 8;
  */
 const CAMERA_TOP_ROW = 4;
 const CAMERA_BOTTOM_ROWS = 3;
+/** A hero closer than this to the top or bottom of the 1.0 band opens it (the main route's highest jump stays 40 px from the top). */
+const EDGE_MARGIN = 32;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
@@ -47,7 +49,10 @@ function verticalRange(levelH: number, viewH: number, heroY: number): [number, n
   const lo = CAMERA_TOP_ROW * 16;
   const hi = (levelH - CAMERA_BOTTOM_ROWS) * 16 - viewH;
   const half = viewH / 2;
-  return [Math.max(0, Math.min(lo, heroY - (half - VERTICAL_SLACK))), Math.min(fullHi, Math.max(hi, heroY - (half + VERTICAL_SLACK)))];
+  // Only a hero within EDGE_MARGIN of the band's top or bottom edge opens it; one that 1.0 could still show whole stays in the 1.0 band.
+  const top = heroY < lo + EDGE_MARGIN ? Math.min(lo, heroY - (half - VERTICAL_SLACK)) : lo;
+  const bottom = heroY > hi + viewH - EDGE_MARGIN ? Math.max(hi, heroY - (half + VERTICAL_SLACK)) : hi;
+  return [Math.max(0, top), Math.min(fullHi, bottom)];
 }
 
 /**
