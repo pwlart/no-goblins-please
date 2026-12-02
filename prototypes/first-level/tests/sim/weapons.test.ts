@@ -3,12 +3,15 @@ import type { Enemy } from '../../src/sim/enemies';
 import { px } from '../../src/sim/fixed';
 import { A } from '../../src/sim/input';
 import { parseLevel, type Level } from '../../src/sim/level';
-import { heroThrowsInPlay, throwWeapon, type WeaponKind } from '../../src/sim/projectiles';
+import { heroThrowsInPlay, launchBody, throwWeapon, type WeaponKind } from '../../src/sim/projectiles';
 import {
   FLASK_BURN,
   FLASK_BURN_H,
+  FLASK_AIR_VX,
+  FLASK_AIR_VY,
   FLASK_BURN_W,
   FLASK_SIZE,
+  FLASK_SPREAD_W,
   FLASK_VX,
   FLASK_VY,
   GRAVITY,
@@ -275,6 +278,64 @@ describe('fire flask', () => {
     for (let i = 0; i < FLASK_BURN; i++) pinned(0);
     expect(w.projectiles).toHaveLength(0);
     expect(e.hp).toBe(6);
+  });
+
+  it('on the ground the flask arcs as today', () => {
+    const w = worldWith('flask');
+    const b = launchBody(w.hero, 'flask');
+    expect(b.vx).toBe(FLASK_VX);
+    expect(b.vy).toBe(FLASK_VY);
+  });
+
+  it('in a jump or fall it drops steeply', () => {
+    for (const state of ['jump', 'fall'] as const) {
+      for (const dir of [1, -1] as const) {
+        const w = worldWith('flask');
+        w.hero.state = state;
+        w.hero.facing = dir;
+        const b = launchBody(w.hero, 'flask');
+        expect(b.vx).toBe(dir * FLASK_AIR_VX);
+        expect(b.vy).toBe(FLASK_AIR_VY);
+      }
+    }
+    // Thrown for real from the air.
+    const w = worldWith('flask');
+    w.hero.body.y -= 4 * TILE;
+    run(w, A.Throw);
+    const p = w.projectiles[0];
+    expect(p.body.vx).toBe(FLASK_AIR_VX);
+    expect(p.body.vy).toBeGreaterThan(0);
+  });
+
+  it('the fire spreads from 24 px to 48 px while it burns, around the same centre', () => {
+    const w = worldWith('flask');
+    run(w, A.Throw);
+    let n = 0;
+    while (w.projectiles[0]?.state === 'fly' && n++ < 200) run(w, 0);
+    const p = w.projectiles[0];
+    expect(p.body.w).toBe(px(24));
+    const centre2 = 2 * p.body.x + p.body.w;
+    let last = p.body.w;
+    for (let i = 0; i < FLASK_BURN - 1; i++) {
+      run(w, 0);
+      expect(w.projectiles[0].body.w).toBeGreaterThanOrEqual(last);
+      last = w.projectiles[0].body.w;
+      expect(2 * w.projectiles[0].body.x + last).toBe(centre2);
+    }
+    expect(w.projectiles[0].timer).toBe(1);
+    expect(last).toBe(px(FLASK_SPREAD_W));
+  });
+
+  it('burning fire does not count towards the limit', () => {
+    const w = worldWith('flask');
+    for (let i = 0; i < MAX_HERO_PROJECTILES; i++) {
+      w.projectiles.push({
+        id: w.nextId++, kind: 'flask', dir: 1, state: 'burn', timer: 30, owner: 'hero', volley: w.nextId, hits: [],
+        body: { x: px(100 + 40 * i), y: 6 * TILE, w: px(30), h: px(10), vx: 0, vy: 0, onGround: true, onLadder: false },
+      });
+    }
+    expect(heroThrowsInPlay(w)).toBe(0);
+    expect(throwWeapon(w)).toBe(true);
   });
 
   it('bursts into fire where it hits an enemy in flight', () => {

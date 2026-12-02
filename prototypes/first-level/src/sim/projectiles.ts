@@ -5,11 +5,14 @@ import type { Hero } from './hero';
 import { T, tileAt, type TileMap } from './level';
 import { isOneWayTile, overlaps, solidOverlap, TILE, type Body, type Rect } from './physics';
 import {
+  FLASK_AIR_VX,
+  FLASK_AIR_VY,
   FLASK_BURN,
   FLASK_BURN_H,
   FLASK_BURN_INTERVAL,
   FLASK_BURN_W,
   FLASK_SIZE,
+  FLASK_SPREAD_W,
   FLASK_VX,
   FLASK_VY,
   GRAVITY,
@@ -101,13 +104,16 @@ interface Launch {
   cooldown: number;
 }
 
-/** Size, start velocity and cooldown of what the hero throws, by weapon. */
-function launchOf(kind: WeaponKind, dir: 1 | -1): Launch {
+/** Size, start velocity and cooldown of what the hero throws, by weapon (the flask drops steeply from the air). */
+function launchOf(kind: WeaponKind, dir: 1 | -1, airborne: boolean): Launch {
   switch (kind) {
     case 'knives':
       return { w: px(KNIFE_W), h: px(KNIFE_H), vx: dir * KNIFE_SPEED, vy: 0, cooldown: KNIFE_COOLDOWN };
-    case 'flask':
-      return { w: px(FLASK_SIZE), h: px(FLASK_SIZE), vx: dir * FLASK_VX, vy: FLASK_VY, cooldown: THROW_COOLDOWN };
+    case 'flask': {
+      const vx = airborne ? dir * FLASK_AIR_VX : dir * FLASK_VX;
+      const vy = airborne ? FLASK_AIR_VY : FLASK_VY;
+      return { w: px(FLASK_SIZE), h: px(FLASK_SIZE), vx, vy, cooldown: THROW_COOLDOWN };
+    }
     case 'sickle':
       return { w: px(SICKLE_SIZE), h: px(SICKLE_SIZE), vx: dir * SICKLE_SPEED, vy: -SICKLE_SPEED, cooldown: THROW_COOLDOWN };
     case 'spear':
@@ -119,10 +125,14 @@ function launchOf(kind: WeaponKind, dir: 1 | -1): Launch {
   }
 }
 
+function isAirborne(h: Hero): boolean {
+  return h.state === 'jump' || h.state === 'fall';
+}
+
 /** The body a throw of `kind` would have if the hero threw it now: in front of him at chest height. */
 export function launchBody(h: Hero, kind: WeaponKind): Body {
   const b = h.body;
-  const l = launchOf(kind, h.facing);
+  const l = launchOf(kind, h.facing, isAirborne(h));
   return {
     x: h.facing === 1 ? b.x + b.w : b.x - l.w,
     y: throwY(h),
@@ -160,7 +170,7 @@ export function throwWeapon(w: World): boolean {
     const timer = w.weapon === 'knives' ? KNIFE_LIFE : 0;
     w.projectiles.push({ id: w.nextId++, kind: w.weapon, body: b, dir: h.facing, state: 'fly', timer, owner: 'hero', volley, hits: [] });
   }
-  h.throwCooldown = launchOf(w.weapon, h.facing).cooldown;
+  h.throwCooldown = launchOf(w.weapon, h.facing, isAirborne(h)).cooldown;
   emit(w, 'throw', h.facing === 1 ? body.x : body.x + body.w, body.y);
   return true;
 }
@@ -265,9 +275,16 @@ export function inFlight(p: Projectile): boolean {
   return p.state === 'fly' || p.state === 'return';
 }
 
-/** In flight: an arc that turns into fire on a floor or wall. Burning: counts down. */
+/**
+ * In flight: an arc that turns into fire on a floor or wall. Burning: counts down while the fire spreads
+ * linearly from FLASK_BURN_W to FLASK_SPREAD_W by its last tick, around a fixed centre.
+ */
 function updateFlask(w: World, p: Projectile): boolean {
-  if (p.state === 'burn') return --p.timer > 0;
+  if (p.state === 'burn') {
+    if (--p.timer <= 0) return false;
+    spreadFire(p);
+    return true;
+  }
   const b = p.body;
   b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
   b.x += b.vx;
@@ -285,6 +302,18 @@ function updateFlask(w: World, p: Projectile): boolean {
     return ignite(w, p);
   }
   return !leftMap(w.map, b);
+}
+
+/** Sets the burn width from the elapsed burn ticks (whole sub-units, even so the centre stays exact). */
+function spreadFire(p: Projectile): void {
+  const b = p.body;
+  const start = px(FLASK_BURN_W);
+  const lastHalf = (px(FLASK_SPREAD_W) - start) >> 1;
+  const elapsed = FLASK_BURN - p.timer;
+  const half = Math.floor((lastHalf * elapsed + ((FLASK_BURN - 1) >> 1)) / (FLASK_BURN - 1));
+  const prevHalf = (b.w - start) >> 1;
+  b.x += prevHalf - half;
+  b.w = start + 2 * half;
 }
 
 /** A one-way surface whose top the flask's bottom just crossed from above. */
