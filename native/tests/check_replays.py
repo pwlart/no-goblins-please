@@ -69,6 +69,17 @@ class ReplayCLI(unittest.TestCase):
                     self.check_frames(path, expected)
                     self.check_summary(path, replay, len(expected))
 
+    def test_running_jump_trace(self):
+        level = FIXTURES.parent / "levels/test-room.txt"
+        recording = self.fixtures / "running-jump-throw.json"
+        result = self.run_cli(recording, "--trace", level)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        frames = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual(len(frames), 48)
+        events = [(frame["tick"], event) for frame in frames for event in frame["events"]]
+        self.assertEqual(events, [(3, "jump"), (3, "throw"), (31, "spearStick"), (38, "land")])
+        self.check_rejected(self.fixtures / "full-run.json", "--trace", level)
+
     def test_numeric_limits_in_summary(self):
         replay = {
             "version": 1, "level": "test-room", "seed": -MAX_SAFE_INTEGER,

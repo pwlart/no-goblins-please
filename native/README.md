@@ -1,6 +1,6 @@
 # Build the C++20 core
 
-`ngp-replay` is the first executable linked to `ngp_core`. It reads a replay from the browser game, prints its tick count and start settings, or streams the input mask for each tick with `--frames`. The playable first level is still the TypeScript prototype. [Port milestones and acceptance tests](../docs/playtest-plan.md#port-one-c20-slice-at-a-time)
+`ngp-replay` reads the browser’s recorded inputs. In the test room it can also run the C++ simulation and report where the hero and spears go. The playable first level is the TypeScript prototype. [Port milestones and acceptance tests](../docs/playtest-plan.md#port-one-c20-slice-at-a-time)
 
 ## Install the tools
 
@@ -25,6 +25,20 @@ cmake --install build/native --config Release --prefix build/playtest
 ```
 
 In PowerShell the executable is also available as `.\build\playtest\bin\ngp-replay.exe`. The sample prints `greybox-gate | 1310 ticks | seed 1 | jump fixed`. Add `--frames` before the filename to print one decimal action mask per tick. The OS-specific CI archives contain this executable, the sample replay and the licences. [Native builds](https://github.com/pwlart/no-goblins-please/actions/workflows/native.yml)
+
+## Trace the test room
+
+From the installed `build/playtest` directory or an extracted CI archive, run
+
+```sh
+./bin/ngp-replay --trace levels/test-room.txt replays/running-jump-throw.json
+```
+
+Each line is one tick of JSON. It contains the hero’s top-left position and grounded flag, each spear’s position and stuck flag, and the events in order. Positions use 256 units per pixel. Look for `jump` and `throw` together on tick 3, `spearStick` on tick 31 and `land` on tick 38.
+
+The room supports walking, fixed jumps, air control and spear throws. The trace stops with a non-zero exit status if it reaches an action or game state outside that scope, such as climbing or respawning. Any earlier lines describe completed ticks. Use `--frames` to inspect recordings for the full level.
+
+To compare the room with the reference simulation, run `node --import tsx ../../native/tests/room-parity.ts ../../build/playtest/bin/ngp-replay` from `prototypes/first-level` after `npm ci`. On Windows append `.exe` to the executable name.
 
 ## Use a physical Windows machine
 

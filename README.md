@@ -10,7 +10,7 @@ Download the playtest ZIP from the [release page](https://github.com/pwlart/no-g
 
 If you are building from source, use Node.js 22. In `prototypes/first-level/`, run `npm ci` once, then `npm run dev -- --open`. [Controls and known gaps](prototypes/first-level/README.md) · [Playtest plan and native roadmap](docs/playtest-plan.md)
 
-The first native C++20 executable, `ngp-replay`, reads the browser's recorded inputs. It runs from the command line. [Build and run it on macOS, Linux or Windows](native/README.md)
+The C++20 replay tool can simulate a running jump and spear throw in the test room. Run it from the command line to see the hero and spear positions after each tick. [Build and run it on macOS, Linux or Windows](native/README.md)
 
 ## Look around
 

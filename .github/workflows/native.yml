@@ -7,7 +7,8 @@ on:
       - 'native/**'
       - 'prototypes/first-level/replays/**'
       - 'prototypes/first-level/src/replay/**'
-      - 'prototypes/first-level/src/sim/input.ts'
+      - 'prototypes/first-level/src/sim/**'
+      - 'prototypes/first-level/levels/test-room.txt'
       - '.github/workflows/native.yml'
   pull_request:
     paths: *native_paths
@@ -33,18 +34,19 @@ jobs:
         working-directory: build/package
         run: ./bin/ngp-replay replays/greybox-gate-bot.json
       - uses: actions/setup-node@v4
-        if: runner.os == 'Linux'
         with:
           node-version: 22
-      - name: Compare with the browser's replay decoder
-        if: runner.os == 'Linux'
+      - run: npm ci
         working-directory: prototypes/first-level
-        run: |
-          npm ci
-          node --import tsx ../../native/tests/browser-parity.ts ../../build/package/bin/ngp-replay replays
+      - name: Compare decoded inputs
+        working-directory: prototypes/first-level
+        run: node --import tsx ../../native/tests/browser-parity.ts ../../build/package/bin/ngp-replay${{ runner.os == 'Windows' && '.exe' || '' }} replays
+      - name: Compare the installed room simulation with the browser
+        working-directory: prototypes/first-level
+        run: node --import tsx ../../native/tests/room-parity.ts ../../build/package/bin/ngp-replay${{ runner.os == 'Windows' && '.exe' || '' }}
       - name: Package the tested executable, sample and licences
         working-directory: build/package
-        run: cmake -E tar cf ../ngp-replay-${{ runner.os }}-${{ runner.arch }}.zip --format=zip -- bin replays licences
+        run: cmake -E tar cf ../ngp-replay-${{ runner.os }}-${{ runner.arch }}.zip --format=zip -- bin replays levels licences
       - uses: actions/upload-artifact@v4
         with:
           name: ngp-replay-${{ runner.os }}-${{ runner.arch }}
