@@ -12,12 +12,14 @@
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="No Goblins Please — Play the first level">
   <meta property="og:description" content="Face the Bell Warden in the browser playtest, or follow the hero and spear tick by tick in the new C++ test room.">
-  <meta property="og:image" content="https://www.pwl.art/no-goblins-please/moonlit-monastery.jpg">
+  <meta property="og:image" content="https://www.pwl.art/no-goblins-please/no-goblins-please-cover-v1.jpg">
   <meta property="og:image:type" content="image/jpeg">
-  <meta property="og:image:width" content="1672">
-  <meta property="og:image:height" content="941">
-  <meta property="og:image:alt" content="A hooded adventurer holds a torch at a gap in a ruined monastery, with a bell tower silhouetted against the moon.">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="No Goblins Please. A red-cloaked spearman leaps across a moonlit cloister beneath a great bronze bell.">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://www.pwl.art/no-goblins-please/no-goblins-please-cover-v1.jpg">
+  <meta name="twitter:image:alt" content="No Goblins Please. A red-cloaked spearman leaps across a moonlit cloister beneath a great bronze bell.">
   <link rel="icon" href="/assets/img/favicon-32.png" sizes="32x32">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png" sizes="180x180">
   <link rel="stylesheet" href="/assets/css/awareness.css?v=4.0">
@@ -55,8 +57,11 @@
     .feedback { border-top: 1px solid var(--line); align-items: start; }
     .native { border-left: 3px solid var(--pink); padding-left: 1.25rem; }
     .native .actions { margin-block: 1rem; }
-    .site-footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2rem; }
+    .site-footer .footer-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2rem; }
     .site-footer nav a { text-underline-offset: .25em; }
+    .project-history section { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 1.5rem; }
+    .project-history h2 { font: 400 clamp(1.7rem, 3vw, 2.4rem)/1.15 var(--heading); margin-bottom: 1rem; }
+@@PROJECT_HISTORY_CSS@@
     @media (max-width: 48rem) {
       .hero, .briefing-inner, .feedback, .scenes { grid-template-columns: 1fr; }
       .hero { gap: 2rem; }
@@ -83,7 +88,7 @@
   </header>
 @@PLAYTEST_MAIN@@
   <footer class="site-footer">
-    <div class="wrap">
+    <div class="wrap footer-links">
       <a href="/en/"><img src="/assets/img/pandi-wolf-love-logo.svg" width="72" height="82" loading="lazy" alt="Pandi Wolf Love home"></a>
       <nav aria-label="Project links">
         <a href="https://github.com/pwlart/no-goblins-please/tree/@@TAG@@">Release source</a>
@@ -91,6 +96,7 @@
         <a href="LICENSE.txt">MIT licence</a>
       </nav>
     </div>
+@@PROJECT_HISTORY@@
   </footer>
 </body>
 </html>

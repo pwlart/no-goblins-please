@@ -1,0 +1,26 @@
+.project-history ul {
+  max-width: 76ch;
+  padding-inline-start: 1.4rem;
+}
+.commit-list {
+  padding: 0;
+  list-style: none;
+}
+.commit-list li {
+  display: grid;
+  grid-template-columns: max-content max-content 1fr;
+  align-items: baseline;
+  gap: .75rem;
+  padding: .5rem 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.commit-list time, .commit-list code {
+  font: .82rem var(--mono);
+  white-space: nowrap;
+}
+@media (max-width: 36rem) {
+  .commit-list li { grid-template-columns: max-content 1fr; gap: .25rem .75rem; }
+  .commit-list li span { grid-column: 1 / -1; }
+}

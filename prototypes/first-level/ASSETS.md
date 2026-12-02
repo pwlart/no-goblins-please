@@ -129,3 +129,7 @@ Scores written as code in `src/audio/music/tracks/` and rendered at start-up in 
 ## Stills in `docs/stills/`
 
 Screenshots of the game itself (title, cloister, bridge, boss fight), produced by `npm run look`. They show the assets above and carry the same licence and AI note. Status: refreshed after each look round.
+
+## Website cover
+
+`no-goblins-please-cover-v1.jpg` is the project’s original share artwork, created with OpenAI image generation on 2 December 2026. The woodcut-style poster shows the spearman leaping through the moonlit cloister beneath the Bell Warden’s bell. The licence and AI note above also apply to this cover.
