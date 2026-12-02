@@ -16,8 +16,12 @@ GAME = ROOT / "prototypes/first-level"
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pwl-site", action="store_true", help="use the host site's shared design")
+    parser.add_argument("--preview", action="store_true", help="link to the current commit for an untagged playtest")
     args = parser.parse_args()
     version = json.loads((GAME / "package.json").read_text())["version"]
+    source_ref = f"v{version}"
+    if args.preview:
+        source_ref = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     npm = shutil.which("npm")
     if not npm:
         raise SystemExit("Install Node.js 22 with npm, then run npm ci in prototypes/first-level.")
@@ -27,7 +31,7 @@ def main():
     main_content = (ROOT / "site/playtest-main.html").read_text(encoding="utf-8")
     landing = shell.replace("@@PLAYTEST_MAIN@@", main_content.rstrip("\n"))
     files = {
-        "index.html": landing.replace("@@VERSION@@", version).replace("@@TAG@@", f"v{version}").encode(),
+        "index.html": landing.replace("@@VERSION@@", version).replace("@@TAG@@", source_ref).encode(),
         "play/index.html": (GAME / "dist-single/no-goblins-please-first-level.html").read_bytes(),
         "LICENSE.txt": (ROOT / "LICENSE").read_bytes(),
         "ASSETS.md": (GAME / "ASSETS.md").read_bytes(),

@@ -15,6 +15,8 @@ The tag pipeline runs the three-platform build and browser checks before attachi
 
 Run `python3 tools/package_playtest.py --pwl-site` from the repository root. The resulting `-pwl.zip` contains one directory, `no-goblins-please/`, with the same game, three screenshots and tester instructions as the standalone ZIP. Its landing page loads the parent site's stylesheet, fonts and logo from `/assets/`. Verify the adjacent SHA-256 checksum before upload.
 
+For a playtest before tagging, commit and push the candidate, then add `--preview` when packaging. The page links to that exact revision.
+
 1. In MAMP PRO, select `www.pwl.test` and open its document root. Extract the PWL ZIP there so the entry point is `no-goblins-please/index.html`. Start the host and visit [the local playtest](http://www.pwl.test:8888/no-goblins-please/).
 2. Compare the wordmark, headings and primary button with the [local English home page](http://www.pwl.test:8888/en/). Try Play, download and open the offline HTML, check the three images, and follow the feedback link. At a narrow width, check the controls table and keyboard navigation.
 3. Back up the existing production subdirectory. Scope the site's transfer account to `/httpdocs/no-goblins-please` in Plesk. Using FTPS, copy the **contents** of the extracted directory into that account's root. Preserve any unrelated files. Upload the game and images first, then the landing page.
