@@ -116,6 +116,55 @@ describe('the thief', () => {
     expect(w.enemies).toHaveLength(0);
   });
 
+  /** Ground in row 6 except a pit in columns 20-40; the thief is flung into the air over `col`. */
+  function airborne(col: number): { w: World; drop: World['pickups'][number] } {
+    const rows: string[][] = [];
+    for (let r = 0; r < 8; r++) {
+      rows.push(Array.from({ length: COLS }, (_, c) => (c === 0 || c === COLS - 1 || (r >= 6 && !(c >= 20 && c <= 40)) ? '#' : '.')));
+    }
+    rows[5][2] = 'P';
+    rows[5][30] = 'j';
+    const w = createWorld(parseLevel(['thief: armour', '---', ...rows.map((r) => r.join(''))].join('\n')), 1, FIXED);
+    const t = w.enemies[0];
+    nearHero(w, 150);
+    run(w, 1);
+    t.body.x = col * TILE + px(2);
+    t.body.y = 2 * TILE;
+    t.body.onGround = false;
+    return { w, drop: w.pickups[0] };
+  }
+
+  it('a thief hit in mid-air over ground drops the pickup on that ground', () => {
+    const { w, drop } = airborne(10);
+    const t = w.enemies[0];
+    const cx = t.body.x + (t.body.w >> 1);
+    enemyHitBy(w, t, null);
+    expect(drop.hidden).toBe(false);
+    expect(drop.y + px(12)).toBe(6 * TILE);
+    expect(drop.x + px(6)).toBe(cx);
+  });
+
+  it('a thief hit in mid-air over a pit drops it where he last stood on the ground', () => {
+    // He runs from column 30 (inside the pit region only in the air: put a ledge under his start first).
+    const { w, drop } = airborne(30);
+    const t = w.enemies[0];
+    t.aux[0] = 12 * TILE + px(8);
+    t.aux[1] = 6 * TILE;
+    enemyHitBy(w, t, null);
+    expect(drop.hidden).toBe(false);
+    expect(drop.x + px(6)).toBe(12 * TILE + px(8));
+    expect(drop.y + px(12)).toBe(6 * TILE);
+  });
+
+  it('a thief that really runs leaves his last ground behind in aux', () => {
+    const w = room();
+    const t = w.enemies[0];
+    nearHero(w, 150);
+    run(w, 4);
+    expect(t.aux[1]).toBe(6 * TILE);
+    expect(t.aux[0]).toBe(t.body.x + (t.body.w >> 1));
+  });
+
   it('a level with a thief and no thief header is refused', () => {
     expect(() => room('name: x')).toThrow();
   });

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { noAssets, type Assets } from '../../src/render/assets';
 import {
@@ -42,6 +42,9 @@ const sheetJson = (name: string): Record<string, any> => JSON.parse(readFileSync
 
 const animationNames = (name: string): string[] => Object.keys(sheetJson(name).animations);
 
+/** Kinds with code-drawn art only, until they get sheets. */
+const SHEETLESS = ['mimic', 'guardian', 'thief'];
+
 describe('state to animation tables', () => {
   it('cover every enemy state of the simulation, for the kind that has it', () => {
     expect([...ENEMY_KINDS].sort()).toEqual(Object.keys(ENEMY_ANIMATIONS).sort());
@@ -52,8 +55,7 @@ describe('state to animation tables', () => {
   it('name animations that exist in the sheet JSON and in the fallback', () => {
     for (const [kind, table] of Object.entries(ENEMY_ANIMATIONS)) {
       for (const n of [...Object.values(table), DEATH_ANIMATION]) {
-        // The treasure enemies have code-drawn art only, until they get sheets.
-        if (existsSync(`assets/sprites/${kind}.json`)) expect(animationNames(kind), `${kind} sheet ${n}`).toContain(n);
+        if (!SHEETLESS.includes(kind)) expect(animationNames(kind), `${kind} sheet ${n}`).toContain(n);
         expect(Object.keys(FALLBACK_SETS[kind].anims), `${kind} fallback ${n}`).toContain(n);
       }
     }
