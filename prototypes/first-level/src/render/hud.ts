@@ -56,9 +56,9 @@ export function drawHud(r: Renderer, w: World): void {
   // A second shield sits next to the first at two layers; the weapon text moves right to make room.
   if (armour >= 2) drawIcon(r, SHIELD, MARGIN + SHIELD_STEP, MARGIN, ARMOUR_ON);
   const textX = MARGIN + 10 + (armour >= 2 ? SHIELD_STEP : 0);
-  const name = w.weapon.toUpperCase();
+  const name = w.weapon === 'golden' ? 'GOLDEN SPEAR' : w.weapon.toUpperCase();
   drawText(r, name, textX, MARGIN + 1, TEXT);
-  if (w.spare !== null) drawText(r, w.spare.toUpperCase(), textX + textWidth(name) + 6, MARGIN + 1, SPARE_TEXT);
+  if (w.spare !== null) drawText(r, (w.spare === 'golden' ? 'GOLDEN SPEAR' : w.spare.toUpperCase()), textX + textWidth(name) + 6, MARGIN + 1, SPARE_TEXT);
 
   const score = String(Math.min(999999, w.score)).padStart(6, '0');
   const scoreX = r.grid.w - MARGIN - textWidth(score);

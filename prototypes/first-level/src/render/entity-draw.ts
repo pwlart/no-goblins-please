@@ -21,7 +21,7 @@ import { px, toPx } from '../sim/fixed';
 import type { Enemy } from '../sim/enemies';
 import type { Pickup } from '../sim/damage';
 import type { Projectile } from '../sim/projectiles';
-import { PICKUP_SIZE, SPEAR_STUCK_TICKS } from '../sim/tuning';
+import { GOLDEN_STUCK_TICKS, PICKUP_SIZE, SPEAR_STUCK_TICKS } from '../sim/tuning';
 import type { World } from '../sim/world';
 
 /**
@@ -242,7 +242,7 @@ export function drawProjectiles(r: Renderer, world: World, camX: number, camY: n
 /** The animation of a projectile in its state: a flask on the ground burns, everything else flies. */
 export function projectileAnimation(kind: string, state: string): string {
   if (kind === 'flask' && state === 'burn') return 'burn';
-  return kind === 'spear' && state === 'stuck' ? 'stuck' : 'fly';
+  return (kind === 'spear' || kind === 'golden') && state === 'stuck' ? 'stuck' : 'fly';
 }
 
 /** Ticks a stuck spear quivers after it hit the wall, shaking by a pixel every 2 ticks. */
@@ -316,6 +316,7 @@ function drawProjectile(v: Renderer, p: Projectile, tick: number, camX: number, 
   const frame = p.state === 'burn' ? burnFrame(index, toPx(p.body.x + p.body.w) - toPx(p.body.x)) : anim.frames[index];
   const x = toPx(p.body.x) + ((toPx(p.body.x + p.body.w) - toPx(p.body.x) - frame[0].length) >> 1);
   const y = toPx(p.body.y) + ((toPx(p.body.y + p.body.h) - toPx(p.body.y) - frame.length) >> 1);
-  const quiver = p.kind === 'spear' && p.state === 'stuck' ? spearQuiver(SPEAR_STUCK_TICKS - p.timer) : 0;
+  const stuckTicks = p.kind === 'golden' ? GOLDEN_STUCK_TICKS : SPEAR_STUCK_TICKS;
+  const quiver = (p.kind === 'spear' || p.kind === 'golden') && p.state === 'stuck' ? spearQuiver(stuckTicks - p.timer) : 0;
   drawFallbackFrame(v, frame, set.palette, p.dir === -1, x + dx - camX, y + dy - camY + quiver);
 }

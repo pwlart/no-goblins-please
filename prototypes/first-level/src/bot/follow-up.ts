@@ -147,7 +147,7 @@ function pathHits(
   boss: { body: Rect; weak: Rect } | null,
 ): boolean {
   const p: Rect = { x: start.x, y: start.y, w: start.w, h: start.h };
-  const straight = kind === 'spear' || kind === 'knives';
+  const straight = kind === 'spear' || kind === 'golden' || kind === 'knives';
   const gravity = kind === 'flask' ? GRAVITY : 0;
   let vx = start.vx;
   let vy = start.vy;

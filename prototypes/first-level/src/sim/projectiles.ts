@@ -17,6 +17,9 @@ import {
   FLASK_SPREAD_W,
   FLASK_VX,
   FLASK_VY,
+  CHANDELIER_DAMAGE,
+  GOLDEN_PIERCE,
+  GOLDEN_STUCK_TICKS,
   GRAVITY,
   HERO_H,
   KNIFE_COOLDOWN,
@@ -39,11 +42,11 @@ import {
 } from './tuning';
 import type { World } from './world';
 
-export const WEAPON_KINDS = ['spear', 'knives', 'flask', 'sickle'] as const;
+export const WEAPON_KINDS = ['spear', 'knives', 'flask', 'sickle', 'golden'] as const;
 export type WeaponKind = (typeof WEAPON_KINDS)[number];
 
 /** Everything that flies: the hero's weapons, the Censer's embers, the Bell Warden's shockwaves and shards. */
-export const PROJECTILE_KINDS = [...WEAPON_KINDS, 'ember', 'shockwave', 'shard', 'arrow', 'rock'] as const;
+export const PROJECTILE_KINDS = [...WEAPON_KINDS, 'ember', 'shockwave', 'shard', 'arrow', 'rock', 'chandelier'] as const;
 export type ProjectileKind = (typeof PROJECTILE_KINDS)[number];
 
 export const PROJECTILE_STATES = ['fly', 'stuck', 'burn', 'return'] as const;
@@ -80,12 +83,17 @@ const TIP_DEPTH = px(4);
 const CHEST = px(10);
 const CROUCH_CHEST = px(6);
 
-/** The stuck spears as one-way platforms: the spear body, 16 px wide and 3 px high. */
+/** The spear and its golden twin: they fly, stick and carry the hero alike. */
+function isSpearLike(kind: ProjectileKind): boolean {
+  return kind === 'spear' || kind === 'golden';
+}
+
+/** The stuck spears (golden ones too) as one-way platforms: the spear body, 16 px wide and 3 px high. */
 export function stuckSpearPlatforms(w: World): Rect[] {
   const rects: Rect[] = [];
   for (let i = 0; i < w.projectiles.length; i++) {
     const p = w.projectiles[i];
-    if (p.kind === 'spear' && p.state === 'stuck') {
+    if (isSpearLike(p.kind) && p.state === 'stuck') {
       rects.push({ x: p.body.x, y: p.body.y, w: p.body.w, h: p.body.h });
     }
   }
@@ -126,6 +134,7 @@ function launchOf(kind: WeaponKind, dir: 1 | -1, airborne: boolean): Launch {
     case 'sickle':
       return { w: px(SICKLE_SIZE), h: px(SICKLE_SIZE), vx: dir * SICKLE_SPEED, vy: -SICKLE_SPEED, cooldown: THROW_COOLDOWN };
     case 'spear':
+    case 'golden':
       return { w: SPEAR_W_SUB, h: SPEAR_H_SUB, vx: dir * SPEAR_SPEED, vy: 0, cooldown: THROW_COOLDOWN };
     default: {
       const unreachable: never = kind;
@@ -205,6 +214,7 @@ export function updateProjectiles(w: World): void {
         alive = updateSickle(w, p);
         break;
       case 'spear':
+      case 'golden':
         alive = updateSpear(w, p);
         break;
       case 'ember':
@@ -220,6 +230,9 @@ export function updateProjectiles(w: World): void {
       case 'rock':
         alive = updateRock(w, p);
         break;
+      case 'chandelier':
+        alive = updateChandelier(w, p);
+        break;
       default: {
         // A new kind must be handled above; this fails the typecheck until it is.
         const unreachable: never = p.kind;
@@ -228,12 +241,13 @@ export function updateProjectiles(w: World): void {
     }
     // A spear and a flask check props themselves (before they stick or burst). The others do it here, also
     // when they were just spent on the solid tile of the prop (a cracked wall is solid).
-    if (p.kind !== 'spear' && p.kind !== 'flask' && inFlight(p) && propHit(w, p)) alive = false;
+    if (!isSpearLike(p.kind) && p.kind !== 'flask' && inFlight(p) && propHit(w, p)) alive = false;
     if (alive && p.owner === 'trap' && w.mode === 'play' && overlaps(p.body, w.hero.body)) {
       // A trap projectile hurts the hero (as a trap) and is spent on him.
       hurtHero(w, p.body.x + (p.body.w >> 1), true);
+      // A chandelier keeps falling through the hero; the others are spent on him.
       if (p.kind === 'rock') emit(w, 'rockShatter', p.body.x, p.body.y + p.body.h);
-      alive = false;
+      if (p.kind !== 'chandelier') alive = false;
     }
     if (alive) kept.push(p);
   }
@@ -241,9 +255,37 @@ export function updateProjectiles(w: World): void {
 }
 
 /** A projectile of a trap of the level (an arrow or a rock), flying with the given velocity from `body`. */
-export function spawnTrapProjectile(w: World, kind: 'arrow' | 'rock', body: Body, dir: 1 | -1): void {
+export function spawnTrapProjectile(w: World, kind: 'arrow' | 'rock' | 'chandelier', body: Body, dir: 1 | -1): void {
   const id = w.nextId++;
   w.projectiles.push({ id, kind, body, dir, state: 'fly', timer: 0, owner: 'trap', volley: id, hits: [] });
+}
+
+/**
+ * Falls with gravity as one block; every enemy it overlaps takes CHANDELIER_DAMAGE hits, once. It crashes
+ * (`chandelierCrash`) on a solid tile or a one-way surface, and is gone outside the map.
+ */
+function updateChandelier(w: World, p: Projectile): boolean {
+  const b = p.body;
+  b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
+  const prevBottom = b.y + b.h;
+  b.y += b.vy;
+  for (let j = 0; j < w.enemies.length; j++) {
+    const e = w.enemies[j];
+    if (!enemyTargetable(e) || p.hits.includes(e.id) || !overlaps(b, e.body)) continue;
+    p.hits.push(e.id);
+    for (let i = 0; i < CHANDELIER_DAMAGE && e.hp > 0; i++) enemyHitBy(w, e, null);
+  }
+  sweepDeadEnemies(w);
+  if (touchesSolid(w.map, b)) {
+    b.y -= b.vy;
+    emit(w, 'chandelierCrash', b.x, b.y + b.h);
+    return false;
+  }
+  if (landsOnOneWay(w.map, b, prevBottom)) {
+    emit(w, 'chandelierCrash', b.x, b.y + b.h);
+    return false;
+  }
+  return !leftMap(w.map, b);
 }
 
 /** Flies straight; gone at a wall or the map edge. */
@@ -428,7 +470,7 @@ function updateSpear(w: World, p: Projectile): boolean {
     b.vx = 0;
     if (outsideMap(w.map, b)) return false;
     p.state = 'stuck';
-    p.timer = SPEAR_STUCK_TICKS;
+    p.timer = p.kind === 'golden' ? GOLDEN_STUCK_TICKS : SPEAR_STUCK_TICKS;
     emit(w, 'spearStick', p.dir === 1 ? b.x + b.w : b.x, b.y);
     return true;
   }
@@ -494,6 +536,13 @@ function hitFlying(w: World, p: Projectile): boolean {
     if (p.kind === 'sickle') {
       p.hits.push(e.id);
       enemyHitBy(w, e, p);
+      continue;
+    }
+    if (p.kind === 'golden') {
+      // The golden spear pierces: each enemy once, spent on the GOLDEN_PIERCE-th.
+      p.hits.push(e.id);
+      enemyHitBy(w, e, p);
+      if (p.hits.length >= GOLDEN_PIERCE) return false;
       continue;
     }
     if (enemyHittable(e)) shareFanHit(w, p, e.id);

@@ -67,6 +67,8 @@ export const SOUND_TABLE: Record<SimEventType, string | null> = {
   arrowFire: null,
   rockWobble: null,
   rockShatter: null,
+  ropeCut: null,
+  chandelierCrash: null,
 };
 
 const THROW_SOUNDS: Record<WeaponKind, string> = {
@@ -74,6 +76,7 @@ const THROW_SOUNDS: Record<WeaponKind, string> = {
   knives: 'throw-knife',
   flask: 'throw-flask',
   sickle: 'throw-sickle',
+  golden: 'throw-spear',
 };
 
 const PICKUP_SOUNDS: Record<Pickup['kind'], string> = {

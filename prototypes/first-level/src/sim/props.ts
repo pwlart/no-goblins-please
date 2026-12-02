@@ -166,7 +166,7 @@ function writeTiles(w: World, p: Prop, code: number): void {
 export function setPropTiles(w: World, p: Prop, code: number): void {
   writeTiles(w, p, code);
   if (code === T.Solid) return;
-  w.projectiles = w.projectiles.filter((q) => !(q.kind === 'spear' && q.state === 'stuck' && tipInOpenTile(w, p, q)));
+  w.projectiles = w.projectiles.filter((q) => !((q.kind === 'spear' || q.kind === 'golden') && q.state === 'stuck' && tipInOpenTile(w, p, q)));
 }
 
 function tipInOpenTile(w: World, p: Prop, q: Projectile): boolean {
@@ -449,6 +449,11 @@ export function explode(w: World, cx: number, cy: number): void {
 export function propHit(w: World, p: Projectile): boolean {
   if (p.owner !== 'hero' || (p.state !== 'fly' && p.state !== 'return')) return false;
   for (const prop of w.props) {
+    if (prop.kind === 'rope') {
+      // Only the sickle cuts the rope, and it flies on; every other weapon passes through.
+      if (p.kind === 'sickle' && prop.state === 'idle' && prop.tiles.some((i) => overlaps(p.body, tileRect(w, i)))) cutRope(w, prop);
+      continue;
+    }
     if (!HIT_KINDS.has(prop.kind) || prop.state === 'gone') continue;
     for (const i of prop.tiles) {
       if (!overlaps(p.body, tileRect(w, i))) continue;
@@ -458,6 +463,22 @@ export function propHit(w: World, p: Projectile): boolean {
     }
   }
   return false;
+}
+
+/** The rope is cut: the chandelier it is linked to is let go and falls as a trap projectile. */
+function cutRope(w: World, rope: Prop): void {
+  rope.state = 'gone';
+  emit(w, 'ropeCut', rope.tx * TILE, rope.ty * TILE, rope.id);
+  if (rope.link === -1) return;
+  const lamp = w.props[rope.link];
+  if (lamp.kind !== 'chandelier' || lamp.state !== 'idle') return;
+  lamp.state = 'gone';
+  spawnTrapProjectile(
+    w,
+    'chandelier',
+    { x: lamp.tx * TILE, y: lamp.ty * TILE, w: lamp.w * TILE, h: lamp.h * TILE, vx: 0, vy: 0, onGround: false, onLadder: false },
+    1,
+  );
 }
 
 /**
