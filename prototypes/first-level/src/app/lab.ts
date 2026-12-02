@@ -60,6 +60,8 @@ export interface Lab {
     score: number;
   };
   loadLevel(name: string): void;
+  /** Puts the key and relics into the hero's hands (a test hook: the HUD and its drawing are what a test looks at). */
+  give(items: { key?: boolean; relics?: number }): void;
   /** Resets the world from a replay (JSON), without playing it. */
   loadReplay(json: string): void;
   /** Plays the loaded replay from its start, up to `ticks` ticks. Returns the hashes every 60 ticks. */
@@ -201,6 +203,10 @@ export function createLab(cfg: LabConfig): Lab {
       lives: world.lives,
       score: world.score,
     }),
+    give(items) {
+      if (items.key !== undefined) world.key = items.key;
+      if (items.relics !== undefined) world.relics = items.relics;
+    },
     loadLevel(name) {
       cfg.levelText(name);
       levelName = name;

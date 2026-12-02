@@ -37,6 +37,17 @@ const BOSS = 0x4a2f3aff;
 const BOSS_WEAK = 0xff6a3aff;
 const PICKUP = 0xf0d060ff;
 const CHICKEN = 0xf0e040ff;
+const CHAIN = 0x9aa4b8ff;
+/** The props that are not solid tiles, as small boxes (the solid ones show as tiles of the map). */
+const PROP_BOX: Readonly<Record<string, number>> = {
+  rope: 0xb08a50ff,
+  spikes: 0xc0c8d8ff,
+  lever: 0x8a90a8ff,
+  bell: 0xd0a040ff,
+  rock: 0x7a7a8aff,
+  chest: 0xc08a30ff,
+  chandelier: 0xf0d870ff,
+};
 
 const PICKUP_SIZE_SUB = px(PICKUP_SIZE);
 
@@ -86,6 +97,10 @@ export function drawGreybox(
         r.rect(x, y, TILE_PX, TILE_PX, SOLID);
         continue;
       }
+      if (t === T.Chain) {
+        // A thin link strand, lighter than the rungs of a ladder.
+        r.rect(x + 7, y, 2, TILE_PX, CHAIN);
+      }
       if (t === T.Ladder) {
         // Two rungs per tile, 8 px apart, also across tile borders.
         r.rect(x + 3, y + 4, 10, 2, RUNG);
@@ -93,6 +108,15 @@ export function drawGreybox(
       }
       if (isOneWayTile(map, tx, ty)) r.rect(x, y, TILE_PX, ONE_WAY_H, ONE_WAY);
     }
+  }
+
+  for (const p of world.props) {
+    const colour = PROP_BOX[p.kind];
+    if (colour === undefined || p.state === 'gone') continue;
+    // A chest taken is dimmed, spikes at rest are low.
+    const low = (p.kind === 'spikes' && p.state !== 'armed') || (p.kind === 'chest' && p.state === 'open');
+    const h = low ? TILE_PX >> 2 : TILE_PX - 4;
+    r.rect(p.tx * TILE_PX - camX + 2, (p.ty + p.h) * TILE_PX - camY - h - (low ? 0 : 2), p.w * TILE_PX - 4, h, colour);
   }
 
   if (!withEntities) {

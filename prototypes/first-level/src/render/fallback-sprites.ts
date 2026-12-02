@@ -370,6 +370,10 @@ export const ITEMS_FALLBACK: FallbackSet = {
     c: 0xf0e040ff,
     r: 0xd03030ff,
     y: 0xffd060ff,
+    w: 0xfff4c0ff,
+    u: 0xb08420ff,
+    p: 0xe0a0c0ff,
+    g: 0x58c8a0ff,
   },
   anims: {
     armour: item([
@@ -388,6 +392,16 @@ export const ITEMS_FALLBACK: FallbackSet = {
     flask: item(['..oooo', '..olo', '..olo', '.ollllo', 'olfffllo', 'offfffflo', 'offyffflo', 'offfffflo', '.offfflo', '..oooo']),
     sickle: item(['..oooooo', '.okkkkkko', 'okko...okko', 'oko.....oko', 'o........ok', '.........ok', '....ohh.ok', '....ohho', '....ohho', '.....oo']),
     chicken: item(['..oooo', '.occcco', '.occrco', 'oocccco', 'occcccco', 'occcccccco', 'occcccccco', '.occccco', '..oooo', '..o..o', '.oo.oo']),
+    // The second rubber chicken: the same bird in pink.
+    chicken2: item(['..oooo', '.opppro', '.opprpo', 'ooppppo', 'opppppppo', 'opppppppppo', 'opppppppppo', '.oppppppo', '..oooo', '..o..o', '.oo.oo']),
+    // A relic: a golden reliquary with a green stone.
+    relic: item(['...oooo...', '..owyyyo..', '.owyggyyo.', '.oyyggyyo.', '..oyyyuo..', '...oyuo...', '...oyuo...', '..oyyyuo..', '.owyyyyuo.', '.oouuuuoo.']),
+    // A coin, seen edge on a little: a bright rim and a shaded side.
+    coin: item(['..oooo..', '.owwyyo.', 'owyyyyuo', 'oyyuyyuo', 'oyyuyyuo', 'oyyyyuuo', '.ouuuuo.', '..oooo..']),
+    // A key: a round bow, a long shank and two teeth.
+    key: item(['.ooo........', 'oyyyo.......', 'oy.yoooooooo', 'oy.yyyyyyyyo', 'oyyyooooyoyo', '.ooo...oyoyo', '.......oooo.']),
+    // The golden spear, slanted: a bright head and a dark gold shaft.
+    golden: item(['.........oo.', '........oyyo', '.......oyywo', '......ouyyo.', '.....ouuo...', '....ouuo....', '...ouuo.....', '..ouuo......', '.ouuo.......', '.ooo........']),
   },
 };
 
@@ -563,28 +577,140 @@ export const PROJECTILE_FALLBACK: Record<string, FallbackSet> = {
   },
 };
 
-// Placeholder art of the treasure enemies (code-drawn in this stage; no sheets yet).
-const MIMIC_CLOSED = rows(16, ['oooooooooooooo', 'obbbbbbbbbbbbo', 'obbbbbbbbbbbbo', 'oyyyyyyyyyyyyo', 'obbbbyyyybbbbo', 'obbbbbbbbbbbbo', 'oooooooooooooo']);
-const MIMIC_OPEN = rows(16, ['oo..........oo', 'obo.t.t.t.t.obo', 'obbooooooooobbo', 'obbbrrrrrrrbbbo', 'obbbbbbbbbbbbbo', 'oyyyyyyyyyyyyyo', 'oooooooooooooo']);
+// Art of the chest and the treasure enemies (code-drawn; no sheets). A mimic asleep is the shut chest, pixel for pixel.
+const CHEST_PALETTE = {
+  o: OUTLINE,
+  b: 0x8a5a2aff,
+  l: 0xb07a3cff,
+  d: 0x5a3a1aff,
+  y: 0xf0c840ff,
+  u: 0xa88418ff,
+  r: 0xc03030ff,
+  t: 0xf0f0e0ff,
+};
+const CHEST_CLOSED = [
+  '..oooooooooooo..',
+  '.obbbbbbbbbbbbo.',
+  'oblllllllllllbbo',
+  'oblbbbbbbbbbblbo',
+  'obbbbbbbbbbbbbbo',
+  'oyyyyyyyyyyyyyyo',
+  'obbbbbyyyybbbbbo',
+  'obbbbbyddybbbbbo',
+  'obbbbbbbbbbbbbbo',
+  'obbbbbbbbbbbbbbo',
+  'oddddddddddddddo',
+  'oooooooooooooooo',
+];
+/** The chest open: the lid stands up behind, gold lies inside. */
+const CHEST_OPEN = [
+  '.oooooooooooooo.',
+  'oddddddddddddddo',
+  'oddddddddddddddo',
+  'oldddddddddddldo',
+  'oyyoyyyyoyyyyyyo',
+  'oywyyyyyyywyyyyo',
+  'oyyyyuyyyyyyuyyo',
+  'obbbbbbbbbbbbbbo',
+  'oyyyyyyyyyyyyyyo',
+  'obbbbbbbbbbbbbbo',
+  'oddddddddddddddo',
+  'oooooooooooooooo',
+];
+/** The mimic awake: the lid snaps up on teeth and a red tongue. */
+const MIMIC_OPEN = [
+  'oooo........oooo',
+  'obbo........obbo',
+  'oblbooooooooblbo',
+  'obbotototototbbo',
+  'obbbrrrrrrrrrbbo',
+  'obbbrrrtrrrrrbbo',
+  'oyotototototoyoo',
+  'obbbbbbbbbbbbbbo',
+  'obbbbbbbbbbbbbbo',
+  'obbbbbbbbbbbbbbo',
+  'oddddddddddddddo',
+  'oooooooooooooooo',
+];
 export const MIMIC_FALLBACK: FallbackSet = {
-  palette: { o: OUTLINE, b: 0x8a5a2aff, y: 0xf0c840ff, r: 0xc03030ff, t: 0xf0f0e0ff },
+  palette: CHEST_PALETTE,
   anims: {
-    sleep: loop([MIMIC_CLOSED], 1),
-    hop: loop([MIMIC_OPEN, MIMIC_CLOSED], 6),
-    die: once([MIMIC_OPEN, MIMIC_CLOSED, rows(16, ['oooooooooooooo'])], 8),
+    sleep: loop([CHEST_CLOSED], 1),
+    hop: loop([MIMIC_OPEN, CHEST_CLOSED], 6),
+    die: once([MIMIC_OPEN, CHEST_CLOSED, rows(16, ['oooooooooooooo'])], 8),
   },
 };
 
-const GUARDIAN_BODY = rows(14, ['..oooooo..', '.oyyyyyyo.', '.oyeooeyo.', '.oyyyyyyo.', 'ooggggggoo', 'oggggggggo', 'oggyyyyggo', 'oggggggggo', 'oggggggggo', '.oggggggo.', '.oggooggo.', '.oo....oo.']);
-export const GUARDIAN_FALLBACK: FallbackSet = {
-  palette: { o: OUTLINE, g: 0x6a6a7aff, y: 0xf0c840ff, e: 0xc03030ff },
-  anims: { walk: loop([GUARDIAN_BODY, recolour(GUARDIAN_BODY, 'e', 'y')], 4), die: once([GUARDIAN_BODY, rows(14, ['oooooooooo'])], 8) },
+/** Props drawn as sprites (the rest are tiles of the zone's tileset). Frames stand on the bottom of the prop's tile. */
+export const PROP_FALLBACK: Record<string, FallbackSet> = {
+  chest: { palette: CHEST_PALETTE, anims: { closed: loop([CHEST_CLOSED], 1), open: loop([CHEST_OPEN], 1) } },
 };
 
-const THIEF_BODY = rows(12, ['..oooo..', '.okkkko.', '.okeekko', '..oooo..', '.ookkoo.', 'okkkkkko', 'okkkkkko', '.okkkko.', '.okoookk', '.oo..oo.']);
+/** The treasure guardian: a gilded suit of armour, 14 x 28 px like its body. */
+const GUARDIAN_TOP = [
+  '..oooooo..',
+  '.oyyyyyyo.',
+  'oyyyyyyyyo',
+  'oyyoeeoyyo',
+  'oyyyyyyyyo',
+  '.oyyooyyo.',
+  '..oyyyyo..',
+  '.oooooooo.',
+];
+const GUARDIAN_BODY_ROWS = [
+  'ooyyoggggoyyoo',
+  'oyyyoggggoyyyo',
+  'oygyogyygoygyo',
+  'oggyoggggoyggo',
+  'oggyoyyyyoyggo',
+  'ogg.oggggo.ggo',
+  'oog.oyyyyo.goo',
+  '.oo.oggggo.oo.',
+  '....oyyyyo....',
+  '....oggggo....',
+];
+const GUARDIAN_LEGS_A = ['..oggo.oggo..', '..oggo.oggo..', '..oggo.oggo..', '..oyyo.oyyo..', '.oyyyo.oyyyo.', '.oooooo.oooooo'];
+const GUARDIAN_LEGS_B = ['..oggo.oggo..', '..oggo..oggo.', '..oggo..oggo.', '..oyyo..oyyo.', '.oyyyo..oyyyo', '.oooooo..ooooo'];
+const GUARDIAN_FRAME = (legs: string[]): string[] => rows(14, [...GUARDIAN_TOP, ...GUARDIAN_BODY_ROWS, ...legs, ...legs.slice(0, 4)]);
+export const GUARDIAN_FALLBACK: FallbackSet = {
+  palette: { o: OUTLINE, g: 0x6a6e82ff, y: 0xf0c840ff, e: 0xc03030ff },
+  anims: {
+    walk: loop([GUARDIAN_FRAME(GUARDIAN_LEGS_A), GUARDIAN_FRAME(GUARDIAN_LEGS_B)], 4),
+    die: once([GUARDIAN_FRAME(GUARDIAN_LEGS_A), rows(14, ['oooooooooo'])], 8),
+  },
+};
+
+/** The thief: a hooded runner with a sack over his shoulder, 12 x 24 px like his body. */
+const THIEF_UP = [
+  '...oooo...',
+  '..okkkko..',
+  '.okkkkkko.',
+  '.okkeekko.',
+  '.okkkkkko.',
+  '..okkkko..',
+  '.ookkkkoo.',
+  'oppokkkkko',
+  'opppokkkko',
+  'opppokkkko',
+  'oppppkkkko',
+  'oppokkkkko',
+  '.ookkkkkko',
+  '..okkkkko.',
+  '..okkkkko.',
+  '..okkkkko.',
+  '..okkkkko.',
+  '..oookkoo.',
+];
+const THIEF_LEGS_A = ['..okko.okko.', '..okko.okko.', '.okko...okko', '.okko...okko', 'ookko...okko', 'ooo.....oooo'];
+const THIEF_LEGS_B = ['...okkkko...', '...okkkko...', '...okoookko.', '...okoookko.', '..ookoookoo.', '..ooo..ooo..'];
+const THIEF_FRAME = (legs: string[]): string[] => rows(12, [...THIEF_UP, ...legs]);
 export const THIEF_FALLBACK: FallbackSet = {
-  palette: { o: OUTLINE, k: 0x3a3a52ff, e: 0xf0e060ff },
-  anims: { perch: loop([THIEF_BODY], 1), run: loop([THIEF_BODY, recolour(THIEF_BODY, 'e', 'k')], 10), die: once([THIEF_BODY, rows(12, ['oooooooo'])], 8) },
+  palette: { o: OUTLINE, k: 0x3a3a52ff, e: 0xf0e060ff, p: 0x8a6a3aff },
+  anims: {
+    perch: loop([THIEF_FRAME(THIEF_LEGS_B)], 1),
+    run: loop([THIEF_FRAME(THIEF_LEGS_A), THIEF_FRAME(THIEF_LEGS_B)], 10),
+    die: once([THIEF_FRAME(THIEF_LEGS_B), rows(12, ['oooooooo'])], 8),
+  },
 };
 
 /** Sheet name to fallback, for the enemies, the boss and the items. */

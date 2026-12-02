@@ -12,12 +12,14 @@ import {
   FALLBACK_SETS,
   fallbackFrameIndex,
   PROJECTILE_FALLBACK,
+  PROP_FALLBACK,
   type FallbackSet,
 } from './fallback-sprites';
 import type { Renderer } from './gl';
 import { entityShift, type DrawState } from './snapshot';
 import { scaledView } from './view';
 import { px, toPx } from '../sim/fixed';
+import { TILE } from '../sim/physics';
 import type { Enemy } from '../sim/enemies';
 import type { Pickup } from '../sim/damage';
 import type { Projectile } from '../sim/projectiles';
@@ -319,4 +321,31 @@ function drawProjectile(v: Renderer, p: Projectile, tick: number, camX: number, 
   const stuckTicks = p.kind === 'golden' ? GOLDEN_STUCK_TICKS : SPEAR_STUCK_TICKS;
   const quiver = (p.kind === 'spear' || p.kind === 'golden') && p.state === 'stuck' ? spearQuiver(stuckTicks - p.timer) : 0;
   drawFallbackFrame(v, frame, set.palette, p.dir === -1, x + dx - camX, y + dy - camY + quiver);
+}
+
+/**
+ * The props that are sprites, not tiles: chests (shut, or open once taken) standing on the bottom of their
+ * tile, and the chandelier while it hangs (once it falls, the projectile of the same art takes over).
+ * `camX`, `camY` are layer pixels, as for the other draw functions.
+ */
+export function drawPropSprites(r: Renderer, world: World, camX: number, camY: number): void {
+  const v = scaledView(r);
+  const cx = camX / r.density;
+  const cy = camY / r.density;
+  const tile = toPx(TILE);
+  for (const p of world.props) {
+    if (p.kind === 'chest') {
+      const anim = PROP_FALLBACK.chest.anims[p.state === 'open' ? 'open' : 'closed'];
+      const frame = anim.frames[0];
+      const x = p.tx * tile + ((p.w * tile - frame[0].length) >> 1) - cx;
+      const y = (p.ty + p.h) * tile - frame.length - cy;
+      drawFallbackFrame(v, frame, PROP_FALLBACK.chest.palette, false, x, y);
+    } else if (p.kind === 'chandelier' && p.state !== 'gone') {
+      const set = PROJECTILE_FALLBACK.chandelier;
+      const frame = set.anims.fly.frames[0];
+      const x = p.tx * tile + ((p.w * tile - frame[0].length) >> 1) - cx;
+      const y = p.ty * tile + ((p.h * tile - frame.length) >> 1) - cy;
+      drawFallbackFrame(v, frame, set.palette, false, x, y);
+    }
+  }
 }
