@@ -183,6 +183,9 @@ function updateAir(w: World, h: Hero, input: number): void {
     if (dir !== 0) h.facing = dir;
     b.vx = dir * WALK;
   } else {
+    // The arc stays fixed, but the hero may turn to throw the other way.
+    const dir = inputDir(input);
+    if (dir !== 0) h.facing = dir;
     b.vx = h.jumpVx;
   }
   fallAndMove(w, b, false);
