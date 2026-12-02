@@ -62,6 +62,8 @@ export interface Lab {
   loadLevel(name: string): void;
   /** Puts the key and relics into the hero's hands (a test hook: the HUD and its drawing are what a test looks at). */
   give(items: { key?: boolean; relics?: number }): void;
+  /** Marks a hidden place (1 to 13) as found, a test hook: the sealed cover of its room comes off. */
+  find(place: number): void;
   /** Resets the world from a replay (JSON), without playing it. */
   loadReplay(json: string): void;
   /** Plays the loaded replay from its start, up to `ticks` ticks. Returns the hashes every 60 ticks. */
@@ -206,6 +208,9 @@ export function createLab(cfg: LabConfig): Lab {
     give(items) {
       if (items.key !== undefined) world.key = items.key;
       if (items.relics !== undefined) world.relics = items.relics;
+    },
+    find(place) {
+      world.found |= 1 << (place - 1);
     },
     loadLevel(name) {
       cfg.levelText(name);
