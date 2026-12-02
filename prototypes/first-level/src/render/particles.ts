@@ -341,6 +341,9 @@ const DEATH_DUST: Record<string, readonly number[]> = {
   bellbat: [0x6a5a7a, 0x4a3e58],
   censer: [0x6a5a40, 0x4a3e2e],
   fiend: [0x8a8a98, 0x5a5a68],
+  mimic: [0x8a5a2a, 0xf0c840],
+  guardian: [0x6a6a7a, 0x4a4a58],
+  thief: [0x3a3a52, 0x28283a],
 };
 const CHIP_SIZES: readonly (readonly [number, number])[] = [[2, 1], [1, 2], [2, 2], [1, 1], [2, 1]];
 /** Stone chips of the boss slam: all smaller than any armour piece. */

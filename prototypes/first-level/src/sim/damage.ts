@@ -1,8 +1,9 @@
-import { spawnPlaced } from './enemies';
+import { spawnPlaced, type Enemy } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
 import { killHero } from './hero';
 import { overlaps, TILE, type Rect } from './physics';
+import { parseThief } from './level';
 import { KEPT_PROPS, propTileCode, setPropTiles, type PropState } from './props';
 import type { WeaponKind } from './projectiles';
 import { ARMOUR_FULL_SCORE, ARMOUR_MAX, CHICKEN_SCORE, COIN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE, RELIC_SCORE } from './tuning';
@@ -17,6 +18,9 @@ export interface Pickup {
   x: number;
   y: number;
   taken: boolean;
+  /** Where the pickup was placed; it differs from `x`, `y` only for a thief's drop. */
+  homeX: number;
+  homeY: number;
   /** A hidden pickup cannot be taken (and is not drawn) until something reveals it. */
   hidden: boolean;
 }
@@ -63,25 +67,33 @@ const PICKUP_KINDS: Record<string, Pickup['kind']> = {
   Y: 'golden',
 };
 
+/** The level letters that make a pickup. */
+export const PICKUP_LETTERS = 'AkfsR$*KY';
+
 const PICKUP_SIZE_SUB = px(PICKUP_SIZE);
 
 /** Pickups stand on their tile, centred, with the box bottom on the tile bottom. */
 export function createPickups(w: World): Pickup[] {
   const pickups: Pickup[] = [];
+  const put = (kind: Pickup['kind'], tx: number, ty: number, hidden: boolean): void => {
+    const x = tx * TILE + ((TILE - PICKUP_SIZE_SUB) >> 1);
+    const y = (ty + 1) * TILE - PICKUP_SIZE_SUB;
+    pickups.push({ id: w.nextId++, kind, x, y, homeX: x, homeY: y, taken: false, hidden });
+  };
   let chickens = 0;
   for (const e of w.level.entities) {
     let kind = PICKUP_KINDS[e.kind];
     if (kind === undefined) continue;
     // The second `R` of the level is the second rubber chicken.
     if (kind === 'chicken' && chickens++ > 0) kind = 'chicken2';
-    pickups.push({
-      id: w.nextId++,
-      kind,
-      x: e.tx * TILE + ((TILE - PICKUP_SIZE_SUB) >> 1),
-      y: (e.ty + 1) * TILE - PICKUP_SIZE_SUB,
-      taken: false,
-      hidden: false,
-    });
+    put(kind, e.tx, e.ty, false);
+  }
+  // Every thief carries a drop: created hidden, revealed where he stands when he is hit.
+  const drop = parseThief(w.level);
+  for (const e of w.level.entities) {
+    if (e.kind !== 'j') continue;
+    if (drop === null) throw new Error('The level has a thief "j" but no "thief:" header');
+    put(drop, e.tx, e.ty, true);
   }
   return pickups;
 }
@@ -96,6 +108,15 @@ export function snapshotRespawn(w: World): RespawnState {
     placedKilled: w.placed.map((p) => p.killed),
     props: w.props.map((p) => ({ state: p.state, timer: p.timer, hp: p.hp })),
   };
+}
+
+/** A hit thief shows his drop where he stood: centred on him, its bottom on his feet. */
+export function revealThiefDrop(w: World, e: Enemy): void {
+  const p = w.pickups[w.placed[e.placed].drop];
+  const b = e.body;
+  p.x = b.x + (b.w >> 1) - (PICKUP_SIZE_SUB >> 1);
+  p.y = b.y + b.h - PICKUP_SIZE_SUB;
+  p.hidden = false;
 }
 
 /** Returns the level state to the last checkpoint. The hero itself is rebuilt by the caller. */

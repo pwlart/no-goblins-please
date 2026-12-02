@@ -1,12 +1,16 @@
+import { PICKUP_LETTERS, revealThiefDrop } from '../damage';
 import { emit } from '../events';
 import type { Level } from '../level';
 import { overlaps, type Body } from '../physics';
 import type { Projectile } from '../projectiles';
-import { BELLBAT_SCORE, CENSER_SCORE, FIEND_SCORE, HIT_FLASH_TICKS, HOLLOW_COOLDOWN, HOLLOW_SCORE } from '../tuning';
+import { BELLBAT_SCORE, CENSER_SCORE, FIEND_SCORE, GUARDIAN_SCORE, HIT_FLASH_TICKS, HOLLOW_COOLDOWN, HOLLOW_SCORE, MIMIC_SCORE, THIEF_SCORE } from '../tuning';
 import type { World } from '../world';
 import { createBellbat, touchBellbat, updateBellbat } from './bellbat';
 import { censerVulnerable, createCenser, embersTouchHero, updateCenser } from './censer';
 import { createFiend, touchFiend, updateFiend } from './fiend';
+import { createGuardian, touchGuardian, updateGuardian } from './guardian';
+import { createMimic, touchMimic, updateMimic } from './mimic';
+import { createThief, updateThief } from './thief';
 import {
   hollowHarmful,
   hollowHittable,
@@ -38,11 +42,15 @@ export interface Enemy {
 
 /** A level entity that is an enemy from the start (Bellbat `v`, Censer `c`, Fiend `F`). */
 export interface PlacedEnemy {
-  kind: 'bellbat' | 'censer' | 'fiend';
+  kind: 'bellbat' | 'censer' | 'fiend' | 'mimic' | 'guardian' | 'thief';
   tx: number;
   ty: number;
   /** Killed since the last respawn; a respawn recreates every placed enemy that is not (see `RespawnState`). */
   killed: boolean;
+  /** A thief that ran off screen: gone for good, also after a respawn (the one exception to the respawn rule). Hashed. */
+  fled: boolean;
+  /** Index into `World.pickups` of a thief's hidden drop, -1 for the other kinds. */
+  drop: number;
 }
 
 export interface Spawner {
@@ -54,10 +62,10 @@ export interface Spawner {
   alive: number;
 }
 
-export const ENEMY_KINDS = ['hollow', 'bellbat', 'censer', 'fiend'] as const;
-export const ENEMY_STATES = ['rise', 'walk', 'hang', 'swoop', 'closed', 'opening', 'open', 'closing', 'perch', 'hover', 'dodge', 'windup', 'dive', 'recover', 'pass', 'drop', 'dazed'] as const;
+export const ENEMY_KINDS = ['hollow', 'bellbat', 'censer', 'fiend', 'mimic', 'guardian', 'thief'] as const;
+export const ENEMY_STATES = ['rise', 'walk', 'hang', 'swoop', 'closed', 'opening', 'open', 'closing', 'perch', 'hover', 'dodge', 'windup', 'dive', 'recover', 'pass', 'drop', 'dazed', 'sleep', 'hop', 'run'] as const;
 
-const PLACED_KINDS: Record<string, PlacedEnemy['kind']> = { v: 'bellbat', c: 'censer', F: 'fiend' };
+const PLACED_KINDS: Record<string, PlacedEnemy['kind']> = { v: 'bellbat', c: 'censer', F: 'fiend', M: 'mimic', T: 'guardian', j: 'thief' };
 
 export function createSpawners(level: Level): Spawner[] {
   const spawners: Spawner[] = [];
@@ -71,9 +79,11 @@ export function createSpawners(level: Level): Spawner[] {
 
 export function createPlaced(level: Level): PlacedEnemy[] {
   const placed: PlacedEnemy[] = [];
+  // The thieves' drops are the pickups after the level's own, in entity order.
+  let drops = level.entities.filter((e) => PICKUP_LETTERS.includes(e.kind)).length;
   for (const e of level.entities) {
     const kind = PLACED_KINDS[e.kind];
-    if (kind !== undefined) placed.push({ kind, tx: e.tx, ty: e.ty, killed: false });
+    if (kind !== undefined) placed.push({ kind, tx: e.tx, ty: e.ty, killed: false, fled: false, drop: kind === 'thief' ? drops++ : -1 });
   }
   return placed;
 }
@@ -85,7 +95,7 @@ export function createPlaced(level: Level): PlacedEnemy[] {
 export function spawnPlaced(w: World): void {
   for (let i = 0; i < w.placed.length; i++) {
     const p = w.placed[i];
-    if (p.killed) continue;
+    if (p.killed || p.fled) continue;
     const id = w.nextId++;
     w.enemies.push(createPlacedEnemy(p, id, i));
   }
@@ -99,6 +109,12 @@ function createPlacedEnemy(p: PlacedEnemy, id: number, index: number): Enemy {
       return createCenser(id, p.tx, p.ty, index);
     case 'fiend':
       return createFiend(id, p.tx, p.ty, index);
+    case 'mimic':
+      return createMimic(id, p.tx, p.ty, index);
+    case 'guardian':
+      return createGuardian(id, p.tx, p.ty, index);
+    case 'thief':
+      return createThief(id, p.tx, p.ty, index);
   }
 }
 
@@ -134,6 +150,12 @@ function updateEnemy(w: World, e: Enemy): boolean {
       return updateCenser(w, e);
     case 'fiend':
       return updateFiend(w, e);
+    case 'mimic':
+      return updateMimic(w, e);
+    case 'guardian':
+      return updateGuardian(w, e);
+    case 'thief':
+      return updateThief(w, e);
     default:
       return true;
   }
@@ -149,6 +171,7 @@ function removeFromSpawner(w: World, e: Enemy): void {
 /** Can take damage now. */
 export function enemyHittable(e: Enemy): boolean {
   if (e.hp <= 0) return false;
+  if (e.kind === 'mimic') return e.state !== 'sleep';
   return e.kind === 'censer' ? censerVulnerable(e) : e.kind === 'hollow' ? hollowHittable(e) : true;
 }
 
@@ -165,7 +188,7 @@ export function enemyEmerging(e: Enemy): boolean {
   return e.hp > 0 && e.kind === 'hollow' && !hollowHittable(e);
 }
 
-const SCORES: Record<string, number> = { hollow: HOLLOW_SCORE, bellbat: BELLBAT_SCORE, censer: CENSER_SCORE, fiend: FIEND_SCORE };
+const SCORES: Record<string, number> = { hollow: HOLLOW_SCORE, bellbat: BELLBAT_SCORE, censer: CENSER_SCORE, fiend: FIEND_SCORE, mimic: MIMIC_SCORE, guardian: GUARDIAN_SCORE, thief: THIEF_SCORE };
 
 /**
  * A hero projectile hits an enemy: one damage, `enemyHit` (data: hp left), and at 0 hp `enemyDie` and
@@ -186,6 +209,7 @@ export function enemyHitBy(w: World, e: Enemy, _p: Projectile | null): void {
   w.score += SCORES[e.kind] ?? 0;
   emit(w, 'enemyDie', cx, cy);
   if (e.placed >= 0) w.placed[e.placed].killed = true;
+  if (e.kind === 'thief') revealThiefDrop(w, e);
   removeFromSpawner(w, e);
 }
 
@@ -202,6 +226,8 @@ export function enemiesTouchHero(w: World): void {
     if (e.kind === 'hollow' && hollowHarmful(e)) touchHollow(w, e);
     else if (e.kind === 'bellbat') touchBellbat(w, e);
     else if (e.kind === 'fiend') touchFiend(w, e);
+    else if (e.kind === 'mimic') touchMimic(w, e);
+    else if (e.kind === 'guardian') touchGuardian(w, e);
   }
   embersTouchHero(w);
 }

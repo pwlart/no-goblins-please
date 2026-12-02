@@ -16,6 +16,7 @@ import type { WeaponKind } from './projectiles';
  *
  * Entity characters are stored as entities and their tile is empty:
  *   P player start, S checkpoint, E level end, h Hollow spawner, v Bellbat, c Censer, F Spire Fiend,
+ *   M mimic, T treasure guardian, j thief,
  *   A armour pickup, k knives, f fire flask, s sickle, R rubber chicken,
  *   (the second R is the second rubber chicken), $ relic, * coin, K key, Y golden spear,
  *   W boss start (bottom centre of the tile), L arena lock line, G arena gate.
@@ -45,6 +46,7 @@ import type { WeaponKind } from './projectiles';
  *   chests: x,y=points:N; x,y=armour; x,y=relic; x,y=weapon:<kind>; ...
  *   secrets: n=x,y,w,h; ...       the trigger area of hidden place n (1 to 13), in tiles
  *   dark: x,y,w,h; ...            dark rooms, read only by the renderer
+ *   thief: armour | weapon:<kind> what the thief drops (required when the level has a `j`)
  * Later milestones add more letters; any other character is an entity too.
  */
 
@@ -306,6 +308,16 @@ export function parseChests(level: Level): Map<string, ChestContent> {
     chests.set(key, content);
   }
   return chests;
+}
+
+/** The `thief` header: what the thief drops, `armour` or `weapon:<kind>`; null without the key. */
+export function parseThief(level: Level): 'armour' | WeaponKind | null {
+  const v = level.meta.thief;
+  if (v === undefined) return null;
+  const what = v.trim();
+  if (what === 'armour') return 'armour';
+  if (what.startsWith('weapon:') && CHEST_WEAPONS.includes(what.slice(7))) return what.slice(7) as WeaponKind;
+  throw bad('thief', what, 'expected armour or weapon:<kind>');
 }
 
 /** The `secrets` header: the trigger area (tiles) of each hidden place 1 to 13. */

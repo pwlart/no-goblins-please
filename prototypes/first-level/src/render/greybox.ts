@@ -162,6 +162,9 @@ function drawRect(r: Renderer, rect: Rect, camX: number, camY: number, rgba: num
 
 function enemyColour(kind: string, state: string): number {
   if (kind === 'bellbat') return BELLBAT;
+  if (kind === 'mimic') return CENSER_CLOSED;
+  if (kind === 'guardian') return FIEND;
+  if (kind === 'thief') return BELLBAT;
   if (kind === 'fiend') return state === 'windup' ? FIEND_WINDUP : FIEND;
   if (kind === 'censer') return state === 'closed' ? CENSER_CLOSED : CENSER_OPEN;
   return HOLLOW;

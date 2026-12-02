@@ -563,12 +563,39 @@ export const PROJECTILE_FALLBACK: Record<string, FallbackSet> = {
   },
 };
 
+// Placeholder art of the treasure enemies (code-drawn in this stage; no sheets yet).
+const MIMIC_CLOSED = rows(16, ['oooooooooooooo', 'obbbbbbbbbbbbo', 'obbbbbbbbbbbbo', 'oyyyyyyyyyyyyo', 'obbbbyyyybbbbo', 'obbbbbbbbbbbbo', 'oooooooooooooo']);
+const MIMIC_OPEN = rows(16, ['oo..........oo', 'obo.t.t.t.t.obo', 'obbooooooooobbo', 'obbbrrrrrrrbbbo', 'obbbbbbbbbbbbbo', 'oyyyyyyyyyyyyyo', 'oooooooooooooo']);
+export const MIMIC_FALLBACK: FallbackSet = {
+  palette: { o: OUTLINE, b: 0x8a5a2aff, y: 0xf0c840ff, r: 0xc03030ff, t: 0xf0f0e0ff },
+  anims: {
+    sleep: loop([MIMIC_CLOSED], 1),
+    hop: loop([MIMIC_OPEN, MIMIC_CLOSED], 6),
+    die: once([MIMIC_OPEN, MIMIC_CLOSED, rows(16, ['oooooooooooooo'])], 8),
+  },
+};
+
+const GUARDIAN_BODY = rows(14, ['..oooooo..', '.oyyyyyyo.', '.oyeooeyo.', '.oyyyyyyo.', 'ooggggggoo', 'oggggggggo', 'oggyyyyggo', 'oggggggggo', 'oggggggggo', '.oggggggo.', '.oggooggo.', '.oo....oo.']);
+export const GUARDIAN_FALLBACK: FallbackSet = {
+  palette: { o: OUTLINE, g: 0x6a6a7aff, y: 0xf0c840ff, e: 0xc03030ff },
+  anims: { walk: loop([GUARDIAN_BODY, recolour(GUARDIAN_BODY, 'e', 'y')], 4), die: once([GUARDIAN_BODY, rows(14, ['oooooooooo'])], 8) },
+};
+
+const THIEF_BODY = rows(12, ['..oooo..', '.okkkko.', '.okeekko', '..oooo..', '.ookkoo.', 'okkkkkko', 'okkkkkko', '.okkkko.', '.okoookk', '.oo..oo.']);
+export const THIEF_FALLBACK: FallbackSet = {
+  palette: { o: OUTLINE, k: 0x3a3a52ff, e: 0xf0e060ff },
+  anims: { perch: loop([THIEF_BODY], 1), run: loop([THIEF_BODY, recolour(THIEF_BODY, 'e', 'k')], 10), die: once([THIEF_BODY, rows(12, ['oooooooo'])], 8) },
+};
+
 /** Sheet name to fallback, for the enemies, the boss and the items. */
 export const FALLBACK_SETS: Record<string, FallbackSet> = {
   hollow: HOLLOW_FALLBACK,
   bellbat: BELLBAT_FALLBACK,
   censer: CENSER_FALLBACK,
   fiend: FIEND_FALLBACK,
+  mimic: MIMIC_FALLBACK,
+  guardian: GUARDIAN_FALLBACK,
+  thief: THIEF_FALLBACK,
   warden: WARDEN_FALLBACK,
   items: ITEMS_FALLBACK,
 };

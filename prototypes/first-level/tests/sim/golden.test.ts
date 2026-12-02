@@ -162,9 +162,13 @@ describe('the rope and the chandelier', () => {
 
   it('the falling chandelier takes four hits from the guardian', () => {
     expect(CHANDELIER_DAMAGE).toBe(4);
-    const w = level();
-    const e = addEnemy(w, 10, 6);
-    e.state = 'idle' as Enemy['state'];
+    const w = arena(
+      [[10, 1, 'r'], [10, 2, 'r'], [10, 3, '@'], [11, 3, '@'], [10, 4, '@'], [11, 4, '@'], [10, 5, 'T']],
+      ['links: 10,2>10,3'],
+    );
+    const e = w.enemies[0];
+    expect(e.kind).toBe('guardian');
+    expect(e.hp).toBe(6);
     inject(w, 'sickle', 10, 1);
     run(w, 80);
     expect(6 - e.hp).toBe(4);

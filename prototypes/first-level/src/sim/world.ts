@@ -262,6 +262,19 @@ export function hashWorld(w: World): number {
     // The hidden flag and the checkpoint copy only count when set, so a level without hidden pickups hashes as before.
     if (w.pickups[i].hidden) hs.add(7);
     if (w.respawn.pickups[i].hidden) hs.add(8);
+    // Positions only count once a pickup has moved from where it was placed (a thief's drop).
+    const p = w.pickups[i];
+    if (p.x !== p.homeX || p.y !== p.homeY) {
+      hs.add(9);
+      hs.add(p.x);
+      hs.add(p.y);
+    }
+    const r = w.respawn.pickups[i];
+    if (r.x !== p.homeX || r.y !== p.homeY) {
+      hs.add(10);
+      hs.add(r.x);
+      hs.add(r.y);
+    }
   }
   // Likewise the treasure state counts only once there is any.
   if (w.chicken2 || w.relics !== 0 || w.key || w.found !== 0) {
@@ -290,6 +303,7 @@ export function hashWorld(w: World): number {
   }
   for (let i = 0; i < w.placed.length; i++) {
     hs.add(w.placed[i].killed ? 1 : 0);
+    if (w.placed[i].fled) hs.add(11);
     hs.add(w.respawn.placedKilled[i] ? 1 : 0);
   }
   for (let i = 0; i < w.spawners.length; i++) {
