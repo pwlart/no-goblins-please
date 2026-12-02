@@ -145,7 +145,10 @@ export const FIEND_DODGE_COOLDOWN = 40;
 /** Dive every FIEND_DIVE_MIN + nextInt(FIEND_DIVE_SPREAD) ticks spent hovering. */
 export const FIEND_DIVE_MIN = 100;
 export const FIEND_DIVE_SPREAD = 60;
-export const FIEND_WINDUP = 24;
+/** Ticks the Fiend holds still, eyes glowing, before a dive. */
+export const FIEND_WINDUP = 36;
+/** Ticks the Fiend is dazed (still, hittable, cannot dodge) at the end of a dive. */
+export const FIEND_DAZED = 60;
 /** Dive speed: the larger axis component of the velocity, Chebyshev-normalised. */
 export const FIEND_DIVE_SPEED = 1280;
 export const FIEND_DIVE_TICKS = 40;
