@@ -9,9 +9,9 @@ export interface Camera {
 /** World pixels the camera looks ahead in the facing direction. */
 const LOOKAHEAD = 48;
 /** The camera follows vertically only beyond this distance from the view centre. */
-const VERTICAL_SLACK = 40;
+export const VERTICAL_SLACK = 40;
 /** Share of the remaining distance covered per tick. */
-const EASE = 1 / 8;
+export const EASE = 1 / 8;
 
 /**
  * Level rows kept out of the vertical framing: since 1.1 level 1 has four rows above and three below
@@ -20,7 +20,7 @@ const EASE = 1 / 8;
  */
 const CAMERA_TOP_ROW = 4;
 const CAMERA_BOTTOM_ROWS = 3;
-/** A hero closer than this to the top or bottom of the 1.0 band opens it (the main route's highest jump stays 40 px from the top). */
+/** The band opens over this many px in front of its top and bottom edge (a hero farther inside stays in the 1.0 band; the main route's highest jump stays 40 px from the top). */
 const EDGE_MARGIN = 32;
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -49,9 +49,12 @@ function verticalRange(levelH: number, viewH: number, heroY: number): [number, n
   const lo = CAMERA_TOP_ROW * 16;
   const hi = (levelH - CAMERA_BOTTOM_ROWS) * 16 - viewH;
   const half = viewH / 2;
-  // Only a hero within EDGE_MARGIN of the band's top or bottom edge opens it; one that 1.0 could still show whole stays in the 1.0 band.
-  const top = heroY < lo + EDGE_MARGIN ? Math.min(lo, heroY - (half - VERTICAL_SLACK)) : lo;
-  const bottom = heroY > hi + viewH - EDGE_MARGIN ? Math.max(hi, heroY - (half + VERTICAL_SLACK)) : hi;
+  // The band opens gradually: not at all for a hero EDGE_MARGIN or more inside its top (bottom) edge, fully for a hero on the edge,
+  // linearly between, so the limit moves with the hero and the camera never snaps.
+  const openTop = clamp((lo + EDGE_MARGIN - heroY) / EDGE_MARGIN, 0, 1);
+  const openBottom = clamp((heroY - (hi + viewH - EDGE_MARGIN)) / EDGE_MARGIN, 0, 1);
+  const top = lo + (Math.min(lo, heroY - (half - VERTICAL_SLACK)) - lo) * openTop;
+  const bottom = hi + (Math.max(hi, heroY - (half + VERTICAL_SLACK)) - hi) * openBottom;
   return [Math.max(0, top), Math.min(fullHi, bottom)];
 }
 
