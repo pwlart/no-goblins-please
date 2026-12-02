@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cameraFor, initialCamera } from '../../src/app/camera';
 import { px } from '../../src/sim/fixed';
+import { createHero } from '../../src/sim/hero';
 import { parseLevel } from '../../src/sim/level';
 import { createWorld, type World } from '../../src/sim/world';
 
@@ -107,5 +108,33 @@ describe('cameraFor', () => {
     expect(bx + bw).toBeLessThanOrEqual(c.x + VW);
     if (right - left <= VW) expect(Math.abs(c.x - ((left + right) / 2 - VW / 2))).toBeLessThan(1);
     expect(inLevel(w, c)).toBe(true);
+  });
+});
+
+describe('the taller level 1 frames the main route as in 1.0', () => {
+  const text = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const NEW = createWorld(parseLevel(text('../../levels/level1.txt')), 1, { jumpMode: 'fixed' });
+  const OLD = createWorld(parseLevel(text('../fixtures/level1-1.0.txt')), 1, { jumpMode: 'fixed' });
+
+  /** Camera y minus the hero's feet, after the camera has settled on a hero standing at (tx, ty). */
+  function settled(w: World, tx: number, ty: number): number {
+    w.hero = createHero(w.map, tx, ty);
+    let c = initialCamera(w, VW, VH);
+    for (let i = 0; i < 200; i++) c = cameraFor(w, c, VW, VH);
+    return c.y - (w.hero.body.y + w.hero.body.h) / 256;
+  }
+
+  it('at the start', () => {
+    const o = OLD.level.entities.find((e) => e.kind === 'P')!;
+    const n = NEW.level.entities.find((e) => e.kind === 'P')!;
+    expect(n.ty).toBe(o.ty + 4);
+    expect(settled(NEW, n.tx, n.ty)).toBeCloseTo(settled(OLD, o.tx, o.ty), 6);
+  });
+
+  it('on the first bridge tile', () => {
+    const o = OLD.level.entities.find((e) => e.kind === 's' && e.tx >= 316)!;
+    const n = NEW.level.entities.find((e) => e.kind === 's' && e.tx >= 316)!;
+    expect(n.ty).toBe(o.ty + 4);
+    expect(settled(NEW, n.tx, n.ty)).toBeCloseTo(settled(OLD, o.tx, o.ty), 6);
   });
 });

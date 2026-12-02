@@ -13,6 +13,14 @@ const VERTICAL_SLACK = 40;
 /** Share of the remaining distance covered per tick. */
 const EASE = 1 / 8;
 
+/**
+ * Level rows kept out of the vertical framing: since 1.1 level 1 has four rows above and three below
+ * the area the camera showed in 1.0, so the main route is framed exactly as before. The extra rows
+ * come into view only when the hero goes up or down into them far enough to need them.
+ */
+const CAMERA_TOP_ROW = 4;
+const CAMERA_BOTTOM_ROWS = 3;
+
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
@@ -20,6 +28,32 @@ function clamp(v: number, lo: number, hi: number): number {
 /** Clamps one axis to the level, or centres it when the level is smaller than the view. */
 function clampAxis(v: number, levelPx: number, viewPx: number): number {
   return levelPx <= viewPx ? (levelPx - viewPx) / 2 : clamp(v, 0, levelPx - viewPx);
+}
+
+/** True when the level is tall enough to keep its extra top and bottom rows out of the vertical framing. */
+function banded(levelH: number, viewH: number): boolean {
+  return (levelH - CAMERA_BOTTOM_ROWS) * 16 - viewH >= CAMERA_TOP_ROW * 16;
+}
+
+/** Vertical camera range [lo, hi]: the whole level, narrowed to the 1.0 band when that band still fills the view. */
+function verticalRange(levelH: number, viewH: number): [number, number] {
+  return banded(levelH, viewH)
+    ? [CAMERA_TOP_ROW * 16, (levelH - CAMERA_BOTTOM_ROWS) * 16 - viewH]
+    : [0, Math.max(0, levelH * 16 - viewH)];
+}
+
+/**
+ * The map height the background is framed against: the level without the bottom rows the camera
+ * never shows, so the backdrop sits where it did in 1.0.
+ */
+export function framedMapH(levelH: number, viewH: number): number {
+  return banded(levelH, viewH) ? levelH - CAMERA_BOTTOM_ROWS : levelH;
+}
+
+function clampY(v: number, levelH: number, viewH: number): number {
+  if (levelH * 16 <= viewH) return clampAxis(v, levelH * 16, viewH);
+  const [lo, hi] = verticalRange(levelH, viewH);
+  return clamp(v, lo, hi);
 }
 
 function heroCentre(w: World): Camera {
@@ -47,7 +81,7 @@ export function initialCamera(w: World, viewW: number, viewH: number): Camera {
   const c = heroCentre(w);
   return {
     x: clampAxis(c.x - viewW / 2, w.level.w * 16, viewW),
-    y: clampAxis(c.y - viewH / 2, w.level.h * 16, viewH),
+    y: clampY(c.y - viewH / 2, w.level.h, viewH),
   };
 }
 
@@ -71,6 +105,6 @@ export function cameraFor(w: World, prev: Camera, viewW: number, viewH: number):
 
   return {
     x: clampAxis(x, w.level.w * 16, viewW),
-    y: clampAxis(y, w.level.h * 16, viewH),
+    y: clampY(y, w.level.h, viewH),
   };
 }

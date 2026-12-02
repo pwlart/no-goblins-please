@@ -1,4 +1,5 @@
 import type { Assets } from './assets';
+import { framedMapH } from '../app/camera';
 import type { Renderer } from './gl';
 import { drawMarchers } from './eggs';
 import { zoneAt, type Level } from '../sim/level';
@@ -97,7 +98,8 @@ export function zoneBlend(level: Level, camWorldX: number, viewW: number): numbe
  * Screen y (world pixels) of the bottom edge of a layer. At the lowest camera the bottom edge sits
  * on the floor line (the map bottom minus one tile); above that it moves with `VERTICAL_FACTOR`.
  */
-export function layerBottom(camWorldY: number, mapH: number, viewH: number): number {
+export function layerBottom(camWorldY: number, levelH: number, viewH: number): number {
+  const mapH = framedMapH(levelH, viewH);
   const floorLine = (mapH - 1) * TILE_PX;
   const camMax = mapH * TILE_PX - viewH;
   return floorLine - camMax - VERTICAL_FACTOR * (camWorldY - camMax);
