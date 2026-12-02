@@ -21,7 +21,7 @@ import {
 import { captureDrawState, entityShift, lerpDrawState, SNAP_DISTANCE, type DrawState } from '../../src/render/snapshot';
 import { AUTO_MAX_INTERVAL_MS, AUTO_PAUSE_MS, AUTO_SETTLE_MS, AUTO_WINDOW_MS, AutoQuality, type Quality, percentile, qualityParam } from '../../src/render/quality';
 import { SUB } from '../../src/sim/fixed';
-import { parseLevel } from '../../src/sim/level';
+import { parseLevel, T, type Level } from '../../src/sim/level';
 import type { Projectile } from '../../src/sim/projectiles';
 import { CENSER_CLOSING, CENSER_OPENING, FLASK_BURN } from '../../src/sim/tuning';
 import { createWorld, type World } from '../../src/sim/world';
@@ -612,5 +612,82 @@ describe('dark rooms', () => {
     expect(lights.length).toBeGreaterThan(0);
     w.projectiles = [projectile('flask', 'burn', 170, 40, 8, 8)];
     expect(collectLights(w, DARK, decor, [], 0).some(inside)).toBe(true);
+  });
+});
+
+describe('dark room markers', () => {
+  // A dark room of 6 x 4 tiles at (10, 2) with a wall switch at (10, 3) and a chain at (12, 2) to (12, 5).
+  const room = (secret: boolean): Level =>
+    parseLevel(
+      [
+        'name: markers',
+        'zones: cloister:0',
+        'dark: 10,2,6,4',
+        ...(secret ? ['secrets: 1=10,2,6,4'] : []),
+        '---',
+        ...Array.from({ length: 9 }, (_, y) => {
+          const row = secret || y === 0 || y === 8 ? '#'.repeat(30) : '#' + '.'.repeat(28) + '#';
+          if (y === 1) return row.slice(0, 2) + 'P' + row.slice(3);
+          if (y === 3) return '#'.repeat(10) + 'x' + '.....' + row.slice(16);
+          return row;
+        }),
+      ].join('\n'),
+    );
+  function recorder(): { r: Renderer; rects: number[][] } {
+    const rects: number[][] = [];
+    const r = {
+      density: 1,
+      grid: { w: 480, h: 180 },
+      view: { w: 480, h: 180 },
+      rect: (x: number, y: number, w: number, h: number, c: number) => rects.push([x, y, w, h, c]),
+    } as unknown as Renderer;
+    return { r, rects };
+  }
+  const lit = (rects: number[][], x: number, y: number): boolean => rects.some(([rx, ry, rw, rh, c]) => c !== 0x000000ff && x >= rx && x < rx + rw && y >= ry && y < ry + rh);
+  const world = (secret = false): World => {
+    const w = createWorld(room(secret), 1, { jumpMode: 'fixed' });
+    w.map.tiles[3 * w.map.w + 12] = T.Chain;
+    w.map.tiles[4 * w.map.w + 12] = T.Chain;
+    return w;
+  };
+
+  it('lets a switch and a chain glow faintly while the room is black', () => {
+    const w = world();
+    const rec = recorder();
+    drawDarkness(rec.r, w, 0, 0);
+    expect(rec.rects[0]).toEqual([160, 32, 96, 64, 0x000000ff]);
+    expect(lit(rec.rects, 10 * 16 + 8, 3 * 16 + 8)).toBe(true);
+    expect(lit(rec.rects, 12 * 16 + 8, 3 * 16 + 8)).toBe(true);
+    expect(lit(rec.rects, 12 * 16 + 8, 4 * 16 + 8)).toBe(true);
+    // Faint: no channel reaches half brightness. Nothing else in the room glows.
+    for (const [, , , , c] of rec.rects.slice(1)) for (const sh of [24, 16, 8]) expect((c >>> sh) & 0xff).toBeLessThan(0x80);
+    expect(lit(rec.rects, 14 * 16 + 8, 3 * 16 + 8)).toBe(false);
+  });
+
+  it('draws no marker while a flask lights the room', () => {
+    const w = world();
+    w.projectiles = [projectile('flask', 'burn', 170, 40, 8, 8)];
+    const rec = recorder();
+    drawDarkness(rec.r, w, 0, 0);
+    expect(rec.rects).toEqual([]);
+  });
+
+  it('leaves tiles outside dark rooms alone', () => {
+    const w = world();
+    w.map.tiles[3 * w.map.w + 20] = T.Chain;
+    const rec = recorder();
+    drawDarkness(rec.r, w, 0, 0);
+    expect(lit(rec.rects, 20 * 16 + 8, 3 * 16 + 8)).toBe(false);
+  });
+
+  it('does not give away a hidden room before it is found', () => {
+    const w = world(true);
+    const rec = recorder();
+    drawDarkness(rec.r, w, 0, 0);
+    expect(rec.rects).toHaveLength(1);
+    w.found |= 1;
+    const found = recorder();
+    drawDarkness(found.r, w, 0, 0);
+    expect(lit(found.rects, 12 * 16 + 8, 3 * 16 + 8)).toBe(true);
   });
 });
