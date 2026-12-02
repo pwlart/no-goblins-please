@@ -76,7 +76,7 @@ Add these to the address, for example `index.html?level=test-room&grid=640`. Swi
 | `?greybox` | Draws plain coloured boxes instead of the art, tiles and decoration. | lab or debug |
 | `?lab` | Lab mode: no real-time loop and no audio; the tests drive the simulation through `window.lab`. | lab or debug |
 | `?nopost` | In lab mode, skips the post-processing chain. | lab or debug |
-| `?god` | Testing helper: the hero cannot be hurt (no damage, no lives or score lost); a fall into a pit puts him back on the last safe ground. A red `GOD` marks the corner. For playtesting only. | lab or debug |
+| `?god` | Testing helper: the hero cannot be hurt (no damage, no lives or score lost); a fall into a pit puts him back on the last safe ground. A red `GOD` marks the corner, with the hero's tile (`X col Y row`, the design's map coordinates on level 1) beside it for bug reports. For playtesting only. | lab or debug |
 | `?debug` | Exposes the screen and menu state on `window.__ui` and the audio state on `window.__audio` (the e2e reads them). | lab or debug |
 | `?screen=options`, `controls` or `ending` | Starts on that screen (implies `?debug`). | lab or debug |
 | `?age=N` | With `?screen=`, starts N ticks into that screen. | lab or debug |
@@ -123,7 +123,7 @@ Everything the run knew about and left open.
 - **Art.** 17 of the 40 allowed image generations were used (`art-src/generations.md`). Whatever the images do not cover is drawn in code: tiles, decoration, sky, weather and the fallback sprites. The item icons (knives, chicken) and the sickle animation are crude. Every image is a placeholder, and the team has not chosen final art. Per the cut list there are no videos, only stills.
 - **Easter eggs.** They are deliberately subtle and easy to miss; the marching creatures show only in the storm zones, for about 10 s of each 40 s lap.
 - **Level and bot details.** The bot farms enemy spawners. A few Hollows rise behind take-off edges. The Bell Warden's weak spot in the art sits a few pixels off the simulation's hit band; hits are judged by height, and the band contains the art's core.
-- **Gameplay against the design.** The HUD shows the score but no run time, and the ending shows no result of the run. Hollows rise at one speed everywhere and do not climb over the bridge railing. Nobody has played the level yet: the bot needs about 2:53, so the 3 to 5 minutes for a player are an estimate.
+- **Gameplay against the design.** The HUD shows the score but no run time, and the ending shows no result of the run. Hollows rise at one speed everywhere and do not climb over the bridge railing. Nobody has played the level yet: the bot needs about 2:51, so the 3 to 5 minutes for a player are an estimate.
 - **Tests.** Browser tests check rules on read-back pixels (positions, colours, edges), not stored reference images.
 - **Look (from the visual review).** A fresh reviewer compared the stills with the two favourite concepts (moonlit monastery, storm bridge). The polish round added a moon with a halo, a lightning bolt and wet highlights on the bridge, crimson ivy and banners, backed title menus and a cooler hero under torches; the polish was checked by its implementer and the controller, not by a second fresh reviewer. The camera now frames the boss arena from the intro on. Still open:
   - The storm bridge has no sea, waterfalls or lit distant castles, so it stays short of the storm-bridge concept. The lightning bolt is drawn in the sky layer, so towers and chains partly hide it.

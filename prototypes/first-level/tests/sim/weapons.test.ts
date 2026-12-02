@@ -467,10 +467,10 @@ describe('sickle', () => {
     w.projectiles.push({
       id: w.nextId++,
       kind: 'spear',
-      body: { x: 30 * TILE, y: 6 * TILE, w: px(16), h: px(3), vx: 0, vy: 0, onGround: false, onLadder: false },
+      body: { x: w.hero.body.x, y: w.hero.body.y - px(4), w: px(16), h: px(3), vx: 0, vy: 0, onGround: false, onLadder: false },
       dir: 1,
-      state: 'stuck',
-      timer: 100000,
+      state: 'fly',
+      timer: 0,
       owner: 'hero',
       volley: w.nextId,
       hits: [],
@@ -518,8 +518,8 @@ describe('sickle', () => {
   it('vanishes after SICKLE_LIFE ticks', () => {
     const w = worldWith('sickle');
     run(w, A.Throw);
-    w.hero.body.x = 30 * TILE;
-    // Out of the way of walls, the floor and the hero, so only the time limit ends the flight.
+    w.hero.body.x = 20 * TILE;
+    // Out of the way of walls, the floor and the hero (and within the throw range of him), so only the time limit ends the flight.
     w.projectiles[0].body.x = 10 * TILE;
     w.projectiles[0].body.y = 0;
     run(w, 0, SICKLE_LIFE - 2);

@@ -500,7 +500,9 @@ describe('the Bell Warden', () => {
       const weak = weakSpot(b);
       const spear = heroShot(w, 'spear', weak.x, weak.y + px(6), 16, 3);
       expect(types(tick(w)).filter((t) => t.startsWith('boss'))).toEqual([]);
-      expect(w.projectiles).toEqual([spear]);
+      // (The spear rests far from the hero, so the throw range may remove it; either way the boss ignored it.)
+      expect(w.projectiles.length === 0 || w.projectiles[0] === spear).toBe(true);
+      expect(bossOf(w).hp).toBe(BOSS_HP);
       w.projectiles = [];
       enterArena(w);
       heroShot(w, 'spear', weak.x, weak.y + px(6), 16, 3);

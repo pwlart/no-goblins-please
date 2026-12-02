@@ -70,6 +70,8 @@ describe('the golden spear', () => {
 
   it('flies and sticks like the spear', () => {
     const w = arena();
+    // Within the throw range of the wall (a spear that flies farther than that is removed).
+    w.hero.body.x = 10 * TILE;
     w.weapon = 'golden';
     run(w, 1, A.Throw);
     const p = w.projectiles[0];
@@ -84,6 +86,8 @@ describe('the golden spear', () => {
   it('stays stuck 240 ticks', () => {
     expect(GOLDEN_STUCK_TICKS).toBe(2 * SPEAR_STUCK_TICKS);
     const w = arena();
+    // Within the throw range of the wall (a spear that flies farther than that is removed).
+    w.hero.body.x = 10 * TILE;
     w.weapon = 'golden';
     run(w, 1, A.Throw);
     run(w, 80);
