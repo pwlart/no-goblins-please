@@ -1,6 +1,6 @@
 # No Goblins Please - first-level prototype
 
-A browser prototype of the first level of a small gothic action platformer in the spirit of the old arcade classics: a hero in a linen shirt, armour that is one pickup away, and a spear that sticks in walls. The level has six parts (graveyard gate, cloister ruins with a hidden niche, shrine checkpoint, cliff path, storm bridge, boss arena) and a boss, the Bell Warden. It is made with TypeScript, Vite and WebGL2, with its own synthesizer for sound and music and no runtime dependencies. The design is in [docs/design.md](docs/design.md), the build plan in [docs/plan.md](docs/plan.md).
+A browser prototype of the first level of a small gothic action platformer in the spirit of the old arcade classics: a hero in a linen shirt, armour that is one pickup away, and a spear that sticks in walls. The level has six parts (graveyard gate, cloister ruins with a hidden niche and more hidden places, shrine checkpoint, cliff path, storm bridge, boss arena) and a boss, the Bell Warden. It is made with TypeScript, Vite and WebGL2, with its own synthesizer for sound and music and no runtime dependencies. The design is in [docs/design.md](docs/design.md), the build plan in [docs/plan.md](docs/plan.md).
 
 The title screen shows the version from [package.json](package.json). Sprites sit on a 320×180 pixel grid (or 640×360), with light, shadows, fog, rain and post-processing drawn on top. [Release history](CHANGELOG.md)
 
@@ -46,6 +46,27 @@ The hero carries two slots: the active weapon and a spare, which starts empty. Y
 
 - **Bellbat:** drops with a squeak when it wakes (about a third of a second), down to the hero's chest height, then swoops on, and each swing dips through that height again about once a second. Bellbats summoned in the boss fight are unchanged.
 - **Spire Fiend:** the wind-up before a dive is 0.6 s, and after each dive it is dazed for 1 s on the spot, so it cannot move or dodge.
+
+### Hidden places
+
+Thirteen optional places hide in the level. The main route never needs one and never forces the hero into one; the bot beats the level without them. Some show a hint, some need a weapon used as a tool, and a few need a key. The level does not mark them on any map.
+
+What they hold: five relics (1000 points each), coins (50 points), two armour pickups and chests whose content is set per chest (points, armour, a relic or a weapon). There is also a golden spear (a fifth weapon that pierces up to three enemies and stays stuck twice as long), a key, a second rubber chicken (counted on its own, with a squeak an octave higher) and a few shortcuts. Chests open on touch. Some guardians wait inside: a mimic that looks like a chest, a heavy treasure guardian that never leaves its room, and a thief who runs once through the cloister and drops a weapon or armour when hit. A bell counts its tolls, and at the 13th toll six Bellbats burst out.
+
+What the weapons do as tools: fire lights dark rooms, burns barricades and sets off dynamite barrels; the sickle cuts ropes; knives hit wall switches and the bell from afar; a thrown weapon also opens a niche. A place that needs a tool has another way in, or the tool lies nearby.
+
+Traps and their tells:
+
+- **Breaking floor:** gives way when the hero crouches on it for half a second. A fine crack marks it. Walking or jumping over it is safe.
+- **Crumbling ledge:** falls half a second after the hero stands on it and comes back at a respawn.
+- **Spikes:** shoot out of the floor on a beat, out for about 0.7 s of every 2 s. Wait for them to sink.
+- **Arrow trap:** a loose floor slab fires an arrow from a wall shooter at head height. Crouch under it. After the first shot a fine gap marks the slab. It re-arms after 2 s.
+- **Falling rock:** wobbles for a third of a second when the hero passes beneath, then falls and shatters.
+- **Dynamite barrel:** explodes when fire touches it; the blast breaks cracked walls and hurts enemies and the hero.
+- **Cracked wall:** solid until three hits of any weapon or one explosion. **Barricade:** solid until fire touches it. **Door:** opens when the hero touches it while carrying the key; the key shows in the HUD.
+- **Dark rooms:** black on screen unless fire burns inside.
+
+A death keeps what the hero has discovered: relics, chickens, the key and the door it opened, levers and their gates, broken cracked walls, burnt barricades, opened chests, the bell's tolls, the hidden ladder once it has appeared, triggered wall switches and niches, and every place marked as found. Relics and chests give their points only once. A respawn still resets enemies, armour, weapon and coin pickups taken after the checkpoint, breaking floors and crumbling ledges, and traps re-arm.
 
 ### Options
 
@@ -112,10 +133,11 @@ Everything the run knew about and left open.
 - **Audio.** Browsers start audio only after a key, click or touch, so a player who uses only a gamepad hears nothing until one of those. Nobody has tuned the music, sound and ambience levels by ear, and the sounds are recipes of our own synthesizer, not final recordings. The music needs a few seconds to render at start-up.
 - **Platforms.** The 1.0.0 prototype report covered Chromium, Firefox and WebKit through Playwright on Windows. The candidate has its own record of local checks, CI and physical playtests. [Current test status](../../docs/playtest-plan.md#test-the-browser-candidate)
 - **No recovery from a lost WebGL context.** If the browser drops the GPU context, the game stays dead until the page is reloaded. A browser without WebGL2 shows a one-line message. Other start-up failures (a missing asset, a shader error) leave "LOADING" on screen or show the WebGL2 message.
+- **Stage 2 level (version 1.1.0-alpha.2).** All art for the new things (chests, traps, chains, ledges, statue, window, fireflies, pickups, mimic, guardian, thief) is drawn in code and is placeholder quality; the image pipeline is unused. Hidden rooms are covered by stone until found; once found, some of them show the open sky backdrop inside. The bell's chain gives nine tolls per climb, so the 13th needs a second climb or a thrown weapon, and Bellbats near some places wake for a hero who climbs there and can cost a life. A Hollow spawner stands next to the cellar hole. The first arrow of the arrow trap has no tell. Nobody has played the places yet: which are found first, and where players have to guess, is the question of the playtest.
 - **Art.** 17 of the 40 allowed image generations were used (`art-src/generations.md`). Whatever the images do not cover is drawn in code: tiles, decoration, sky, weather and the fallback sprites. The item icons (knives, chicken) and the sickle animation are crude. Every image is a placeholder, and the team has not chosen final art. Per the cut list there are no videos, only stills.
 - **Easter eggs.** They are deliberately subtle and easy to miss; the marching creatures show only in the storm zones, for about 10 s of each 40 s lap.
 - **Level and bot details.** The bot farms enemy spawners. A few Hollows rise behind take-off edges. The Bell Warden's weak spot in the art sits a few pixels off the simulation's hit band; hits are judged by height, and the band contains the art's core.
-- **Gameplay against the design.** The HUD shows the score but no run time, and the ending shows no result of the run. Hollows rise at one speed everywhere and do not climb over the bridge railing. Nobody has played the level yet: the bot needs 2:47, so the 3 to 5 minutes for a player are an estimate.
+- **Gameplay against the design.** The HUD shows the score but no run time, and the ending shows no result of the run. Hollows rise at one speed everywhere and do not climb over the bridge railing. Nobody has played the level yet: the bot needs about 2:49, so the 3 to 5 minutes for a player are an estimate.
 - **Tests.** Browser tests check rules on read-back pixels (positions, colours, edges), not stored reference images.
 - **Look (from the visual review).** A fresh reviewer compared the stills with the two favourite concepts (moonlit monastery, storm bridge). The polish round added a moon with a halo, a lightning bolt and wet highlights on the bridge, crimson ivy and banners, backed title menus and a cooler hero under torches; the polish was checked by its implementer and the controller, not by a second fresh reviewer. The camera now frames the boss arena from the intro on. Still open:
   - The storm bridge has no sea, waterfalls or lit distant castles, so it stays short of the storm-bridge concept. The lightning bolt is drawn in the sky layer, so towers and chains partly hide it.

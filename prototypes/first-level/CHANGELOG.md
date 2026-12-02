@@ -1,3 +1,28 @@
+## 1.1.0-alpha.2 – stage 2: the level
+
+- The level is 25 rows high (was 18) and holds 13 optional hidden places: a crypt, a statue and a cracked wall, a bell with a swarm of Bellbats, a roof gallery, a picture window, a hollow chapel with a golden spear and a treasure guardian, a dark cellar with a key, a stone beam, a vault, a rock ledge, a lever and a cage, a ledge under the bridge and a second rubber chicken. The main route did not get longer and needs none of them.
+- New building blocks: climbing chains, hidden ladders, breaking floors, crumbling ledges, false and cracked walls, barricades, doors with a key, levers, portcullises, spikes, arrow traps, dynamite barrels, falling rocks, wall switches, niches, cuttable ropes with a chandelier, a bell, chests, dark rooms, relics and coins, a golden spear (fifth weapon), a second rubber chicken, a mimic, a treasure guardian and a thief. The statue, picture window and fireflies are render-only.
+- A death keeps what was discovered: relics, chickens, the key, opened doors, levers, chests, broken walls, burnt barricades, the bell, switches, niches and the found places. Enemies, armour, weapon and coin pickups, floors, ledges and traps reset. Death lines for traps.
+- Hidden rooms are covered by stone until found. The camera band opens smoothly for a hero far above or below the old band; on the main route it equals 1.0 at every tick.
+- New art and sounds for all of it, drawn and synthesized in code.
+- The bot got a stuck escape and no longer counts treasure as progress, so it never needs a hidden place. Stored replays regenerated: `full-run.json` is 10130 frames (was 10012), `boss-only.json` 5928 and `greybox-gate-bot.json` 1310 (both unchanged).
+
+### Native follow-up for the repository owner
+
+The C++ port under `native/` was not touched. Its checks fail on this branch until these are done:
+
+- `native/tests/check_replays.py` hard-codes the frame counts 1310, 6126 and 10641 (the stage 1 entry below gives 5928 and 10012 for two of them). The counts to use now are 1310 (`greybox-gate-bot.json`), 5928 (`boss-only.json`) and 10130 (`full-run.json`).
+- The level `levels/level1.txt` is 25 rows high (was 18) with the same width; `levels/props-test.txt` is new.
+- A native simulation will need to mirror, in this order (all enum arrays only grow at the end):
+  - `ENEMY_KINDS` adds `mimic`, `guardian`, `thief`; `ENEMY_STATES` adds `sleep`, `hop`, `run`; enemies get `fled` and `drop`.
+  - `WEAPON_KINDS` adds `golden`; `PROJECTILE_KINDS` adds `arrow`, `rock`, `chandelier`; new `PROJECTILE_OWNERS` (`hero`, `enemy`, `trap`) and `Projectile.owner`.
+  - New `PROP_KINDS` (`hiddenLadder`, `breaking`, `crumbling`, `cracked`, `barricade`, `door`, `gate`, `lever`, `spikes`, `slab`, `shooter`, `barrel`, `rock`, `switch`, `niche`, `rope`, `chandelier`, `bell`, `chest`) and `PROP_STATES` (`idle`, `armed`, `triggered`, `open`, `gone`); props carry `id`, `tiles`, `state`, `timer`, `hp`, `link` and `seen`.
+  - New `SimEventType` entries after `swap`: `found`, `chestOpen`, `doorOpen`, `floorBreak`, `crumble`, `ladderReveal`, `wallHit`, `wallBreak`, `burn`, `explode`, `lever`, `gateOpen`, `spikesOut`, `arrowFire`, `rockWobble`, `rockShatter`, `ropeCut`, `chandelierCrash`, `toll`, `swarm`.
+  - New tile `T.Chain` (4); new pickup kinds `chicken2`, `relic`, `coin`, `key`, `golden` and a `hidden` flag on pickups (thief drop).
+  - New `World` fields `relics`, `key`, `found` (bit n-1 is place n), `chicken2`, `secrets`, `chests`, `deathByTrap`, `props`, `placed[].fled`, `placed[].drop`. They enter `hashWorld` only when set or nonzero, so a level without them hashes as before; the checkpoint copy carries the discovered state.
+  - New tuning values in `src/sim/tuning.ts` (golden spear, relic and coin scores, break, crumble, cracked wall, blast, spikes, arrow trap, rock, chandelier, mimic, guardian, thief, bell and swarm); copy them from the file, they are not listed here.
+  - Of two `R` letters in the level, the left one is the first rubber chicken and the right one the second. All level letters are listed in the header of `src/sim/level.ts`.
+
 ## 1.1.0-alpha.1 – stage 1: hero and weapons
 
 - Two weapon slots, an active and a spare. A new kind becomes active and the old active becomes the spare; the spare's kind swaps; the active kind gives 100 points. K (or Y, button 3, on a gamepad) swaps, with its own sound and a dimmed spare in the HUD. K no longer jumps (Z and Space do).
