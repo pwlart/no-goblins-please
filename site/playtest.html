@@ -72,6 +72,9 @@
     .native { align-self: start; border-left: 2px solid var(--ember); padding-left: 1.25rem; }
     footer { border-top: 1px solid var(--line); color: var(--muted); }
     .footer-inner { justify-content: flex-start; }
+    .project-history section { border-top: 1px solid var(--line); padding-block: 1.6rem; }
+    .project-history h2 { font-size: clamp(1.7rem, 3vw, 2.4rem); color: var(--paper); }
+@@PROJECT_HISTORY_CSS@@
     @media (max-width: 52rem) {
       .hero, .briefing-inner, .feedback { grid-template-columns: 1fr; }
       .hero { gap: 1.8rem; }
@@ -105,6 +108,7 @@
       <a href="https://github.com/pwlart/no-goblins-please/blob/@@TAG@@/prototypes/first-level/ASSETS.md">Art and audio credits</a>
       <a href="https://github.com/pwlart/no-goblins-please/blob/@@TAG@@/LICENSE">MIT licence</a>
     </div>
+@@PROJECT_HISTORY@@
   </footer>
 </body>
 </html>

@@ -8,12 +8,14 @@ on:
       - 'prototypes/first-level/**'
       - 'site/**'
       - 'tools/package_playtest.py'
+      - 'CHANGELOG.md'
       - '.github/workflows/first-level.yml'
   pull_request:
     paths:
       - 'prototypes/first-level/**'
       - 'site/**'
       - 'tools/package_playtest.py'
+      - 'CHANGELOG.md'
       - '.github/workflows/first-level.yml'
 
 permissions:
@@ -32,6 +34,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -81,6 +85,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
