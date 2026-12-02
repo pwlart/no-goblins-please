@@ -4,7 +4,8 @@ import { cameraFor, initialCamera } from '../../src/app/camera';
 import { px } from '../../src/sim/fixed';
 import { createHero } from '../../src/sim/hero';
 import { parseLevel } from '../../src/sim/level';
-import { createWorld, type World } from '../../src/sim/world';
+import { decodeInputs, type Replay } from '../../src/replay/replay';
+import { createWorld, step, type World } from '../../src/sim/world';
 
 const VW = 320;
 const VH = 180;
@@ -168,4 +169,38 @@ describe('the hidden places above and below the 1.0 band stay in view', () => {
     expect(y + VH).toBeGreaterThanOrEqual(feet + 8);
     expect(y + VH).toBeLessThanOrEqual(NEW.level.h * 16);
   });
+});
+
+describe('the camera on the whole main route equals 1.0', () => {
+  it('frames the golden full run at every tick exactly as the 1.0 camera frames it on the 1.0 level', () => {
+    const newText = readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8');
+    const oldH = parseLevel(readFileSync(new URL('../fixtures/level1-1.0.txt', import.meta.url), 'utf8')).h;
+    const replay = JSON.parse(readFileSync(new URL('../../replays/full-run.json', import.meta.url), 'utf8')) as Replay;
+    const w = createWorld(parseLevel(newText), replay.seed, replay.options);
+    // The level has four rows more above and three below than in 1.0, so the hero is 64 px lower in it.
+    const ROWS_ABOVE_PX = 64;
+    const oldMaxY = oldH * 16 - VH;
+    const clampOld = (y: number): number => Math.min(oldMaxY, Math.max(0, y));
+    const centreY = (): number => (w.hero.body.y + w.hero.body.h / 2) / 256 - ROWS_ABOVE_PX;
+    // The 1.0 vertical rule: the same easing and slack, clamped to the whole 1.0 level.
+    let cam = initialCamera(w, VW, VH);
+    let ref = clampOld(centreY() - VH / 2);
+    const deviating = new Set<number>();
+    let worst = 0;
+    for (const input of decodeInputs(replay.inputs)) {
+      step(w, input);
+      cam = cameraFor(w, cam, VW, VH);
+      const cy = centreY();
+      const dy = cy - (ref + VH / 2);
+      if (Math.abs(dy) > 40) ref = ref + (cy - Math.sign(dy) * 40 - VH / 2 - ref) / 8;
+      ref = clampOld(ref);
+      const diff = Math.abs(cam.y - ROWS_ABOVE_PX - ref);
+      if (diff > 1e-6) {
+        deviating.add(Math.floor((w.hero.body.x + w.hero.body.w / 2) / 256 / 16));
+        worst = Math.max(worst, diff);
+      }
+    }
+    expect(w.mode).toBe('won');
+    expect([...deviating], `deviating columns (worst ${worst} px)`).toEqual([]);
+  }, 60_000);
 });
