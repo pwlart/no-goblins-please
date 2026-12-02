@@ -81,6 +81,10 @@ export const LIGHT_SOURCES = {
   weakSpot: { radius: 80, color: 0xff6a3a, intensity: 1.3, flicker: 0.15 },
   /** Sparks where a spear sticks. */
   spark: { radius: 48, color: 0xffc464, intensity: 1.6, flicker: 0 },
+  /** The burning fuse of a lit dynamite barrel, at its top. */
+  fuse: { radius: 40, color: 0xffb040, intensity: 1.2, flicker: 0.4 },
+  /** A chandelier hanging from its rope: its candles, at the middle of its body. */
+  chandelier: { radius: 120, color: 0xffc870, intensity: 1.5, flicker: 0.15 },
 } as const satisfies Record<string, LightSource>;
 
 /** Ticks the sparks of a sticking spear light the wall, fading. */
@@ -100,6 +104,9 @@ const HIT_GLOW = 1.5;
 /** Flicker ids of the lights that move (they flicker in step with each other). */
 const FLASK_ID = 0x1f1a5c;
 const EMBER_ID = 0x3e3b0a;
+/** Flicker seed of the lights of props: this plus the prop's id. */
+const PROP_LIGHT_ID = 0x5a0000;
+const TILE_PX = 16;
 
 /**
  * Flicker at `tick` of the light with id `id`, 0 to 1: smooth value noise over the ticks, a slow and
@@ -194,6 +201,10 @@ export function collectLights(
     const fade = boss.state === 'dying' ? 1 - boss.timer / BOSS_DYING : 1;
     // Centred: the art's core sits 5 px towards the facing, which only the renderer knows.
     add(LIGHT_SOURCES.weakSpot, (b.x + b.w / 2) / SUB, (b.y + b.h) / SUB - WEAK_SPOT_HEIGHT, boss.id, fade * (boss.flash > 0 ? HIT_GLOW : 1));
+  }
+  for (const p of w.props) {
+    if (p.kind === 'barrel' && p.state === 'triggered') add(LIGHT_SOURCES.fuse, p.tx * TILE_PX + (p.w * TILE_PX) / 2, p.ty * TILE_PX + 2, PROP_LIGHT_ID + p.id);
+    else if (p.kind === 'chandelier' && p.state !== 'gone') add(LIGHT_SOURCES.chandelier, p.tx * TILE_PX + (p.w * TILE_PX) / 2, p.ty * TILE_PX + (p.h * TILE_PX) / 2, PROP_LIGHT_ID + p.id);
   }
   for (const ev of events) {
     const age = tick - ev.tick;

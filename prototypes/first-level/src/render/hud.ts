@@ -19,6 +19,8 @@ const SPARE_TEXT = 0x7a8298ff;
 const ARMOUR_ON = 0xc8ccd8ff;
 const ARMOUR_OFF = 0x4a5068ff;
 const LIFE = 0xd85a5aff;
+const KEY_ICON = 0xf0c840ff;
+const RELIC_ICON = 0xe8a0c8ff;
 const BOSS_HP_ON = 0xff6a3aff;
 /** Boss HP bar: one segment per hit point. */
 const SEGMENT_W = 4;
@@ -30,6 +32,13 @@ const LINE_HEIGHT = 10;
 
 /** Shield icon, 7 x 8 pixels. */
 const SHIELD = ['#######', '#######', '#######', '#######', '.#####.', '.#####.', '..###..', '...#...'];
+/** Key icon, 8 x 4 pixels: a round bow, a shank and two teeth. */
+const KEY = ['.###....', '#...####', '.###.#.#', '........'];
+/** Relic icon, 7 x 7 pixels: a faceted jewel. */
+const RELIC = ['..###..', '.#####.', '#######', '.#####.', '..###..', '...#...', '.......'];
+/** Where the second row starts, and where the relics sit in it (behind the key's place). */
+const ROW_TWO_Y = MARGIN + 11;
+const RELIC_X = MARGIN + 11;
 /** Life icon, 5 x 5 pixels. */
 const LIFE_ICON = ['.#.#.', '#####', '#####', '.###.', '..#..'];
 
@@ -65,6 +74,12 @@ export function drawHud(r: Renderer, w: World): void {
   drawText(r, score, scoreX, MARGIN + 1, TEXT);
   for (let i = 0; i < w.lives; i++) {
     drawIcon(r, LIFE_ICON, scoreX - 4 - (i + 1) * 7, MARGIN + 1, LIFE);
+  }
+  // Second row: the key while he holds it, then the relics he has taken.
+  if (w.key) drawIcon(r, KEY, MARGIN, ROW_TWO_Y + 1, KEY_ICON);
+  if (w.relics > 0) {
+    drawIcon(r, RELIC, RELIC_X, ROW_TWO_Y, RELIC_ICON);
+    drawText(r, `X${w.relics}`, RELIC_X + 9, ROW_TWO_Y + 1, TEXT);
   }
   drawBossBar(r, w);
   drawDeathLine(r, w);

@@ -3,7 +3,7 @@ import type { Assets } from './assets';
 import { atmosphereLightning, heroFlash, LIVE_TICK, type Atmosphere, type FrameTime } from './atmosphere';
 import { drawFallbackHero, fallbackPose } from './fallback-hero';
 import type { Renderer } from './gl';
-import { drawBoss, drawCorpses, drawEnemies, drawPickups, drawProjectiles } from './entity-draw';
+import { drawBoss, drawCorpses, drawEnemies, drawPickups, drawProjectiles, drawPropSprites } from './entity-draw';
 import { createEntityAnim, type EntityAnimState } from './entity-anim';
 import { drawGreybox } from './greybox';
 import { drawDecor, levelDecor } from './decor';
@@ -85,6 +85,7 @@ export function drawWorld(
   drawTiles(r, world, camX, camY);
   drawDecor(r, world.level, assets, levelDecor(world.level), camX, camY, world.tick);
   const st = opts.entities ?? NO_ENTITIES;
+  drawPropSprites(r, world, camX, camY);
   drawPickups(r, world, assets, camX, camY, opts.draw);
   drawBoss(r, world, assets, st, camX, camY, opts.draw);
   drawEnemies(r, world, assets, st, camX, camY, opts.draw);

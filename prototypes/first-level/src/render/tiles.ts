@@ -1,6 +1,7 @@
 import type { Renderer, Tex } from './gl';
 import { Atlas, Cell, hashInts, pick, seeded } from './paint';
 import { T, zoneAt, type Level, type TileMap } from '../sim/level';
+import type { Prop } from '../sim/props';
 import type { World } from '../sim/world';
 
 /**
@@ -22,6 +23,9 @@ import type { World } from '../sim/world';
  *                 solid tiles below open air, so the ground recedes under the walkway.
  *   row 12        ladders (columns 0-3), one-way ledges (4-7), gate bars (8-11), railing (12-15)
  *   row 13        overlays for the decoration: cracks (0-3), grass tufts (4-7), puddles (8-11)
+ *   rows 14, 15   the props (`PROP_CELLS`): chains, rope, cracked wall, breaking floor, doors, spikes, switches,
+ *                 niche, lever, barrel, barricade, rock, bell, arrow shooter. Overlays (cracks, the slab's plate,
+ *                 the shooter's slot, the switch) are painted on a transparent cell and drawn over a stone tile.
  */
 
 export const EDGE_TOP = 1;
@@ -30,7 +34,7 @@ export const EDGE_BOTTOM = 4;
 export const EDGE_LEFT = 8;
 
 export const TILESET_COLUMNS = 16;
-export const TILESET_ROWS = 14;
+export const TILESET_ROWS = 16;
 /** The seed the game paints its tilesets with. */
 export const TILE_SEED = 1;
 
@@ -39,6 +43,49 @@ const SOLID_VARIANTS = 4;
 const DEPTHS = 3;
 const ROW_PARTS = SOLID_VARIANTS * DEPTHS;
 const ROW_OVERLAYS = ROW_PARTS + 1;
+const ROW_PROPS = ROW_OVERLAYS + 1;
+
+const propCell = (row: number, col: number): number => (ROW_PROPS + row) * TILESET_COLUMNS + col;
+
+/** Atlas cells of the props (rows 14 and 15): where each is painted and drawn from. */
+export const PROP_CELLS = {
+  chain: propCell(0, 0),
+  chainTop: propCell(0, 1),
+  rope: propCell(0, 2),
+  ropeTop: propCell(0, 3),
+  cracked: propCell(0, 4),
+  breaking: propCell(0, 5),
+  crumbling: propCell(0, 6),
+  slabSeen: propCell(0, 7),
+  doorShut: propCell(0, 8),
+  doorShutTop: propCell(0, 9),
+  doorOpen: propCell(0, 10),
+  doorOpenTop: propCell(0, 11),
+  spikesIdle: propCell(0, 12),
+  spikesOut: propCell(0, 13),
+  switchIdle: propCell(0, 14),
+  switchPressed: propCell(0, 15),
+  nicheIdle: propCell(1, 0),
+  nicheOpen: propCell(1, 1),
+  leverIdle: propCell(1, 2),
+  leverPulled: propCell(1, 3),
+  barrelIdle: propCell(1, 4),
+  barrelLit: propCell(1, 5),
+  barricade: propCell(1, 6),
+  rock: propCell(1, 7),
+  bell: propCell(1, 8),
+  bellRing: propCell(1, 9),
+  shooterRight: propCell(1, 10),
+  shooterLeft: propCell(1, 11),
+} as const;
+
+/** The gate bars (row 12, columns 8 to 11): the arena gates and the portcullis props use the same four. */
+export const GATE_CELLS = {
+  middle: ROW_PARTS * TILESET_COLUMNS + 8,
+  top: ROW_PARTS * TILESET_COLUMNS + 9,
+  bottom: ROW_PARTS * TILESET_COLUMNS + 10,
+  raised: ROW_PARTS * TILESET_COLUMNS + 11,
+} as const;
 
 /** The atlas cell of an overlay drawn by the decoration (`variant` 0 to 3). */
 export function overlayCell(kind: 'crack' | 'grass' | 'puddle', variant: number): number {
@@ -808,6 +855,355 @@ function paintRailing(variant: number, p: Paint): Cell {
 }
 
 // ---------------------------------------------------------------------------
+// The props
+
+/** A filled rectangle in world px. */
+function box(c: Cell, d: number, x: number, y: number, w: number, h: number, v: number): void {
+  c.rect(x * d, y * d, w * d, h * d, v);
+}
+
+/** A line in world px, `d` px thick. */
+function stroke(c: Cell, d: number, x0: number, y0: number, x1: number, y1: number, v: number): void {
+  for (let dx = 0; dx < d; dx++) for (let dy = 0; dy < d; dy++) c.line(x0 * d + dx, y0 * d + dy, x1 * d + dx, y1 * d + dy, v);
+}
+
+/** Lights the pixels next to the right side of `ink`: a lip catching the light. */
+function lipRight(c: Cell, ink: number, lit: number): void {
+  const at: number[] = [];
+  for (let y = 0; y < c.s; y++) for (let x = 0; x < c.s - 1; x++) if (c.get(x, y) === ink && c.get(x + 1, y) === 0) at.push(y * c.s + x + 1);
+  for (const i of at) c.px[i] = lit;
+}
+
+/**
+ * A climbing chain in iron: round links face-on and edge-on in turn, 6 px wide, so a chain is never
+ * mistaken for the thin brown rope. The top tile has an anchor plate under the ceiling.
+ */
+function paintChainTile(top: boolean, p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  const link = (y: number): void => {
+    for (let wy = y; wy < y + 8; wy++) {
+      for (let wx = 5; wx < 11; wx++) {
+        if (wx >= 7 && wx < 9 && wy >= y + 2 && wy < y + 6) continue;
+        const v = wx === 5 || wy === y ? IRON + 3 : wx === 10 || wy === y + 7 ? IRON + 1 : IRON + 2;
+        box(cell, d, wx, wy, 1, 1, v);
+      }
+    }
+  };
+  const edge = (y: number, h: number): void => {
+    box(cell, d, 7, y, 1, h, IRON + 3);
+    box(cell, d, 8, y, 1, h, IRON + 1);
+  };
+  if (top) {
+    box(cell, d, 3, 0, 10, 3, IRON + 2);
+    box(cell, d, 3, 0, 10, 1, IRON + 3);
+    box(cell, d, 3, 2, 10, 1, IRON + 1);
+    for (const wx of [4, 11]) box(cell, d, wx, 1, 1, 1, IRON);
+    edge(3, 5);
+    link(8);
+  } else {
+    link(0);
+    edge(8, 8);
+  }
+  if (d === 2) for (let i = 0; i < cell.px.length; i++) if (cell.px[i] === IRON + 2 && p.detail() < 0.06) cell.px[i] = RUST;
+  cell.outline(OUT);
+  return cell;
+}
+
+/** A rope: one thin strand of hemp, twisting, with no outline and none of the chain's iron. The top tile has a knot. */
+function paintRopeTile(top: boolean, p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  for (let wy = 0; wy < 16; wy++) {
+    const twist = (wy >> 1) & 1;
+    box(cell, d, 7, wy, 1, 1, twist ? WOOD + 4 : WOOD + 3);
+    box(cell, d, 8, wy, 1, 1, twist ? WOOD + 2 : WOOD + 1);
+  }
+  if (top) {
+    box(cell, d, 6, 0, 3, 3, WOOD + 2);
+    box(cell, d, 6, 0, 3, 1, WOOD + 4);
+    box(cell, d, 8, 1, 1, 2, WOOD + 1);
+    box(cell, d, 6, 2, 3, 1, WOOD + 1);
+  }
+  return cell;
+}
+
+/** Bold cracks across a wall, over its stone: a dark fracture with a branch each way and a lit lip. */
+function paintCracked(p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  const path: [number, number][] = [
+    [6, 0],
+    [8, 4],
+    [6, 8],
+    [9, 12],
+    [8, 15],
+  ];
+  for (let i = 0; i + 1 < path.length; i++) stroke(cell, d, path[i][0], path[i][1], path[i + 1][0], path[i + 1][1], OUT);
+  stroke(cell, d, 8, 4, 12, 6, OUT);
+  stroke(cell, d, 6, 8, 2, 10, OUT);
+  stroke(cell, d, 9, 12, 13, 13, OUT);
+  lipRight(cell, OUT, STONE + 5);
+  return cell;
+}
+
+/** A floor that gives way under a crouching hero: only a fine hairline, which a careful eye catches. */
+function paintBreaking(p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  stroke(cell, d, 7, 4, 8, 7, STONE);
+  stroke(cell, d, 8, 7, 7, 10, STONE);
+  stroke(cell, d, 7, 10, 9, 12, STONE);
+  return cell;
+}
+
+/** A crumbling ledge: a crack along its underside and chips ready to fall. */
+function paintCrumbling(p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  stroke(cell, d, 0, 11, 4, 13, OUT);
+  stroke(cell, d, 4, 13, 8, 10, OUT);
+  stroke(cell, d, 8, 10, 12, 13, OUT);
+  stroke(cell, d, 12, 13, 15, 11, OUT);
+  for (const [x, y] of [
+    [3, 5],
+    [10, 6],
+    [6, 8],
+  ]) {
+    box(cell, d, x, y, 2, 1, STONE + 1);
+  }
+  lipRight(cell, OUT, STONE + 4);
+  return cell;
+}
+
+/** An arrow-trap slab once the hero has seen it: a pressure plate in the floor with a dark gap along its edges. */
+function paintSlabSeen(p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  box(cell, d, 0, 3, 16, 1, OUT);
+  box(cell, d, 0, 0, 1, 3, OUT);
+  box(cell, d, 15, 0, 1, 3, OUT);
+  box(cell, d, 1, 0, 14, 3, STONE + 4);
+  box(cell, d, 1, 0, 14, 1, STONE + 5);
+  box(cell, d, 1, 2, 14, 1, STONE + 3);
+  return cell;
+}
+
+/** The key door: planks with iron bands and a lock (on the lower tile), or the empty doorway with a leaf swung back. */
+function paintDoor(open: boolean, top: boolean, p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  if (open) {
+    for (const wx of [0, 14]) {
+      box(cell, d, wx, 0, 2, 16, STONE + 1);
+      box(cell, d, wx === 0 ? 1 : 14, 0, 1, 16, STONE + 3);
+    }
+    box(cell, d, 2, top ? 2 : 0, 2, top ? 14 : 16, WOOD + 2);
+    box(cell, d, 2, top ? 2 : 0, 1, top ? 14 : 16, WOOD + 3);
+    if (top) box(cell, d, 0, 0, 16, 2, STONE + 2);
+    return cell;
+  }
+  for (let wx = 0; wx < 16; wx++) {
+    const v = wx === 0 || wx === 15 ? OUT : wx % 4 === 0 ? WOOD + 1 : wx % 4 === 1 ? WOOD + 3 : WOOD + 2;
+    box(cell, d, wx, 0, 1, 16, v);
+  }
+  for (const wy of [3, 11]) {
+    box(cell, d, 1, wy, 14, 2, IRON + 2);
+    box(cell, d, 1, wy, 14, 1, IRON + 3);
+    for (const wx of [2, 13]) box(cell, d, wx, wy, 1, 1, IRON + 1);
+  }
+  if (top) {
+    box(cell, d, 0, 0, 16, 2, STONE + 2);
+    box(cell, d, 0, 0, 16, 1, STONE + 4);
+  } else {
+    box(cell, d, 10, 6, 4, 5, IRON + 3);
+    box(cell, d, 10, 10, 4, 1, IRON + 1);
+    box(cell, d, 11, 7, 2, 2, OUT);
+  }
+  if (d === 2) for (let i = 0; i < cell.px.length; i++) if (cell.px[i] === WOOD + 2 && p.detail() < 0.1) cell.px[i] = WOOD + 1;
+  return cell;
+}
+
+/** Spikes of a trap floor: a grating with stubs at rest, or four iron spikes out. */
+function paintSpikes(out: boolean, p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  if (!out) {
+    box(cell, d, 1, 15, 14, 1, IRON + 1);
+    for (const wx of [2, 6, 10, 13]) box(cell, d, wx, 14, 2, 1, IRON + 3);
+  } else {
+    box(cell, d, 1, 14, 14, 2, IRON + 1);
+    box(cell, d, 1, 14, 14, 1, IRON + 2);
+    for (const wx of [1, 5, 9, 13]) {
+      for (let k = 0; k < 11; k++) {
+        const w = k < 3 ? 1 : k < 6 ? 2 : 3;
+        const x = w === 1 ? wx + 1 : wx;
+        box(cell, d, x, 13 - k, w, 1, k < 3 ? IRON + 3 : IRON + 2);
+        box(cell, d, x + w - 1, 13 - k, 1, 1, IRON + 1);
+      }
+    }
+  }
+  cell.outline(OUT);
+  return cell;
+}
+
+/** The wall switch: an iron stud standing out of the wall, or sunk into it once struck. */
+function paintSwitch(pressed: boolean, p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  box(cell, d, 5, 5, 6, 6, OUT);
+  if (pressed) {
+    box(cell, d, 6, 6, 4, 4, IRON + 1);
+  } else {
+    box(cell, d, 5, 4, 6, 6, IRON + 2);
+    box(cell, d, 5, 4, 6, 1, IRON + 3);
+    box(cell, d, 5, 4, 1, 6, IRON + 3);
+    box(cell, d, 6, 5, 2, 2, SHEEN);
+    box(cell, d, 10, 5, 1, 5, IRON + 1);
+    box(cell, d, 5, 9, 6, 1, IRON + 1);
+    box(cell, d, 5, 10, 6, 1, OUT);
+  }
+  return cell;
+}
+
+/** A niche in the wall: a small arched recess with a glint, or the dark hollow after it has been struck. */
+function paintNiche(open: boolean, p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  box(cell, d, 4, 4, 8, 9, OUT);
+  box(cell, d, 5, 3, 6, 1, OUT);
+  box(cell, d, 4, 13, 8, 1, STONE + 5);
+  box(cell, d, 3, 5, 1, 8, STONE + 1);
+  box(cell, d, 12, 5, 1, 8, STONE + 5);
+  if (!open) {
+    box(cell, d, 7, 7, 2, 3, STONE + 4);
+    box(cell, d, 7, 7, 1, 1, SHEEN);
+  }
+  return cell;
+}
+
+/** A lever on its plate, standing up or pulled down. */
+function paintLever(pulled: boolean, p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  box(cell, d, 5, 10, 6, 4, IRON + 2);
+  box(cell, d, 5, 10, 6, 1, IRON + 3);
+  box(cell, d, 5, 13, 6, 1, IRON + 1);
+  const [x, y] = pulled ? [13, 12] : [3, 4];
+  stroke(cell, d, 8, 11, x, y, IRON + 3);
+  box(cell, d, x - 1, y - 1, 3, 3, RUST);
+  box(cell, d, x - 1, y - 1, 1, 1, WOOD + 4);
+  cell.outline(OUT);
+  return cell;
+}
+
+/** A dynamite barrel: wooden staves, two iron hoops and a red band; lit, with a burning fuse. */
+function paintBarrel(lit: boolean, p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  for (let wy = 3; wy < 16; wy++) {
+    const half = wy === 3 || wy === 15 ? 3 : 4;
+    for (let wx = 8 - half - 1; wx < 8 + half + 1; wx++) {
+      const v = wx === 8 - half - 1 ? WOOD + 3 : wx === 8 + half ? WOOD + 1 : (wx & 1) === 0 ? WOOD + 2 : WOOD + 3;
+      box(cell, d, wx, wy, 1, 1, v);
+    }
+  }
+  for (const wy of [5, 12]) {
+    box(cell, d, 2, wy, 12, 1, IRON + 2);
+    box(cell, d, 2, wy + 1, 12, 1, IRON + 1);
+  }
+  box(cell, d, 3, 8, 10, 2, RUST);
+  if (lit) {
+    box(cell, d, 8, 1, 1, 2, WOOD + 1);
+    box(cell, d, 7, 0, 3, 1, SHEEN);
+  }
+  cell.outline(OUT);
+  return cell;
+}
+
+/** A barricade of planks nailed across the way, with a brace. */
+function paintBarricade(p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  stroke(cell, d, 1, 14, 14, 1, WOOD + 1);
+  for (const wy of [1, 6, 11]) {
+    box(cell, d, 1, wy, 14, 3, WOOD + 2);
+    box(cell, d, 1, wy, 14, 1, WOOD + 3);
+    box(cell, d, 1, wy + 2, 14, 1, WOOD + 1);
+    for (const wx of [2, 13]) box(cell, d, wx, wy + 1, 1, 1, IRON + 3);
+  }
+  cell.outline(OUT);
+  return cell;
+}
+
+/** A boulder wedged in the ceiling's crack. */
+function paintRock(p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  const widths = [6, 8, 10, 10, 10, 10, 10, 8, 6];
+  for (let k = 0; k < widths.length; k++) {
+    const w = widths[k];
+    const x0 = 8 - (w >> 1);
+    for (let wx = x0; wx < x0 + w; wx++) {
+      const lit = wx - x0 + k < 5 ? 1 : 0;
+      const dark = wx - x0 >= w - 2 || k >= widths.length - 2 ? 1 : 0;
+      box(cell, d, wx, 1 + k, 1, 1, STONE + 3 + lit - dark);
+    }
+  }
+  box(cell, d, 6, 5, 3, 1, STONE + 1);
+  box(cell, d, 9, 7, 2, 1, STONE + 1);
+  cell.outline(OUT);
+  return cell;
+}
+
+/** The bell on its beam, in bronze; ringing, it swings aside with its clapper out the other way. */
+function paintBell(ring: boolean, p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  box(cell, d, 3, 0, 10, 2, IRON + 2);
+  box(cell, d, 3, 0, 10, 1, IRON + 3);
+  const sway = ring ? 1 : 0;
+  box(cell, d, 7 + sway, 2, 2, 2, IRON + 1);
+  const rows: [number, number][] = [
+    [6, 4],
+    [5, 6],
+    [5, 6],
+    [5, 6],
+    [4, 8],
+    [4, 8],
+    [3, 10],
+    [3, 10],
+  ];
+  for (let k = 0; k < rows.length; k++) {
+    const [x0, w] = rows[k];
+    for (let wx = x0; wx < x0 + w; wx++) {
+      const v = k === rows.length - 1 ? WOOD + 4 : wx - x0 < 2 ? WOOD + 4 : wx - x0 >= w - 2 ? WOOD + 1 : RUST;
+      box(cell, d, wx + sway, 4 + k, 1, 1, v);
+    }
+  }
+  box(cell, d, 6 + sway, 6, 1, 2, SHEEN);
+  box(cell, d, ring ? 5 : 7, 12, 2, 2, IRON + 2);
+  if (ring) {
+    box(cell, d, 1, 7, 1, 3, SHEEN);
+    box(cell, d, 14, 7, 1, 3, SHEEN);
+  }
+  cell.outline(OUT);
+  return cell;
+}
+
+/** The mouth of an arrow shooter in a wall, an iron-rimmed slot opening to the right (or, mirrored, the left). */
+function paintShooter(right: boolean, p: Paint): Cell {
+  const { s, d } = p;
+  const cell = new Cell(s);
+  const at = (x: number, w: number): number => (right ? x : 16 - x - w);
+  box(cell, d, at(9, 7), 5, 7, 1, IRON + 3);
+  box(cell, d, at(9, 7), 10, 7, 1, IRON + 1);
+  box(cell, d, at(9, 1), 5, 1, 6, IRON + 2);
+  box(cell, d, at(10, 6), 6, 6, 4, OUT);
+  return cell;
+}
+
+// ---------------------------------------------------------------------------
 // Overlays for the decoration
 
 /** A crack: a thin zigzag fracture running down, in the mortar's dark, its right lip catching the light. */
@@ -913,6 +1309,39 @@ export function buildTileset(zone: string, density: 1 | 2, seed: number): ImageD
     if (style.mossCover > 0) atlas.put(paintGrass(paint(ROW_OVERLAYS, 4 + v)), 4 + v, ROW_OVERLAYS);
     if (style.railing) atlas.put(paintPuddle(paint(ROW_OVERLAYS, 8 + v)), 8 + v, ROW_OVERLAYS);
   }
+  const put = (cell: number, art: (p: Paint) => Cell): void => {
+    const col = cell % TILESET_COLUMNS;
+    const row = Math.floor(cell / TILESET_COLUMNS);
+    atlas.put(art(paint(row, col)), col, row);
+  };
+  put(PROP_CELLS.chain, (p) => paintChainTile(false, p));
+  put(PROP_CELLS.chainTop, (p) => paintChainTile(true, p));
+  put(PROP_CELLS.rope, (p) => paintRopeTile(false, p));
+  put(PROP_CELLS.ropeTop, (p) => paintRopeTile(true, p));
+  put(PROP_CELLS.cracked, paintCracked);
+  put(PROP_CELLS.breaking, paintBreaking);
+  put(PROP_CELLS.crumbling, paintCrumbling);
+  put(PROP_CELLS.slabSeen, paintSlabSeen);
+  put(PROP_CELLS.doorShut, (p) => paintDoor(false, false, p));
+  put(PROP_CELLS.doorShutTop, (p) => paintDoor(false, true, p));
+  put(PROP_CELLS.doorOpen, (p) => paintDoor(true, false, p));
+  put(PROP_CELLS.doorOpenTop, (p) => paintDoor(true, true, p));
+  put(PROP_CELLS.spikesIdle, (p) => paintSpikes(false, p));
+  put(PROP_CELLS.spikesOut, (p) => paintSpikes(true, p));
+  put(PROP_CELLS.switchIdle, (p) => paintSwitch(false, p));
+  put(PROP_CELLS.switchPressed, (p) => paintSwitch(true, p));
+  put(PROP_CELLS.nicheIdle, (p) => paintNiche(false, p));
+  put(PROP_CELLS.nicheOpen, (p) => paintNiche(true, p));
+  put(PROP_CELLS.leverIdle, (p) => paintLever(false, p));
+  put(PROP_CELLS.leverPulled, (p) => paintLever(true, p));
+  put(PROP_CELLS.barrelIdle, (p) => paintBarrel(false, p));
+  put(PROP_CELLS.barrelLit, (p) => paintBarrel(true, p));
+  put(PROP_CELLS.barricade, paintBarricade);
+  put(PROP_CELLS.rock, paintRock);
+  put(PROP_CELLS.bell, (p) => paintBell(false, p));
+  put(PROP_CELLS.bellRing, (p) => paintBell(true, p));
+  put(PROP_CELLS.shooterRight, (p) => paintShooter(true, p));
+  put(PROP_CELLS.shooterLeft, (p) => paintShooter(false, p));
   return atlas.toImageData(style.colours);
 }
 
@@ -934,7 +1363,12 @@ interface LevelArt {
   rails: Int16Array;
   /** The arena gates: tile and atlas cells when closed and when open (-1: nothing to draw). */
   gates: { tx: number; ty: number; closed: number; open: number }[];
+  /** Per tile, the prop that owns it plus one (an index into `Level.props` and `World.props`), 0 for none. */
+  props: Int16Array;
 }
+
+/** Props that look like stone while they stand: the stone under them is drawn with their neighbours' autotiling. */
+const STONE_PROPS: ReadonlySet<string> = new Set(['breaking', 'crumbling', 'cracked', 'slab', 'switch', 'niche', 'shooter']);
 
 const ARTS = new WeakMap<Level, LevelArt>();
 
@@ -952,14 +1386,25 @@ function levelArt(level: Level): LevelArt {
   const rails = new Int16Array(w * h).fill(-1);
   const isGate = new Uint8Array(w * h);
   for (const e of level.entities) if (e.kind === 'G') isGate[e.ty * w + e.tx] = 1;
-  const code = (tx: number, ty: number): number => (tx < 0 || ty < 0 || tx >= w || ty >= h ? -1 : tiles[ty * w + tx]);
+  // The tiles as the stone sees them: the stone-looking props count as solid, so their neighbours show no seam.
+  const propOf = new Int16Array(w * h);
+  const stone = Uint8Array.from(tiles);
+  level.props.forEach((g, id) => {
+    for (const i of g.tiles) {
+      propOf[i] = id + 1;
+      if (STONE_PROPS.has(g.kind)) stone[i] = T.Solid;
+    }
+  });
+  const code = (tx: number, ty: number): number => (tx < 0 || ty < 0 || tx >= w || ty >= h ? -1 : stone[ty * w + tx]);
   const parts = ROW_PARTS * TILESET_COLUMNS;
   for (let ty = 0; ty < h; ty++) {
     for (let tx = 0; tx < w; tx++) {
-      const t = tiles[ty * w + tx];
+      const t = stone[ty * w + tx];
       if (t === T.Empty) continue;
-      const mask = autotile(level, tiles, tx, ty);
-      if (t === T.Solid) {
+      const mask = autotile(level, stone, tx, ty);
+      if (t === T.Chain) {
+        cells[ty * w + tx] = code(tx, ty - 1) === T.Chain ? PROP_CELLS.chain : PROP_CELLS.chainTop;
+      } else if (t === T.Solid) {
         let run = 0;
         while (run < 3 && code(tx, ty - 1 - run) === T.Solid) run++;
         const depth = Math.min(DEPTHS - 1, run);
@@ -996,7 +1441,7 @@ function levelArt(level: Level): LevelArt {
       const bottom = !gate(tx, ty + 1);
       return { tx, ty, closed: parts + 8 + (top ? 1 : bottom ? 2 : 0), open: top ? parts + 8 + 3 : -1 };
     });
-  const art = { zones, cells, rails, gates };
+  const art = { zones, cells, rails, gates, props: propOf };
   ARTS.set(level, art);
   return art;
 }
@@ -1030,6 +1475,84 @@ export function drawCell(r: Renderer, tex: Tex, cell: number, x: number, y: numb
   r.sprite(tex, (cell % TILESET_COLUMNS) * s, Math.floor(cell / TILESET_COLUMNS) * s, s, s, x, y, false);
 }
 
+const SCRATCH: number[] = [];
+
+/**
+ * The atlas cells, bottom to top, of tile `i` (at `tx`, `ty`) of prop `p` as it is now: stone with its overlay,
+ * the door or the gate in the state it is in, nothing once it is gone. Chests and the chandelier are sprites,
+ * not tiles. Reads the world, never writes it.
+ */
+function propCells(world: World, art: LevelArt, p: Prop, i: number, tx: number, ty: number, out: number[]): void {
+  out.length = 0;
+  const gone = p.state === 'gone';
+  const open = p.state === 'open' || gone;
+  const top = ty === p.ty;
+  const stoneCell = (): number => art.cells[i];
+  switch (p.kind) {
+    case 'hiddenLadder': {
+      if (p.state !== 'open') return;
+      const mask = autotile(world.map, world.map.tiles, tx, ty);
+      out.push(ROW_PARTS * TILESET_COLUMNS + (mask & EDGE_TOP ? 1 : 0) + (mask & EDGE_BOTTOM ? 2 : 0));
+      return;
+    }
+    case 'breaking':
+      if (!gone) out.push(stoneCell(), PROP_CELLS.breaking);
+      return;
+    case 'crumbling':
+      if (!gone) out.push(stoneCell(), PROP_CELLS.crumbling);
+      return;
+    case 'cracked':
+      if (!gone) out.push(stoneCell(), PROP_CELLS.cracked);
+      return;
+    case 'slab':
+      out.push(stoneCell());
+      if (p.seen) out.push(PROP_CELLS.slabSeen);
+      return;
+    case 'switch':
+      out.push(stoneCell(), open ? PROP_CELLS.switchPressed : PROP_CELLS.switchIdle);
+      return;
+    case 'niche':
+      out.push(stoneCell(), open ? PROP_CELLS.nicheOpen : PROP_CELLS.nicheIdle);
+      return;
+    case 'shooter':
+      out.push(stoneCell(), world.level.props[p.id].letter === '<' ? PROP_CELLS.shooterLeft : PROP_CELLS.shooterRight);
+      return;
+    case 'barricade':
+      if (!gone) out.push(PROP_CELLS.barricade);
+      return;
+    case 'door': {
+      const upper = top && p.h > 1;
+      out.push(open ? (upper ? PROP_CELLS.doorOpenTop : PROP_CELLS.doorOpen) : upper ? PROP_CELLS.doorShutTop : PROP_CELLS.doorShut);
+      return;
+    }
+    case 'gate':
+      if (!open) out.push(top ? GATE_CELLS.top : ty === p.ty + p.h - 1 ? GATE_CELLS.bottom : GATE_CELLS.middle);
+      else if (top) out.push(GATE_CELLS.raised);
+      return;
+    case 'lever':
+      out.push(open ? PROP_CELLS.leverPulled : PROP_CELLS.leverIdle);
+      return;
+    case 'spikes':
+      out.push(p.state === 'armed' ? PROP_CELLS.spikesOut : PROP_CELLS.spikesIdle);
+      return;
+    case 'barrel':
+      if (!gone) out.push(p.state === 'triggered' ? PROP_CELLS.barrelLit : PROP_CELLS.barrelIdle);
+      return;
+    case 'rock':
+      if (!gone) out.push(PROP_CELLS.rock);
+      return;
+    case 'rope':
+      if (!gone) out.push(top ? PROP_CELLS.ropeTop : PROP_CELLS.rope);
+      return;
+    case 'bell':
+      // Swinging while the hero climbs its chain, and for good once the swarm is out.
+      out.push(p.state === 'triggered' || p.timer > 0 ? PROP_CELLS.bellRing : PROP_CELLS.bell);
+      return;
+    default:
+      return;
+  }
+}
+
 /**
  * Draws the visible tiles into the pixel layer. `camX`, `camY` are whole layer pixels. The tiles
  * come from the level (so the floor under a gate keeps its look); the arena gates are drawn closed
@@ -1053,6 +1576,14 @@ export function drawTiles(r: Renderer, world: World, camX: number, camY: number)
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = from; tx <= to; tx++) {
         const i = ty * level.w + tx;
+        if (art.props[i] !== 0) {
+          const prop = world.props[art.props[i] - 1];
+          propCells(world, art, prop, i, tx, ty, SCRATCH);
+          // A rock about to fall shakes in its place.
+          const shake = prop.kind === 'rock' && prop.state === 'triggered' ? (((world.tick >> 1) & 1) * 2 - 1) * r.density : 0;
+          for (const cell of SCRATCH) drawCell(r, tex, cell, tx * s - camX + shake, ty * s - camY);
+          continue;
+        }
         const cell = art.cells[i] >= 0 ? art.cells[i] : art.rails[i];
         if (cell >= 0) drawCell(r, tex, cell, tx * s - camX, ty * s - camY);
       }

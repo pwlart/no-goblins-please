@@ -117,7 +117,14 @@ interface ScreenShot {
   /** The page's own loop ticks to wait for before the still. */
   wait: number;
 }
-type Shot = LabShot | ScreenShot;
+/** A still of a test room (`levels/<level>.txt`) with the camera at `cam` (world px), key and relics in hand. */
+interface RoomShot {
+  kind: 'room';
+  name: string;
+  level: string;
+  cam: { x: number; y: number };
+}
+type Shot = LabShot | ScreenShot | RoomShot;
 
 const levelText = readFileSync(new URL('levels/level1.txt', root), 'utf8');
 const level = parseLevel(levelText);
@@ -193,6 +200,9 @@ const SHOTS: Shot[] = [
   { kind: 'lab', name: 'egg-cuboctahedron', tick: 900, expect: inZone('gate') },
   { kind: 'lab', name: 'egg-cuboctahedron-close', tick: 900, clip: { x: 20, y: 0, w: 160, h: 90 }, expect: inZone('gate') },
   { kind: 'lab', name: 'egg-marchers', tick: MARCH_TICK, cam: MARCH_CAM, expect: marchersOnRidge },
+  // The test room with every new block: its two screens, and the HUD with the key and relics in hand.
+  { kind: 'room', name: 'props-room-1', level: 'props-test', cam: { x: 0, y: 0 } },
+  { kind: 'room', name: 'props-room-2', level: 'props-test', cam: { x: 320, y: 0 } },
   { kind: 'lab', name: 'egg-marchers-close', tick: MARCH_TICK, cam: MARCH_CAM, clip: { x: 60, y: 40, w: 120, h: 68 }, expect: marchersOnRidge },
 ];
 const wanted = only ? SHOTS.filter((s) => only.includes(s.name)) : SHOTS;
@@ -277,6 +287,20 @@ try {
         if (shot.kind === 'screen') {
           await page.goto(`http://localhost:${port}/?debug&grid=${grid}${shot.query}`);
           await page.waitForFunction((w) => (window.__ui?.ticks ?? 0) >= w, shot.wait, { timeout: 240_000 });
+          labReady = false;
+        } else if (shot.kind === 'room') {
+          await page.goto(`http://localhost:${port}/?lab&grid=${grid}&quality=${quality}`);
+          await page.waitForFunction(() => window.lab !== undefined, undefined, { timeout: 60_000 });
+          await page.evaluate(
+            ([name, cam]) => {
+              const lab = window.lab!;
+              lab.loadLevel(name as string);
+              lab.give({ key: true, relics: 2 });
+              lab.step(2);
+              lab.renderAt((cam as { x: number }).x, (cam as { y: number }).y, 'all');
+            },
+            [shot.level, shot.cam] as const,
+          );
           labReady = false;
         } else {
           if (!labReady) {
