@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { parseLevel } from '../../src/sim/level';
 import { createHero } from '../../src/sim/hero';
 import { parseSecrets, T, tileAt, zoneAt } from '../../src/sim/level';
 import { stuckSpearPlatforms } from '../../src/sim/projectiles';
 import { COIN_SCORE, RELIC_SCORE, SPIKES_OUT, SPIKES_PERIOD } from '../../src/sim/tuning';
-import { step, type World } from '../../src/sim/world';
+import { createWorld, step, type World } from '../../src/sim/world';
 import { A, calm, feetPx, heroCol, LEVEL1, mapRow, placeBit, play, propAt, startAt, until, walkTo } from './places';
 
 /** The left edge of the hero's body in world pixels. */
@@ -357,11 +358,91 @@ describe('place 13: the second rubber chicken above the arch', () => {
     expect(lowest).toBeLessThanOrEqual(rowTop(14));
   });
 
+  it.each([
+    ['first', 400, 3, [144, 160]],
+    ['third', 405, -1, [160]],
+  ])('lets the %s crumbling ledge fall under a waiting hero, who lands on the arch, not in the abyss', (_name, tx, mapY, ends) => {
+    const w = startAt(tx, mapY, calm());
+    const start = feetPx(w);
+    let lowest = 0;
+    const events: string[] = [];
+    for (let i = 0; i < 300; i++) {
+      step(w, 0);
+      for (const e of w.events) events.push(e.type);
+      lowest = Math.max(lowest, feetPx(w));
+    }
+    expect(events).toContain('crumble');
+    expect(w.mode).toBe('play');
+    expect(w.hero.body.onGround).toBe(true);
+    expect(feetPx(w)).toBeGreaterThan(start);
+    expect(ends).toContain(feetPx(w));
+    expect(lowest).toBeLessThanOrEqual(rowTop(14));
+  });
+
   it('drops a hero on the top ledge past the end of the arch onto the walkway', () => {
     const w = startAt(409, -2, calm());
     expect(feetPx(w)).toBe(rowTop(3));
     until(w, A.Right, (q) => q.hero.body.onGround && feetPx(q) > rowTop(4), 200);
     expect(feetPx(w)).toBe(rowTop(14));
     expect(w.mode).toBe('play');
+  });
+});
+
+describe('doors keep their rules', () => {
+  /** A corridor with a door in the wall and a key in front of it (side touch). */
+  const corridor = (mid: string): World =>
+    createWorld(parseLevel(['---', '########', '#......#', '#......#', mid, '########'].join('\n')), 1, { jumpMode: 'fixed' });
+
+  it('still opens by touch from the side with the key, and stays shut without it', () => {
+    const keyed = corridor('#PK.D..#');
+    const events = playEvents(keyed, A.Right, 120);
+    expect(events).toContain('doorOpen');
+    expect(keyed.key).toBe(false);
+    const bare = corridor('#P..D..#');
+    expect(playEvents(bare, A.Right, 120)).not.toContain('doorOpen');
+    expect(bare.props[0].state).toBe('idle');
+  });
+});
+
+describe('the key from the cellar opens the vault, end to end', () => {
+  it('takes the real key in the cellar, leaves by the switch and the gate, crosses the tower and opens the door of the vault', () => {
+    // One world, one start tile (the hall, beside the hole of place 7): no flag set, no teleport.
+    const w = startAt(154, 14, calm());
+    const door = propAt(w, 'door', 216, mapRow(15));
+    expect(w.key).toBe(false);
+    // The flask lies near the hole; the hero crouches on the breaking floor and drops into the cellar.
+    until(w, A.Right, (q) => heroCol(q) >= 161, 400);
+    expect(playEvents(w, A.Down, 30)).toContain('floorBreak');
+    play(w, [[0, 60]]);
+    expect(w.found & placeBit(7)).toBe(placeBit(7));
+    // A flask burns the barricade, and the key (the K of the level) is his.
+    until(w, A.Right, (q) => bx(q) >= 164 * 16, 200);
+    play(w, [[A.Right | A.Throw, 1], [0, 90]]);
+    expect(until(w, A.Right, (q) => q.key, 400)).toBe(true);
+    // Out the legitimate way: a throw at the wall switch opens the gate beyond the hole, a chain leads up to it.
+    const gate = propAt(w, 'gate', 165, mapRow(15));
+    until(w, A.Left, (q) => bx(q) <= 152 * 16, 800);
+    expect(until(w, A.Left | A.Throw, () => gate.state === 'open', 120)).toBe(true);
+    play(w, [[0, 40]]);
+    until(w, A.Right, (q) => bx(q) >= 165 * 16 + 8, 800);
+    until(w, A.Up, (q) => q.hero.state === 'stand' && feetPx(q) < 330, 200);
+    play(w, [[A.Right | A.Jump, 1], [A.Right, 60]]);
+    expect(feetPx(w)).toBe(rowTop(19));
+    // Along the hall, up the ladder of the tower, over its top and down to the shrine.
+    until(w, A.Right, (q) => heroCol(q) >= 183, 600);
+    until(w, A.Up, (q) => q.hero.state === 'stand' && feetPx(q) < 240, 300);
+    until(w, A.Right, (q) => heroCol(q) >= 187, 300);
+    until(w, A.Up, (q) => q.hero.state === 'stand' && feetPx(q) < 180, 300);
+    until(w, A.Right, (q) => heroCol(q) >= 205, 600);
+    until(w, A.Right, (q) => q.hero.body.onGround && feetPx(q) > 290, 300);
+    expect(w.key).toBe(true);
+    expect(door.state).toBe('idle');
+    // The door opens under his feet and he drops into the vault.
+    const events = playEvents(w, A.Right, 120);
+    expect(events).toContain('doorOpen');
+    expect(door.state).toBe('open');
+    expect(w.key).toBe(false);
+    until(w, A.Down, (q) => q.hero.body.onGround && feetPx(q) > rowTop(23), 200);
+    expect(w.found & placeBit(9)).toBe(placeBit(9));
   });
 });
