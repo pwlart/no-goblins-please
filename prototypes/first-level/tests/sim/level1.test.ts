@@ -75,7 +75,8 @@ describe('level1', () => {
     expect(inPart('gate', 'k')).toHaveLength(1);
     expect(inPart('cloister', 'v').length).toBeGreaterThan(0);
     expect(inPart('cloister', 'c')).toHaveLength(2);
-    expect(inPart('cloister', 'A')).toHaveLength(1);
+    // The original armour of the cloister and the one at the top of the roof gallery (place 4).
+    expect(inPart('cloister', 'A')).toHaveLength(2);
     expect(inPart('cloister', 'R')).toHaveLength(1);
     const cloister = [partStart('cloister'), partStart('shrine') - 1];
     let ladders = 0;

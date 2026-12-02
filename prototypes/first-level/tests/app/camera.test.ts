@@ -137,4 +137,35 @@ describe('the taller level 1 frames the main route as in 1.0', () => {
     expect(n.ty).toBe(o.ty + 4);
     expect(settled(NEW, n.tx, n.ty)).toBeCloseTo(settled(OLD, o.tx, o.ty), 6);
   });
+
+  it('on the top of the tower, where a jump comes close to the top of the band', () => {
+    // Column 195, standing on the tower top (file row 9, map row 5).
+    expect(settled(NEW, 195, 9)).toBeCloseTo(settled(OLD, 195, 5), 6);
+  });
+});
+
+describe('the hidden places above and below the 1.0 band stay in view', () => {
+  const NEW = createWorld(parseLevel(readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8')), 1, { jumpMode: 'fixed' });
+
+  function settledCamera(tx: number, ty: number): { y: number; feet: number } {
+    NEW.hero = createHero(NEW.map, tx, ty);
+    let c = initialCamera(NEW, VW, VH);
+    for (let i = 0; i < 200; i++) c = cameraFor(NEW, c, VW, VH);
+    return { y: c.y, feet: (NEW.hero.body.y + NEW.hero.body.h) / 256 };
+  }
+
+  it('shows the bell above the ledge on the high column', () => {
+    const { y, feet } = settledCamera(76, 4);
+    expect(feet).toBe(80);
+    // The bell hangs in file row 3 (y 48 to 64) and the hero's head is 32 px above his feet.
+    expect(y).toBeLessThanOrEqual(48);
+    expect(y).toBeLessThanOrEqual(feet - 32);
+  });
+
+  it('shows the floor of the crypt under the ground', () => {
+    const { y, feet } = settledCamera(10, 23);
+    expect(feet).toBe(384);
+    expect(y + VH).toBeGreaterThanOrEqual(feet + 8);
+    expect(y + VH).toBeLessThanOrEqual(NEW.level.h * 16);
+  });
 });

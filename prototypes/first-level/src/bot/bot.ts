@@ -38,6 +38,15 @@ export interface BotOptions {
 
 export const DEFAULT_BOT_OPTIONS: BotOptions = { horizon: 60, replanEvery: 6, maxTicks: 60 * 60 * 6 };
 
+/**
+ * A hero that gets no closer to the goal for this many ticks (the longest wait of a normal run is under 150) sits in a dead end the greedy search cannot see
+ * out of (a pocket that is as far right as the level lets him go). He then jumps out to the left once and the
+ * search goes on from the new place. Normal play never waits this long.
+ */
+const STUCK_TICKS = 300;
+/** Ticks of the jump out of a dead end, held to the left. */
+const RETREAT_TICKS = 40;
+
 export type BotResult = 'won' | 'gameover' | 'timeout';
 
 /** An open-loop input program: the input bits for tick `t` (from 0) of the macro. */
@@ -247,9 +256,22 @@ export function runBot(
   };
 
   let rest: number[] = [];
+  let closest = Infinity;
+  let closestAt = 0;
   while (world.tick < o.maxTicks && (world.mode === 'play' || world.mode === 'dying')) {
     if (world.mode === 'dying') {
       play(0);
+      rest = [];
+      continue;
+    }
+    const distance = Math.abs(goal - centreX(world.hero.body));
+    if (distance < closest - SUB) {
+      closest = distance;
+      closestAt = world.tick;
+    } else if (world.tick - closestAt > STUCK_TICKS && (world.boss === null || !bossFightRunning(world.boss))) {
+      // Dead end: one jump out to the left, then the search resumes.
+      for (let t = 0; t < RETREAT_TICKS && world.mode === 'play'; t++) play(A.Left | (t === 0 ? A.Jump : 0));
+      closestAt = world.tick;
       rest = [];
       continue;
     }
