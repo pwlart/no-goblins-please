@@ -289,3 +289,7 @@ export const BELL_SWARM_SPREAD = 8;
 export const BELL_SWARM_PHASE = 10;
 /** A swarm bat sinks from the bell towards its wave at most this many sub-units per tick. */
 export const BELL_SWARM_DESCENT = 512;
+/** A swarm bat turns round only this many px beyond the hero, so the swarm crosses his throwing line instead of piling on his head. */
+export const BELL_SWARM_TURN = 32;
+/** A hero farther than this many px (horizontally) from the bell is out of the swarm's reach: it is removed and the bell is back at 12 tolls. */
+export const BELL_SWARM_LEASH = 320;

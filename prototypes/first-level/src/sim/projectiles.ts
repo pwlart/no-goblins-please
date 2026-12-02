@@ -110,7 +110,12 @@ export function throwY(h: Hero): number {
  * the chest offset and half the spear's 3 px height (rounded to 1 px). Does not depend on crouching.
  */
 export function chestLineY(h: Hero): number {
-  return h.body.y + h.body.h - px(HERO_H) + CHEST + px(1);
+  return chestLineAt(h.body.y + h.body.h);
+}
+
+/** The same line for a standing hero whose feet are at `feetY` (sub-units). */
+export function chestLineAt(feetY: number): number {
+  return feetY - px(HERO_H) + CHEST + px(1);
 }
 
 interface Launch {

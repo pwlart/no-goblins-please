@@ -2,10 +2,10 @@ import { hurtHero, takeRelic } from './damage';
 import { enemyHitBy, enemyTargetable, sweepDeadEnemies } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
-import { createSwarmBellbat } from './enemies/bellbat';
+import { createSwarmBellbat, isSwarmBat, SWARM_OF } from './enemies/bellbat';
 import { parseChests, parseLinks, T, tileAt, zoneAt, type ChestContent, type Level } from './level';
 import { overlaps, TILE, type Rect } from './physics';
-import { spawnTrapProjectile, type Projectile } from './projectiles';
+import { chestLineAt, chestLineY, spawnTrapProjectile, type Projectile } from './projectiles';
 import {
   ARMOUR_FULL_SCORE,
   ARMOUR_MAX,
@@ -16,6 +16,7 @@ import {
   ARROW_W,
   BLAST_DAMAGE,
   BELL_SWARM,
+  BELL_SWARM_LEASH,
   BELL_TOLLS,
   BLAST_RADIUS,
   BREAK_CROUCH_TICKS,
@@ -506,6 +507,13 @@ function bellChain(w: World, p: Prop): Chain | null {
  * (`timer` is that highest row + 1, 0 when none).
  */
 function updateBell(w: World, p: Prop): void {
+  if (p.state === 'triggered' && Math.abs(w.hero.body.x + (w.hero.body.w >> 1) - (p.tx * 2 + p.w) * (TILE >> 1)) > px(BELL_SWARM_LEASH)) {
+    // The hero walked away: the swarm gives up, and the bell goes back to 12 tolls, as after a death.
+    w.enemies = w.enemies.filter((e) => !(isSwarmBat(e) && e.aux[SWARM_OF] === p.id + 1));
+    p.state = 'idle';
+    p.hp = BELL_TOLLS - 1;
+    return;
+  }
   const chain = bellChain(w, p);
   const b = w.hero.body;
   const row = Math.floor((b.y + (b.h >> 1)) / TILE);
@@ -532,7 +540,11 @@ export function tollBell(w: World, p: Prop): void {
   if (p.hp < BELL_TOLLS) return;
   p.state = 'triggered';
   emit(w, 'swarm', cx, cy, p.id);
-  for (let i = 0; i < BELL_SWARM; i++) w.enemies.push(createSwarmBellbat(w, w.nextId++, cx, cy, i, p.id));
+  // The wave hangs at the throwing line of a hero standing at the foot of the bell's chain (the roof under it),
+  // wherever on the chain the thirteenth toll comes.
+  const chain = bellChain(w, p);
+  const waveY = chain === null ? chestLineY(w.hero) : chestLineAt((chain.bottom + 1) * TILE);
+  for (let i = 0; i < BELL_SWARM; i++) w.enemies.push(createSwarmBellbat(w, w.nextId++, cx, cy, i, p.id, waveY));
 }
 
 /** The rope is cut: the chandelier it is linked to is let go and falls as a trap projectile. */
