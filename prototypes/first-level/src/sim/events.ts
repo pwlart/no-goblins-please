@@ -40,7 +40,11 @@ export type SimEventType =
   /** A barricade burns away; data is the prop id. */
   | 'burn'
   /** A dynamite barrel goes off; data is the prop id. */
-  | 'explode';
+  | 'explode'
+  /** A lever is pulled, or a wall switch or niche is hit and links a gate; data is the prop id. */
+  | 'lever'
+  /** A portcullis or slab opens; data is the prop id. */
+  | 'gateOpen';
 
 /** Something that happened during one tick, for sound, effects and tests. `x` and `y` are in sub-units. */
 export interface SimEvent {

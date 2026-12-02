@@ -44,6 +44,8 @@ const EVENT_TYPES: Record<SimEventType, true> = {
   wallBreak: true,
   burn: true,
   explode: true,
+  lever: true,
+  gateOpen: true,
 };
 
 /** The ids the plan asks for, at least. */
