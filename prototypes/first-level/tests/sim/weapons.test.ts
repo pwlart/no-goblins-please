@@ -166,16 +166,55 @@ describe('knives', () => {
     expect(KNIFE_COOLDOWN).toBeLessThan(THROW_COOLDOWN);
   });
 
-  it('are removed on the first enemy hit', () => {
+  it('hit an enemy once per fan: the knife that hits is spent, the others fly on past it', () => {
+    const w = worldWith('knives');
+    const e = addEnemy(w, 100, 10);
+    run(w, A.Throw);
+    for (let i = 0; i < 20 && e.hp === 10; i++) run(w, 0);
+    // In the tick of the hit all three knives overlap the enemy (it is 28 px high).
+    expect(e.hp).toBe(9);
+    expect(w.projectiles).toHaveLength(2);
+    expect(w.projectiles.every((p) => p.hits.includes(e.id))).toBe(true);
+    run(w, 0, 20);
+    expect(w.projectiles).toHaveLength(0);
+    expect(e.hp).toBe(9);
+  });
+
+  it('the other knives of a fan can still hit a different enemy, once', () => {
     const w = worldWith('knives');
     const e = addEnemy(w, 100, 10);
     const f = addEnemy(w, 120, 10);
     run(w, A.Throw);
     run(w, 0, 20);
     expect(w.projectiles).toHaveLength(0);
-    // All three knives of the fan reach the near enemy and are spent on it; none reaches the far one.
-    expect(e.hp).toBe(7);
-    expect(f.hp).toBe(10);
+    expect(e.hp).toBe(9);
+    expect(f.hp).toBe(9);
+  });
+
+  it('two fans hit the same enemy once each', () => {
+    const w = worldWith('knives');
+    const e = addEnemy(w, 100, 10);
+    run(w, A.Throw);
+    run(w, 0, KNIFE_COOLDOWN);
+    run(w, A.Throw);
+    run(w, 0, 30);
+    expect(e.hp).toBe(8);
+  });
+
+  it('a closed Censer blocks every knife of a fan that reaches it', () => {
+    const w = worldWith('knives');
+    const c = addEnemy(w, 100, 10);
+    c.kind = 'censer';
+    c.state = 'closed';
+    const events: string[] = [];
+    run(w, A.Throw);
+    for (let i = 0; i < 20; i++) {
+      run(w, 0);
+      for (const ev of w.events) events.push(ev.type);
+    }
+    expect(c.hp).toBe(10);
+    expect(events.filter((t) => t === 'enemyHit')).toHaveLength(3);
+    expect(w.projectiles).toHaveLength(0);
   });
 
   it('are removed on a wall', () => {
