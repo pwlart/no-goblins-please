@@ -1,0 +1,152 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A rope is cut: a sharp snap and a fibrous whip.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 260,
+  "nodes": [
+    {
+      "id": "snap",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "snapF",
+      "type": "ngp-filter",
+      "input": "snap",
+      "params": {
+        "mode": "hp",
+        "cutoff": 3000,
+        "q": 2
+      }
+    },
+    {
+      "id": "snapEnv",
+      "type": "ngp-env",
+      "input": "snapF",
+      "params": {
+        "attackMs": 1,
+        "decayMs": 22
+      }
+    },
+    {
+      "id": "fibre",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "fibreF",
+      "type": "ngp-filter",
+      "input": "fibre",
+      "params": {
+        "mode": "bp",
+        "cutoff": 1400,
+        "cutoffEnd": 2800,
+        "sweepMs": 120,
+        "q": 1.5
+      }
+    },
+    {
+      "id": "fibreEnv",
+      "type": "ngp-env",
+      "input": "fibreF",
+      "params": {
+        "attackMs": 2,
+        "holdMs": 30,
+        "decayMs": 110
+      }
+    },
+    {
+      "id": "whip",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "triangle",
+        "freq": 900,
+        "freqEnd": 260,
+        "sweepMs": 90
+      }
+    },
+    {
+      "id": "whipHp",
+      "type": "ngp-filter",
+      "input": "whip",
+      "params": {
+        "mode": "hp",
+        "cutoff": 40
+      }
+    },
+    {
+      "id": "whipLp",
+      "type": "ngp-filter",
+      "input": "whipHp",
+      "params": {
+        "mode": "lp",
+        "cutoff": 2400
+      }
+    },
+    {
+      "id": "whipEnv",
+      "type": "ngp-env",
+      "input": "whipLp",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 10,
+        "decayMs": 70
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "snapEnv",
+        "gainPercent": 60
+      },
+      {
+        "id": "fibreEnv",
+        "gainPercent": 40
+      },
+      {
+        "id": "whipEnv",
+        "gainPercent": 25
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "snap",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "snapEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "fibre",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "fibreEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "whip",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "whipEnv",
+      "type": "Trigger"
+    }
+  ]
+}

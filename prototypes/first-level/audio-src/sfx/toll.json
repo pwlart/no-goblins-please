@@ -1,0 +1,117 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The bell tolls once: a deep bronze strike with a long ring.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 580,
+  "nodes": [
+    {
+      "id": "b1",
+      "type": "kick",
+      "params": {
+        "f0": 196,
+        "fend": 196,
+        "pitchDecayMs": 1,
+        "ampDecayMs": 480,
+        "gain": 0.4
+      }
+    },
+    {
+      "id": "b2",
+      "type": "kick",
+      "params": {
+        "f0": 392.5,
+        "fend": 392.5,
+        "pitchDecayMs": 1,
+        "ampDecayMs": 380,
+        "gain": 0.2
+      }
+    },
+    {
+      "id": "b3",
+      "type": "kick",
+      "params": {
+        "f0": 587,
+        "fend": 587,
+        "pitchDecayMs": 1,
+        "ampDecayMs": 260,
+        "gain": 0.12
+      }
+    },
+    {
+      "id": "b4",
+      "type": "kick",
+      "params": {
+        "f0": 1174,
+        "fend": 1174,
+        "pitchDecayMs": 1,
+        "ampDecayMs": 150,
+        "gain": 0.06
+      }
+    },
+    {
+      "id": "hit",
+      "type": "kick",
+      "params": {
+        "f0": 130,
+        "fend": 70,
+        "pitchDecayMs": 6,
+        "ampDecayMs": 50,
+        "gain": 0.4
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "b1",
+        "gainPercent": 100
+      },
+      {
+        "id": "b2",
+        "gainPercent": 100
+      },
+      {
+        "id": "b3",
+        "gainPercent": 100
+      },
+      {
+        "id": "b4",
+        "gainPercent": 100
+      },
+      {
+        "id": "hit",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "b1",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "b2",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "b3",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "b4",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "hit",
+      "type": "Trigger"
+    }
+  ]
+}

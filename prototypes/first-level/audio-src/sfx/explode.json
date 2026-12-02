@@ -1,0 +1,131 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Dynamite explodes: a deep boom, a noise blast and falling rubble.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 580,
+  "nodes": [
+    {
+      "id": "boom",
+      "type": "kick",
+      "params": {
+        "f0": 110,
+        "fend": 38,
+        "pitchDecayMs": 40,
+        "ampDecayMs": 380,
+        "gain": 0.9
+      }
+    },
+    {
+      "id": "blast",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "blastF",
+      "type": "ngp-filter",
+      "input": "blast",
+      "params": {
+        "mode": "lp",
+        "cutoff": 1100,
+        "cutoffEnd": 250,
+        "sweepMs": 400,
+        "q": 0.7
+      }
+    },
+    {
+      "id": "blastEnv",
+      "type": "ngp-env",
+      "input": "blastF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 50,
+        "decayMs": 330
+      }
+    },
+    {
+      "id": "rubble",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "rubbleF",
+      "type": "ngp-filter",
+      "input": "rubble",
+      "params": {
+        "mode": "bp",
+        "cutoff": 2600,
+        "q": 1.5
+      }
+    },
+    {
+      "id": "rubbleEnv",
+      "type": "ngp-env",
+      "input": "rubbleF",
+      "params": {
+        "attackMs": 5,
+        "holdMs": 20,
+        "decayMs": 80
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "boom",
+        "gainPercent": 100
+      },
+      {
+        "id": "blastEnv",
+        "gainPercent": 70
+      },
+      {
+        "id": "rubbleEnv",
+        "gainPercent": 25
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "boom",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "blast",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "blastEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 8640,
+      "nodeId": "rubble",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 8640,
+      "nodeId": "rubbleEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 14400,
+      "nodeId": "rubble",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 14400,
+      "nodeId": "rubbleEnv",
+      "type": "Trigger"
+    }
+  ]
+}

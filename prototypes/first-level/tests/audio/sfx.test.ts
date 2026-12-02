@@ -303,6 +303,93 @@ describe('cue tracker', () => {
   });
 });
 
+/** The sound of each event that was silent before the hidden places. */
+const PLACE_SOUNDS: Partial<Record<SimEventType, string>> = {
+  found: 'relic',
+  chestOpen: 'chest',
+  doorOpen: 'door',
+  gateOpen: 'door',
+  floorBreak: 'break',
+  crumble: 'crumble',
+  ladderReveal: 'crumble',
+  wallHit: 'enemy-block',
+  wallBreak: 'break',
+  burn: 'ember',
+  explode: 'explode',
+  lever: 'lever',
+  spikesOut: 'spikes',
+  arrowFire: 'arrow',
+  rockWobble: 'crumble',
+  rockShatter: 'break',
+  ropeCut: 'ropeCut',
+  chandelierCrash: 'break',
+  toll: 'toll',
+  swarm: 'swarm',
+};
+const NEW_RECIPES = ['relic', 'coin', 'chest', 'door', 'lever', 'crumble', 'break', 'spikes', 'arrow', 'explode', 'toll', 'swarm', 'ropeCut', 'pickup-chicken2'];
+
+describe('sounds of the hidden places', () => {
+  const setupWorld = (): World => {
+    const w = createWorld(parseLevel(readFileSync(new URL('../../levels/test-room.txt', import.meta.url), 'utf8')), 1, { jumpMode: 'fixed' });
+    w.enemies = [];
+    w.projectiles = [];
+    return w;
+  };
+
+  test('every event that was silent plays its sound', () => {
+    const w = setupWorld();
+    const cues = createCueTracker();
+    cues(w, 'play');
+    for (const [type, id] of Object.entries(PLACE_SOUNDS)) {
+      expect(SOUND_TABLE[type as SimEventType], type).toBe(id);
+      w.tick++;
+      w.events = [{ type: type as SimEventType, x: 0, y: 0, data: 0 }];
+      expect(cues(w, 'play'), type).toEqual([id]);
+    }
+    // Nothing is left silent but the level end.
+    expect(Object.entries(SOUND_TABLE).filter(([, id]) => id === null).map(([t]) => t)).toEqual(['levelEnd']);
+  });
+
+  test('the coin, the relic and the second chicken have their own sounds', () => {
+    const w = setupWorld();
+    const base = { x: 0, y: 0, homeX: 0, homeY: 0, taken: true, hidden: false };
+    w.pickups = [
+      { id: 1, kind: 'coin', ...base },
+      { id: 2, kind: 'relic', ...base },
+    ];
+    const cues = createCueTracker();
+    cues(w, 'play');
+    const next = (data: number): string[] => {
+      w.tick++;
+      w.events = [{ type: 'pickup', x: 0, y: 0, data }];
+      return cues(w, 'play');
+    };
+    expect(next(0)).toEqual(['coin']);
+    expect(next(1)).toEqual(['relic']);
+    expect(next(-1)).toEqual(['pickup-chicken']);
+    expect(next(-2)).toEqual(['pickup-chicken2']);
+  });
+
+  test('the new recipes are short and render', () => {
+    for (const id of NEW_RECIPES) {
+      expect(resolveSound(id), id).not.toBeNull();
+      const { durationMs } = RECIPES[id];
+      expect(durationMs ?? 600, id).toBeLessThan(600);
+      expect(renderSfx(RECIPES[id], SR).left.length, id).toBeLessThan(0.6 * SR);
+    }
+  });
+
+  test('the second chicken squeaks an octave higher than the first', () => {
+    const low = RECIPES['pickup-chicken'].nodes.filter((n) => n.type === 'ngp-osc');
+    const high = RECIPES['pickup-chicken2'].nodes.filter((n) => n.type === 'ngp-osc');
+    expect(high.length).toBe(low.length);
+    low.forEach((n, i) => {
+      expect(high[i].params?.freq).toBe((n.params?.freq as number) * 2);
+      expect(high[i].params?.freqEnd).toBe((n.params?.freqEnd as number) * 2);
+    });
+  });
+});
+
 describe('player helpers', () => {
   test('pitch varies by at most 3 % and is the same for the same tick and index', () => {
     const rates = new Set<number>();

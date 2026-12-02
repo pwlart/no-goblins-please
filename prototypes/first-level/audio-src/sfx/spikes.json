@@ -1,0 +1,129 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Spikes shoot out: a quick metallic shing and a thud.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 260,
+  "nodes": [
+    {
+      "id": "shing",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 1400,
+        "freqEnd": 3200,
+        "sweepMs": 70
+      }
+    },
+    {
+      "id": "shingHp",
+      "type": "ngp-filter",
+      "input": "shing",
+      "params": {
+        "mode": "hp",
+        "cutoff": 40
+      }
+    },
+    {
+      "id": "shingLp",
+      "type": "ngp-filter",
+      "input": "shingHp",
+      "params": {
+        "mode": "lp",
+        "cutoff": 5000
+      }
+    },
+    {
+      "id": "shingEnv",
+      "type": "ngp-env",
+      "input": "shingLp",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 30,
+        "decayMs": 100
+      }
+    },
+    {
+      "id": "hiss",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "hissF",
+      "type": "ngp-filter",
+      "input": "hiss",
+      "params": {
+        "mode": "hp",
+        "cutoff": 5000,
+        "q": 1
+      }
+    },
+    {
+      "id": "hissEnv",
+      "type": "ngp-env",
+      "input": "hissF",
+      "params": {
+        "attackMs": 1,
+        "decayMs": 60
+      }
+    },
+    {
+      "id": "thud",
+      "type": "kick",
+      "params": {
+        "f0": 150,
+        "fend": 70,
+        "pitchDecayMs": 8,
+        "ampDecayMs": 60,
+        "gain": 0.4
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      {
+        "id": "shingEnv",
+        "gainPercent": 30
+      },
+      {
+        "id": "hissEnv",
+        "gainPercent": 35
+      },
+      {
+        "id": "thud",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "shing",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "shingEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "hiss",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "hissEnv",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "thud",
+      "type": "Trigger"
+    }
+  ]
+}

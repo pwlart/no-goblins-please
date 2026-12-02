@@ -10,12 +10,13 @@ import { T, type Level } from '../sim/level';
 /**
  * Decoration: props from the level's render-only letters (`i` torch, `u` candles, `g` gravestone,
  * `n` chain) and procedural props from the tile hash (grass tufts on the graveyard floors, cracks in
- * the walls, puddles on the bridge deck). `decorFor` is pure data, with the light each prop gives for
+ * the walls, puddles on the bridge deck), plus the statue (`m`), the picture window (`q`) and the fireflies
+ * (`z`), drawn as code rectangles. The false wall (`w`) is drawn as a wall tile by `tiles.ts`. `decorFor` is pure data, with the light each prop gives for
  * the light pass; `drawDecor` draws it. Torches, candles and gravestones are frames of the `items`
  * sheet (code-drawn fallbacks without it); flames and chains are always code-drawn.
  */
 
-export type DecorKind = 'torch' | 'candle' | 'grave' | 'chain' | 'grass' | 'crack' | 'puddle' | 'ivy' | 'banner';
+export type DecorKind = 'torch' | 'candle' | 'grave' | 'chain' | 'grass' | 'crack' | 'puddle' | 'ivy' | 'banner' | 'statue' | 'window' | 'fireflies';
 
 export interface Decor {
   kind: DecorKind;
@@ -119,6 +120,15 @@ export function decorFor(level: Level): Decor[] {
       }
       case 'g':
         out.push({ kind: 'grave', x: tx * TILE + TILE / 2, y: (ty + 1) * TILE, variant: tileHash(tx, ty, 21) % 2, flip: tileHash(tx, ty, 22) % 2 === 1 });
+        break;
+      case 'm':
+        out.push({ kind: 'statue', x: tx * TILE + TILE / 2, y: (ty + 1) * TILE, variant: 0, flip: false });
+        break;
+      case 'q':
+        out.push({ kind: 'window', x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2, variant: 0, flip: false });
+        break;
+      case 'z':
+        out.push({ kind: 'fireflies', x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2, variant: 0, flip: false });
         break;
       case 'n': {
         const end = !marked.has(`n:${tx},${ty + 1}`) ? 1 : 0;
@@ -512,12 +522,192 @@ function flameAt(d: number, tileX: number, tileY: number, col: number, row: numb
   return { x: tileX + (col - 8 * d) / d, y: tileY + (row - (s - 1)) / d };
 }
 
+// ---------------------------------------------------------------------------
+// The statue, the picture window and the fireflies (code-drawn rectangles, no sheet)
+
+/** How far the hero's back can turn the statue (world px). */
+const STATUE_RANGE = 128;
+/** The statue turns this many times, the last time to point at the cracked wall. */
+const STATUE_TURNS = 3;
+/** The way a statue looks at rest. */
+const STATUE_HOME = 1;
+
+export interface StatueLook {
+  facing: 1 | -1;
+  /** The arm is out, towards the cracked wall; it stays so. */
+  pointing: boolean;
+  /** How often it has turned to the hero. */
+  turns: number;
+}
+
+interface StatueState extends StatueLook {
+  /** It is turned to the hero now, and counts nothing more until the hero faces it. */
+  watching: boolean;
+}
+
+/** What each statue of a game has done so far, kept by the renderer (never the simulation); keyed by the statue's place. */
+export type StatueMemory = Map<string, StatueState>;
+
+export function createStatueMemory(): StatueMemory {
+  return new Map();
+}
+
+const statueKey = (o: Decor): string => `${o.x},${o.y}`;
+
+/** How the statue looks now. */
+export function statueLook(mem: StatueMemory, o: Decor): StatueLook {
+  const m = mem.get(statueKey(o));
+  return m ? { facing: m.facing, pointing: m.pointing, turns: m.turns } : { facing: STATUE_HOME, pointing: false, turns: 0 };
+}
+
+/** The side of `o` the nearest cracked wall lies on (the statue's home side when the level has none). */
+function crackDirection(level: Level, o: Decor): 1 | -1 {
+  let best = Infinity;
+  let dir: 1 | -1 = STATUE_HOME;
+  for (const g of level.props) {
+    if (g.kind !== 'cracked') continue;
+    const dx = (g.tx + g.w / 2) * TILE - o.x;
+    if (Math.abs(dx) < best) {
+      best = Math.abs(dx);
+      dir = dx < 0 ? -1 : 1;
+    }
+  }
+  return dir;
+}
+
+/**
+ * Turns the statues of `decor`. A statue within reach turns to look at the hero whenever the hero's back
+ * is towards it (he faces away from it), and back again when he faces it; the third time it points at the
+ * cracked wall and stays so. Reads only the hero's centre `x` (world px) and facing; the counter lives in `mem`.
+ */
+export function updateStatues(mem: StatueMemory, decor: readonly Decor[], level: Level, hero: { x: number; facing: 1 | -1 }): void {
+  for (const o of decor) {
+    if (o.kind !== 'statue') continue;
+    const key = statueKey(o);
+    let m = mem.get(key);
+    if (!m) mem.set(key, (m = { facing: STATUE_HOME, pointing: false, turns: 0, watching: false }));
+    if (m.pointing || Math.abs(hero.x - o.x) > STATUE_RANGE || hero.x === o.x) continue;
+    const toward = o.x > hero.x ? 1 : -1;
+    const back = hero.facing !== toward;
+    if (back && !m.watching) {
+      m.watching = true;
+      m.turns++;
+      m.pointing = m.turns >= STATUE_TURNS;
+      m.facing = m.pointing ? crackDirection(level, o) : (-toward as 1 | -1);
+    } else if (!back && m.watching) {
+      m.watching = false;
+      m.facing = STATUE_HOME;
+    }
+  }
+}
+
+/** World px the light of a torch or candle reaches a window from, by kind. */
+const WINDOW_LIGHT: Partial<Record<DecorKind, number>> = { torch: LIGHT_SOURCES.torch.radius, candle: LIGHT_SOURCES.candle.radius };
+
+/** True when a torch or candle of `decor` lights the window `o`: its picture shows only then. */
+export function windowLit(o: Decor, decor: readonly Decor[]): boolean {
+  return decor.some((d) => {
+    const reach = WINDOW_LIGHT[d.kind];
+    return reach !== undefined && Math.hypot(d.x - o.x, d.y - o.y) <= reach;
+  });
+}
+
+const FLIES = 4;
+/** The most a firefly strays from its tile's centre, world px. */
+const FLY_REACH_X = 28;
+const FLY_REACH_Y = 20;
+
+/** A triangle wave of `period` ticks, -1 to 1. */
+function tri(t: number, period: number): number {
+  const u = (((t % period) + period) % period) / period;
+  return u < 0.5 ? 4 * u - 1 : 3 - 4 * u;
+}
+
+/** Where the fireflies of `o` are at `tick` (world px) and which of them glow now. Pure and deterministic: no random numbers. */
+export function fireflyPositions(o: Decor, tick: number): { x: number; y: number; glow: boolean }[] {
+  const out: { x: number; y: number; glow: boolean }[] = [];
+  for (let i = 0; i < FLIES; i++) {
+    const h = hashInts(Math.floor(o.x), Math.floor(o.y), 0xf11e + i);
+    const px = (h & 0xff) * 3;
+    const py = ((h >>> 8) & 0xff) * 3;
+    const pg = (h >>> 16) & 0xff;
+    out.push({
+      x: Math.round(o.x + tri(tick + px, 170 + i * 41) * FLY_REACH_X),
+      y: Math.round(o.y - 4 + tri(tick + py, 120 + i * 29) * FLY_REACH_Y),
+      glow: (tick + pg) % 96 < 60,
+    });
+  }
+  return out;
+}
+
+const STONE_LIGHT = 0xa8aebcff;
+const STONE_MID = 0x7e8496ff;
+const STONE_DARK = 0x555b6cff;
+const STONE_EDGE = 0x2e3240ff;
+const GLASS = 0x141a2aff;
+const GLASS_BAR = 0x2a3248ff;
+const SKY_HIGH = 0x3a5a9aff;
+const SKY_LOW = 0x9aaad8ff;
+const HILL = 0x2a4a2eff;
+const MOON_COLOUR = 0xf4e8b0ff;
+const FIREFLY = 0xd8f060ff;
+
+/** Fills a rectangle given in world px into the layer. */
+function worldRect(r: Renderer, camX: number, camY: number, wx: number, wy: number, ww: number, wh: number, rgba: number): void {
+  const d = r.density;
+  r.rect(Math.round(wx * d) - camX, Math.round(wy * d) - camY, Math.round(ww * d), Math.round(wh * d), rgba);
+}
+
+/** The statue: a robed figure on a plinth, 12 x 28 px, looking one way, one arm out when it points. */
+function drawStatue(r: Renderer, camX: number, camY: number, o: Decor, look: StatueLook): void {
+  const left = o.x - 6;
+  const top = o.y - 28;
+  const f = (x: number, y: number, w: number, h: number, c: number): void => worldRect(r, camX, camY, left + x, top + y, w, h, c);
+  f(0, 24, 12, 4, STONE_DARK);
+  f(1, 22, 10, 2, STONE_MID);
+  f(2, 9, 8, 13, STONE_MID);
+  f(2, 9, 3, 13, STONE_LIGHT);
+  f(4, 1, 4, 6, STONE_LIGHT);
+  f(3, 7, 6, 2, STONE_DARK);
+  // The face: an eye and a nose on the side it looks to.
+  f(look.facing === 1 ? 6 : 4, 3, 1, 1, STONE_EDGE);
+  f(look.facing === 1 ? 8 : 3, 4, 1, 2, STONE_MID);
+  if (look.pointing) {
+    // The arm reaches out at shoulder height, with a finger.
+    f(look.facing === 1 ? 10 : -8, 11, 10, 2, STONE_LIGHT);
+    f(look.facing === 1 ? 20 : -10, 11, 2, 1, STONE_LIGHT);
+  } else {
+    f(4, 13, 4, 2, STONE_DARK);
+  }
+  f(2, 21, 8, 1, STONE_EDGE);
+}
+
+/** The picture window: a stone frame round dark glass; in torchlight the glass shows a painted night landscape. */
+function drawWindow(r: Renderer, camX: number, camY: number, o: Decor, lit: boolean): void {
+  const left = o.x - 7;
+  const top = o.y - 9;
+  const f = (x: number, y: number, w: number, h: number, c: number): void => worldRect(r, camX, camY, left + x, top + y, w, h, c);
+  f(0, 0, 14, 18, STONE_MID);
+  f(0, 0, 14, 1, STONE_LIGHT);
+  f(2, 2, 10, 14, GLASS);
+  if (lit) {
+    f(2, 2, 10, 5, SKY_HIGH);
+    f(2, 7, 10, 4, SKY_LOW);
+    f(8, 3, 2, 2, MOON_COLOUR);
+    f(2, 11, 10, 5, HILL);
+    f(5, 10, 4, 1, HILL);
+  }
+  f(6, 2, 2, 14, GLASS_BAR);
+  f(2, 8, 10, 1, GLASS_BAR);
+  f(0, 17, 14, 1, STONE_DARK);
+}
+
 /**
  * Draws the decoration into the pixel layer, after the tiles and before the bodies: the overlays on
  * the tiles first (cracks, grass, puddles), then chains, posts, gravestones, candles and torches, and
  * the flames last. `camX`, `camY` are whole layer pixels; `tick` animates the flames.
  */
-export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: readonly Decor[], camX: number, camY: number, tick: number): void {
+export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: readonly Decor[], camX: number, camY: number, tick: number, statues?: StatueMemory): void {
   const d = r.density;
   const zones = columnZones(level);
   // World px of the view, with a margin for props that reach beyond their tile.
@@ -549,6 +739,10 @@ export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: read
     for (let k = 1; k < BANNER_TILES; k++) drawSheetCell(r, k === 1 ? CELL_BANNER_FOOT : CELL_BANNER_POLE, o.x - TILE / 2, o.y - k * TILE, camX, camY);
     drawSheetCell(r, CELL_BANNER + o.variant, o.x - TILE / 2, o.y - BANNER_TILES * TILE, camX, camY);
   }
+
+  // Windows in the wall, then statues in front of it; the fireflies come last.
+  for (const o of visible) if (o.kind === 'window') drawWindow(r, camX, camY, o, windowLit(o, decor));
+  for (const o of visible) if (o.kind === 'statue') drawStatue(r, camX, camY, o, statues ? statueLook(statues, o) : { facing: STATUE_HOME, pointing: false, turns: 0 });
 
   const flames: { cell: number; x: number; y: number }[] = [];
   for (const o of visible) {
@@ -583,4 +777,8 @@ export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: read
     }
   }
   for (const f of flames) drawSheetCell(r, f.cell, f.x, f.y, camX, camY);
+  for (const o of visible) {
+    if (o.kind !== 'fireflies') continue;
+    for (const fly of fireflyPositions(o, tick)) if (fly.glow) worldRect(r, camX, camY, fly.x, fly.y, 1, 1, FIREFLY);
+  }
 }

@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { levelDecor } from '../../src/render/decor';
+import type { Renderer } from '../../src/render/gl';
+import { drawDarkness } from '../../src/render/world-draw';
 import {
   ambientLight,
   collectLights,
+  darkRooms,
   flickerNoise,
+  roomLit,
   LIGHT_SOURCES,
   SPARK_TICKS,
   WEAK_SPOT_HEIGHT,
@@ -525,5 +529,88 @@ describe('automatic quality', () => {
     low.enter('gate');
     low.enter('arena lock');
     expect(low.measuring).toBe(false);
+  });
+});
+
+describe('dark rooms', () => {
+  // A dark room of 6 x 4 tiles at (10, 2); a torch stands inside it and one outside.
+  const DARK = parseLevel(
+    [
+      'name: dark',
+      'zones: cloister:0',
+      'dark: 10,2,6,4',
+      '---',
+      '#'.repeat(40),
+      '#'.repeat(40),
+      '#.P'.padEnd(39, '.') + '#',
+      '#'.padEnd(10, '.') + 'i' + '.....' + 'i'.padStart(2, '.') + ''.padEnd(21, '.') + '#',
+      '#'.padEnd(39, '.') + '#',
+      '#'.padEnd(39, '.') + '#',
+      '#'.repeat(40),
+    ].join('\n'),
+  );
+  const darkWorld = (): World => createWorld(DARK, 1, { jumpMode: 'fixed' });
+  const view = (r: { rects: number[][] }): number[][] => r.rects;
+
+  function recorder(): { r: Renderer; rects: number[][] } {
+    const rects: number[][] = [];
+    const r = {
+      density: 1,
+      grid: { w: 320, h: 180 },
+      view: { w: 320, h: 180 },
+      rect: (x: number, y: number, w: number, h: number, c: number) => rects.push([x, y, w, h, c]),
+    } as unknown as Renderer;
+    return { r, rects };
+  }
+
+  it('reads the dark header as world pixels', () => {
+    expect(darkRooms(DARK)).toEqual([{ x: 160, y: 32, w: 96, h: 64 }]);
+    expect(darkRooms(parseLevel('name: x\n---\n#.\n'))).toEqual([]);
+  });
+
+  it('is lit only by a burning flask inside it', () => {
+    const w = darkWorld();
+    const [room] = darkRooms(DARK);
+    expect(roomLit(room, w)).toBe(false);
+    w.projectiles = [projectile('flask', 'fly', 170, 40, 8, 8)];
+    expect(roomLit(room, w)).toBe(false);
+    w.projectiles = [projectile('flask', 'burn', 20, 40, 8, 8)];
+    expect(roomLit(room, w)).toBe(false);
+    w.projectiles = [projectile('flask', 'burn', 170, 40, 8, 8)];
+    expect(roomLit(room, w)).toBe(true);
+    // The fire's body may poke out of the room as long as its centre is inside.
+    w.projectiles = [projectile('flask', 'burn', 240, 40, 24, 6)];
+    expect(roomLit(room, w)).toBe(true);
+  });
+
+  it('is black unless a burning flask lies inside it', () => {
+    const w = darkWorld();
+    const black = (camX: number): number[][] => {
+      const rec = recorder();
+      drawDarkness(rec.r, w, camX, 0);
+      return view(rec);
+    };
+    const covered = black(0);
+    expect(covered).toHaveLength(1);
+    expect(covered[0]).toEqual([160, 32, 96, 64, 0x000000ff]);
+    // Moved with the camera, and clipped away when it is out of view.
+    expect(black(48)[0].slice(0, 2)).toEqual([112, 32]);
+    expect(black(2000)).toEqual([]);
+    w.projectiles = [projectile('flask', 'burn', 170, 40, 8, 8)];
+    expect(black(0)).toEqual([]);
+    w.projectiles = [projectile('flask', 'burn', 20, 40, 8, 8)];
+    expect(black(0)).toHaveLength(1);
+  });
+
+  it('keeps the light of a torch inside a dark room off while it is black', () => {
+    const w = darkWorld();
+    w.enemies = [];
+    const decor = levelDecor(DARK);
+    const inside = (l: Light): boolean => l.x >= 160 && l.x < 256 && l.y >= 32 && l.y < 96;
+    const lights = collectLights(w, DARK, decor, [], 0);
+    expect(lights.some(inside)).toBe(false);
+    expect(lights.length).toBeGreaterThan(0);
+    w.projectiles = [projectile('flask', 'burn', 170, 40, 8, 8)];
+    expect(collectLights(w, DARK, decor, [], 0).some(inside)).toBe(true);
   });
 });
