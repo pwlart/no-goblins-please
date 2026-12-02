@@ -5,19 +5,24 @@ import { killHero } from './hero';
 import { overlaps, TILE, type Rect } from './physics';
 import { KEPT_PROPS, propTileCode, setPropTiles, type PropState } from './props';
 import type { WeaponKind } from './projectiles';
-import { ARMOUR_FULL_SCORE, ARMOUR_MAX, CHICKEN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE } from './tuning';
+import { ARMOUR_FULL_SCORE, ARMOUR_MAX, CHICKEN_SCORE, COIN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE, RELIC_SCORE } from './tuning';
 import { takeWeapon } from './weapons';
 import type { World } from './world';
 
 export interface Pickup {
   /** From `World.nextId`, like an enemy's. */
   id: number;
-  kind: 'armour' | 'chicken' | WeaponKind;
+  kind: 'armour' | 'chicken' | 'chicken2' | 'relic' | 'coin' | 'key' | 'golden' | WeaponKind;
   /** Top left of the 12x12 px box, in sub-units. */
   x: number;
   y: number;
   taken: boolean;
+  /** A hidden pickup cannot be taken (and is not drawn) until something reveals it. */
+  hidden: boolean;
 }
+
+/** Pickup kinds a respawn leaves taken: what the hero has won stays won. */
+export const KEPT_PICKUPS: ReadonlySet<Pickup['kind']> = new Set<Pickup['kind']>(['relic', 'key', 'chicken', 'chicken2']);
 
 /**
  * What a respawn restores: the state of the level at the moment the checkpoint was reached.
@@ -28,6 +33,8 @@ export interface Pickup {
  */
 export interface RespawnState {
   taken: boolean[];
+  /** Hidden flag and position of every pickup (`World.pickups` order); the kept kinds are not restored from here. */
+  pickups: { hidden: boolean; x: number; y: number }[];
   weapon: WeaponKind;
   spare: WeaponKind | null;
   /** Spawner state, in `World.spawners` order. */
@@ -50,6 +57,10 @@ const PICKUP_KINDS: Record<string, Pickup['kind']> = {
   f: 'flask',
   s: 'sickle',
   R: 'chicken',
+  $: 'relic',
+  '*': 'coin',
+  K: 'key',
+  Y: 'golden',
 };
 
 const PICKUP_SIZE_SUB = px(PICKUP_SIZE);
@@ -57,15 +68,19 @@ const PICKUP_SIZE_SUB = px(PICKUP_SIZE);
 /** Pickups stand on their tile, centred, with the box bottom on the tile bottom. */
 export function createPickups(w: World): Pickup[] {
   const pickups: Pickup[] = [];
+  let chickens = 0;
   for (const e of w.level.entities) {
-    const kind = PICKUP_KINDS[e.kind];
+    let kind = PICKUP_KINDS[e.kind];
     if (kind === undefined) continue;
+    // The second `R` of the level is the second rubber chicken.
+    if (kind === 'chicken' && chickens++ > 0) kind = 'chicken2';
     pickups.push({
       id: w.nextId++,
       kind,
       x: e.tx * TILE + ((TILE - PICKUP_SIZE_SUB) >> 1),
       y: (e.ty + 1) * TILE - PICKUP_SIZE_SUB,
       taken: false,
+      hidden: false,
     });
   }
   return pickups;
@@ -74,6 +89,7 @@ export function createPickups(w: World): Pickup[] {
 export function snapshotRespawn(w: World): RespawnState {
   return {
     taken: w.pickups.map((p) => p.taken),
+    pickups: w.pickups.map((p) => ({ hidden: p.hidden, x: p.x, y: p.y })),
     weapon: w.weapon,
     spare: w.spare,
     spawners: w.spawners.map((s) => ({ cooldown: s.cooldown, spawned: s.spawned })),
@@ -84,7 +100,15 @@ export function snapshotRespawn(w: World): RespawnState {
 
 /** Returns the level state to the last checkpoint. The hero itself is rebuilt by the caller. */
 export function restoreRespawn(w: World): void {
-  for (let i = 0; i < w.pickups.length; i++) w.pickups[i].taken = w.respawn.taken[i];
+  for (let i = 0; i < w.pickups.length; i++) {
+    const p = w.pickups[i];
+    if (KEPT_PICKUPS.has(p.kind)) continue;
+    const snap = w.respawn.pickups[i];
+    p.taken = w.respawn.taken[i];
+    p.hidden = snap.hidden;
+    p.x = snap.x;
+    p.y = snap.y;
+  }
   w.weapon = w.respawn.weapon;
   w.spare = w.respawn.spare;
   w.projectiles = [];
@@ -139,18 +163,28 @@ export function updateTriggers(w: World): void {
   const body: Rect = w.hero.body;
   for (let i = 0; i < w.pickups.length; i++) {
     const p = w.pickups[i];
-    if (p.taken) continue;
+    if (p.taken || p.hidden) continue;
     if (!overlaps(body, { x: p.x, y: p.y, w: PICKUP_SIZE_SUB, h: PICKUP_SIZE_SUB })) continue;
     p.taken = true;
     if (p.kind === 'armour') {
       if (w.hero.armour < ARMOUR_MAX) w.hero.armour++;
       else w.score += ARMOUR_FULL_SCORE;
     }
-    else if (p.kind === 'chicken') {
-      w.chicken = true;
+    else if (p.kind === 'chicken' || p.kind === 'chicken2') {
+      if (p.kind === 'chicken') w.chicken = true;
+      else w.chicken2 = true;
       w.score += CHICKEN_SCORE;
+    } else if (p.kind === 'relic') takeRelic(w);
+    else if (p.kind === 'coin') w.score += COIN_SCORE;
+    else if (p.kind === 'key') w.key = true;
+    else if (p.kind === 'golden') {
+      // The golden spear has no effect of its own yet; it is taken and heard.
     } else takeWeapon(w, p.kind);
-    emit(w, 'pickup', p.x, p.y, p.kind === 'chicken' ? -1 : i);
+    emit(w, 'pickup', p.x, p.y, p.kind === 'chicken' ? -1 : p.kind === 'chicken2' ? -2 : i);
+  }
+
+  for (const [n, area] of w.secrets) {
+    if (overlaps(body, area)) foundPlace(w, n);
   }
 
   const entities = w.level.entities;
@@ -171,4 +205,19 @@ export function updateTriggers(w: World): void {
     w.respawn = snapshotRespawn(w);
     emit(w, 'checkpoint', left, (e.ty + 1) * TILE, i);
   }
+}
+
+/** A relic counts and pays, whether it lay on the floor or in a chest. */
+export function takeRelic(w: World): void {
+  w.relics++;
+  w.score += RELIC_SCORE;
+}
+
+/** Marks hidden place `n` (1 to 13) as found and says so, the first time only. */
+export function foundPlace(w: World, n: number): void {
+  const bit = 1 << (n - 1);
+  if ((w.found & bit) !== 0) return;
+  w.found |= bit;
+  const b = w.hero.body;
+  emit(w, 'found', b.x + (b.w >> 1), b.y + (b.h >> 1), n);
 }

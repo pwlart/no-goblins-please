@@ -1,6 +1,11 @@
-import { parseLinks, T, tileAt } from './level';
+import { takeRelic } from './damage';
+import { emit } from './events';
+import { px } from './fixed';
+import { parseChests, parseLinks, T, tileAt, type ChestContent } from './level';
 import { overlaps, TILE, type Rect } from './physics';
 import type { Projectile } from './projectiles';
+import { ARMOUR_FULL_SCORE, ARMOUR_MAX } from './tuning';
+import { takeWeapon } from './weapons';
 import type { World } from './world';
 
 /**
@@ -158,9 +163,56 @@ export function openProp(w: World, p: Prop): void {
   setPropTiles(w, p, propTileCode(p));
 }
 
+/**
+ * The content of every chest, by prop id. Reads the `chests` header when the world is made, so a malformed
+ * header fails there; a chest without content, or content without a chest, fails too.
+ */
+export function createChests(w: World): Map<number, ChestContent> {
+  const byTile = parseChests(w.level);
+  const chests = new Map<number, ChestContent>();
+  const used = new Set<string>();
+  for (const p of w.props) {
+    if (p.kind !== 'chest') continue;
+    const key = p.tiles.map((i) => `${i % w.map.w},${(i - (i % w.map.w)) / w.map.w}`).find((k) => byTile.has(k));
+    if (key === undefined) throw new Error(`Chest at ${p.tx},${p.ty} has no entry in the "chests" header`);
+    used.add(key);
+    chests.set(p.id, byTile.get(key) as ChestContent);
+  }
+  for (const key of byTile.keys()) {
+    if (!used.has(key)) throw new Error(`Bad "chests" header entry "${key}": no chest at that tile`);
+  }
+  return chests;
+}
+
 /** Runs once per tick, after the hero and the triggers. The behaviour of each kind arrives with the kind. */
-export function updateProps(_w: World): void {
-  // Nothing moves on its own yet.
+export function updateProps(w: World): void {
+  const body = w.hero.body;
+  const reach: Rect = { x: body.x - px(1), y: body.y, w: body.w + px(2), h: body.h };
+  for (const p of w.props) {
+    if (p.kind === 'chest' && p.state === 'idle') {
+      if (p.tiles.some((i) => overlaps(body, tileRect(w, i)))) openChest(w, p);
+    } else if (p.kind === 'door' && p.state === 'idle' && w.key) {
+      // The door is solid, so the hero touches it from the side or below; one sub-pixel of reach each way.
+      if (p.tiles.some((i) => overlaps(reach, tileRect(w, i)))) {
+        w.key = false;
+        openProp(w, p);
+        emit(w, 'doorOpen', p.tx * TILE, p.ty * TILE, p.id);
+      }
+    }
+  }
+}
+
+/** A chest opens once and pays out its content (the same as the matching pickup would). */
+function openChest(w: World, p: Prop): void {
+  const content = w.chests.get(p.id) as ChestContent;
+  openProp(w, p);
+  if (content.kind === 'points') w.score += content.points;
+  else if (content.kind === 'armour') {
+    if (w.hero.armour < ARMOUR_MAX) w.hero.armour++;
+    else w.score += ARMOUR_FULL_SCORE;
+  } else if (content.kind === 'relic') takeRelic(w);
+  else takeWeapon(w, content.weapon);
+  emit(w, 'chestOpen', p.tx * TILE, p.ty * TILE, p.id);
 }
 
 /**

@@ -225,7 +225,7 @@ describe('respawn', () => {
   });
 
   it('restores reset props and keeps kept props (one of each)', () => {
-    const w = world(ALL);
+    const w = world(ALL, ['chests: 21,1=armour']);
     expect(new Set(w.props.map((p) => p.kind))).toEqual(new Set(PROP_KINDS));
     const initial = w.map.tiles.slice();
     for (const p of w.props) {

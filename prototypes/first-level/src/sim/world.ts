@@ -11,9 +11,9 @@ import { createPlaced, createSpawners, spawnPlaced, ENEMY_KINDS, ENEMY_STATES, e
 import type { SimEvent } from './events';
 import { Hasher } from './hash';
 import { createHero, HERO_STATES, updateHero, type Hero } from './hero';
-import type { Level, TileMap } from './level';
-import type { Body } from './physics';
-import { createProps, PROP_STATES, updateProps, type Prop } from './props';
+import { parseSecrets, type ChestContent, type Level, type TileMap } from './level';
+import { TILE, type Body, type Rect } from './physics';
+import { createChests, createProps, PROP_STATES, updateProps, type Prop } from './props';
 import {
   PROJECTILE_KINDS,
   PROJECTILE_OWNERS,
@@ -59,6 +59,18 @@ export interface World {
   score: number;
   /** The rubber chicken has been found. */
   chicken: boolean;
+  /** The second rubber chicken has been found. */
+  chicken2: boolean;
+  /** Relics taken, kept through a respawn. */
+  relics: number;
+  /** The hero holds the key; a door takes it. Kept through a respawn. */
+  key: boolean;
+  /** Hidden places found: bit n-1 is place n. Kept through a respawn. */
+  found: number;
+  /** The trigger area of every hidden place in sub-units, by place number. Read from the header at creation. */
+  secrets: Map<number, Rect>;
+  /** The content of every chest by prop id. Read from the header at creation. */
+  chests: Map<number, ChestContent>;
   /** Index into `DEATH_LINES` of the latest death, -1 before the first. */
   deathLine: number;
   /** Respawn point in tile coordinates. */
@@ -105,6 +117,12 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     lives: START_LIVES,
     score: 0,
     chicken: false,
+    chicken2: false,
+    relics: 0,
+    key: false,
+    found: 0,
+    secrets: new Map(),
+    chests: new Map(),
     deathLine: -1,
     checkpoint: { tx: start.tx, ty: start.ty },
     mode: 'play',
@@ -119,7 +137,7 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     spawners: createSpawners(level),
     placed: createPlaced(level),
     checkpointsReached: [],
-    respawn: { taken: [], weapon: 'spear', spare: null, spawners: [], placedKilled: [], props: [] },
+    respawn: { taken: [], pickups: [], weapon: 'spear', spare: null, spawners: [], placedKilled: [], props: [] },
     boss: null,
     hitStop: 0,
     pressLatch: 0,
@@ -128,6 +146,8 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
   w.boss = createBoss(w);
   w.pickups = createPickups(w);
   w.props = createProps(w);
+  w.chests = createChests(w);
+  for (const [n, a] of parseSecrets(level)) w.secrets.set(n, { x: a.x * TILE, y: a.y * TILE, w: a.w * TILE, h: a.h * TILE });
   w.respawn = snapshotRespawn(w);
   return w;
 }
@@ -235,6 +255,16 @@ export function hashWorld(w: World): number {
   for (let i = 0; i < w.pickups.length; i++) {
     hs.add(w.pickups[i].id);
     hs.add(w.pickups[i].taken ? 1 : 0);
+    // The hidden flag and the checkpoint copy only count when set, so a level without hidden pickups hashes as before.
+    if (w.pickups[i].hidden) hs.add(7);
+    if (w.respawn.pickups[i].hidden) hs.add(8);
+  }
+  // Likewise the treasure state counts only once there is any.
+  if (w.chicken2 || w.relics !== 0 || w.key || w.found !== 0) {
+    hs.add(w.chicken2 ? 1 : 0);
+    hs.add(w.relics);
+    hs.add(w.key ? 1 : 0);
+    hs.add(w.found);
   }
   hs.add(w.nextId);
   hs.add(w.enemies.length);

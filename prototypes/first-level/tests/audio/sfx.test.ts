@@ -34,6 +34,9 @@ const EVENT_TYPES: Record<SimEventType, true> = {
   bossSlam: true,
   bossDie: true,
   swap: true,
+  found: true,
+  chestOpen: true,
+  doorOpen: true,
 };
 
 /** The ids the plan asks for, at least. */
@@ -188,8 +191,8 @@ describe('cue tracker', () => {
   test('pickups sound by kind', () => {
     const { w, next } = setup();
     w.pickups = [
-      { id: 1, kind: 'armour', x: 0, y: 0, taken: true },
-      { id: 2, kind: 'knives', x: 0, y: 0, taken: true },
+      { id: 1, kind: 'armour', x: 0, y: 0, taken: true, hidden: false },
+      { id: 2, kind: 'knives', x: 0, y: 0, taken: true, hidden: false },
     ];
     expect(next([ev('pickup', 0)])).toEqual(['pickup-armour']);
     expect(next([ev('pickup', 1)])).toEqual(['pickup-weapon']);
