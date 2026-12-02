@@ -1,3 +1,4 @@
+import { hurtHero } from './damage';
 import { enemyHitBy, enemyHittable, enemyTargetable, sweepDeadEnemies } from './enemies';
 import { emit } from './events';
 import { px } from './fixed';
@@ -42,7 +43,7 @@ export const WEAPON_KINDS = ['spear', 'knives', 'flask', 'sickle'] as const;
 export type WeaponKind = (typeof WEAPON_KINDS)[number];
 
 /** Everything that flies: the hero's weapons, the Censer's embers, the Bell Warden's shockwaves and shards. */
-export const PROJECTILE_KINDS = [...WEAPON_KINDS, 'ember', 'shockwave', 'shard'] as const;
+export const PROJECTILE_KINDS = [...WEAPON_KINDS, 'ember', 'shockwave', 'shard', 'arrow', 'rock'] as const;
 export type ProjectileKind = (typeof PROJECTILE_KINDS)[number];
 
 export const PROJECTILE_STATES = ['fly', 'stuck', 'burn', 'return'] as const;
@@ -213,6 +214,12 @@ export function updateProjectiles(w: World): void {
       case 'shockwave':
         alive = updateShockwave(w, p);
         break;
+      case 'arrow':
+        alive = updateArrow(w, p);
+        break;
+      case 'rock':
+        alive = updateRock(w, p);
+        break;
       default: {
         // A new kind must be handled above; this fails the typecheck until it is.
         const unreachable: never = p.kind;
@@ -222,9 +229,46 @@ export function updateProjectiles(w: World): void {
     // A spear and a flask check props themselves (before they stick or burst). The others do it here, also
     // when they were just spent on the solid tile of the prop (a cracked wall is solid).
     if (p.kind !== 'spear' && p.kind !== 'flask' && inFlight(p) && propHit(w, p)) alive = false;
+    if (alive && p.owner === 'trap' && w.mode === 'play' && overlaps(p.body, w.hero.body)) {
+      // A trap projectile hurts the hero (as a trap) and is spent on him.
+      hurtHero(w, p.body.x + (p.body.w >> 1), true);
+      if (p.kind === 'rock') emit(w, 'rockShatter', p.body.x, p.body.y + p.body.h);
+      alive = false;
+    }
     if (alive) kept.push(p);
   }
   w.projectiles = kept;
+}
+
+/** A projectile of a trap of the level (an arrow or a rock), flying with the given velocity from `body`. */
+export function spawnTrapProjectile(w: World, kind: 'arrow' | 'rock', body: Body, dir: 1 | -1): void {
+  const id = w.nextId++;
+  w.projectiles.push({ id, kind, body, dir, state: 'fly', timer: 0, owner: 'trap', volley: id, hits: [] });
+}
+
+/** Flies straight; gone at a wall or the map edge. */
+function updateArrow(w: World, p: Projectile): boolean {
+  const b = p.body;
+  b.x += b.vx;
+  return !touchesSolid(w.map, b) && !leftMap(w.map, b);
+}
+
+/** Falls with gravity; shatters on a solid tile or a one-way surface (`rockShatter`). */
+function updateRock(w: World, p: Projectile): boolean {
+  const b = p.body;
+  b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
+  const prevBottom = b.y + b.h;
+  b.y += b.vy;
+  if (touchesSolid(w.map, b)) {
+    b.y -= b.vy;
+    emit(w, 'rockShatter', b.x, b.y + b.h);
+    return false;
+  }
+  if (landsOnOneWay(w.map, b, prevBottom)) {
+    emit(w, 'rockShatter', b.x, b.y + b.h);
+    return false;
+  }
+  return !leftMap(w.map, b);
 }
 
 /** Overlaps a solid tile. Above the top of the map is open air here, so a high arc does not hit "the ceiling". */
