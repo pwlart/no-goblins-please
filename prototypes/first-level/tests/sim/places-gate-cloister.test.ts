@@ -383,6 +383,37 @@ describe('place 4: the roof gallery over the cloister', () => {
     expect(feetPx(w)).toBe(11 * 16);
   });
 
+  it('leaves the roof walkway open in both directions: he walks under the stair from the ladder to the bell column and back', () => {
+    // The roof floor is row 11 (map): he walks along row 10, feet at the top of the floor.
+    const left = startAt(111, 10, calm());
+    const feet = feetPx(left);
+    const toLeft = until(left, A.Left, (q) => cx(q) <= 80 * 16, 1200);
+    expect(toLeft).toBe(true);
+    expect(feetPx(left)).toBe(feet);
+    const right = startAt(80, 10, calm());
+    expect(until(right, A.Right, (q) => cx(q) >= 111 * 16, 1200)).toBe(true);
+    expect(feetPx(right)).toBe(feet);
+  });
+
+  it('can be jumped onto from the roof floor from either side with a wide window (first ledge)', () => {
+    // Walk along the roof floor and press Jump at every half pixel; count the take-offs that land on the first ledge.
+    const window = (startCol: number, dir: 1 | -1, from: number, to: number): number => {
+      let n = 0;
+      for (let x = from; dir === 1 ? x <= to : x >= to; x += dir * 0.5) {
+        const w = startAt(startCol, 10, calm());
+        const key = dir === 1 ? A.Right : A.Left;
+        until(w, key, (q) => (dir === 1 ? cx(q) >= x : cx(q) <= x), 900);
+        step(w, key | A.Jump);
+        until(w, key, (q) => q.hero.state === 'stand' && q.hero.body.onGround, 120);
+        if (feetPx(w) === 13 * 16) n++;
+      }
+      return n / 2;
+    };
+    // The ledge spans x 1344..1424; a stone hangs over the roof just right of it (it is no ceiling for a jump from its right).
+    expect(window(80, 1, 80 * 16 + 8, 84 * 16 - 8)).toBeGreaterThanOrEqual(20);
+    expect(window(100, -1, 100 * 16 + 8, 87 * 16)).toBeGreaterThanOrEqual(20);
+  });
+
   it('has a solid stone that stays: ledge 2 to the stone and on to ledge 3 works any number of times', () => {
     const w = startAt(97, 5, calm());
     const area = w.secrets.get(4)!;
