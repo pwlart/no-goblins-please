@@ -127,7 +127,7 @@ const nicheCam = {
   x: Math.max(0, niche.tx * 16 + 8 - 160),
   y: Math.min(level.h * 16 - 180, Math.max(0, niche.ty * 16 + 8 - 90)),
 };
-// Ticks of the golden replay: the zones start at 0, 1823, 4410, 4640, 6615 and 9017; the checkpoint is at 4503, the boss intro at 9051.
+// Ticks of the golden replay: the zones start at 0, 1819, 4405, 4636, 6610 and 8741; the checkpoint is at 4503, the boss intro at 8780, the boss dies at 9578.
 // The marchers' loop repeats every `MARCH_LOOP` ticks; 290 into a lap, six figures stand on the ridge, the first at the edge.
 const MARCH_TICK = 3 * MARCH_LOOP + 290;
 const MARCH_CAM = { x: 6500, y: 20 };
@@ -173,8 +173,8 @@ const SHOTS: Shot[] = [
   // The bridge in a strike: the bolt, the lit sky and the wet deck. The same place a moment of calm later.
   { kind: 'lab', name: 'bridge', tick: STRIKE_TICK, expect: struck('bridge', 4) },
   { kind: 'lab', name: 'bridge-calm', tick: 7300, expect: inZone('bridge') },
-  { kind: 'lab', name: 'boss-intro', tick: 9150, cam: BOSS_CAM, expect: bossWhole },
-  { kind: 'lab', name: 'boss-fight', tick: 9800, expect: (s) => inZone('arena')(s) ?? bossWhole(s) },
+  { kind: 'lab', name: 'boss-intro', tick: 8880, cam: BOSS_CAM, expect: bossWhole },
+  { kind: 'lab', name: 'boss-fight', tick: 9350, expect: (s) => inZone('arena')(s) ?? bossWhole(s) },
   { kind: 'screen', name: 'ending', query: '&screen=ending&age=40', wait: 2 },
   { kind: 'screen', name: 'credits', query: '&screen=ending&age=420', wait: 2 },
   // Hero right under a torch on the bridge: his colours must stay cool silver in warm light.

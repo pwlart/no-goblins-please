@@ -23,7 +23,7 @@ Needs a browser with WebGL2 (a current Chrome, Edge, Firefox or Safari). Develop
 | Move, climb ladders, crouch | Arrow keys or A, D, W, S | D-pad or left stick |
 | Jump | Z or Space | A |
 | Throw the spear or the weapon in hand | X or J | B or X |
-| Swap weapon | K | Y |
+| Swap weapon | K | Y (button 3) |
 | Pause | Esc or P | Start |
 | Fullscreen | F | |
 
@@ -126,7 +126,7 @@ Everything the run knew about and left open.
 
 ## Performance
 
-The numbers below were measured on 1 December 2026, before the final look polish (moon, lightning bolt, ivy and banners) and the boss-arena camera. The dedicated-GPU table is the second of two runs; the first, on a busy machine, had p95 27.7 ms at 1080p Standard and Low and 13.9 ms at 4K High.
+The numbers below predate stage 1 of version 1.1 (the new weapons, enemy changes and the shorter golden replay), so the tick window named here and the frame times may differ now. The numbers below were measured on 1 December 2026, before the final look polish (moon, lightning bolt, ivy and banners) and the boss-arena camera. The dedicated-GPU table is the second of two runs; the first, on a busy machine, had p95 27.7 ms at 1080p Standard and Low and 13.9 ms at 4K High.
 
 `npm run measure` builds the game, opens a headed Chromium and plays the bridge storm and the start of the boss fight of `replays/full-run.json` (a 45 s window from tick 6600, after a 3 s warm-up) in real time through `window.lab.realtime`. It records the `requestAnimationFrame` intervals at a 1920x1080 and a 3840x2160 canvas (a 1920x1080 window at device scale factor 2) for each quality, and writes `build/measure/report.md` and `report.json`. Options such as `--sizes`, `--qualities`, `--from` and `--ticks` are listed in the header of `tools/measure.ts`.
 

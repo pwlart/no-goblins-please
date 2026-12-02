@@ -1,6 +1,6 @@
 ## 1.1.0-alpha.1 – stage 1: hero and weapons
 
-- Two weapon slots, an active and a spare. A new kind becomes active and the old active becomes the spare; the spare's kind swaps; the active kind gives 100 points. K (or Y / button 3 on a gamepad) swaps, with its own sound and a dimmed spare in the HUD. K no longer jumps (Z and Space do).
+- Two weapon slots, an active and a spare. A new kind becomes active and the old active becomes the spare; the spare's kind swaps; the active kind gives 100 points. K (or Y, button 3, on a gamepad) swaps, with its own sound and a dimmed spare in the HUD. K no longer jumps (Z and Space do).
 - With fixed jumps, left and right in the air turn the hero without changing the arc, and throws go the way he faces.
 - Armour has up to two layers: a second pickup adds a layer (a second shield in the HUD), a pickup at two layers gives 500 points, and a respawn gives one layer.
 - Bellbat: drops with a squeak when it wakes, then each swing dips through the hero's chest height about once a second. Summoned Bellbats in the boss fight are unchanged.
