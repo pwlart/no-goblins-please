@@ -8,6 +8,7 @@ import {
   BELLBAT_DROP,
   BELLBAT_H,
   BELLBAT_HP,
+  BELLBAT_PASS_PHASE_TICKS,
   BELLBAT_PHASE_TICKS,
   BELLBAT_SPEED,
   BELLBAT_SWING,
@@ -85,7 +86,7 @@ export function updateBellbat(w: World, e: Enemy): boolean {
   if (e.state === 'swoop' && dx !== 0) e.dir = dx > 0 ? 1 : -1;
   b.vx = e.dir * BELLBAT_SPEED;
   b.x += b.vx;
-  const y = e.originY + isin(Math.floor(e.timer / BELLBAT_PHASE_TICKS)) * BELLBAT_SWING;
+  const y = e.originY + isin(Math.floor(e.timer / (e.state === 'pass' ? BELLBAT_PASS_PHASE_TICKS : BELLBAT_PHASE_TICKS))) * BELLBAT_SWING;
   b.vy = y - b.y;
   b.y = y;
   e.timer++;
