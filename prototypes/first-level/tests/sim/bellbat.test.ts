@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { snapshotRespawn } from '../../src/sim/damage';
 import type { Enemy } from '../../src/sim/enemies';
+import { createSummonedBellbat } from '../../src/sim/enemies/bellbat';
 import { px } from '../../src/sim/fixed';
 import { A } from '../../src/sim/input';
 import { killHero } from '../../src/sim/hero';
 import { parseLevel, type Level } from '../../src/sim/level';
+import { chestLineY } from '../../src/sim/projectiles';
 import { isin } from '../../src/sim/trig';
-import { BELLBAT_SCORE, BELLBAT_SPEED, DEATH_TICKS } from '../../src/sim/tuning';
+import { BELLBAT_DROP, BELLBAT_SCORE, BELLBAT_SPEED, DEATH_TICKS } from '../../src/sim/tuning';
 import { createWorld, step, type SimOptions, type World } from '../../src/sim/world';
 
 const TILE = px(16);
@@ -59,7 +61,7 @@ describe('Bellbat', () => {
   it('swoops towards the hero once he is within 128 px, and never hangs again', () => {
     const w = createWorld(room(4, '#.........v'), 1, FIXED); // 6 tiles = 96 px away, bat on the right
     const x0 = bellbats(w)[0].body.x;
-    run(w, 0, 10);
+    run(w, 0, BELLBAT_DROP + 10);
     const b = bellbats(w)[0];
     expect(b.state).toBe('swoop');
     expect(b.body.vx).toBe(-BELLBAT_SPEED);
@@ -72,14 +74,68 @@ describe('Bellbat', () => {
     expect(b.body.vx).toBe(BELLBAT_SPEED);
   });
 
-  it('follows the sine table vertically, one phase step per 2 ticks', () => {
+  it('wakes into drop, then swoops', () => {
     const w = createWorld(room(4, '#.........v'), 1, FIXED);
-    const y0 = bellbats(w)[0].body.y;
+    run(w, 0, BELLBAT_DROP);
+    expect(bellbats(w)[0].state).toBe('drop');
+    run(w, 0, 1);
+    expect(bellbats(w)[0].state).toBe('swoop');
+  });
+
+  it("drops in a straight line from its hanging height to the wave's start height", () => {
+    const w = createWorld(room(4, '#.........v'), 1, FIXED);
+    const b = bellbats(w)[0];
+    const x0 = b.body.x;
+    const y0 = b.body.y;
+    let prev = y0;
+    for (let n = 1; n <= BELLBAT_DROP; n++) {
+      run(w, 0, 1);
+      expect(b.state).toBe('drop');
+      expect(b.body.x).toBe(x0);
+      expect(b.body.y).toBeGreaterThan(prev);
+      prev = b.body.y;
+    }
+    expect(b.body.y).toBe(b.originY);
+    expect(b.originY).toBeGreaterThan(y0);
+  });
+
+  it('follows the sine table vertically, one phase step per tick', () => {
+    const w = createWorld(room(4, '#.........v'), 1, FIXED);
+    run(w, 0, BELLBAT_DROP);
+    const b = bellbats(w)[0];
+    const origin = b.originY;
     for (let n = 1; n <= 40; n++) {
       run(w, 0, 1);
-      const b = bellbats(w)[0];
-      expect(b.body.y).toBe(y0 + isin(Math.floor((n - 1) / 2)) * 24);
+      expect(b.body.y).toBe(origin + isin(n - 1) * 24);
     }
+  });
+
+  it('the lowest point of each swing crosses the throwing line', () => {
+    const w = createWorld(room(4, '#.........v'), 1, FIXED);
+    run(w, 0, 1);
+    const line = chestLineY(w.hero);
+    const b = bellbats(w)[0];
+    run(w, 0, BELLBAT_DROP - 1);
+    let crossings = 0;
+    for (let n = 0; n < 128; n++) {
+      run(w, 0, 1);
+      expect(b.state).toBe('swoop');
+      if (isin(n) === 256) {
+        crossings++;
+        expect(b.body.y).toBeLessThanOrEqual(line + px(2));
+        expect(b.body.y + b.body.h).toBeGreaterThanOrEqual(line - px(1));
+      }
+    }
+    expect(crossings).toBe(2);
+  });
+
+  it('a summoned Bellbat still passes without a drop', () => {
+    const w = createWorld(room(4, '#.........v'), 1, FIXED);
+    const b = createSummonedBellbat(w, 99, 10, 2);
+    expect(b.state).toBe('pass');
+    w.enemies = [b];
+    run(w, 0, 3);
+    expect(b.state).toBe('pass');
   });
 
   it('flies through tiles', () => {
@@ -87,7 +143,7 @@ describe('Bellbat', () => {
     const w = createWorld(room(4, '#.........v'), 1, FIXED);
     w.map.tiles[2 * w.map.w + 7] = 1;
     const x0 = bellbats(w)[0].body.x;
-    run(w, 0, 50);
+    run(w, 0, BELLBAT_DROP + 50);
     const b = bellbats(w)[0];
     expect(b.body.x + b.body.w).toBeLessThanOrEqual(7 * TILE);
     expect(b.body.x).toBe(x0 - 50 * BELLBAT_SPEED);
@@ -141,7 +197,7 @@ describe('Bellbat', () => {
     w.respawn = snapshotRespawn(w);
 
     // The second one swoops about, then the hero dies.
-    run(w, 0, 20);
+    run(w, 0, BELLBAT_DROP + 5);
     expect(bellbats(w)[0].state).toBe('swoop');
     w.lives = 2;
     killHero(w);

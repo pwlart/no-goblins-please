@@ -1,9 +1,11 @@
 import { hurtHero } from '../damage';
 import { px } from '../fixed';
+import { chestLineY } from '../projectiles';
 import { TILE, type Body } from '../physics';
 import { isin } from '../trig';
 import {
   BELLBAT_DESPAWN,
+  BELLBAT_DROP,
   BELLBAT_H,
   BELLBAT_HP,
   BELLBAT_PHASE_TICKS,
@@ -62,8 +64,23 @@ export function updateBellbat(w: World, e: Enemy): boolean {
   const dx = heroCentreX(w) - centreX(e);
   if (e.state === 'hang') {
     if (Math.abs(dx) > px(BELLBAT_TRIGGER)) return true;
+    // The wave is centred so that its lowest point (isin === 256) puts the body on the throwing line.
+    e.aux[0] = b.y;
+    e.originY = chestLineY(w.hero) - (H_SUB >> 1) - 256 * BELLBAT_SWING;
+    e.state = 'drop';
+    e.timer = 0;
+  }
+  if (e.state === 'drop' && e.timer >= BELLBAT_DROP) {
     e.state = 'swoop';
     e.timer = 0;
+  }
+  if (e.state === 'drop') {
+    e.timer++;
+    const y = e.aux[0] + Math.trunc(((e.originY - e.aux[0]) * e.timer) / BELLBAT_DROP);
+    b.vx = 0;
+    b.vy = y - b.y;
+    b.y = y;
+    return Math.abs(centreX(e) - heroCentreX(w)) <= px(BELLBAT_DESPAWN);
   }
   if (e.state === 'swoop' && dx !== 0) e.dir = dx > 0 ? 1 : -1;
   b.vx = e.dir * BELLBAT_SPEED;

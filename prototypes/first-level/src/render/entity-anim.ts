@@ -11,7 +11,7 @@ import { FALLBACK_SETS } from './fallback-sprites';
  */
 export const ENEMY_ANIMATIONS: Record<string, Record<string, string>> = {
   hollow: { rise: 'rise', walk: 'walk' },
-  bellbat: { hang: 'hang', swoop: 'fly', pass: 'fly' },
+  bellbat: { hang: 'hang', drop: 'hang', swoop: 'fly', pass: 'fly' },
   censer: { closed: 'closed', opening: 'opening', open: 'open', closing: 'closed' },
   fiend: { perch: 'perch', hover: 'hover', dodge: 'hover', windup: 'windup', dive: 'dive', recover: 'hover' },
 };
