@@ -14,6 +14,7 @@ const KEY_ACTIONS: Record<string, number> = {
   KeyK: A.Jump,
   KeyX: A.Throw,
   KeyJ: A.Throw,
+  KeyC: A.Jump | A.Throw,
   Escape: A.Pause,
   KeyP: A.Pause,
 };
@@ -28,22 +29,34 @@ export function keysToActions(down: ReadonlySet<string>): number {
   return bits;
 }
 
-/** Tracks held keys on `target`. `onKey` is called for each keydown (not repeats), e.g. for hotkeys. */
+/** Sample once per simulation tick. A tap of Jump or Throw survives until that tick. */
 export function trackKeyboard(
   target: Window,
   onKey?: (code: string) => void,
-): { down: ReadonlySet<string> } {
+): { down: ReadonlySet<string>; sample(): number } {
   const down = new Set<string>();
+  let pending = 0;
   target.addEventListener('keydown', (e) => {
     if (GAME_KEYS.has(e.code)) e.preventDefault();
-    if (e.repeat) return;
+    if (e.repeat || down.has(e.code)) return;
     down.add(e.code);
+    pending |= (KEY_ACTIONS[e.code] ?? 0) & (A.Jump | A.Throw);
     onKey?.(e.code);
   });
   target.addEventListener('keyup', (e) => {
     if (GAME_KEYS.has(e.code)) e.preventDefault();
     down.delete(e.code);
   });
-  target.addEventListener('blur', () => down.clear());
-  return { down };
+  target.addEventListener('blur', () => {
+    down.clear();
+    pending = 0;
+  });
+  return {
+    down,
+    sample() {
+      const actions = keysToActions(down) | pending;
+      pending = 0;
+      return actions;
+    },
+  };
 }

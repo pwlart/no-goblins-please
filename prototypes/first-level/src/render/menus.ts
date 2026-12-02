@@ -64,6 +64,7 @@ const CONTROLS: readonly (readonly [string, string, string])[] = [
   ['MOVE', 'ARROWS, A D', 'D-PAD, STICK'],
   ['JUMP', 'Z, K, SPACE', 'A'],
   ['THROW', 'X, J', 'B, X'],
+  ['JUMP AND THROW', 'C', 'A WITH B OR X'],
   ['PAUSE', 'ESC, P', 'START'],
   ['FULLSCREEN', 'F', ''],
 ];

@@ -41,6 +41,7 @@ class ReplayCLI(unittest.TestCase):
 
     def test_browser_fixtures(self):
         for filename, ticks in [
+            ("running-jump-throw.json", 48),
             ("greybox-gate-bot.json", 1310),
             ("boss-only.json", 6126),
             ("full-run.json", 10641),

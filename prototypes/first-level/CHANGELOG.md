@@ -1,3 +1,8 @@
+## 1.0.1-rc.2 – running jump and throw playtest
+
+- Hold a direction and tap C to jump and throw together. Separate jump and throw keys also remember short taps until the next simulation tick.
+- Added a 48-tick replay of a running jump, spear throw and landing for comparison with the C++ port.
+
 ## 1.0.1-rc.1 – first community playtest
 
 - Packaged the first level for offline play and static hosting with a tester’s guide and screenshots.
