@@ -15,3 +15,13 @@ export const DEATH_LINES: readonly string[] = [
   'The graveyard has a vacancy. Had.',
   'Technically, that was a landing.',
 ];
+
+/** Quips for a death caused by a trap of the level (spikes, arrows, falling rocks, dynamite), our own. */
+export const TRAP_LINES: readonly string[] = [
+  'The dungeon had a plan. You were in it.',
+  'It said "danger" in the architecture.',
+  'Somebody built that on purpose.',
+  'The trap was very proud of itself.',
+  'Lesson one: the red barrel is not decorative.',
+  'Loud, bright and entirely avoidable.',
+];

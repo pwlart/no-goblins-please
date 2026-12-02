@@ -219,8 +219,9 @@ export function updateProjectiles(w: World): void {
         throw new Error(`Unhandled projectile kind: ${String(unreachable)}`);
       }
     }
-    // A spear checks itself before it sticks; a flask meets props with its fire (later).
-    if (alive && p.kind !== 'spear' && p.kind !== 'flask' && inFlight(p) && propHit(w, p)) alive = false;
+    // A spear and a flask check props themselves (before they stick or burst). The others do it here, also
+    // when they were just spent on the solid tile of the prop (a cracked wall is solid).
+    if (p.kind !== 'spear' && p.kind !== 'flask' && inFlight(p) && propHit(w, p)) alive = false;
     if (alive) kept.push(p);
   }
   w.projectiles = kept;
@@ -303,16 +304,21 @@ function updateFlask(w: World, p: Projectile): boolean {
   b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
   b.x += b.vx;
   if (touchesSolid(w.map, b)) {
+    // A flask that bursts on a prop counts as one hit there and still burns.
+    propHit(w, p);
     b.x -= b.vx;
     return ignite(w, p);
   }
   const prevBottom = b.y + b.h;
   b.y += b.vy;
   if (touchesSolid(w.map, b)) {
+    if (b.vy > 0) propHit(w, p);
     b.y -= b.vy;
     if (b.vy > 0) return ignite(w, p);
     b.vy = 0;
   } else if (b.vy > 0 && landsOnOneWay(w.map, b, prevBottom)) {
+    return ignite(w, p);
+  } else if (propHit(w, p)) {
     return ignite(w, p);
   }
   return !leftMap(w.map, b);

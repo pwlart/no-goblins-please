@@ -2,7 +2,7 @@ import { emit, type SimEventType } from './events';
 import { px } from './fixed';
 import { A } from './input';
 import { isClimbTile, tileAt, type TileMap } from './level';
-import { DEATH_LINES } from './lines';
+import { DEATH_LINES, TRAP_LINES } from './lines';
 import { stuckSpearPlatforms, throwWeapon } from './projectiles';
 import { nextInt } from './rng';
 import { moveBody, solidOverlap, TILE, type Body, type Rect } from './physics';
@@ -117,7 +117,7 @@ function canThrow(state: HeroState): boolean {
 }
 
 /** Starts `dying`. After DEATH_TICKS, `step` respawns the hero or ends the game. */
-export function killHero(w: World): void {
+export function killHero(w: World, trap = false): void {
   const h = w.hero;
   h.state = 'dead';
   h.body.vx = 0;
@@ -126,9 +126,11 @@ export function killHero(w: World): void {
   w.modeTimer = DEATH_TICKS;
   heroEvent(w, 'death');
   // Never the same line twice in a row.
-  let line = nextInt(w.rng, DEATH_LINES.length);
-  if (line === w.deathLine) line = (line + 1) % DEATH_LINES.length;
+  const lines = trap ? TRAP_LINES : DEATH_LINES;
+  let line = nextInt(w.rng, lines.length);
+  if (line === w.deathLine) line = (line + 1) % lines.length;
   w.deathLine = line;
+  w.deathByTrap = trap;
 }
 
 function updateGround(w: World, h: Hero, input: number, pressed: number): void {

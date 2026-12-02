@@ -1,7 +1,7 @@
 import { PAUSE_ITEMS, TITLE_ITEMS, type Screen } from '../app/flow';
 import { DEFAULT_OPTIONS, type Options } from '../app/options';
 import { bossFightRunning } from '../sim/boss';
-import { DEATH_LINES } from '../sim/lines';
+import { DEATH_LINES, TRAP_LINES } from '../sim/lines';
 import { BOSS_HP } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { drawText, textWidth } from './font';
@@ -101,7 +101,7 @@ export function wrapText(text: string, maxW: number): string[] {
 /** The death line, centred around y = 80, while the hero is dying. */
 export function drawDeathLine(r: Renderer, w: World): void {
   if (w.mode !== 'dying' || w.deathLine < 0) return;
-  const lines = wrapText(DEATH_LINES[w.deathLine], LINE_MAX_W);
+  const lines = wrapText((w.deathByTrap ? TRAP_LINES : DEATH_LINES)[w.deathLine], LINE_MAX_W);
   const top = LINE_Y - ((lines.length * LINE_HEIGHT) >> 1);
   for (let i = 0; i < lines.length; i++) {
     drawText(r, lines[i], (r.grid.w - textWidth(lines[i])) >> 1, top + i * LINE_HEIGHT, TEXT);

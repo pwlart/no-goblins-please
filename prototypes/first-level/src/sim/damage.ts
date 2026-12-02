@@ -138,13 +138,13 @@ export function restoreRespawn(w: World): void {
  * the boss is dying (a death then would restart the fight that is already won).
  * Emits `hit`, and `armourBreak` or `death`.
  */
-export function hurtHero(w: World, fromX: number): void {
+export function hurtHero(w: World, fromX: number, trap = false): void {
   const h = w.hero;
   if (w.mode !== 'play' || h.invuln > 0 || (w.boss !== null && w.boss.state === 'dying')) return;
   const b = h.body;
   emit(w, 'hit', b.x + (b.w >> 1), b.y + (b.h >> 1));
   if (h.armour <= 0) {
-    killHero(w);
+    killHero(w, trap);
     return;
   }
   h.armour--;

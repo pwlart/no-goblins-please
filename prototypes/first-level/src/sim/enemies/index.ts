@@ -171,7 +171,7 @@ const SCORES: Record<string, number> = { hollow: HOLLOW_SCORE, bellbat: BELLBAT_
  * A hero projectile hits an enemy: one damage, `enemyHit` (data: hp left), and at 0 hp `enemyDie` and
  * score. A Censer that is not open blocks it: `enemyHit` with data 0 and no damage.
  */
-export function enemyHitBy(w: World, e: Enemy, _p: Projectile): void {
+export function enemyHitBy(w: World, e: Enemy, _p: Projectile | null): void {
   const b = e.body;
   const cx = b.x + (b.w >> 1);
   const cy = b.y + (b.h >> 1);
