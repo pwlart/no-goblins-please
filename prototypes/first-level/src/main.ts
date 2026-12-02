@@ -48,9 +48,9 @@ function storage(): Storage | null {
 /** The player's options; the address (`?grid=`, `?quality=`) wins over them for the grid and the quality. */
 let options: Options = loadOptions(storage());
 /** `?debug` (or `?screen=`) exposes the current screen and menu state on `window.__ui`, for the e2e. */
+const DEBUG = params.has('debug') || params.has('screen');
 /** `?god`: the hero cannot be hurt, for playtesting only (`app/god.ts`). */
 const GOD = params.has('god');
-const DEBUG = params.has('debug') || params.has('screen');
 /** Page loads of this tab so far, counted only while debugging. */
 const LOADS = DEBUG ? countLoad() : 0;
 

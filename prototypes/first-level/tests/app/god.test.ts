@@ -84,5 +84,8 @@ describe('stepGod', () => {
     for (let i = 0; i < 200 && !moved; i++) moved = stepGod(w, 0, god);
     expect(moved).toBe(true);
     expect(w.mode).toBe('play');
+    const start = world().hero.body;
+    expect(w.hero.body.x).toBe(start.x);
+    expect(w.hero.body.y).toBe(start.y);
   });
 });
