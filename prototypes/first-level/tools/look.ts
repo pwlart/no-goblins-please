@@ -128,7 +128,8 @@ type Shot = LabShot | ScreenShot | RoomShot;
 
 const levelText = readFileSync(new URL('levels/level1.txt', root), 'utf8');
 const level = parseLevel(levelText);
-const niche = level.entities.find((e) => e.kind === 'R');
+// The rubber chicken of the niche is the left one of the two (the second lies above the arch of the bridge).
+const niche = level.entities.filter((e) => e.kind === 'R').sort((a, b) => a.tx - b.tx)[0];
 if (!niche) fail('level1 has no rubber chicken');
 const nicheCam = {
   x: Math.max(0, niche.tx * 16 + 8 - 160),

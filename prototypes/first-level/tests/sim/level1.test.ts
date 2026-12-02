@@ -53,7 +53,8 @@ describe('level1', () => {
     const old = parseLevel(read('../fixtures/level1-1.0.txt'));
     expect(old.h).toBe(18);
     const pits: number[] = [];
-    for (let tx = 0; tx < old.w; tx++) if (tileAt(old, tx, old.h - 1) === T.Empty) pits.push(tx);
+    // The ledge of place 12 hangs under solid bridge deck, so nothing falls onto it from above.
+    for (let tx = 0; tx < old.w; tx++) if (tileAt(old, tx, old.h - 1) === T.Empty && !(tx >= 347 && tx <= 358)) pits.push(tx);
     expect(pits.length).toBeGreaterThan(0);
     for (const tx of pits) {
       for (let ty = LEVEL.h - 3; ty < LEVEL.h; ty++) expect(tileAt(LEVEL, tx, ty), `pit ${tx},${ty}`).toBe(T.Empty);

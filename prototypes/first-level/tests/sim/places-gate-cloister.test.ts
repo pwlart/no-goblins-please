@@ -31,7 +31,8 @@ describe('the level file carries the places', () => {
     expect(secrets.get(1)).toEqual({ x: 6, y: mapRow(16), w: 17, h: 4 });
     expect(secrets.get(7)).toEqual({ x: 148, y: mapRow(16), w: 29, h: 4 });
     expect(parseDark(LEVEL1)).toEqual([{ x: 148, y: mapRow(16), w: 29, h: 4 }]);
-    expect(parseLinks(LEVEL1).length).toBe(4);
+    // Four links of the gate and the cloister, the niche of the vault and the lever of the cliff path.
+    expect(parseLinks(LEVEL1).length).toBe(6);
   });
 
   it('puts every secret area of the gate and the cloister into its zone', () => {
@@ -185,7 +186,8 @@ describe('hidden ladder at the graveyard gate', () => {
 
 describe('place 2: the statue at the gate', () => {
   it('has a statue beside a cracked wall that holds a relic', () => {
-    expect(LEVEL1.decor.filter((d) => d.kind === 'm').map((d) => [d.tx, d.ty])).toEqual([[51, mapRow(14)]]);
+    // The second statue stands in the vault of place 9.
+    expect(LEVEL1.decor.filter((d) => d.kind === 'm').map((d) => [d.tx, d.ty])).toEqual([[51, mapRow(14)], [220, mapRow(19)]]);
     const w = startAt(50, 14, calm());
     // The relic lies inside the block, which is solid until it is broken.
     const relic = LEVEL1.entities.find((e) => e.kind === '$' && e.tx === 55)!;
@@ -507,5 +509,30 @@ describe('every place reached is optional', () => {
     expect(w.found & ~ALLOWED.reduce((bits, n) => bits | placeBit(n), 0)).toBe(0);
     // The relic of place 2 is the only one the bot can come by.
     expect(w.relics).toBeLessThanOrEqual(1);
+  });
+
+  it('keeps the bot out of the places of the shrine, the cliff path and the bridge: no key, lever, chain, chest or chicken', () => {
+    const events: string[] = [];
+    const climbCols = new Set<number>();
+    const entered = new Set<number>();
+    const run = runReplay(LEVEL_TEXT, REPLAY, {
+      until: (w) => {
+        for (const e of w.events) events.push(e.type);
+        const b = w.hero.body;
+        const x = b.x + (b.w >> 1);
+        const y = b.y + (b.h >> 1);
+        if (w.hero.state === 'climb') climbCols.add(Math.floor(x / TILE));
+        for (const [n, r] of w.secrets) if (n >= 9 && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) entered.add(n);
+        return false;
+      },
+    });
+    const w = run.world;
+    expect(w.mode).toBe('won');
+    for (const type of ['doorOpen', 'lever', 'gateOpen', 'crumble', 'floorBreak', 'chestOpen', 'ropeCut']) expect(events, type).not.toContain(type);
+    // The only ladder past the shrine is the one of the tower (column 268); no chain of places 9 to 13 is climbed.
+    expect([...climbCols].filter((c) => c > 206 && c !== 268)).toEqual([]);
+    expect([...entered]).toEqual([]);
+    expect(w.chicken2).toBe(false);
+    expect(w.key).toBe(false);
   });
 });

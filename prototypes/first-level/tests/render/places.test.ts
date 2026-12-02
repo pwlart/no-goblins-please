@@ -229,8 +229,8 @@ describe('hidden rooms', () => {
     expect(before.get(`${3 * 16},${3 * 16}`)).toBeDefined();
   });
 
-  it('seals exactly the crypt, the chapel and the cellar of level 1, and leaves the open places alone', () => {
+  it('seals exactly the crypt, the chapel, the cellar and the vault of level 1, and leaves the open places alone', () => {
     const level = parseLevel(readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8'));
-    expect(sealedPlaces(level)).toEqual([1, 6, 7]);
+    expect(sealedPlaces(level)).toEqual([1, 6, 7, 9]);
   });
 });
