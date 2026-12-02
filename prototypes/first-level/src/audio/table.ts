@@ -9,7 +9,7 @@ import type { Screen } from '../app/flow';
 import type { Pickup } from '../sim/damage';
 import type { Enemy } from '../sim/enemies';
 import type { SimEvent, SimEventType } from '../sim/events';
-import type { Projectile, WeaponKind } from '../sim/projectiles';
+import { WEAPON_KINDS, type Projectile, type WeaponKind } from '../sim/projectiles';
 import type { World } from '../sim/world';
 
 /**
@@ -20,7 +20,7 @@ export const SOUND_TABLE: Record<SimEventType, string | null> = {
   jump: 'jump',
   /** MAM's landing rack, `audio/landing.json`. */
   land: 'land',
-  /** By the weapon thrown (`THROW_SOUNDS`); the hero starts with the spear. */
+  /** By the weapon thrown, the event's data (`THROW_SOUNDS`); the spear when the data names no weapon. */
   throw: 'throw-spear',
   spearStick: 'spear-stick',
   /** The body blow; `armour-break` or `death` follows in the same tick and layers on top. */
@@ -116,14 +116,16 @@ export const ALL_SOUND_IDS: readonly string[] = [
 ];
 
 /** The parts of the world the tracker reads. */
-export type CueView = Pick<World, 'tick' | 'events' | 'weapon' | 'pickups' | 'enemies' | 'projectiles'>;
+export type CueView = Pick<World, 'tick' | 'events' | 'pickups' | 'enemies' | 'projectiles'>;
 
 /** The sound of event `i` of a tick, or null. */
-function eventSound(events: readonly SimEvent[], i: number, w: CueView, weaponThrown: WeaponKind): string | null {
+function eventSound(events: readonly SimEvent[], i: number, w: CueView): string | null {
   const e = events[i];
   switch (e.type) {
-    case 'throw':
-      return THROW_SOUNDS[weaponThrown];
+    case 'throw': {
+      const kind: WeaponKind | undefined = WEAPON_KINDS[e.data];
+      return kind === undefined ? SOUND_TABLE.throw : THROW_SOUNDS[kind];
+    }
     case 'pickup': {
       if (e.data < 0) return PICKUP_SOUNDS.chicken;
       const p = w.pickups[e.data];
@@ -146,15 +148,14 @@ function eventSound(events: readonly SimEvent[], i: number, w: CueView, weaponTh
  * change. It returns the sound ids to play, each at most once, in order: the events of a tick that
  * has not been seen yet, the enemy state cues, and the sound of a screen that was just entered.
  *
- * A world seen for the first time (a new game) only sets the baseline: no state cues. The weapon
- * thrown is the one held at the end of the previous tick, because pickups are checked after the
- * hero throws.
+ * A world seen for the first time (a new game) only sets the baseline: no state cues. A throw sounds
+ * like the weapon its event names, so neither a Swap before it nor a pickup after it in the same tick
+ * changes the sound.
  */
 export function createCueTracker(): (w: CueView, screen: Screen) => string[] {
   let world: CueView | null = null;
   let tick = -1;
   let screen: Screen | null = null;
-  let weapon: WeaponKind = 'spear';
   let states = new Map<number, string>();
   let embers = new Set<Projectile>();
 
@@ -169,14 +170,13 @@ export function createCueTracker(): (w: CueView, screen: Screen) => string[] {
       tick = w.tick;
     } else if (w.tick !== tick) {
       tick = w.tick;
-      for (let i = 0; i < w.events.length; i++) add(eventSound(w.events, i, w, weapon));
+      for (let i = 0; i < w.events.length; i++) add(eventSound(w.events, i, w));
       for (const e of w.enemies) add(stateCue(e, states.get(e.id)));
       for (const p of w.projectiles) if (p.kind === 'ember' && !embers.has(p)) add(EMBER_SOUND);
     }
     if (screen !== null && nextScreen !== screen) add(SCREEN_SOUNDS[nextScreen]);
     screen = nextScreen;
 
-    weapon = w.weapon;
     states = new Map(w.enemies.map((e) => [e.id, e.state]));
     embers = new Set(w.projectiles.filter((p) => p.kind === 'ember'));
     return ids;

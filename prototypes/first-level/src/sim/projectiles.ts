@@ -156,7 +156,10 @@ export function heroThrowsInPlay(w: World): number {
   return seen.length;
 }
 
-/** Throws the hero's current weapon if the cooldown and the limit allow it. Returns whether it was thrown. */
+/**
+ * Throws the hero's current weapon if the cooldown and the limit allow it, with a `throw` event whose
+ * data is the kind's index in WEAPON_KINDS. Returns whether it was thrown.
+ */
 export function throwWeapon(w: World): boolean {
   const h = w.hero;
   if (h.throwCooldown > 0) return false;
@@ -171,7 +174,8 @@ export function throwWeapon(w: World): boolean {
     w.projectiles.push({ id: w.nextId++, kind: w.weapon, body: b, dir: h.facing, state: 'fly', timer, owner: 'hero', volley, hits: [] });
   }
   h.throwCooldown = launchOf(w.weapon, h.facing, isAirborne(h)).cooldown;
-  emit(w, 'throw', h.facing === 1 ? body.x : body.x + body.w, body.y);
+  // The kind thrown rides along: a Swap in the same tick has already changed the weapon in hand.
+  emit(w, 'throw', h.facing === 1 ? body.x : body.x + body.w, body.y, WEAPON_KINDS.indexOf(w.weapon));
   return true;
 }
 
