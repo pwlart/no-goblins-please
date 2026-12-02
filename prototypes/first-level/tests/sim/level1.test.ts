@@ -6,7 +6,7 @@ import { createHero } from '../../src/sim/hero';
 import { A } from '../../src/sim/input';
 import { parseLevel, rainStart, T, tileAt, zoneAt, type Level, type LevelEntity } from '../../src/sim/level';
 import { TILE } from '../../src/sim/physics';
-import { BELLBAT_TRIGGER, CENSER_RANGE, FIEND_PERCH_RANGE, HOLLOW_RANGE } from '../../src/sim/tuning';
+import { BELLBAT_DROP, BELLBAT_TRIGGER, CENSER_RANGE, FIEND_PERCH_RANGE, HOLLOW_RANGE } from '../../src/sim/tuning';
 import { createWorld, step, type SimOptions, type World } from '../../src/sim/world';
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -287,6 +287,30 @@ describe('the knives crypt', () => {
           expect(climbsOut(inCrypt({ jumpMode }, x), dir), `${jumpMode} from x ${x} towards ${dir}`).toBe(true);
         }
       }
+    }
+  });
+});
+
+describe('the Bellbats of level1', () => {
+  it('each drops down when a hero standing on the floor below wakes it', () => {
+    const bats = LEVEL.entities.filter((e) => e.kind === 'v');
+    expect(bats.length).toBeGreaterThan(0);
+    for (const v of bats) {
+      // The first floor below the bat's column, and the hero standing on it there.
+      let floor = v.ty + 1;
+      while (tileAt(LEVEL, v.tx, floor) === T.Empty) floor++;
+      const w = createWorld(LEVEL, 1, { jumpMode: 'fixed' });
+      w.hero = createHero(w.map, v.tx, floor - 1);
+      const bat = w.enemies.find((e) => e.kind === 'bellbat' && w.placed[e.placed].tx === v.tx && w.placed[e.placed].ty === v.ty);
+      if (!bat) throw new Error(`No Bellbat at ${v.tx},${v.ty}`);
+      const hanging = bat.body.y;
+      for (let i = 0; i < BELLBAT_DROP; i++) {
+        step(w, 0);
+        w.hero.invuln = 99;
+      }
+      expect(w.hero.state, `hero below the Bellbat at ${v.tx},${v.ty}`).toBe('stand');
+      expect(bat.state, `Bellbat at ${v.tx},${v.ty}`).toBe('drop');
+      expect(bat.body.y - hanging, `drop of the Bellbat at ${v.tx},${v.ty}`).toBeGreaterThan(0);
     }
   });
 });

@@ -107,14 +107,16 @@ export const BELLBAT_SCORE = 100;
 export const BELLBAT_TRIGGER = 128;
 /** Horizontal swoop speed: 1.5 px per tick. */
 export const BELLBAT_SPEED = 384;
-/** Vertical swing around the start height, in sub-units per unit of the sine table (24 px at +-256). */
+/** Vertical swing around the centre of the wave (`originY`), in sub-units per unit of the sine table (24 px at +-256). */
 export const BELLBAT_SWING = 24;
 /** Ticks per step of the sine phase (64 steps, one dip through the throwing line per second). */
 export const BELLBAT_PHASE_TICKS = 1;
 /** Ticks per step of the sine phase for a summoned (`pass`) Bellbat, as before the drop was added. */
 export const BELLBAT_PASS_PHASE_TICKS = 2;
-/** Ticks a waking Bellbat takes to drop straight down from its perch to the start of its wave. */
+/** Ticks a waking Bellbat takes to drop straight down from its perch to its wave's lowest point (the throwing line). */
 export const BELLBAT_DROP = 20;
+/** Sine phase a waking Bellbat's swoop starts at: 16 of 64, the lowest point (isin 256), where the drop ends. */
+export const BELLBAT_SWOOP_PHASE = 16;
 /** A Bellbat further than this many world pixels (horizontally) from the hero is removed. */
 export const BELLBAT_DESPAWN = 320;
 

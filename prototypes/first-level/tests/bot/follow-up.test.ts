@@ -7,8 +7,10 @@ import { createHero } from '../../src/sim/hero';
 import { A } from '../../src/sim/input';
 import { parseLevel } from '../../src/sim/level';
 import { TILE, type Rect } from '../../src/sim/physics';
-import type { WeaponKind } from '../../src/sim/projectiles';
+import { chestLineY, type WeaponKind } from '../../src/sim/projectiles';
 import {
+  BELLBAT_DROP,
+  BELLBAT_SCORE,
   BOSS_INTRO,
   HOLLOW_H,
   HOLLOW_HIDDEN,
@@ -123,6 +125,40 @@ describe('the default follow-up', () => {
   });
 });
 
+describe('the follow-up against a Bellbat', () => {
+  // A flat floor in row 3; a Bellbat hangs in row 0, three rows above it as in level1, 8 tiles ahead of the hero.
+  const BAT = ['name: Bat', '---', '#'.padEnd(10, '.') + 'v'.padEnd(29, '.') + '#', ...[1, 2].map((r) => (r === 2 ? '#.P' : '#').padEnd(39, '.') + '#'), '#'.repeat(40)].join('\n');
+  const bat = (w: World): Enemy | undefined => w.enemies.find((e) => e.kind === 'bellbat');
+
+  it('stands once the bat wakes and kills it as it swoops down onto the throwing line, unhurt', () => {
+    const w = createWorld(parseLevel(BAT), 1, OPTIONS);
+    let woke: number | null = null;
+    for (let t = 0; t < 300 && bat(w); t++) {
+      step(w, followUp(w, GOAL));
+      const b = bat(w);
+      if (woke === null && b && b.state !== 'hang') woke = w.hero.body.x;
+      // From the wake on, the hero waits where he is for the bat to come to him.
+      if (woke !== null && b) expect(w.hero.body.x).toBe(woke);
+    }
+    expect(woke).not.toBeNull();
+    expect(bat(w)).toBeUndefined();
+    expect(w.score).toBe(BELLBAT_SCORE);
+    expect(w.hero.armour).toBe(1);
+  });
+
+  it('aims at where the bat will be: not at a bat at the end of its drop that rises before the spear arrives', () => {
+    const w = createWorld(parseLevel(BAT), 1, OPTIONS);
+    // Stand until the bat wakes, then until its drop ends on the throwing line, 96 px ahead.
+    w.hero.body.x += px(32);
+    for (let t = 0; t < BELLBAT_DROP; t++) step(w, 0);
+    const b = bat(w)!;
+    expect(b.state).toBe('drop');
+    expect(b.timer).toBe(BELLBAT_DROP);
+    expect(b.body.y + (b.body.h >> 1)).toBe(chestLineY(w.hero));
+    expect(throws(w)).toBe(false);
+  });
+});
+
 describe('the follow-up in the boss fight', () => {
   const BOSS_LEVEL = readFileSync(new URL('../../levels/boss-test.txt', import.meta.url), 'utf8');
 
@@ -206,6 +242,20 @@ describe('idle', () => {
     step(boss, 0);
     expect(boss.hero.state).toBe('stand');
     expect(idle(boss, boss.hero.body.x)).toBe(false);
+  });
+
+  it('does not count standing while an awake Bellbat is near: the hero waits for it to come down', () => {
+    const level = ['name: Bat', '---', '#'.padEnd(6, '.') + 'v'.padEnd(33, '.') + '#', '#'.padEnd(39, '.') + '#', '#.P'.padEnd(39, '.') + '#', '#'.repeat(40)].join('\n');
+    const w = createWorld(parseLevel(level), 1, OPTIONS);
+    expect(w.enemies[0].state).toBe('hang');
+    w.enemies[0].body.x += px(200); // out of reach: it keeps hanging
+    step(w, 0);
+    expect(w.enemies[0].state).toBe('hang');
+    expect(idle(w, w.hero.body.x)).toBe(true);
+    w.enemies[0].body.x -= px(200);
+    step(w, 0);
+    expect(w.enemies[0].state).toBe('drop');
+    expect(idle(w, w.hero.body.x)).toBe(false);
   });
 });
 

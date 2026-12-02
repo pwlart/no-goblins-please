@@ -12,11 +12,15 @@ import {
   BELLBAT_PHASE_TICKS,
   BELLBAT_SPEED,
   BELLBAT_SWING,
+  BELLBAT_SWOOP_PHASE,
   BELLBAT_TRIGGER,
   BELLBAT_W,
 } from '../tuning';
 import type { World } from '../world';
 import type { Enemy } from './index';
+
+/** Layout of `Enemy.aux` for a Bellbat (empty while it hangs). */
+const DROP_FROM = 0; // hanging height the drop starts from, sub-units
 
 const W_SUB = px(BELLBAT_W);
 const H_SUB = px(BELLBAT_H);
@@ -51,14 +55,16 @@ export function createSummonedBellbat(w: World, id: number, tx: number, ty: numb
 }
 
 /**
- * Hangs still until the hero is within BELLBAT_TRIGGER px horizontally; from then on it swoops for
- * good: BELLBAT_SPEED towards the hero's current side, and a vertical swing of
- * `isin(phase) * BELLBAT_SWING` sub-units around its start height (phase advances every
- * BELLBAT_PHASE_TICKS ticks, `timer` counts the swoop ticks). It ignores tiles. Returns false when
+ * Hangs still until the hero is within BELLBAT_TRIGGER px horizontally. Then it drops straight down
+ * for BELLBAT_DROP ticks to the lowest point of its wave, which puts its centre on the hero's throwing
+ * line (measured as it wakes), and from there it swoops for good: BELLBAT_SPEED towards the hero's
+ * current side, and a vertical swing of `isin(phase) * BELLBAT_SWING` sub-units around `originY`. The
+ * swoop's phase starts at BELLBAT_SWOOP_PHASE (the lowest point, where the drop ended) and advances
+ * every BELLBAT_PHASE_TICKS ticks; `timer` counts the swoop ticks. It ignores tiles. Returns false when
  * it is more than BELLBAT_DESPAWN px from the hero.
  *
- * A summoned Bellbat (`pass`) swings the same way but keeps its direction, and is gone once its
- * body has left the boss arena.
+ * A summoned Bellbat (`pass`) swings from phase 0 around its start height without a drop, keeps its
+ * direction, and is gone once its body has left the boss arena.
  */
 export function updateBellbat(w: World, e: Enemy): boolean {
   const b = e.body;
@@ -66,7 +72,7 @@ export function updateBellbat(w: World, e: Enemy): boolean {
   if (e.state === 'hang') {
     if (Math.abs(dx) > px(BELLBAT_TRIGGER)) return true;
     // The wave is centred so that its lowest point (isin === 256) puts the body on the throwing line.
-    e.aux[0] = b.y;
+    e.aux[DROP_FROM] = b.y;
     e.originY = chestLineY(w.hero) - (H_SUB >> 1) - 256 * BELLBAT_SWING;
     e.state = 'drop';
     e.timer = 0;
@@ -77,7 +83,9 @@ export function updateBellbat(w: World, e: Enemy): boolean {
   }
   if (e.state === 'drop') {
     e.timer++;
-    const y = e.aux[0] + Math.trunc(((e.originY - e.aux[0]) * e.timer) / BELLBAT_DROP);
+    const from = e.aux[DROP_FROM];
+    const to = e.originY + isin(BELLBAT_SWOOP_PHASE) * BELLBAT_SWING;
+    const y = from + Math.trunc(((to - from) * e.timer) / BELLBAT_DROP);
     b.vx = 0;
     b.vy = y - b.y;
     b.y = y;
@@ -86,7 +94,9 @@ export function updateBellbat(w: World, e: Enemy): boolean {
   if (e.state === 'swoop' && dx !== 0) e.dir = dx > 0 ? 1 : -1;
   b.vx = e.dir * BELLBAT_SPEED;
   b.x += b.vx;
-  const y = e.originY + isin(Math.floor(e.timer / (e.state === 'pass' ? BELLBAT_PASS_PHASE_TICKS : BELLBAT_PHASE_TICKS))) * BELLBAT_SWING;
+  const phase =
+    e.state === 'pass' ? Math.floor(e.timer / BELLBAT_PASS_PHASE_TICKS) : BELLBAT_SWOOP_PHASE + Math.floor(e.timer / BELLBAT_PHASE_TICKS);
+  const y = e.originY + isin(phase) * BELLBAT_SWING;
   b.vy = y - b.y;
   b.y = y;
   e.timer++;

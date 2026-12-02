@@ -4,18 +4,22 @@
  *
  * Away from the boss it walks towards the goal, jumps at the last moment before a pit and against a
  * step, takes a ladder when a wall blocks the way, keeps climbing in the held direction once on a
- * ladder, and waits in front of an enemy that becomes hittable within a few ticks (a rising Hollow).
+ * ladder, and waits in front of an enemy that becomes hittable within a few ticks (a rising Hollow) and
+ * for an awake Bellbat ahead, which swoops down onto the throwing line in front of a hero who stands.
  * An enemy that stays immune longer (a closed Censer) is no reason to wait; the planner's macros decide
  * whether to pass, retreat or wait.
  *
  * In the boss fight it faces the boss and jumps the shockwaves; the planner's macros do the rest.
  *
  * Everywhere it throws when the throw would hit a target: the path of the current weapon (straight
- * for the spear and the knives, an arc for the flask, a diagonal out-and-back line for the sickle) is predicted against the targets
- * where they are now, and a solid tile on the way blocks the throw.
+ * for the spear and the knives, an arc for the flask, a diagonal out-and-back line for the sickle) is predicted
+ * tick by tick against the targets, and a solid tile on the way blocks the throw. A Bellbat is predicted along
+ * its drop and wave (a copy of it plays the simulation's own update, with the hero where he is now); every
+ * other target is taken where it is now.
  */
 import { bossFightRunning, weakSpot, type Boss } from '../sim/boss';
-import { enemyEmerging, enemyHittable } from '../sim/enemies';
+import { enemyEmerging, enemyHittable, type Enemy } from '../sim/enemies';
+import { updateBellbat } from '../sim/enemies/bellbat';
 import { px } from '../sim/fixed';
 import { A } from '../sim/input';
 import { T, tileAt, type TileMap } from '../sim/level';
@@ -32,6 +36,8 @@ const ARC_TICKS = 90;
 const TARGET_RANGE = px(240);
 /** The follow-up waits this far, in sub-units, in front of an enemy that becomes hittable shortly. */
 const WAIT_RANGE = px(48);
+/** The follow-up stands while an awake Bellbat's centre is at most this far ahead of the hero's, in sub-units. */
+const BAT_WAIT_RANGE = px(128);
 /** In the boss fight, a shockwave this close (free space, in sub-units) makes the hero jump. */
 const SHOCKWAVE_JUMP = px(24);
 
@@ -52,7 +58,7 @@ function move(w: World, goal: number): number {
   const dir = goal >= centreX(b) ? 1 : -1;
   const walk = dir === 1 ? A.Right : A.Left;
   if (h.state !== 'stand' && h.state !== 'walk') return walk;
-  if (emergingEnemyAhead(w, dir)) return 0;
+  if (emergingEnemyAhead(w, dir) || awakeBellbat(w, dir)) return 0;
   const nx = b.x + dir * WALK;
   const blocked = solidOverlap(w.map, nx, b.y, b.w, b.h);
   if (blocked && ladderAtCentre(w.map, b)) return A.Up;
@@ -93,14 +99,29 @@ function throwReady(w: World): boolean {
 }
 
 /** Hittable enemies near the hero: a throw that touches one hurts it. */
-function enemyTargets(w: World): Rect[] {
+function enemyTargets(w: World): Enemy[] {
   const cx = centreX(w.hero.body);
-  const out: Rect[] = [];
+  const out: Enemy[] = [];
   for (let i = 0; i < w.enemies.length; i++) {
     const e = w.enemies[i];
-    if (enemyHittable(e) && Math.abs(centreX(e.body) - cx) <= TARGET_RANGE) out.push(e.body);
+    if (enemyHittable(e) && Math.abs(centreX(e.body) - cx) <= TARGET_RANGE) out.push(e);
   }
   return out;
+}
+
+/**
+ * The bodies of `enemies` tick by tick from now, as far as the bot can tell: `next()` moves them one tick.
+ * A Bellbat is a copy that plays the simulation's update (it only reads the world); the others stand still.
+ */
+function enemyFutures(w: World, enemies: readonly Enemy[]): { bodies: Rect[]; next: () => void } {
+  const bats = enemies.map((e) => (e.kind === 'bellbat' ? structuredClone(e) : null));
+  const bodies: Rect[] = enemies.map((e, i) => bats[i]?.body ?? e.body);
+  return {
+    bodies,
+    next: () => {
+      for (const bat of bats) if (bat !== null) updateBellbat(w, bat);
+    },
+  };
 }
 
 /** The boss while it can be hurt: a throw that first touches its body at the weak spot's height hurts it. */
@@ -115,14 +136,14 @@ function throwHits(w: World): boolean {
   const enemies = enemyTargets(w);
   const boss = bossTarget(w);
   if (enemies.length === 0 && boss === null) return false;
-  return pathHits(w.map, launchBody(w.hero, w.weapon), w.weapon, enemies, boss);
+  return pathHits(w.map, launchBody(w.hero, w.weapon), w.weapon, enemyFutures(w, enemies), boss);
 }
 
 function pathHits(
   map: TileMap,
   start: Body,
   kind: WeaponKind,
-  enemies: readonly Rect[],
+  enemies: { bodies: readonly Rect[]; next: () => void },
   boss: { body: Rect; weak: Rect } | null,
 ): boolean {
   const p: Rect = { x: start.x, y: start.y, w: start.w, h: start.h };
@@ -131,6 +152,8 @@ function pathHits(
   let vx = start.vx;
   let vy = start.vy;
   const ticks = straight ? Math.ceil(THROW_RANGE / Math.abs(start.vx)) : kind === 'sickle' ? SICKLE_LIFE : ARC_TICKS;
+  // In the tick of the throw the enemies move after the hero, before the new projectile is judged.
+  enemies.next();
   for (let t = 0; t <= ticks; t++) {
     if (t > 0) {
       vy = Math.min(vy + gravity, MAX_FALL);
@@ -141,9 +164,11 @@ function pathHits(
         vx = -vx;
         vy = -vy;
       }
+      // As in a tick of the simulation: the projectiles move, then the enemies.
+      enemies.next();
     }
     if (p.y + p.h > 0 && solidOverlap(map, p.x, Math.max(p.y, 0), p.w, p.h - Math.max(0, -p.y))) return false;
-    for (let i = 0; i < enemies.length; i++) if (overlaps(p, enemies[i])) return true;
+    for (let i = 0; i < enemies.bodies.length; i++) if (overlaps(p, enemies.bodies[i])) return true;
     if (boss !== null && overlaps(p, boss.body)) return overlapsY(p, boss.weak.y, boss.weak.h);
   }
   return false;
@@ -157,6 +182,22 @@ function emergingEnemyAhead(w: World, dir: 1 | -1): boolean {
     if (!enemyEmerging(e) || !overlapsY(e.body, b.y, b.h)) continue;
     const gap = gapAhead(b, e.body, dir);
     if (gap >= 0 && gap <= WAIT_RANGE) return true;
+  }
+  return false;
+}
+
+/**
+ * A Bellbat that has woken (dropping or swooping) with its centre at most BAT_WAIT_RANGE from the hero's:
+ * ahead in `dir`, or on either side for 0.
+ */
+function awakeBellbat(w: World, dir: 1 | -1 | 0): boolean {
+  const cx = centreX(w.hero.body);
+  for (let i = 0; i < w.enemies.length; i++) {
+    const e = w.enemies[i];
+    if (e.kind !== 'bellbat' || (e.state !== 'drop' && e.state !== 'swoop') || !enemyHittable(e)) continue;
+    const dx = centreX(e.body) - cx;
+    const ahead = dir === 0 ? Math.abs(dx) : dx * dir;
+    if (ahead >= 0 && ahead <= BAT_WAIT_RANGE) return true;
   }
   return false;
 }
@@ -193,11 +234,12 @@ export function centreX(b: Rect): number {
 /**
  * The hero stood still in the last tick: on the ground (also walking against a wall; `xBefore` is his
  * x before the tick), or on a ladder without climbing. The boss intro, when he cannot move, does not
- * count.
+ * count, and neither does waiting for an awake Bellbat nearby to swoop down onto the throwing line.
  */
 export function idle(w: World, xBefore: number): boolean {
   const h = w.hero;
   if (w.boss !== null && w.boss.state === 'intro') return false;
+  if (awakeBellbat(w, 0)) return false;
   if (h.state === 'walk') return h.body.x === xBefore;
   return h.state === 'stand' || h.state === 'crouch' || (h.state === 'climb' && h.body.vy === 0);
 }

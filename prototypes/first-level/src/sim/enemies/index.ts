@@ -28,7 +28,7 @@ export interface Enemy {
   spawner: number;
   /** Index into `World.placed` for a placed enemy, -1 for one a spawner made. */
   placed: number;
-  /** Start height of a Bellbat, in sub-units (its swoop swings around it). */
+  /** Centre height of a Bellbat's wave, in sub-units (its swoop swings around it; a summoned one starts there). */
   originY: number;
   /** Ticks of hit flash left; set when a hit damages the enemy. */
   flash: number;
