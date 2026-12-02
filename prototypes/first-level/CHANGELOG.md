@@ -1,3 +1,22 @@
+## 1.1.0-alpha.1 – stage 1: hero and weapons
+
+- Two weapon slots, an active and a spare. A new kind becomes active and the old active becomes the spare; the spare's kind swaps; the active kind gives 100 points. K (or Y / button 3 on a gamepad) swaps, with its own sound and a dimmed spare in the HUD. K no longer jumps (Z and Space do).
+- With fixed jumps, left and right in the air turn the hero without changing the arc, and throws go the way he faces.
+- Armour has up to two layers: a second pickup adds a layer (a second shield in the HUD), a pickup at two layers gives 500 points, and a respawn gives one layer.
+- Bellbat: drops with a squeak when it wakes, then each swing dips through the hero's chest height about once a second. Summoned Bellbats in the boss fight are unchanged.
+- Spire Fiend: wind-up of 0.6 s instead of 0.4 s, and a dazed second on the spot after each dive.
+- Knives fly as a fan of three with a range of about 84 px; one fan counts once towards the limit of two throws.
+- The sickle flies diagonally up and forward and comes back along the same line like a boomerang; the hero catches it. It pierces and hits each enemy once per way.
+- The fire flask drops steeply from a jump; burning fire spreads from 24 px to 48 px and no longer counts towards the limit.
+- Stored replays regenerated: `full-run.json` is 9766 frames (was 10641), `boss-only.json` 5423 (was 6126), `greybox-gate-bot.json` 1310 (unchanged).
+
+### Native follow-up for the repository owner
+
+The C++ port under `native/` was not touched and no longer matches the stored replays. It needs two changes:
+
+- `native/tests/check_replays.py` hard-codes the frame counts 1310, 6126 and 10641. The new counts are 1310, 5423 and 9766.
+- The new input bit `128` (Swap) is rejected today: `native/src/replay.cpp` has `constexpr int all_action_bits = 0x7f;`, and `check_replays.py` has a test case that expects `[[128, 1]]` to be rejected as an unknown action bit. Accept bit 128 (`0xff`), replace that test case with one for a bit that is still unknown (for example 256), and implement the 1.1 stage 1 rules in the native simulation so its hashes match the new replays.
+
 ## 1.0.1-rc.1 – first community playtest
 
 - Packaged the first level for offline play and static hosting with a tester’s guide and screenshots.

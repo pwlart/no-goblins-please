@@ -29,7 +29,23 @@ Needs a browser with WebGL2 (a current Chrome, Edge, Firefox or Safari). Develop
 
 In the menus the arrows select, Jump confirms and Pause goes back. The first key press, click or touch also unlocks the audio.
 
-One hit breaks the armour, the next one in the shirt costs a life. Thrown spears stick in walls for a moment and you can stand on them (the hidden niche needs this). Knives, the fire flask and the sickle replace the spear until you lose them. The shrine is the checkpoint.
+One hit breaks the armour, the next one in the shirt costs a life. A second armour pickup adds a layer (up to two, shown as two shields); with two layers a pickup gives 500 points, and a respawn gives one layer. The shrine is the checkpoint.
+
+### Weapons
+
+The hero carries two slots: the active weapon and a spare. The spear is always there. A new weapon becomes the active one and the old active weapon becomes the spare (the old spare is lost). Picking up the spare's kind swaps them, and picking up the active kind gives 100 points. Swap (K, or Y on the gamepad) trades the two at any time. The HUD shows the spare, dimmed, after the active weapon. With fixed jumps, left and right in the air turn the hero without changing the arc, and throws go the way he faces.
+
+| Weapon | Behaviour |
+| --- | --- |
+| Spear | Thrown straight. It sticks in walls for a moment and you can stand on it (the hidden niche needs this). |
+| Knives | A fan of three (straight, slightly up, slightly down) with a short range of about 84 px. One fan counts once towards the limit of two throws. |
+| Sickle | Flies diagonally up and forward, comes back along the same line like a boomerang, and the hero catches it. It pierces and hits each enemy once per way. |
+| Fire flask | Drops steeply when thrown from a jump. The fire spreads from 24 px to 48 px and no longer counts towards the limit of throws. |
+
+### Enemies that changed in 1.1
+
+- **Bellbat:** drops with a squeak when it wakes (about a third of a second), then each swing dips through the hero's chest height about once a second. Bellbats summoned in the boss fight are unchanged.
+- **Spire Fiend:** the wind-up before a dive is 0.6 s, and after each dive it is dazed for 1 s on the spot, so it cannot move or dodge.
 
 ### Options
 
@@ -99,7 +115,7 @@ Everything the run knew about and left open.
 - **Art.** 17 of the 40 allowed image generations were used (`art-src/generations.md`). Whatever the images do not cover is drawn in code: tiles, decoration, sky, weather and the fallback sprites. The item icons (knives, chicken) and the sickle animation are crude. Every image is a placeholder, and the team has not chosen final art. Per the cut list there are no videos, only stills.
 - **Easter eggs.** They are deliberately subtle and easy to miss; the marching creatures show only in the storm zones, for about 10 s of each 40 s lap.
 - **Level and bot details.** The bot farms enemy spawners. A few Hollows rise behind take-off edges. The Bell Warden's weak spot in the art sits a few pixels off the simulation's hit band; hits are judged by height, and the band contains the art's core.
-- **Gameplay against the design.** The HUD shows the score but no run time, and the ending shows no result of the run. Hollows rise at one speed everywhere and do not climb over the bridge railing. Nobody has played the level yet: the bot needs 2:57, so the 3 to 5 minutes for a player are an estimate.
+- **Gameplay against the design.** The HUD shows the score but no run time, and the ending shows no result of the run. Hollows rise at one speed everywhere and do not climb over the bridge railing. Nobody has played the level yet: the bot needs 2:43, so the 3 to 5 minutes for a player are an estimate.
 - **Tests.** Browser tests check rules on read-back pixels (positions, colours, edges), not stored reference images.
 - **Look (from the visual review).** A fresh reviewer compared the stills with the two favourite concepts (moonlit monastery, storm bridge). The polish round added a moon with a halo, a lightning bolt and wet highlights on the bridge, crimson ivy and banners, backed title menus and a cooler hero under torches; the polish was checked by its implementer and the controller, not by a second fresh reviewer. The camera now frames the boss arena from the intro on. Still open:
   - The storm bridge has no sea, waterfalls or lit distant castles, so it stays short of the storm-bridge concept. The lightning bolt is drawn in the sky layer, so towers and chains partly hide it.
@@ -112,7 +128,7 @@ Everything the run knew about and left open.
 
 The numbers below were measured on 1 December 2026, before the final look polish (moon, lightning bolt, ivy and banners) and the boss-arena camera. The dedicated-GPU table is the second of two runs; the first, on a busy machine, had p95 27.7 ms at 1080p Standard and Low and 13.9 ms at 4K High.
 
-`npm run measure` builds the game, opens a headed Chromium and plays the bridge storm and the start of the boss fight of `replays/full-run.json` (ticks 6600 to 9300, 45 s, after a 3 s warm-up) in real time through `window.lab.realtime`. It records the `requestAnimationFrame` intervals at a 1920x1080 and a 3840x2160 canvas (a 1920x1080 window at device scale factor 2) for each quality, and writes `build/measure/report.md` and `report.json`. Options such as `--sizes`, `--qualities`, `--from` and `--ticks` are listed in the header of `tools/measure.ts`.
+`npm run measure` builds the game, opens a headed Chromium and plays the bridge storm and the start of the boss fight of `replays/full-run.json` (a 45 s window from tick 6600, after a 3 s warm-up) in real time through `window.lab.realtime`. It records the `requestAnimationFrame` intervals at a 1920x1080 and a 3840x2160 canvas (a 1920x1080 window at device scale factor 2) for each quality, and writes `build/measure/report.md` and `report.json`. Options such as `--sizes`, `--qualities`, `--from` and `--ticks` are listed in the header of `tools/measure.ts`.
 
 - `npm run measure` runs on the browser's default GPU, the integrated one on a laptop with two.
 - `npm run measure -- --gpu=high` starts Chromium with `--force_high_performance_gpu --use-angle=d3d11` for the dedicated GPU. The report names the GPU the run really got (`WEBGL_debug_renderer_info`). If the flag does not pick it, set the Chromium executable to High performance in the Windows graphics settings.
