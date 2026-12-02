@@ -45,8 +45,21 @@ export function stepGod(w: World, input: number, god: GodState): boolean {
     god.grounded = 0;
     return true;
   }
-  const standing = w.mode === 'play' && h.body.onGround && (h.state === 'stand' || h.state === 'walk' || h.state === 'crouch');
+  const standing = w.mode === 'play' && h.body.onGround && !onFragileGround(w) && (h.state === 'stand' || h.state === 'walk' || h.state === 'crouch');
   god.grounded = standing ? god.grounded + 1 : 0;
   if (god.grounded >= SAFE_GROUND_TICKS) god.safe = { x: h.body.x, y: h.body.y };
+  return false;
+}
+
+/** Whether a tile under his feet belongs to a breaking floor or a crumbling ledge, which later vanishes. */
+function onFragileGround(w: World): boolean {
+  const b = w.hero.body;
+  const row = Math.floor((b.y + b.h) / TILE);
+  const first = Math.floor(b.x / TILE);
+  const last = Math.floor((b.x + b.w - 1) / TILE);
+  for (const p of w.props) {
+    if (p.kind !== 'breaking' && p.kind !== 'crumbling') continue;
+    for (let c = first; c <= last; c++) if (p.tiles.includes(row * w.map.w + c)) return true;
+  }
   return false;
 }
