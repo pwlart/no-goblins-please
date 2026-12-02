@@ -29,6 +29,7 @@ import {
   KNIFE_SPEED,
   KNIFE_W,
   MAX_FALL,
+  HERO_THROW_RANGE,
   MAX_HERO_PROJECTILES,
   SICKLE_SIZE,
   SICKLE_LIFE,
@@ -168,12 +169,12 @@ export function launchBody(h: Hero, kind: WeaponKind): Body {
   };
 }
 
-/** Distinct throws of the hero in play: a fan counts once, burning fire not at all. */
+/** Distinct throws of the hero in play: a fan counts once; burning fire and stuck spears not at all. */
 export function heroThrowsInPlay(w: World): number {
   const seen: number[] = [];
   for (let i = 0; i < w.projectiles.length; i++) {
     const p = w.projectiles[i];
-    if (p.owner !== 'hero' || p.state === 'burn') continue;
+    if (p.owner !== 'hero' || p.state === 'burn' || p.state === 'stuck') continue;
     if (!seen.includes(p.volley)) seen.push(p.volley);
   }
   return seen.length;
@@ -247,6 +248,8 @@ export function updateProjectiles(w: World): void {
     // A spear and a flask check props themselves (before they stick or burst). The others do it here, also
     // when they were just spent on the solid tile of the prop (a cracked wall is solid).
     if (!isSpearLike(p.kind) && p.kind !== 'flask' && inFlight(p) && propHit(w, p)) alive = false;
+    // A flying throw that has left the range around the hero is gone, so a miss frees its slot.
+    if (alive && p.owner === 'hero' && p.state === 'fly' && outOfThrowRange(w, p)) alive = false;
     if (alive && p.owner === 'trap' && w.mode === 'play' && overlaps(p.body, w.hero.body)) {
       // A trap projectile hurts the hero (as a trap) and is spent on him.
       hurtHero(w, p.body.x + (p.body.w >> 1), true);
@@ -257,6 +260,14 @@ export function updateProjectiles(w: World): void {
     if (alive) kept.push(p);
   }
   w.projectiles = kept;
+}
+
+/** Whether the centre of `p` is farther than HERO_THROW_RANGE from the hero's centre, on either axis. */
+function outOfThrowRange(w: World, p: Projectile): boolean {
+  const range = px(HERO_THROW_RANGE);
+  const a = p.body;
+  const b = w.hero.body;
+  return Math.abs(a.x + (a.w >> 1) - (b.x + (b.w >> 1))) > range || Math.abs(a.y + (a.h >> 1) - (b.y + (b.h >> 1))) > range;
 }
 
 /** A projectile of a trap of the level (an arrow or a rock), flying with the given velocity from `body`. */

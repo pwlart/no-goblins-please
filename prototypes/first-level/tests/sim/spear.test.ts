@@ -3,10 +3,11 @@ import type { SimEvent, SimEventType } from '../../src/sim/events';
 import { px } from '../../src/sim/fixed';
 import { A } from '../../src/sim/input';
 import { parseLevel, type Level } from '../../src/sim/level';
-import { stuckSpearPlatforms } from '../../src/sim/projectiles';
+import { heroThrowsInPlay, stuckSpearPlatforms } from '../../src/sim/projectiles';
 import {
   HERO_CROUCH_H,
   HERO_H,
+  HERO_THROW_RANGE,
   SPEAR_H,
   SPEAR_SPEED,
   SPEAR_STUCK_TICKS,
@@ -22,13 +23,19 @@ function map(...rows: string[]): Level {
   return parseLevel(['---', ...rows].join('\n'));
 }
 
-/** A long room: floor in row 7 (feet at 7 tiles), a wall in column 20, the hero in column 3. */
+/** A room: floor in row 7 (feet at 7 tiles), a wall in column 12 (within the throw range), the hero in column 3. */
 function room(): Level {
   const rows: string[] = [];
-  for (let i = 0; i < 7; i++) rows.push('#' + '.'.repeat(19) + '#' + '.'.repeat(18) + '#');
-  rows[6] = '#..P' + '.'.repeat(16) + '#' + '.'.repeat(18) + '#';
+  for (let i = 0; i < 7; i++) rows.push('#' + '.'.repeat(11) + '#' + '.'.repeat(26) + '#');
+  rows[6] = '#..P' + '.'.repeat(8) + '#' + '.'.repeat(26) + '#';
   rows.push('#'.repeat(40));
   return map(...rows);
+}
+
+/** A long corridor, 64 tiles wide and 4 high, the hero in column 2. */
+function corridor(): Level {
+  const open = '#' + '.'.repeat(62) + '#';
+  return map(open, open, open, '#.P' + '.'.repeat(60) + '#', '#'.repeat(64));
 }
 
 function run(w: World, input: number, n = 1): SimEvent[] {
@@ -47,7 +54,7 @@ function count(events: SimEvent[], type: SimEventType): number {
 /** Throws one spear and runs until it sticks. */
 function throwAndStick(w: World): void {
   run(w, A.Throw);
-  run(w, 0, 100);
+  for (let i = 0; i < 100 && w.projectiles[0].state !== 'stuck'; i++) run(w, 0);
   expect(w.projectiles[0].state).toBe('stuck');
 }
 
@@ -142,7 +149,7 @@ describe('throwing', () => {
     expect(count(run(w, A.Throw), 'throw')).toBe(1);
   });
 
-  it('refuses a third spear while two are in flight or stuck', () => {
+  it('refuses a third spear while two are in flight, and allows it once they are stuck', () => {
     const w = createWorld(room(), 1, FIXED);
     run(w, A.Throw);
     run(w, 0, THROW_COOLDOWN);
@@ -151,11 +158,36 @@ describe('throwing', () => {
     run(w, 0, THROW_COOLDOWN);
     expect(count(run(w, A.Throw), 'throw')).toBe(0);
     expect(w.projectiles).toHaveLength(2);
-    // Still refused once both are stuck.
+    // A spear stuck in a wall no longer counts: the slots are free again while the spears stay as platforms.
     run(w, 0, 100);
     expect(w.projectiles.every((p) => p.state === 'stuck')).toBe(true);
-    expect(count(run(w, A.Throw), 'throw')).toBe(0);
-    expect(w.projectiles).toHaveLength(2);
+    expect(heroThrowsInPlay(w)).toBe(0);
+    expect(count(run(w, A.Throw), 'throw')).toBe(1);
+    expect(w.projectiles).toHaveLength(3);
+  });
+
+  it('removes a flying spear that has left the throw range, and frees its slot', () => {
+    const w = createWorld(corridor(), 1, FIXED);
+    run(w, A.Throw);
+    expect(heroThrowsInPlay(w)).toBe(1);
+    const ticks = Math.ceil(px(HERO_THROW_RANGE) / SPEAR_SPEED) + 4;
+    run(w, 0, ticks);
+    expect(w.projectiles).toHaveLength(0);
+    expect(heroThrowsInPlay(w)).toBe(0);
+    expect(count(run(w, A.Throw), 'throw')).toBe(1);
+  });
+
+  it('keeps a spear that is still within the range, and measures from the hero as he moves', () => {
+    const w = createWorld(corridor(), 1, FIXED);
+    run(w, A.Throw);
+    run(w, 0, 20);
+    expect(w.projectiles).toHaveLength(1);
+    // Following it at the spear's pace keeps it in range as long as he runs (here: he is set beside it).
+    for (let i = 0; i < 60; i++) {
+      w.hero.body.x = w.projectiles[0].body.x - px(8);
+      run(w, 0);
+    }
+    expect(w.projectiles).toHaveLength(1);
   });
 });
 
@@ -172,7 +204,7 @@ describe('sticking', () => {
     expect(count(events, 'spearStick')).toBe(1);
     const p = w.projectiles[0];
     expect(p.state).toBe('stuck');
-    expect(p.body.x + p.body.w).toBe(20 * TILE + px(4));
+    expect(p.body.x + p.body.w).toBe(12 * TILE + px(4));
     expect(p.body.y).toBe(y);
     expect(p.timer).toBe(SPEAR_STUCK_TICKS);
   });
@@ -216,7 +248,7 @@ describe('stuck spears as platforms', () => {
     throwAndStick(w);
     const spearY = w.projectiles[0].body.y;
     // Stand beside the wall so the hero is over the spear.
-    w.hero.body.x = px(300);
+    w.hero.body.x = px(172);
     return { w, spearY };
   }
 

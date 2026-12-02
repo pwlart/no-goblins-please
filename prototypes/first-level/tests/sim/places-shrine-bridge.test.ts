@@ -179,16 +179,16 @@ describe('place 10: spear stairs against the rock above the cliff path', () => {
     until(w, 0, () => spears(w) === 1, 40);
     climb(20);
     expect(feetPx(w)).toBe(154);
-    // The second spear a little later, so the first one is still under his feet while the second flies.
+    // The second spear a little later, so the first one is still under his feet while the second flies (it stays stuck for 2 s).
     play(w, [[0, 24]]);
     step(w, A.Throw);
     until(w, 0, () => spears(w) === 2, 40);
     climb(20);
     expect(feetPx(w)).toBe(132);
-    // The third spear only once the first one is gone (two at a time).
-    until(w, 0, () => spears(w) < 2, 200);
+    // The third spear right away: spears stuck in the rock no longer use up the two throw slots.
+    play(w, [[0, 12]]);
     step(w, A.Throw);
-    until(w, 0, () => spears(w) === 2, 40);
+    until(w, 0, () => spears(w) === 3, 40);
     climb(20);
     expect(feetPx(w)).toBe(110);
     // Up onto the rock.

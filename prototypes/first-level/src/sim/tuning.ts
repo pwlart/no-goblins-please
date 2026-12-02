@@ -63,8 +63,14 @@ export const SICKLE_SPEED = 768;
 export const SICKLE_OUT = 30;
 /** Ticks after which the sickle vanishes at the latest. */
 export const SICKLE_LIFE = 90;
-/** Throws of the hero (a knife fan counts once, burning fire not at all) that may be in play at once. */
+/**
+ * Throws of the hero that may be in play at once (a knife fan counts once; burning fire and stuck spears not at
+ * all, so a spear in a wall frees its slot while it still serves as a platform: with a 12-tick cooldown up to
+ * 10 spears, 20 golden ones, can be stuck at once, which makes spear stairs easier to build).
+ */
 export const MAX_HERO_PROJECTILES = 2;
+/** A flying throw of the hero is removed once its centre is farther than this many px from his centre (a little over half a screen). */
+export const HERO_THROW_RANGE = 192;
 
 /** Knockback when the hero loses his armour: 1.5 px per tick away from the source, then a hop. */
 export const KNOCKBACK_VX = 384;
