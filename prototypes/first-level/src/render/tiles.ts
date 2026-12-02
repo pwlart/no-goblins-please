@@ -1,6 +1,6 @@
 import type { Renderer, Tex } from './gl';
 import { Atlas, Cell, hashInts, pick, seeded } from './paint';
-import { T, zoneAt, type Level, type TileMap } from '../sim/level';
+import { parseSecrets, T, zoneAt, type Level, type TileMap } from '../sim/level';
 import type { Prop } from '../sim/props';
 import type { World } from '../sim/world';
 
@@ -1365,7 +1365,22 @@ interface LevelArt {
   gates: { tx: number; ty: number; closed: number; open: number }[];
   /** Per tile, the prop that owns it plus one (an index into `Level.props` and `World.props`), 0 for none. */
   props: Int16Array;
+  /** The hidden rooms: rooms cut into the rock that stay solid stone to the eye until their place is found. */
+  sealed: SealedRoom[];
 }
+
+/**
+ * A hidden room (the `secrets:` rectangle of a place whose surroundings are stone all round) and the cells that
+ * paint it as solid wall while the place is not found: its interior and the stone around it, as the stone sees
+ * them with the room filled in. Tiles that belong to a prop keep their own look (a crack is a tell).
+ */
+interface SealedRoom {
+  place: number;
+  cells: { tx: number; ty: number; cell: number }[];
+}
+
+/** Share of the tiles around a `secrets:` rectangle that must be stone for it to count as a room in the rock. */
+const ROOM_STONE_SHARE = 0.9;
 
 /** Props that look like stone while they stand: the stone under them is drawn with their neighbours' autotiling. */
 const STONE_PROPS: ReadonlySet<string> = new Set(['breaking', 'crumbling', 'cracked', 'slab', 'switch', 'niche', 'shooter']);
@@ -1375,6 +1390,59 @@ const ARTS = new WeakMap<Level, LevelArt>();
 /** The zone name of every tile column. */
 export function columnZones(level: Level): string[] {
   return levelArt(level).zones;
+}
+
+/** The atlas cell of the stone-eye tile (`stone` is the tiles as the stone sees them), -1 for none. */
+function cellOf(level: Level, stone: Uint8Array, tx: number, ty: number): number {
+  const { w, h } = level;
+  const t = stone[ty * w + tx];
+  if (t === T.Empty) return -1;
+  const code = (x: number, y: number): number => (x < 0 || y < 0 || x >= w || y >= h ? -1 : stone[y * w + x]);
+  const parts = ROW_PARTS * TILESET_COLUMNS;
+  const mask = autotile(level, stone, tx, ty);
+  if (t === T.Chain) return code(tx, ty - 1) === T.Chain ? PROP_CELLS.chain : PROP_CELLS.chainTop;
+  if (t === T.Solid) {
+    let run = 0;
+    while (run < 3 && code(tx, ty - 1 - run) === T.Solid) run++;
+    const depth = Math.min(DEPTHS - 1, run);
+    const variant = tileHash(tx, ty, 1) % SOLID_VARIANTS;
+    return (depth * SOLID_VARIANTS + variant) * TILESET_COLUMNS + mask;
+  }
+  if (t === T.Ladder) return parts + (mask & EDGE_TOP ? 1 : 0) + (mask & EDGE_BOTTOM ? 2 : 0);
+  if (t === T.OneWay) return parts + 4 + (mask & EDGE_LEFT ? 1 : 0) + (mask & EDGE_RIGHT ? 2 : 0);
+  return -1;
+}
+
+/** The hidden rooms of a level and the cells that paint them as rock. */
+function sealedRooms(level: Level, stone: Uint8Array, propOf: Int16Array): SealedRoom[] {
+  const { w, h } = level;
+  const out: SealedRoom[] = [];
+  for (const [place, r] of parseSecrets(level)) {
+    let ring = 0;
+    let rock = 0;
+    for (let ty = r.y - 1; ty <= r.y + r.h; ty++) {
+      for (let tx = r.x - 1; tx <= r.x + r.w; tx++) {
+        const inside = tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
+        if (inside || tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
+        ring++;
+        if (stone[ty * w + tx] === T.Solid) rock++;
+      }
+    }
+    if (ring === 0 || rock < ring * ROOM_STONE_SHARE) continue;
+    const filled = Uint8Array.from(stone);
+    for (let ty = r.y; ty < r.y + r.h; ty++) for (let tx = r.x; tx < r.x + r.w; tx++) filled[ty * w + tx] = T.Solid;
+    const cells: SealedRoom['cells'] = [];
+    for (let ty = Math.max(0, r.y - 1); ty <= Math.min(h - 1, r.y + r.h); ty++) {
+      for (let tx = Math.max(0, r.x - 1); tx <= Math.min(w - 1, r.x + r.w); tx++) {
+        const inside = tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
+        if (!inside && propOf[ty * w + tx] !== 0) continue;
+        const cell = cellOf(level, filled, tx, ty);
+        if (cell >= 0) cells.push({ tx, ty, cell });
+      }
+    }
+    out.push({ place, cells });
+  }
+  return out;
 }
 
 function levelArt(level: Level): LevelArt {
@@ -1397,27 +1465,9 @@ function levelArt(level: Level): LevelArt {
   });
   // A false wall (`w`) is empty to the simulation but stone to the eye: it is autotiled as a wall tile like its neighbours.
   for (const m of level.decor) if (m.kind === 'w') stone[m.ty * w + m.tx] = T.Solid;
-  const code = (tx: number, ty: number): number => (tx < 0 || ty < 0 || tx >= w || ty >= h ? -1 : stone[ty * w + tx]);
   const parts = ROW_PARTS * TILESET_COLUMNS;
   for (let ty = 0; ty < h; ty++) {
-    for (let tx = 0; tx < w; tx++) {
-      const t = stone[ty * w + tx];
-      if (t === T.Empty) continue;
-      const mask = autotile(level, stone, tx, ty);
-      if (t === T.Chain) {
-        cells[ty * w + tx] = code(tx, ty - 1) === T.Chain ? PROP_CELLS.chain : PROP_CELLS.chainTop;
-      } else if (t === T.Solid) {
-        let run = 0;
-        while (run < 3 && code(tx, ty - 1 - run) === T.Solid) run++;
-        const depth = Math.min(DEPTHS - 1, run);
-        const variant = tileHash(tx, ty, 1) % SOLID_VARIANTS;
-        cells[ty * w + tx] = (depth * SOLID_VARIANTS + variant) * TILESET_COLUMNS + mask;
-      } else if (t === T.Ladder) {
-        cells[ty * w + tx] = parts + (mask & EDGE_TOP ? 1 : 0) + (mask & EDGE_BOTTOM ? 2 : 0);
-      } else if (t === T.OneWay) {
-        cells[ty * w + tx] = parts + 4 + (mask & EDGE_LEFT ? 1 : 0) + (mask & EDGE_RIGHT ? 2 : 0);
-      }
-    }
+    for (let tx = 0; tx < w; tx++) cells[ty * w + tx] = cellOf(level, stone, tx, ty);
   }
   // The railing stands on every deck top of a railing zone, but not in a gateway.
   const railed = (tx: number, ty: number): boolean =>
@@ -1443,7 +1493,7 @@ function levelArt(level: Level): LevelArt {
       const bottom = !gate(tx, ty + 1);
       return { tx, ty, closed: parts + 8 + (top ? 1 : bottom ? 2 : 0), open: top ? parts + 8 + 3 : -1 };
     });
-  const art = { zones, cells, rails, gates, props: propOf };
+  const art = { zones, cells, rails, gates, props: propOf, sealed: sealedRooms(level, stone, propOf) };
   ARTS.set(level, art);
   return art;
 }
@@ -1597,5 +1647,31 @@ export function drawTiles(r: Renderer, world: World, camX: number, camY: number)
     const closed = world.map.tiles[g.ty * level.w + g.tx] !== T.Empty;
     const cell = closed ? g.closed : g.open;
     if (cell >= 0) drawCell(r, tileTexture(r, art.zones[g.tx]), cell, g.tx * s - camX, g.ty * s - camY);
+  }
+}
+
+/** The numbers of the places that are hidden rooms (sealed until found). */
+export function sealedPlaces(level: Level): number[] {
+  return levelArt(level).sealed.map((room) => room.place);
+}
+
+/**
+ * Paints every hidden room whose place is not found yet as solid wall, over everything drawn inside it (props,
+ * pickups, enemies, decoration), so nothing of it shows from outside. Call it after the world's bodies and before
+ * the hero. Reads `World.found`, never writes the world.
+ */
+export function drawSealed(r: Renderer, world: World, camX: number, camY: number): void {
+  const level = world.level;
+  const art = levelArt(level);
+  if (art.sealed.length === 0) return;
+  const s = TILE * r.density;
+  for (const room of art.sealed) {
+    if ((world.found & (1 << (room.place - 1))) !== 0) continue;
+    for (const { tx, ty, cell } of room.cells) {
+      const x = tx * s - camX;
+      const y = ty * s - camY;
+      if (x + s <= 0 || y + s <= 0 || x >= r.grid.w || y >= r.grid.h) continue;
+      drawCell(r, tileTexture(r, art.zones[tx]), cell, x, y);
+    }
   }
 }
