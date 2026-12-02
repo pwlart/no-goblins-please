@@ -184,3 +184,6 @@ export const HIT_STOP_ENEMY_DIE = 3;
 export const HIT_STOP_ARMOUR_BREAK = 5;
 export const HIT_STOP_BOSS_HIT = 8;
 export const HIT_STOP_BOSS_EVERY = 5;
+
+/** Score for picking up the kind of weapon already in hand. */
+export const WEAPON_REPEAT_SCORE = 100;

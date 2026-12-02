@@ -19,7 +19,8 @@ export type SimEventType =
   | 'bossBlock'
   | 'bossWindup'
   | 'bossSlam'
-  | 'bossDie';
+  | 'bossDie'
+  | 'swap';
 
 /** Something that happened during one tick, for sound, effects and tests. `x` and `y` are in sub-units. */
 export interface SimEvent {

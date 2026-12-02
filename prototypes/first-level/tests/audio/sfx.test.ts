@@ -32,6 +32,7 @@ const EVENT_TYPES: Record<SimEventType, true> = {
   bossWindup: true,
   bossSlam: true,
   bossDie: true,
+  swap: true,
 };
 
 /** The ids the plan asks for, at least. */
