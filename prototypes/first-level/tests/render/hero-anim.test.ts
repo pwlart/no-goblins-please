@@ -78,14 +78,14 @@ describe('throw overlay', () => {
 describe('variant', () => {
   it('follows the armour and is always shirt when dead', () => {
     expect(run(hero('stand'), INITIAL_HERO_ANIM, 0).variant).toBe('armour');
-    const bare = run(hero('hurt', { armour: false }), INITIAL_HERO_ANIM, 1);
+    const bare = run(hero('hurt', { armour: 0 }), INITIAL_HERO_ANIM, 1);
     expect(bare.variant).toBe('shirt');
-    expect(run(hero('dead', { armour: true }), bare, 2).variant).toBe('shirt');
+    expect(run(hero('dead', { armour: 1 }), bare, 2).variant).toBe('shirt');
   });
 
   it('does not restart the animation on a variant change', () => {
     const a = run(hero('walk'), INITIAL_HERO_ANIM, 4);
-    const b = run(hero('walk', { armour: false }), a, 9);
+    const b = run(hero('walk', { armour: 0 }), a, 9);
     expect(b).toEqual({ name: 'run', startTick: 4, variant: 'shirt' });
   });
 });

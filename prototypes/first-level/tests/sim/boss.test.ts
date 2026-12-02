@@ -353,7 +353,7 @@ describe('the Bell Warden', () => {
       expect(slammed).toBe(true);
       expect(jumped).toBe(true);
       expect(hurt).toEqual([]);
-      expect(w.hero.armour).toBe(true);
+      expect(w.hero.armour).toBe(1);
     });
   });
 
@@ -650,7 +650,7 @@ describe('the Bell Warden', () => {
       tick(w, 0, false);
       expect(w.mode).toBe('play');
     }
-    expect(w.hero.armour).toBe(true);
+    expect(w.hero.armour).toBe(1);
     const last = tick(w, 0, false);
     expect(w.mode).toBe('won');
     expect(b.state).toBe('dead');
@@ -680,7 +680,7 @@ describe('the Bell Warden', () => {
     }
     expect(seen).not.toContain('hit');
     expect(seen).not.toContain('enemySpawn');
-    expect(w.hero.armour).toBe(true);
+    expect(w.hero.armour).toBe(1);
     tick(w, 0, false);
     expect(w.mode).toBe('won');
   });
@@ -691,7 +691,7 @@ describe('the Bell Warden', () => {
     const b = bossOf(w);
     b.hp = 12;
     w.lives = 1;
-    w.hero.armour = false;
+    w.hero.armour = 0;
     w.hero.invuln = 0;
     w.hero.body.x = b.body.x + px(4);
     tick(w, 0, false);
@@ -717,7 +717,7 @@ describe('the Bell Warden', () => {
     b.hp = 12;
     w.enemies.push(createBellbat(w.nextId++, 12, 3, -1));
     enemyShard(w, 12 * TILE, 2 * TILE);
-    w.hero.armour = false;
+    w.hero.armour = 0;
     w.hero.invuln = 0;
     w.hero.body.x = b.body.x + px(4);
     tick(w, 0, false);

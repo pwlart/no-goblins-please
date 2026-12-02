@@ -11,6 +11,8 @@ import { drawControls, drawOptions } from './menus';
 import { drawMenu, drawTitle } from './title';
 
 const MARGIN = 4;
+/** Horizontal step from one shield icon to the next. */
+const SHIELD_STEP = 9;
 const TEXT = 0xe8ecf4ff;
 /** The spare weapon's name, dimmed. */
 const SPARE_TEXT = 0x7a8298ff;
@@ -49,10 +51,14 @@ function drawIcon(r: Renderer, rows: string[], x: number, y: number, rgba: numbe
  * HP bar while the fight runs. Fixed screen positions.
  */
 export function drawHud(r: Renderer, w: World): void {
-  drawIcon(r, SHIELD, MARGIN, MARGIN, w.hero.armour ? ARMOUR_ON : ARMOUR_OFF, !w.hero.armour);
+  const armour = w.hero.armour;
+  drawIcon(r, SHIELD, MARGIN, MARGIN, armour > 0 ? ARMOUR_ON : ARMOUR_OFF, armour <= 0);
+  // A second shield sits next to the first at two layers; the weapon text moves right to make room.
+  if (armour >= 2) drawIcon(r, SHIELD, MARGIN + SHIELD_STEP, MARGIN, ARMOUR_ON);
+  const textX = MARGIN + 10 + (armour >= 2 ? SHIELD_STEP : 0);
   const name = w.weapon.toUpperCase();
-  drawText(r, name, MARGIN + 10, MARGIN + 1, TEXT);
-  if (w.spare !== null) drawText(r, w.spare.toUpperCase(), MARGIN + 10 + textWidth(name) + 6, MARGIN + 1, SPARE_TEXT);
+  drawText(r, name, textX, MARGIN + 1, TEXT);
+  if (w.spare !== null) drawText(r, w.spare.toUpperCase(), textX + textWidth(name) + 6, MARGIN + 1, SPARE_TEXT);
 
   const score = String(Math.min(999999, w.score)).padStart(6, '0');
   const scoreX = r.grid.w - MARGIN - textWidth(score);

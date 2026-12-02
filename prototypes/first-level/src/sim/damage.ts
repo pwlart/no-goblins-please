@@ -4,7 +4,7 @@ import { px } from './fixed';
 import { killHero } from './hero';
 import { overlaps, TILE, type Rect } from './physics';
 import type { WeaponKind } from './projectiles';
-import { CHICKEN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE } from './tuning';
+import { ARMOUR_FULL_SCORE, ARMOUR_MAX, CHICKEN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE } from './tuning';
 import { takeWeapon } from './weapons';
 import type { World } from './world';
 
@@ -93,7 +93,7 @@ export function restoreRespawn(w: World): void {
 }
 
 /**
- * The hero is hit by something at `fromX` (sub-units). With armour he loses it and is thrown
+ * The hero is hit by something at `fromX` (sub-units). With armour he loses a layer and is thrown
  * away from the source; without he dies. Ignored while invulnerable, when not playing and while
  * the boss is dying (a death then would restart the fight that is already won).
  * Emits `hit`, and `armourBreak` or `death`.
@@ -103,11 +103,11 @@ export function hurtHero(w: World, fromX: number): void {
   if (w.mode !== 'play' || h.invuln > 0 || (w.boss !== null && w.boss.state === 'dying')) return;
   const b = h.body;
   emit(w, 'hit', b.x + (b.w >> 1), b.y + (b.h >> 1));
-  if (!h.armour) {
+  if (h.armour <= 0) {
     killHero(w);
     return;
   }
-  h.armour = false;
+  h.armour--;
   h.invuln = INVULN_TICKS;
   h.state = 'hurt';
   h.animTick = 0;
@@ -115,7 +115,7 @@ export function hurtHero(w: World, fromX: number): void {
   b.vy = KNOCKBACK_VY;
   b.onGround = false;
   b.onLadder = false;
-  emit(w, 'armourBreak', b.x + (b.w >> 1), b.y + (b.h >> 1));
+  emit(w, 'armourBreak', b.x + (b.w >> 1), b.y + (b.h >> 1), h.armour);
 }
 
 /** Pickups, checkpoints and the level end, checked after the hero has moved. */
@@ -126,7 +126,10 @@ export function updateTriggers(w: World): void {
     if (p.taken) continue;
     if (!overlaps(body, { x: p.x, y: p.y, w: PICKUP_SIZE_SUB, h: PICKUP_SIZE_SUB })) continue;
     p.taken = true;
-    if (p.kind === 'armour') w.hero.armour = true;
+    if (p.kind === 'armour') {
+      if (w.hero.armour < ARMOUR_MAX) w.hero.armour++;
+      else w.score += ARMOUR_FULL_SCORE;
+    }
     else if (p.kind === 'chicken') {
       w.chicken = true;
       w.score += CHICKEN_SCORE;

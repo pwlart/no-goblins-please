@@ -198,8 +198,8 @@ describe('Spire Fiend', () => {
     f.body.y = w.hero.body.y;
     f.state = 'windup';
     f.timer = 99;
-    w.hero.armour = true;
+    w.hero.armour = 1;
     step(w, 0);
-    expect(w.hero.armour).toBe(false);
+    expect(w.hero.armour).toBe(0);
   });
 });

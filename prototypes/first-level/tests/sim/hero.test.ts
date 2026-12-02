@@ -421,13 +421,13 @@ describe('falling', () => {
     const w = createWorld(pitMap(), 1, FIXED);
     const start = { ...w.hero.body };
     walkIntoPit(w);
-    w.hero.armour = false;
+    w.hero.armour = 0;
     run(w, A.Jump, DEATH_TICKS - 1);
     expect(w.mode).toBe('dying');
     run(w, A.Jump);
     expect(w.mode).toBe('play');
     expect(w.lives).toBe(START_LIVES - 1);
-    expect(w.hero.armour).toBe(true);
+    expect(w.hero.armour).toBe(1);
     expect(w.hero.state).toBe('stand');
     expect(w.hero.body.x).toBe(start.x);
     expect(w.hero.body.y).toBe(start.y);

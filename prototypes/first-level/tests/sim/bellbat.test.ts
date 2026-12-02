@@ -126,7 +126,7 @@ describe('Bellbat', () => {
     b.body.x = w.hero.body.x;
     b.body.y = b.originY = w.hero.body.y;
     step(w, 0);
-    expect(w.hero.armour).toBe(false);
+    expect(w.hero.armour).toBe(0);
   });
 
   it('is restored after a respawn with a new id, unless killed before the checkpoint', () => {
