@@ -65,6 +65,8 @@ export interface World {
   modeTimer: number;
   projectiles: Projectile[];
   weapon: WeaponKind;
+  /** The weapon in the second slot, or null. */
+  spare: WeaponKind | null;
   pickups: Pickup[];
   enemies: Enemy[];
   /** Id for the next enemy, boss, projectile or pickup created. */
@@ -105,13 +107,14 @@ export function createWorld(level: Level, seed: number, options: SimOptions): Wo
     modeTimer: 0,
     projectiles: [],
     weapon: 'spear',
+    spare: null,
     pickups: [],
     enemies: [],
     nextId: 1,
     spawners: createSpawners(level),
     placed: createPlaced(level),
     checkpointsReached: [],
-    respawn: { taken: [], weapon: 'spear', spawners: [], placedKilled: [] },
+    respawn: { taken: [], weapon: 'spear', spare: null, spawners: [], placedKilled: [] },
     boss: null,
     hitStop: 0,
     pressLatch: 0,
@@ -220,6 +223,7 @@ export function hashWorld(w: World): number {
   hs.add(w.checkpoint.tx);
   hs.add(w.checkpoint.ty);
   hs.add(WEAPON_KINDS.indexOf(w.weapon));
+  hs.add(w.spare === null ? -1 : WEAPON_KINDS.indexOf(w.spare));
   hs.add(w.pickups.length);
   for (let i = 0; i < w.pickups.length; i++) {
     hs.add(w.pickups[i].id);
@@ -259,6 +263,7 @@ export function hashWorld(w: World): number {
   for (let i = 0; i < w.checkpointsReached.length; i++) hs.add(w.checkpointsReached[i]);
   for (let i = 0; i < w.respawn.taken.length; i++) hs.add(w.respawn.taken[i] ? 1 : 0);
   hs.add(WEAPON_KINDS.indexOf(w.respawn.weapon));
+  hs.add(w.respawn.spare === null ? -1 : WEAPON_KINDS.indexOf(w.respawn.spare));
   hs.add(w.projectiles.length);
   for (let i = 0; i < w.projectiles.length; i++) {
     const p = w.projectiles[i];

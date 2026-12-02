@@ -17,6 +17,7 @@ import {
   MAX_FALL,
   WALK,
 } from './tuning';
+import { swapWeapons } from './weapons';
 import type { World } from './world';
 
 export const HERO_STATES = ['stand', 'walk', 'jump', 'fall', 'crouch', 'climb', 'hurt', 'dead'] as const;
@@ -103,6 +104,7 @@ export function updateHero(w: World, buttons: number): void {
       updateHurt(w, h);
       break;
   }
+  if ((pressed & A.Swap) !== 0 && h.state !== 'hurt' && h.state !== 'dead') swapWeapons(w);
   if ((pressed & A.Throw) !== 0 && canThrow(h.state)) throwWeapon(w);
   h.animTick = h.state === before ? h.animTick + 1 : 0;
   if (h.body.y >= w.map.h * TILE) killHero(w);

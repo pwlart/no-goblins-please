@@ -5,6 +5,7 @@ import { killHero } from './hero';
 import { overlaps, TILE, type Rect } from './physics';
 import type { WeaponKind } from './projectiles';
 import { CHICKEN_SCORE, INVULN_TICKS, KNOCKBACK_VX, KNOCKBACK_VY, PICKUP_SIZE } from './tuning';
+import { takeWeapon } from './weapons';
 import type { World } from './world';
 
 export interface Pickup {
@@ -27,6 +28,7 @@ export interface Pickup {
 export interface RespawnState {
   taken: boolean[];
   weapon: WeaponKind;
+  spare: WeaponKind | null;
   /** Spawner state, in `World.spawners` order. */
   spawners: { cooldown: number; spawned: number }[];
   /**
@@ -67,6 +69,7 @@ export function snapshotRespawn(w: World): RespawnState {
   return {
     taken: w.pickups.map((p) => p.taken),
     weapon: w.weapon,
+    spare: w.spare,
     spawners: w.spawners.map((s) => ({ cooldown: s.cooldown, spawned: s.spawned })),
     placedKilled: w.placed.map((p) => p.killed),
   };
@@ -76,6 +79,7 @@ export function snapshotRespawn(w: World): RespawnState {
 export function restoreRespawn(w: World): void {
   for (let i = 0; i < w.pickups.length; i++) w.pickups[i].taken = w.respawn.taken[i];
   w.weapon = w.respawn.weapon;
+  w.spare = w.respawn.spare;
   w.projectiles = [];
   w.enemies = [];
   for (let i = 0; i < w.spawners.length; i++) {
@@ -126,7 +130,7 @@ export function updateTriggers(w: World): void {
     else if (p.kind === 'chicken') {
       w.chicken = true;
       w.score += CHICKEN_SCORE;
-    } else w.weapon = p.kind;
+    } else takeWeapon(w, p.kind);
     emit(w, 'pickup', p.x, p.y, p.kind === 'chicken' ? -1 : i);
   }
 
