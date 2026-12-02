@@ -8,7 +8,7 @@ import { killHero } from '../../src/sim/hero';
 import { parseLevel, type Level } from '../../src/sim/level';
 import { chestLineY } from '../../src/sim/projectiles';
 import { isin } from '../../src/sim/trig';
-import { BELLBAT_DROP, BELLBAT_SCORE, BELLBAT_SPEED, DEATH_TICKS } from '../../src/sim/tuning';
+import { BELLBAT_DROP, BELLBAT_SCORE, BELLBAT_SPEED, BELLBAT_SWING, DEATH_TICKS } from '../../src/sim/tuning';
 import { createWorld, step, type SimOptions, type World } from '../../src/sim/world';
 
 const TILE = px(16);
@@ -82,7 +82,7 @@ describe('Bellbat', () => {
     expect(bellbats(w)[0].state).toBe('swoop');
   });
 
-  it("drops in a straight line from its hanging height to the wave's start height", () => {
+  it("drops straight down from its hanging height to its wave's lowest point, centred on the throwing line", () => {
     const w = createWorld(room(4, '#.........v'), 1, FIXED);
     const b = bellbats(w)[0];
     const x0 = b.body.x;
@@ -95,38 +95,50 @@ describe('Bellbat', () => {
       expect(b.body.y).toBeGreaterThan(prev);
       prev = b.body.y;
     }
-    expect(b.body.y).toBe(b.originY);
-    expect(b.originY).toBeGreaterThan(y0);
+    // The wave's lowest point (isin 256), and the bat's centre on the line of a level throw.
+    expect(b.body.y).toBe(b.originY + 256 * BELLBAT_SWING);
+    expect(b.body.y + (b.body.h >> 1)).toBe(chestLineY(w.hero));
+    expect(b.body.y).toBeGreaterThan(y0);
   });
 
-  it('follows the sine table vertically, one phase step per tick', () => {
+  it('swoops on from the lowest point without a jump: the wave starts at phase 16, one phase step per tick', () => {
     const w = createWorld(room(4, '#.........v'), 1, FIXED);
     run(w, 0, BELLBAT_DROP);
     const b = bellbats(w)[0];
     const origin = b.originY;
+    const dropEnd = b.body.y;
+    expect(isin(16)).toBe(256);
     for (let n = 1; n <= 40; n++) {
+      const before = b.body.y;
       run(w, 0, 1);
-      expect(b.body.y).toBe(origin + isin(n - 1) * 24);
+      expect(b.state).toBe('swoop');
+      expect(b.body.y).toBe(origin + isin(16 + n - 1) * BELLBAT_SWING);
+      // No step larger than one step of the sine table.
+      expect(Math.abs(b.body.y - before)).toBeLessThanOrEqual(25 * BELLBAT_SWING);
     }
+    // Its first swoop tick is where the drop ended.
+    const again = createWorld(room(4, '#.........v'), 1, FIXED);
+    run(again, 0, BELLBAT_DROP + 1);
+    expect(bellbats(again)[0].body.y).toBe(dropEnd);
   });
 
-  it('the lowest point of each swing crosses the throwing line', () => {
+  it('the lowest point of each swing crosses the throwing line, once every 64 ticks', () => {
     const w = createWorld(room(4, '#.........v'), 1, FIXED);
     run(w, 0, 1);
     const line = chestLineY(w.hero);
     const b = bellbats(w)[0];
     run(w, 0, BELLBAT_DROP - 1);
-    let crossings = 0;
+    const lowest: number[] = [];
     for (let n = 0; n < 128; n++) {
       run(w, 0, 1);
       expect(b.state).toBe('swoop');
-      if (isin(n) === 256) {
-        crossings++;
-        expect(b.body.y).toBeLessThanOrEqual(line + px(2));
-        expect(b.body.y + b.body.h).toBeGreaterThanOrEqual(line - px(1));
+      if (b.body.y === b.originY + 256 * BELLBAT_SWING) {
+        lowest.push(n);
+        expect(b.body.y).toBeLessThanOrEqual(line);
+        expect(b.body.y + b.body.h).toBeGreaterThan(line);
       }
     }
-    expect(crossings).toBe(2);
+    expect(lowest).toEqual([0, 64]);
   });
 
   it('a summoned Bellbat still passes without a drop', () => {
