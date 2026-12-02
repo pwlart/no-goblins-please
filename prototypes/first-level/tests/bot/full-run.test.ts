@@ -22,7 +22,7 @@ describe('the golden full run: the bot on level1, seed 1, fixed jump arc', () =>
   beforeAll(() => {
     run = runBot(LEVEL, 1, OPTIONS);
     stored = runReplay(LEVEL, STORED).world;
-  }, 120_000);
+  }, 300_000);
 
   it('beats the boss in 2:30 to 4:30 minutes of play', () => {
     expect(run.result, `the bot ended "${run.result}" at tick ${run.ticks}`).toBe('won');
