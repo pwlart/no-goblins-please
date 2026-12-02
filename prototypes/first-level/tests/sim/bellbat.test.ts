@@ -134,8 +134,12 @@ describe('Bellbat', () => {
     const b = createSummonedBellbat(w, 99, 10, 2);
     expect(b.state).toBe('pass');
     w.enemies = [b];
-    run(w, 0, 3);
-    expect(b.state).toBe('pass');
+    const origin = b.originY;
+    for (let n = 1; n <= 20; n++) {
+      run(w, 0, 1);
+      expect(b.state).toBe('pass');
+      expect(b.body.y).toBe(origin + isin(Math.floor((n - 1) / 2)) * 24);
+    }
   });
 
   it('flies through tiles', () => {
