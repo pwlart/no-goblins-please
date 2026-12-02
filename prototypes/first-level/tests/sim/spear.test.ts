@@ -196,6 +196,20 @@ function countStuck(w: World): number {
 }
 
 describe('sticking', () => {
+  it('sticks and stays stuck when the wall is almost at the range limit: the sticking comes before the range check', () => {
+    // A wall whose stuck spear lies just beyond the range (192 px) from the hero.
+    const open = '#' + '.'.repeat(13) + '#' + '.'.repeat(16) + '#';
+    const w = createWorld(map(open, open, open, '#.P' + '.'.repeat(11) + '#' + '.'.repeat(16) + '#', '#'.repeat(32)), 1, FIXED);
+    // Hero centre at 27 px: the stuck spear's centre (220 px) lies 193 px away, just outside the range.
+    w.hero.body.x = px(21);
+    run(w, A.Throw);
+    for (let i = 0; i < 100; i++) run(w, 0);
+    expect(w.projectiles).toHaveLength(1);
+    expect(w.projectiles[0].state).toBe('stuck');
+    expect(Math.abs(w.projectiles[0].body.x + (w.projectiles[0].body.w >> 1) - (w.hero.body.x + (w.hero.body.w >> 1)))).toBeGreaterThan(px(192));
+    expect(heroThrowsInPlay(w)).toBe(0);
+  });
+
   it('sticks in a wall with the tip 4 px inside the face and emits spearStick', () => {
     const w = createWorld(room(), 1, FIXED);
     const events = run(w, A.Throw);

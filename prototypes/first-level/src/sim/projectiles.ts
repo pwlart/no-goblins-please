@@ -262,12 +262,16 @@ export function updateProjectiles(w: World): void {
   w.projectiles = kept;
 }
 
-/** Whether the centre of `p` is farther than HERO_THROW_RANGE from the hero's centre, on either axis. */
+/**
+ * Whether the centre of `p` is farther than HERO_THROW_RANGE from the hero's centre, on either axis. A flask
+ * only counts horizontally: it always ends in a burst, however far down it falls.
+ */
 function outOfThrowRange(w: World, p: Projectile): boolean {
   const range = px(HERO_THROW_RANGE);
   const a = p.body;
   const b = w.hero.body;
-  return Math.abs(a.x + (a.w >> 1) - (b.x + (b.w >> 1))) > range || Math.abs(a.y + (a.h >> 1) - (b.y + (b.h >> 1))) > range;
+  if (Math.abs(a.x + (a.w >> 1) - (b.x + (b.w >> 1))) > range) return true;
+  return p.kind !== 'flask' && Math.abs(a.y + (a.h >> 1) - (b.y + (b.h >> 1))) > range;
 }
 
 /** A projectile of a trap of the level (an arrow or a rock), flying with the given velocity from `body`. */

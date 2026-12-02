@@ -237,6 +237,24 @@ describe('knives', () => {
 });
 
 describe('fire flask', () => {
+  it('still bursts into fire when it falls from far above the hero', () => {
+    // A shaft 20 tiles deep: the flask starts at the top, the hero stands on the bottom far below it.
+    const rows: string[] = [];
+    for (let i = 0; i < 20; i++) rows.push('#' + '.'.repeat(8) + '#');
+    rows.push('#..P.....#', '#'.repeat(10));
+    const w = createWorld(map(...rows), 1, FIXED);
+    w.weapon = 'flask';
+    run(w, A.Throw);
+    const p = w.projectiles[0];
+    // Put it high above him (20 tiles = 320 px, farther than the range), falling straight down.
+    p.body.y = px(8);
+    p.body.vx = 0;
+    p.body.vy = 0;
+    for (let i = 0; i < 200 && p.state === 'fly'; i++) run(w, 0);
+    expect(p.state).toBe('burn');
+    expect(w.projectiles).toContain(p);
+  });
+
   it('spawns in front with its start velocity and falls with gravity', () => {
     const w = worldWith('flask');
     const b = w.hero.body;
