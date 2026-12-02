@@ -243,6 +243,66 @@ describe('place 3: the bell on the high column', () => {
     expect(unhiddenRelics(w)).toBe(relics + 1);
   });
 
+  /** Rings the thirteenth toll from the second climb, as the design wants it, with the hero's own hands. */
+  function ringFromChain(setup?: (w: World) => void): World {
+    const w = startAt(82, 10, (q) => {
+      q.enemies = q.enemies.filter((e) => e.kind !== 'bellbat');
+      setup?.(q);
+    });
+    until(w, A.Left, (q) => heroCol(q) <= 78, 400);
+    until(w, A.Up, (q) => q.hero.state === 'stand' && feetPx(q) < 100, 400);
+    until(w, A.Down, (q) => q.hero.state === 'stand' && feetPx(q) > 230, 400);
+    until(w, A.Up, (q) => q.props.some((p) => p.kind === 'bell' && p.state !== 'idle'), 400);
+    return w;
+  }
+  const swarmOf = (w: World) => w.enemies.filter((e) => e.kind === 'bellbat' && e.aux.length > 1 && e.hp > 0);
+
+  it('brings the swarm within reach of a hero on the roof: thrown spears kill all six and the relic can be taken', () => {
+    const w = ringFromChain((q) => {
+      q.hero.armour = 2;
+    });
+    expect(swarmOf(w)).toHaveLength(6);
+    // Real play: drop to the roof, walk away from the bell for a while (the bats are faster, so they follow in a
+    // stream), then turn round, face the nearest bat and throw.
+    let i = 0;
+    for (; i < 3000 && swarmOf(w).length > 0 && w.hero.state !== 'dead'; i++) {
+      if (w.hero.state === 'climb') step(w, A.Down);
+      else if (i < 160) step(w, A.Right);
+      else {
+        const bat = swarmOf(w).sort((a, b) => Math.abs(a.body.x - w.hero.body.x) - Math.abs(b.body.x - w.hero.body.x))[0];
+        step(w, (bat.body.x >= w.hero.body.x ? A.Right : A.Left) | (i % 2 === 0 ? A.Throw : 0));
+      }
+    }
+    expect(swarmOf(w)).toHaveLength(0);
+    expect(w.hero.state).not.toBe('dead');
+    expect(w.lives).toBe(3);
+    const relic = w.pickups.filter((p) => p.kind === 'relic' && !p.hidden).pop()!;
+    const relics = w.relics;
+    until(w, cx(w) * 256 < relic.x ? A.Right : A.Left, (q) => q.relics > relics, 600);
+    expect(w.relics).toBe(relics + 1);
+  });
+
+  it('lets go of a hero who gets away: the swarm is gone, the bell is back at 12 tolls and the relic is not lost', () => {
+    const w = ringFromChain();
+    const bell = propAt(w, 'bell', 76, mapRow(-1));
+    expect(bell.state).toBe('triggered');
+    // The roof is a dead end under the gallery, so the way out is stood in for by a jump of the hero to the hall floor
+    // far to the right (the only teleport here: nothing else about the leash is faked).
+    w.hero.body.x = 100 * TILE;
+    w.hero.body.y = (mapRow(14) + 1) * TILE - w.hero.body.h;
+    w.hero.body.vx = 0;
+    w.hero.invuln = 99;
+    play(w, [[0, 2]]);
+    expect(swarmOf(w)).toHaveLength(0);
+    expect(bell.state).toBe('idle');
+    expect(bell.hp).toBe(12);
+    // Back on the chain, one more toll releases a new swarm.
+    w.hero.body.x = 78 * TILE + 2 * 256;
+    w.hero.body.y = (mapRow(10) + 1) * TILE - w.hero.body.h;
+    until(w, A.Up, (q) => bell.state !== 'idle', 400);
+    expect(swarmOf(w)).toHaveLength(6);
+  });
+
   it('hangs its chain down to the roof, where the hero can grab it', () => {
     const chain = [];
     for (let ty = 0; ty < LEVEL1.h; ty++) if (tileAt(LEVEL1, 78, ty) === T.Chain) chain.push(ty);

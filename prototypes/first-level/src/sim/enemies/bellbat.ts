@@ -7,6 +7,7 @@ import {
   BELL_SWARM,
   BELL_SWARM_DESCENT,
   BELL_SWARM_PHASE,
+  BELL_SWARM_TURN,
   BELL_SWARM_SPREAD,
   BELLBAT_DESPAWN,
   BELLBAT_DROP,
@@ -68,16 +69,17 @@ export function isSwarmBat(e: Enemy): boolean {
 /**
  * Bat number `i` of the swarm of the bell with prop id `bell`, released at (`cx`, `cy`) (sub-units): awake in
  * `swoop`, spread sideways and along its wave, flying towards the hero's side. It sinks from the bell to its
- * wave (see `updateBellbat`).
+ * wave (see `updateBellbat`). The wave's lowest point is `waveY`, a throwing line fixed by the bell, not by
+ * where the hero happens to be when the thirteenth toll comes.
  */
-export function createSwarmBellbat(w: World, id: number, cx: number, cy: number, i: number, bell: number): Enemy {
+export function createSwarmBellbat(w: World, id: number, cx: number, cy: number, i: number, bell: number, waveY: number): Enemy {
   const e = createBellbat(id, 0, 0, -1);
   e.body.x = cx - (W_SUB >> 1) + (((2 * i - (BELL_SWARM - 1)) * px(BELL_SWARM_SPREAD)) >> 1);
   e.body.y = cy - (H_SUB >> 1);
   e.state = 'swoop';
   e.dir = heroCentreX(w) >= centreX(e) ? 1 : -1;
   e.timer = i * BELL_SWARM_PHASE;
-  e.originY = chestLineY(w.hero) - (H_SUB >> 1) - 256 * BELLBAT_SWING;
+  e.originY = waveY - (H_SUB >> 1) - 256 * BELLBAT_SWING;
   e.aux = [0, bell + 1];
   return e;
 }
@@ -119,7 +121,10 @@ export function updateBellbat(w: World, e: Enemy): boolean {
     b.y = y;
     return Math.abs(centreX(e) - heroCentreX(w)) <= px(BELLBAT_DESPAWN);
   }
-  if (e.state === 'swoop' && dx !== 0) e.dir = dx > 0 ? 1 : -1;
+  // A swarm bat flies on past the hero and turns only BELL_SWARM_TURN px beyond him, so the six cannot pile up on his head
+  // where no thrown weapon reaches them; they cross his throwing line in a stream instead.
+  const turn = isSwarmBat(e) ? px(BELL_SWARM_TURN) : 0;
+  if (e.state === 'swoop' && Math.abs(dx) > turn) e.dir = dx > 0 ? 1 : -1;
   b.vx = e.dir * BELLBAT_SPEED;
   b.x += b.vx;
   const phase =

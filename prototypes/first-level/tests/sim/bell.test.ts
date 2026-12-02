@@ -127,6 +127,18 @@ describe('the bell', () => {
     expect(swarm(w)).toHaveLength(0);
   });
 
+  it('hangs the swarm wave at the foot of the chain, wherever the hero is on the chain at the 13th toll', () => {
+    const waves = [9, 5].map((feetRow) => {
+      const w = room();
+      w.hero.body.x = BELL_X * TILE + px(2);
+      w.hero.body.y = (feetRow + 1) * TILE - w.hero.body.h;
+      for (let i = 0; i < BELL_TOLLS; i++) tollBell(w, bellOf(w));
+      return swarm(w).map((e) => e.originY);
+    });
+    expect(waves[0]).toHaveLength(BELL_SWARM);
+    expect(waves[1]).toEqual(waves[0]);
+  });
+
   it('the swarm bats follow the hero and never despawn', () => {
     const w = room();
     for (let i = 0; i < BELL_TOLLS; i++) tollBell(w, bellOf(w));
