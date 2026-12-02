@@ -1,0 +1,33 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Swapping weapons: two quick metal clicks, the second a little higher.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 120,
+  "nodes": [
+    { "id": "click1", "type": "kick", "params": { "f0": 2200, "fend": 2200, "pitchDecayMs": 1, "ampDecayMs": 22, "gain": 0.12 } },
+    { "id": "click2", "type": "kick", "params": { "f0": 3100, "fend": 3100, "pitchDecayMs": 1, "ampDecayMs": 30, "gain": 0.12 } },
+    { "id": "ring", "type": "kick", "params": { "f0": 4650, "fend": 4650, "pitchDecayMs": 1, "ampDecayMs": 40, "gain": 0.05 } },
+    { "id": "scrape", "type": "ngp-osc", "params": { "wave": "noise" } },
+    { "id": "scrapeF", "type": "ngp-filter", "input": "scrape", "params": { "mode": "bp", "cutoff": 4500, "q": 2 } },
+    { "id": "scrapeEnv", "type": "ngp-env", "input": "scrapeF", "params": { "attackMs": 1, "decayMs": 12 } }
+  ],
+  "mixer": {
+    "masterPercent": 85,
+    "inputs": [
+      { "id": "click1", "gainPercent": 100 },
+      { "id": "click2", "gainPercent": 100 },
+      { "id": "ring", "gainPercent": 100 },
+      { "id": "scrapeEnv", "gainPercent": 60 }
+    ]
+  },
+  "commands": [
+    { "sampleTime": 0, "nodeId": "click1", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "scrape", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "scrapeF", "type": "Trigger" },
+    { "sampleTime": 0, "nodeId": "scrapeEnv", "type": "Trigger" },
+    { "sampleTime": 2400, "nodeId": "click2", "type": "Trigger" },
+    { "sampleTime": 2400, "nodeId": "ring", "type": "Trigger" }
+  ]
+}

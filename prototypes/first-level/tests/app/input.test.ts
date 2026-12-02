@@ -12,7 +12,7 @@ describe('keysToActions', () => {
       ['ArrowRight', A.Right], ['KeyD', A.Right],
       ['ArrowUp', A.Up], ['KeyW', A.Up],
       ['ArrowDown', A.Down], ['KeyS', A.Down],
-      ['KeyZ', A.Jump], ['Space', A.Jump], ['KeyK', A.Jump],
+      ['KeyZ', A.Jump], ['Space', A.Jump], ['KeyK', A.Swap],
       ['KeyX', A.Throw], ['KeyJ', A.Throw],
       ['Escape', A.Pause], ['KeyP', A.Pause],
     ];
@@ -47,6 +47,7 @@ describe('padToActions', () => {
     expect(padToActions(pad([0]))).toBe(A.Jump);
     expect(padToActions(pad([2]))).toBe(A.Throw);
     expect(padToActions(pad([1]))).toBe(A.Throw);
+    expect(padToActions(pad([3]))).toBe(A.Swap);
     expect(padToActions(pad([9]))).toBe(A.Pause);
   });
 
