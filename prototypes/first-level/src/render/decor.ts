@@ -1,11 +1,13 @@
 import type { Assets } from './assets';
 import { cellOrigin } from './entity-draw';
 import type { Renderer, Tex } from './gl';
-import { LIGHT_SOURCES, type LightSource } from './light';
+import { mirrorFrame, type HeroSnap } from './hero-anim';
+import { createLightsOut, isOut, LIGHT_SOURCES, type LightsOut, type LightSource } from './light';
 import { Atlas, Cell, hashInts, pick, seeded } from './paint';
-import { frameRect } from './sprites';
+import { animFrame, frameRect } from './sprites';
 import { columnZones, drawCell, overlayCell, tileHash, tileTexture } from './tiles';
 import { T, type Level } from '../sim/level';
+import type { World } from '../sim/world';
 
 /**
  * Decoration: props from the level's render-only letters (`i` torch, `u` candles, `g` gravestone,
@@ -803,10 +805,120 @@ export function drainCoinAt(pipe: { x: number; y: number }, tick: number): Drain
   return { x: x + 3 + Math.round((b - COIN_BOUNCE) / 4), y: floor, age };
 }
 
-/** What the nods remember between frames, kept by the renderer: the slug patches by place. */
+/** A door's bucket: the tick its latest splash began (-Infinity: none yet), whether the hero has been away since, and how many splashes there were. */
+export interface BucketMemory {
+  start: number;
+  armed: boolean;
+  count: number;
+}
+
+export function createBucketMemory(): BucketMemory {
+  return { start: -Infinity, armed: true, count: 0 };
+}
+
+/** What the nods remember between frames, kept by the renderer (never the simulation). */
 export interface NodState {
   hero: { x: number; y: number };
+  /** The slug patches by place. */
   slugs: Map<string, SlugMemory>;
+  /** The door buckets by place. */
+  buckets: Map<string, BucketMemory>;
+  /** The crumbling statues by place: the tick their spawner raised a Hollow. */
+  crumbles: Map<string, number>;
+  /** The torches and candles a knife put out. */
+  lightsOut: LightsOut;
+  /** The hero's last ticks, for the mirror. */
+  trail: HeroSnap[];
+}
+
+export function createNodState(): NodState {
+  return { hero: { x: 0, y: 0 }, slugs: new Map(), buckets: new Map(), crumbles: new Map(), lightsOut: createLightsOut(), trail: [] };
+}
+
+const NODS = new WeakMap<World, NodState>();
+
+/** The nods' render memory of `world` (the lab and the light pass read the same one). */
+export function nodStateOf(world: World): NodState {
+  let n = NODS.get(world);
+  if (!n) NODS.set(world, (n = createNodState()));
+  return n;
+}
+
+// The cloister and crypt nods: the bucket over the door, the crumbling statue, runes, the mirror, gold behind bars and the wobbling rocks
+
+/** The bucket falls when the hero's centre is within this many px of the door's centre (the door tile and a little more, so it falls before he covers it), and is set again when he is `BUCKET_REARM` away. */
+const BUCKET_TRIGGER = 14;
+const BUCKET_REARM = 64;
+/** A splash runs this many ticks; the bucket needs `BUCKET_FALL` of them to reach the floor. */
+export const BUCKET_SPLASH_TICKS = 60;
+const BUCKET_FALL = 10;
+/** The statue crumbles for this many ticks after its spawner raises a Hollow; a spawner within this many px (both ways) counts as its own. */
+export const CRUMBLE_TICKS = 30;
+const CRUMBLE_REACH = TILE;
+/** Runes glow fully within `RUNE_NEAR` px of the hero and not at all from `RUNE_FAR`. */
+const RUNE_NEAR = 16;
+const RUNE_FAR = 56;
+/** A rock sways while the hero is within this many px (at his feet), up to two px, with a period of this many ticks. */
+const ROCK_RANGE = 48;
+const ROCK_PERIOD = 28;
+
+/**
+ * Starts a splash when the hero's centre `heroX` (world px) walks into the door's tile, once per approach: the
+ * bucket is set again only after he has been `BUCKET_REARM` px or more away. Returns the splash's age in ticks
+ * while one runs, else -1. No damage: it is a drawing, the world never hears of it.
+ */
+export function bucketSplash(door: { x: number; y: number }, heroX: number, tick: number, mem: BucketMemory): number {
+  const dx = Math.abs(heroX - door.x);
+  if (dx >= BUCKET_REARM) mem.armed = true;
+  if (mem.armed && dx <= BUCKET_TRIGGER) {
+    mem.armed = false;
+    mem.start = tick;
+    mem.count++;
+  }
+  return splashAge(mem, tick);
+}
+
+/** The age of the running splash at `tick`, or -1. */
+export function splashAge(mem: BucketMemory, tick: number): number {
+  const age = tick - mem.start;
+  return age >= 0 && age < BUCKET_SPLASH_TICKS ? age : -1;
+}
+
+/** Notes that a Hollow rose at (x, y) (world px, its feet): each crumbling statue of `decor` within a tile of it starts to crumble at `tick`. */
+export function noteSpawn(nods: NodState, decor: readonly Decor[], x: number, y: number, tick: number): void {
+  for (const o of decor) {
+    if (o.kind !== 'crumblingStatue' || Math.abs(o.x - x) > CRUMBLE_REACH || Math.abs(o.y - y) > CRUMBLE_REACH) continue;
+    const key = statueKey(o);
+    if (!nods.crumbles.has(key)) nods.crumbles.set(key, tick);
+  }
+}
+
+export interface Crumble {
+  stage: 'whole' | 'crumbling' | 'rubble';
+  /** Ticks into the crumbling (0 outside it). */
+  age: number;
+}
+
+/** How the crumbling statue `o` looks at `tick`. */
+export function statueCrumble(nods: NodState, o: Decor, tick: number): Crumble {
+  const at = nods.crumbles.get(statueKey(o));
+  if (at === undefined || tick < at) return { stage: 'whole', age: 0 };
+  const age = tick - at;
+  return age < CRUMBLE_TICKS ? { stage: 'crumbling', age } : { stage: 'rubble', age: 0 };
+}
+
+/** How much the runes at `rune` glow for a hero at `heroX`: 1 near, 0 far, in between linearly. */
+export function runeGlow(rune: { x: number; y: number }, heroX: number): number {
+  const dx = Math.abs(heroX - rune.x);
+  return dx <= RUNE_NEAR ? 1 : dx >= RUNE_FAR ? 0 : (RUNE_FAR - dx) / (RUNE_FAR - RUNE_NEAR);
+}
+
+/** The sway of the rock at `rock` (bottom centre) in whole px, -2 to 2: 0 while the hero's feet at (`heroX`, `heroY`) are 48 px or more away. */
+export function rockWobble(rock: { x: number; y: number }, heroX: number, heroY: number, tick: number): number {
+  const d = Math.hypot(heroX - rock.x, heroY - rock.y);
+  if (d >= ROCK_RANGE) return 0;
+  const amp = d < ROCK_RANGE / 2 ? 2 : 1;
+  return Math.round(tri(tick + (hashInts(Math.floor(rock.x), 0x70c) & 31), ROCK_PERIOD) * amp);
 }
 
 const OWL_BODY = 0x8a6a46ff;
@@ -897,6 +1009,397 @@ function drawDrainpipe(r: Renderer, camX: number, camY: number, o: Decor, tick: 
   worldRect(r, camX, camY, x, coin.y - 2, w, 1, COIN_SHINE);
 }
 
+// The cloister and crypt nods, drawn
+
+const WOOD_DARK = 0x4b3526ff;
+const WOOD_MID = 0x684a33ff;
+const WOOD_LIGHT = 0x8a6843ff;
+const DOOR_GAP = 0x14100cff;
+const PAIL = 0x6c7587ff;
+const PAIL_LIGHT = 0xa8b0c0ff;
+const PAIL_DARK = 0x2b2f3aff;
+const WATER = 0x4a86c8ff;
+const WATER_LIGHT = 0x9ad4f4ff;
+const MOSS_STONE = 0x6e8a6cff;
+const CRACK = 0x22262fff;
+const RUNE_DIM = 0x56607eff;
+const RUNE_LIT = 0x9af0ffff;
+const RUNE_CORE = 0xf0ffffff;
+const RUNE_HALO = 0x2e4a66ff;
+const GLASS_DEEP = 0x5a6c8eff;
+const GLASS_LIGHT = 0x9fb4d2ff;
+const GLASS_SHINE = 0xe4eefaff;
+const REFLECTION = 0xc4d8ffff;
+const IRON_BAR = 0x2b2f3aff;
+const IRON_BAR_LIGHT = 0x6c7587ff;
+const ALCOVE = 0x0d0c14ff;
+const GOLD_BODY = 0xe8b830ff;
+const GOLD_DARK = 0x9a6c18ff;
+const GOLD_SHINE = 0xfff0a0ff;
+const ROCK_BODY = 0x8a8474ff;
+const ROCK_LIGHT = 0xb8b09cff;
+const ROCK_DARK = 0x4c483eff;
+const GEMS = [0xe04058ff, 0x50e088ff, 0x5a98f8ff] as const;
+const SMOKE = [0xdcdce4ff, 0xaaaab6ff, 0x7a7a88ff] as const;
+
+type Op = readonly [x: number, y: number, w: number, h: number, colour: number];
+
+/** Draws rectangles given as ops relative to (left, top) in world px, leaving out what lies above row `cut` and moving them by `shift` across. */
+function drawOps(r: Renderer, camX: number, camY: number, left: number, top: number, ops: readonly Op[], cut = -Infinity, shift = 0): void {
+  for (const [x, y, w, h, c] of ops) {
+    const y0 = Math.max(y, cut);
+    if (y0 >= y + h) continue;
+    worldRect(r, camX, camY, left + x + shift, top + y0, w, y + h - y0, c);
+  }
+}
+
+/** A pail standing upright with its top left at (x, y) of the ops' frame. */
+function pailUpright(x: number, y: number): Op[] {
+  return [
+    [x, y, 9, 1, PAIL_LIGHT],
+    [x + 1, y + 1, 7, 6, PAIL],
+    [x + 1, y + 1, 2, 6, PAIL_LIGHT],
+    [x + 7, y + 1, 1, 6, PAIL_DARK],
+    [x + 1, y + 4, 7, 1, PAIL_DARK],
+    [x, y + 7, 9, 1, PAIL_DARK],
+  ];
+}
+
+/** A pail on its side, mouth to the left, with its top left at (x, y). */
+function pailLying(x: number, y: number): Op[] {
+  return [
+    [x, y, 1, 7, PAIL_LIGHT],
+    [x + 1, y, 7, 7, PAIL],
+    [x + 1, y, 7, 2, PAIL_LIGHT],
+    [x + 1, y + 6, 7, 1, PAIL_DARK],
+    [x + 3, y + 2, 1, 4, PAIL_DARK],
+  ];
+}
+
+/** The door's frame, 22 x 36 with the dark opening, and the leaf standing ajar in perspective on the left. */
+const AJAR_DOOR: readonly Op[] = [
+  [0, 2, 22, 34, STONE_MID],
+  [0, 2, 2, 34, STONE_LIGHT],
+  [20, 2, 2, 34, STONE_DARK],
+  [0, 0, 22, 3, STONE_LIGHT],
+  [2, 3, 18, 33, DOOR_GAP],
+  [2, 3, 7, 33, WOOD_MID],
+  [2, 3, 2, 33, WOOD_LIGHT],
+  [8, 3, 1, 33, WOOD_DARK],
+  [3, 12, 5, 1, WOOD_DARK],
+  [3, 24, 5, 1, WOOD_DARK],
+  [7, 17, 1, 3, PAIL_LIGHT],
+];
+const DOOR_HEIGHT = 36;
+const PAIL_REST = -7;
+
+/** The door left ajar with its pail: before the splash the pail sits on the leaf's top edge; during it, it falls and spills; after it, it lies in a puddle. */
+function drawAjarDoor(r: Renderer, camX: number, camY: number, o: Decor, age: number, mem: BucketMemory | undefined): void {
+  const left = o.x - 11;
+  const top = o.y - DOOR_HEIGHT;
+  const splashed = (mem?.count ?? 0) > 0;
+  drawOps(r, camX, camY, left, top, AJAR_DOOR);
+  const floor = DOOR_HEIGHT;
+  // The puddle stays after the first splash.
+  if (splashed && (age < 0 || age >= BUCKET_FALL)) {
+    drawOps(r, camX, camY, left, top, [
+      [-6, floor - 2, 34, 2, WATER],
+      [-3, floor - 2, 10, 1, WATER_LIGHT],
+      [16, floor - 2, 6, 1, WATER_LIGHT],
+    ]);
+  }
+  if (age < 0) {
+    // Resting: on the leaf's top edge before any splash; lying in the puddle after one.
+    if (!splashed) drawOps(r, camX, camY, left, top, pailUpright(1, PAIL_REST));
+    else drawOps(r, camX, camY, left, top, pailLying(16, floor - 9));
+    return;
+  }
+  if (age < BUCKET_FALL) {
+    // Falling, tipping over as it goes; the water leaves its mouth.
+    const u = age / BUCKET_FALL;
+    const y = Math.round(PAIL_REST + (floor - 9 - PAIL_REST) * u * u);
+    if (age < 3) drawOps(r, camX, camY, left, top, pailUpright(1 + age, y));
+    else {
+      drawOps(r, camX, camY, left, top, pailLying(2 + age * 2, y));
+      drawOps(r, camX, camY, left, top, [[3 + age * 2, y + 3, 4, Math.max(1, floor - y - 4), WATER], [3 + age * 2, y + 3, 1, Math.max(1, floor - y - 4), WATER_LIGHT]]);
+    }
+    return;
+  }
+  drawOps(r, camX, camY, left, top, pailLying(16, floor - 9));
+  // Drops fly out of the splash to both sides and fall back.
+  const t = age - BUCKET_FALL;
+  for (let i = 0; i < 14; i++) {
+    const h = hashInts(i, 0xb0c, 7);
+    const vx = (((h & 0xff) / 255) * 2 - 1) * 1.1;
+    const vy = 1.8 + (((h >>> 8) & 0xff) / 255) * 2.4;
+    const x = 12 + vx * t * 1.3 + (vx < 0 ? -2 : 4);
+    const y = floor - (vy * t - 0.18 * t * t);
+    if (y >= floor) continue;
+    const size = i % 2 === 0 ? 3 : 2;
+    drawOps(r, camX, camY, left, top, [[Math.round(x), Math.round(y) - size, size, size, i % 3 === 0 ? WATER_LIGHT : WATER]]);
+  }
+}
+
+/** The statue's figure as rectangles, 14 x 32: a hooded figure with folded hands, cracked and mossy. */
+const CRACKED_STATUE: readonly Op[] = [
+  [0, 28, 14, 4, STONE_DARK],
+  [1, 26, 12, 2, STONE_MID],
+  [2, 12, 10, 14, STONE_MID],
+  [2, 12, 4, 14, STONE_LIGHT],
+  [8, 14, 1, 12, STONE_DARK],
+  [11, 14, 1, 12, STONE_DARK],
+  [3, 8, 8, 6, STONE_LIGHT],
+  [3, 2, 8, 8, STONE_LIGHT],
+  [3, 2, 1, 8, STONE_MID],
+  [10, 2, 1, 8, STONE_DARK],
+  [4, 0, 6, 2, STONE_MID],
+  [5, 3, 4, 5, STONE_EDGE],
+  [5, 14, 5, 3, STONE_MID],
+  [5, 14, 5, 1, STONE_LIGHT],
+  // Cracks and a patch of moss.
+  [7, 0, 1, 5, CRACK],
+  [6, 5, 1, 4, CRACK],
+  [9, 12, 1, 7, CRACK],
+  [7, 19, 1, 6, CRACK],
+  [3, 21, 4, 3, MOSS_STONE],
+  [9, 25, 3, 2, MOSS_STONE],
+];
+const STATUE_HEIGHT = 32;
+/** The chunks of the crumbling statue: where each starts in the figure (x, y), where it comes to lie (x, y) and its size. */
+const CHUNKS: readonly (readonly [number, number, number, number, number])[] = [
+  [5, 1, 3, 24, 4],
+  [8, 3, 8, 25, 3],
+  [4, 9, -3, 29, 3],
+  [9, 10, 14, 29, 3],
+  [6, 15, 10, 25, 3],
+  [3, 20, -6, 30, 2],
+  [8, 22, 17, 30, 2],
+];
+
+/** The pile a crumbled statue leaves: a broken stub of the plinth and chunks of stone. */
+function drawRubble(r: Renderer, camX: number, camY: number, left: number, top: number): void {
+  drawOps(r, camX, camY, left, top, [
+    [0, 29, 14, 3, STONE_DARK],
+    [1, 28, 5, 1, STONE_MID],
+    [9, 28, 4, 1, STONE_MID],
+    [6, 29, 3, 1, STONE_MID],
+  ]);
+  for (const [, , x, y, size] of CHUNKS) drawChunk(r, camX, camY, left, top, x, y, size);
+}
+
+function drawChunk(r: Renderer, camX: number, camY: number, left: number, top: number, x: number, y: number, size: number): void {
+  drawOps(r, camX, camY, left, top, [
+    [x, y, size, size, STONE_MID],
+    [x, y, size, 1, STONE_LIGHT],
+    [x, y + size - 1, size, 1, STONE_EDGE],
+  ]);
+}
+
+/** The crumbling statue: whole, cracked; crumbling from the top over `CRUMBLE_TICKS` with its chunks falling; then rubble. */
+function drawCrumblingStatue(r: Renderer, camX: number, camY: number, o: Decor, crumble: Crumble): void {
+  const left = o.x - 7;
+  const top = o.y - STATUE_HEIGHT;
+  if (crumble.stage === 'rubble') {
+    drawRubble(r, camX, camY, left, top);
+    return;
+  }
+  if (crumble.stage === 'whole') {
+    drawOps(r, camX, camY, left, top, CRACKED_STATUE);
+    return;
+  }
+  const a = crumble.age;
+  // The figure shakes at first, and loses its top: the cut runs down to the plinth.
+  const shake = a < 12 ? (hashInts(a, 0x5ac) & 1) * 2 - 1 : 0;
+  const cut = Math.floor((a / CRUMBLE_TICKS) ** 2 * 28 + (a > 3 ? 2 : 0));
+  drawOps(r, camX, camY, left, top, CRACKED_STATUE, cut, shake);
+  CHUNKS.forEach(([x0, y0, x1, y1, size], i) => {
+    const release = 2 + i * 3;
+    if (a < release) return;
+    const v = Math.min(1, (a - release) / 9);
+    drawChunk(r, camX, camY, left, top, Math.round(x0 + (x1 - x0) * v), Math.round(y0 + (y1 - y0) * v * v), size);
+  });
+}
+
+/** The runes: a slab on the wall with three rows of four glyphs that glow cyan with `glow` (0 to 1), with a halo round it, more when it is full. */
+function drawRunes(r: Renderer, camX: number, camY: number, o: Decor, glow: number): void {
+  const left = o.x - 16;
+  const top = o.y - 28;
+  const f = (x: number, y: number, w: number, h: number, c: number): void => worldRect(r, camX, camY, left + x, top + y, w, h, c);
+  if (glow > 0.15) {
+    f(-2, -2, 36, 2, RUNE_HALO);
+    f(-2, 26, 36, 2, RUNE_HALO);
+    f(-2, 0, 2, 26, RUNE_HALO);
+    f(32, 0, 2, 26, RUNE_HALO);
+  }
+  f(0, 0, 32, 26, STONE_DARK);
+  f(0, 0, 32, 1, STONE_LIGHT);
+  f(1, 1, 30, 24, glow > 0.15 ? RUNE_HALO : STONE_MID);
+  const ink = glow >= 0.5 ? RUNE_LIT : glow > 0.15 ? 0x6a98b4ff : RUNE_DIM;
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      const kind = (row * 4 + col) % 6;
+      glyph(f, 4 + col * 7, 3 + row * 7, kind, ink);
+      if (glow >= 0.9) glyph(f, 4 + col * 7, 3 + row * 7, kind, RUNE_CORE, true);
+    }
+  }
+}
+
+/** One 4 x 5 rune at (x, y); `core` draws only its thin bright centre. */
+function glyph(f: (x: number, y: number, w: number, h: number, c: number) => void, x: number, y: number, kind: number, c: number, core = false): void {
+  const shapes: readonly (readonly (readonly [number, number, number, number])[])[] = [
+    [[1, 0, 2, 5]],
+    [[0, 0, 3, 2], [2, 2, 2, 3]],
+    [[1, 0, 2, 5], [0, 2, 4, 1]],
+    [[0, 0, 1, 3], [3, 0, 1, 3], [1, 3, 2, 2]],
+    [[0, 0, 4, 1], [0, 4, 4, 1], [0, 1, 1, 3], [3, 1, 1, 3]],
+    [[0, 4, 4, 1], [1, 0, 2, 4], [3, 2, 1, 1]],
+  ];
+  for (const [sx, sy, w, h] of shapes[kind]) {
+    if (core) f(x + sx + (w > 1 ? 1 : 0), y + sy, Math.max(1, w - 2), h, c);
+    else f(x + sx, y + sy, w, h, c);
+  }
+}
+
+/** The mirror's glass, in world px, relative to its bottom centre. */
+const MIRROR_GLASS = { dx: -11, dy: -32, w: 22, h: 26 } as const;
+
+/**
+ * The mirror: a niche with silvered glass, wider than the hero. The hero's reflection is his frame from `MIRROR_DELAY`
+ * ticks ago, turned the other way round and clipped to the glass; `snap` is null while there is none.
+ */
+function drawMirror(r: Renderer, assets: Assets, camX: number, camY: number, o: Decor, snap: HeroSnap | null): void {
+  const left = o.x - 14;
+  const top = o.y - 37;
+  const f = (x: number, y: number, w: number, h: number, c: number): void => worldRect(r, camX, camY, left + x, top + y, w, h, c);
+  // The niche: a stone frame with a rounded top.
+  f(2, 0, 24, 1, STONE_LIGHT);
+  f(0, 1, 28, 36, STONE_MID);
+  f(0, 1, 2, 36, STONE_LIGHT);
+  f(26, 1, 2, 36, STONE_DARK);
+  f(2, 2, 24, 33, STONE_EDGE);
+  // The glass, a lighter top, a pale streak down the left.
+  const gx = MIRROR_GLASS.dx + 14;
+  const gy = MIRROR_GLASS.dy + 37;
+  f(gx, gy, MIRROR_GLASS.w, MIRROR_GLASS.h, GLASS_DEEP);
+  f(gx, gy, MIRROR_GLASS.w, 9, 0x6c80a4ff);
+  f(gx + 1, gy + 1, 2, 12, GLASS_LIGHT);
+  if (snap) drawReflection(r, assets, camX, camY, { x: o.x + MIRROR_GLASS.dx, y: o.y + MIRROR_GLASS.dy, w: MIRROR_GLASS.w, h: MIRROR_GLASS.h }, snap);
+  // Shine over the reflection, so the glass still reads as glass with nobody in it.
+  f(gx + 14, gy + 2, 2, 7, GLASS_SHINE);
+  f(gx + 17, gy + 2, 1, 3, GLASS_LIGHT);
+  f(gx + 1, gy + MIRROR_GLASS.h - 2, MIRROR_GLASS.w - 2, 1, GLASS_LIGHT);
+  f(2, 35, 24, 2, STONE_DARK);
+}
+
+/** Draws the hero's frame `snap` clipped to `glass` (world px), tinted cool. */
+function drawReflection(r: Renderer, assets: Assets, camX: number, camY: number, glass: { x: number; y: number; w: number; h: number }, snap: HeroSnap): void {
+  const sheet = assets.sheets[`hero-${snap.variant}`];
+  const meta = sheet?.meta;
+  const def = meta?.animations[snap.name];
+  if (!sheet?.tex || !meta || !def) return;
+  const d = r.density;
+  const scale = sheet.scale ?? 1;
+  const { sx, sy } = frameRect(meta, animFrame(def, Math.max(0, snap.tick - snap.startTick)));
+  const at = cellOrigin(meta.anchor, meta.cell, snap.x, snap.y, snap.facing, d, scale);
+  const cw = meta.cell[0] * scale;
+  const ch = meta.cell[1] * scale;
+  const x0 = Math.max(at.x, Math.round(glass.x * d));
+  const x1 = Math.min(at.x + cw, Math.round((glass.x + glass.w) * d));
+  const y0 = Math.max(at.y, Math.round(glass.y * d));
+  const y1 = Math.min(at.y + ch, Math.round((glass.y + glass.h) * d));
+  if (x1 <= x0 || y1 <= y0) return;
+  const flip = snap.facing === -1;
+  const l0 = (x0 - at.x) / scale;
+  const l1 = (x1 - at.x) / scale;
+  r.sprite(sheet.tex, sx + (flip ? meta.cell[0] - l1 : l0), sy + (y0 - at.y) / scale, l1 - l0, (y1 - y0) / scale, x0 - camX, y0 - camY, flip, REFLECTION, false, scale);
+}
+
+/** Gold in an alcove behind three iron bars; a glint of light crosses the gold now and then. */
+function drawGoldBars(r: Renderer, camX: number, camY: number, o: Decor, tick: number): void {
+  const left = o.x - 14;
+  const top = o.y - 30;
+  const f = (x: number, y: number, w: number, h: number, c: number): void => worldRect(r, camX, camY, left + x, top + y, w, h, c);
+  f(0, 0, 28, 24, STONE_MID);
+  f(0, 0, 28, 1, STONE_LIGHT);
+  f(0, 23, 28, 1, STONE_DARK);
+  f(2, 2, 24, 20, ALCOVE);
+  // The hoard: a heap of coins and two bars of gold.
+  f(3, 17, 22, 5, GOLD_DARK);
+  f(5, 14, 18, 3, GOLD_BODY);
+  f(8, 12, 12, 2, GOLD_BODY);
+  f(4, 16, 8, 1, GOLD_BODY);
+  f(5, 18, 8, 4, GOLD_BODY);
+  f(5, 18, 8, 1, GOLD_SHINE);
+  f(15, 18, 8, 4, GOLD_BODY);
+  f(15, 18, 8, 1, GOLD_SHINE);
+  f(10, 12, 4, 1, GOLD_SHINE);
+  // The glint: every 150 ticks a bright cross shows for 14, at a spot the slot picks.
+  const slot = Math.floor(tick / 150);
+  const age = tick - slot * 150;
+  if (age < 14) {
+    const h = hashInts(Math.floor(o.x), slot, 0x601d);
+    const gx = 6 + (h % 16);
+    const gy = 13 + ((h >>> 8) % 6);
+    f(gx, gy, 1, 1, RUNE_CORE);
+    if (age < 7) {
+      f(gx - 1, gy, 3, 1, GOLD_SHINE);
+      f(gx, gy - 1, 1, 3, GOLD_SHINE);
+    }
+  }
+  // The bars, in front of everything, 2 px wide and dark with a light edge.
+  for (const x of [6, 13, 20]) {
+    f(x, 1, 2, 22, IRON_BAR);
+    f(x, 1, 1, 22, IRON_BAR_LIGHT);
+  }
+  f(2, 5, 24, 1, IRON_BAR);
+  f(2, 19, 24, 1, IRON_BAR);
+}
+
+/** The rock: a boulder 16 px wide and 14 tall that sways by `sway` px at its top, with gems glinting under its edge. */
+function drawBoulder(r: Renderer, camX: number, camY: number, o: Decor, sway: number, tick: number): void {
+  const left = o.x - 8;
+  const top = o.y - 14;
+  const f = (x: number, y: number, w: number, h: number, c: number): void => worldRect(r, camX, camY, left + x, top + y, w, h, c);
+  // The gems first: under the rock, showing at its edges, 3 px each, with a sparkle now and then.
+  const slot = Math.floor(tick / 40);
+  for (let i = 0; i < 3; i++) {
+    const on = (hashInts(Math.floor(o.x), i, slot) & 3) !== 0;
+    const gx = [-3, 6, 16][i];
+    f(gx, 11, 3, 3, on ? GEMS[i] : 0x384050ff);
+    if (on) f(gx, 11, 1, 1, RUNE_CORE);
+    if (on && ((slot + i) & 3) === 0) {
+      f(gx + 1, 9, 1, 1, RUNE_CORE);
+      f(gx - 1, 12, 1, 1, RUNE_CORE);
+      f(gx + 3, 12, 1, 1, RUNE_CORE);
+    }
+  }
+  // The body in rows, round at the top, the top rows shifted by the sway.
+  f(0, 11, 16, 3, ROCK_DARK);
+  f(0, 8, 16, 3, ROCK_BODY);
+  f(1 + sway, 5, 14, 3, ROCK_BODY);
+  f(3 + sway, 2, 10, 3, ROCK_BODY);
+  f(5 + sway, 0, 6, 2, ROCK_BODY);
+  f(5 + sway, 0, 4, 1, ROCK_LIGHT);
+  f(3 + sway, 2, 3, 2, ROCK_LIGHT);
+  f(1 + sway, 5, 3, 3, ROCK_LIGHT);
+  f(1, 8, 2, 3, ROCK_LIGHT);
+  f(13 + sway, 5, 2, 3, ROCK_DARK);
+  f(14, 8, 2, 3, ROCK_DARK);
+  f(7 + sway, 4, 1, 4, ROCK_DARK);
+  f(8 + sway, 8, 1, 3, ROCK_DARK);
+}
+
+/** Smoke over a torch or candle a knife put out: grey puffs rising and drifting, out of step by `seed`. */
+function drawSmoke(r: Renderer, camX: number, camY: number, x: number, y: number, tick: number, seed: number): void {
+  for (let i = 0; i < 5; i++) {
+    const t = (tick + i * 13 + seed) % 65;
+    const rise = Math.floor(t / 4);
+    const sway = Math.round(tri(tick * 2 + i * 40 + seed, 120) * (1 + rise / 4));
+    const size = t < 40 ? 2 : 3;
+    worldRect(r, camX, camY, x + sway - 1, y + 2 - rise, size, size, SMOKE[Math.min(2, Math.floor(t / 22))]);
+  }
+}
+
 /**
  * Draws the decoration into the pixel layer, after the tiles and before the bodies: the overlays on
  * the tiles first (cracks, grass, puddles), then chains, posts, gravestones, candles and torches, and
@@ -949,6 +1452,32 @@ export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: read
     } else if (o.kind === 'drainpipe') drawDrainpipe(r, camX, camY, o, tick);
   }
 
+  // The cloister and crypt nods: render-only; they look at the hero and at what happened to the level.
+  for (const o of visible) {
+    switch (o.kind) {
+      case 'ajarDoor': {
+        const m = nods?.buckets.get(statueKey(o));
+        drawAjarDoor(r, camX, camY, o, m ? splashAge(m, tick) : -1, m);
+        break;
+      }
+      case 'crumblingStatue':
+        drawCrumblingStatue(r, camX, camY, o, nods ? statueCrumble(nods, o, tick) : { stage: 'whole', age: 0 });
+        break;
+      case 'runes':
+        drawRunes(r, camX, camY, o, nods ? runeGlow(o, nods.hero.x) : 0);
+        break;
+      case 'mirror':
+        drawMirror(r, assets, camX, camY, o, nods ? mirrorFrame(nods.trail) : null);
+        break;
+      case 'goldBars':
+        drawGoldBars(r, camX, camY, o, tick);
+        break;
+      case 'boulder':
+        drawBoulder(r, camX, camY, o, nods ? rockWobble(o, nods.hero.x, nods.hero.y, tick) : 0, tick);
+        break;
+    }
+  }
+
   const flames: { cell: number; x: number; y: number }[] = [];
   for (const o of visible) {
     if (o.kind === 'grave') {
@@ -959,7 +1488,12 @@ export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: read
       const tileY = o.y + 1 - wickRow;
       const own = drawItem(r, assets, 'candles', tileX + TILE / 2, tileY + TILE, false, camX, camY);
       const wicks = own && d === 2 ? WICKS_X2 : WICKS_X1.map(([c, w]) => [c * d, w * d] as const);
+      const out = nods !== undefined && isOut(nods.lightsOut, decor.indexOf(o), tick);
       wicks.forEach(([c, w], i) => {
+        if (out) {
+          drawSmoke(r, camX, camY, tileX + c / d, tileY + w / d - 1, tick, i * 13);
+          return;
+        }
         const f = flameFrame(tick, o.x + i * 5, o.y, CANDLE_FLAMES, 9);
         flames.push({ cell: CELL_CANDLE_FLAME + f, ...flameAt(d, tileX, tileY, c, w) });
       });
@@ -973,6 +1507,10 @@ export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: read
       }
       drawItem(r, assets, 'torch', tileX + TILE / 2, tileY + TILE, o.flip, camX, camY);
       // The flame on the torch head; mirrored, the head's middle moves to the mirrored column.
+      if (nods !== undefined && isOut(nods.lightsOut, decor.indexOf(o), tick)) {
+        drawSmoke(r, camX, camY, o.x, o.y + 2, tick, 0);
+        continue;
+      }
       const s = TILE * d;
       const head = TORCH_FLAME.col * d;
       flames.push({

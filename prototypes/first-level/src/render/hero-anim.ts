@@ -94,3 +94,55 @@ export function heroSpriteOrigin(
   const anchorX = (facing === 1 ? meta.anchor[0] : meta.cell[0] - meta.anchor[0]) * scale;
   return { x: ax - anchorX, y: ay - meta.anchor[1] * scale };
 }
+
+/** One tick of the hero as the renderer saw it, kept for the mirror (render side only). */
+export interface HeroSnap {
+  tick: number;
+  /** The animation playing, the tick it started and the sheet it is read from. */
+  name: string;
+  startTick: number;
+  variant: 'armour' | 'shirt';
+  facing: 1 | -1;
+  /** World px: the middle of his body and his feet. */
+  x: number;
+  y: number;
+}
+
+/** How many ticks of the hero the trail keeps (the mirror looks back 12). */
+export const TRAIL_LENGTH = 16;
+/** The mirror shows the hero this many ticks late. */
+export const MIRROR_DELAY = 12;
+
+/**
+ * Adds the hero of `tick` to `trail` (oldest first, at most `TRAIL_LENGTH` entries). A tick seen twice
+ * replaces its entry; a tick that lies before the last one (a new world, a rewound clock) starts the trail over.
+ */
+export function recordHeroFrame(trail: HeroSnap[], h: Hero, anim: HeroAnimState, tick: number): void {
+  const snap: HeroSnap = {
+    tick,
+    name: anim.name,
+    startTick: anim.startTick,
+    variant: anim.variant,
+    facing: h.facing,
+    x: toPx(h.body.x + (h.body.w >> 1)),
+    y: toPx(h.body.y + h.body.h),
+  };
+  const last = trail[trail.length - 1];
+  if (last && tick < last.tick) trail.length = 0;
+  else if (last && tick === last.tick) trail.pop();
+  trail.push(snap);
+  if (trail.length > TRAIL_LENGTH) trail.shift();
+}
+
+/**
+ * The hero as the mirror shows him: the newest entry of `trail` that is at least `delayTicks` older than
+ * the latest, turned the other way round (his facing flipped). Null while the trail does not reach back that far.
+ */
+export function mirrorFrame(trail: readonly HeroSnap[], delayTicks = MIRROR_DELAY): HeroSnap | null {
+  const latest = trail[trail.length - 1];
+  if (!latest) return null;
+  for (let i = trail.length - 1; i >= 0; i--) {
+    if (trail[i].tick <= latest.tick - delayTicks) return { ...trail[i], facing: trail[i].facing === 1 ? -1 : 1 };
+  }
+  return null;
+}

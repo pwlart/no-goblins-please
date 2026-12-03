@@ -1,7 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { noAssets } from '../../src/render/assets';
-import { createSlugMemory, decorFor, drainCoinAt, drawDecor, owlHeadTurn, slugRetreat, type Decor } from '../../src/render/decor';
-import { createWorld } from '../../src/sim/world';
+import {
+  bucketSplash,
+  BUCKET_SPLASH_TICKS,
+  createBucketMemory,
+  createNodState,
+  createSlugMemory,
+  decorFor,
+  drainCoinAt,
+  drawDecor,
+  noteSpawn,
+  owlHeadTurn,
+  rockWobble,
+  runeGlow,
+  slugRetreat,
+  statueCrumble,
+  type Decor,
+} from '../../src/render/decor';
+import { createLightsOut, collectLights, isOut, updateLightsOut, type LightDecor } from '../../src/render/light';
+import { mirrorFrame, recordHeroFrame, type HeroSnap } from '../../src/render/hero-anim';
+import { SUB, toPx } from '../../src/sim/fixed';
+import { createHero } from '../../src/sim/hero';
+import type { Projectile } from '../../src/sim/projectiles';
+import { createWorld, hashWorld, type World } from '../../src/sim/world';
 import type { Renderer, Tex } from '../../src/render/gl';
 import { parseLevel, T, zoneAt, type Level } from '../../src/sim/level';
 
@@ -151,5 +172,199 @@ describe('the gate nods: owl, slugs, drainpipe', () => {
     for (let t = 0; t < 3600; t++) drainCoinAt({ x: 8, y: 16 }, t);
     expect(JSON.stringify(w.pickups)).toBe(before);
     expect(w.level.entities.map((e) => e.kind)).toEqual(['P']);
+  });
+});
+
+describe('the cloister and crypt nods', () => {
+  const door = { x: 200, y: 304 };
+
+  it('the bucket splashes once per approach', () => {
+    const mem = createBucketMemory();
+    let tick = 0;
+    const starts: number[] = [];
+    const visit = (heroX: number): void => {
+      if (bucketSplash(door, heroX, tick, mem) === 0) starts.push(tick);
+      tick++;
+    };
+    // Walking in from the left, through the door tile and a little way out on the other side.
+    for (let x = 100; x <= 230; x += 2) visit(x);
+    expect(starts).toHaveLength(1);
+    // Standing in the doorway for 300 ticks does not start a second.
+    for (let i = 0; i < 300; i++) visit(door.x);
+    expect(starts).toHaveLength(1);
+    // Leaving 64 px and returning does.
+    visit(door.x + 64);
+    visit(door.x);
+    expect(starts).toHaveLength(2);
+    // Hanging about nearer than 64 px does not.
+    for (let i = 0; i < 100; i++) visit(door.x + 40);
+    visit(door.x);
+    expect(starts).toHaveLength(2);
+  });
+
+  it('reports the splash age while it runs and -1 after', () => {
+    const mem = createBucketMemory();
+    expect(bucketSplash(door, 0, 0, mem)).toBe(-1);
+    expect(bucketSplash(door, door.x, 1, mem)).toBe(0);
+    expect(bucketSplash(door, door.x, 11, mem)).toBe(10);
+    expect(bucketSplash(door, door.x, 1 + BUCKET_SPLASH_TICKS, mem)).toBe(-1);
+  });
+
+  it("the hero's health is untouched by the splash", () => {
+    const level = parseLevel(['zones: cloister:0', '---', '.e.P..', '######'].join('\n'));
+    const w = createWorld(level, 1, { jumpMode: 'fixed' });
+    const before = hashWorld(w);
+    const mem = createBucketMemory();
+    for (let t = 0; t < 200; t++) bucketSplash({ x: 24, y: 32 }, 24, t, mem);
+    expect(hashWorld(w)).toBe(before);
+    expect(w.level.entities.map((e) => e.kind)).toEqual(['P']);
+  });
+
+  it('the statue crumbles when its spawner raises a Hollow', () => {
+    const nods = createNodState();
+    const statue: Decor = { kind: 'crumblingStatue', x: 168, y: 304, variant: 0, flip: false };
+    const far: Decor = { kind: 'crumblingStatue', x: 400, y: 304, variant: 0, flip: false };
+    const decor = [statue, far];
+    expect(statueCrumble(nods, statue, 100)).toEqual({ stage: 'whole', age: 0 });
+    // A spawner two tiles away does nothing.
+    noteSpawn(nods, decor, 168 + 40, 304, 100);
+    expect(statueCrumble(nods, statue, 101).stage).toBe('whole');
+    // The one beside it: 30 ticks of crumbling, then rubble for good.
+    noteSpawn(nods, decor, 168 - 16, 304, 120);
+    expect(statueCrumble(nods, statue, 120)).toEqual({ stage: 'crumbling', age: 0 });
+    expect(statueCrumble(nods, statue, 135)).toEqual({ stage: 'crumbling', age: 15 });
+    expect(statueCrumble(nods, statue, 149).stage).toBe('crumbling');
+    expect(statueCrumble(nods, statue, 150).stage).toBe('rubble');
+    expect(statueCrumble(nods, statue, 9000).stage).toBe('rubble');
+    // The other statue stood too far away.
+    expect(statueCrumble(nods, far, 9000).stage).toBe('whole');
+  });
+
+  it('runes light near the hero', () => {
+    const rune = { x: 300, y: 304 };
+    expect(runeGlow(rune, 300)).toBe(1);
+    expect(runeGlow(rune, 300 + 16)).toBe(1);
+    expect(runeGlow(rune, 300 - 400)).toBe(0);
+    expect(runeGlow(rune, 300 + 56)).toBe(0);
+    const mid = runeGlow(rune, 300 + 36);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
+    // Nearer is brighter, either side.
+    expect(runeGlow(rune, 300 - 30)).toBeGreaterThan(runeGlow(rune, 300 - 40));
+  });
+
+  it('the mirror lags', () => {
+    const trail: HeroSnap[] = [];
+    const hero = createHero({ w: 4, h: 4, tiles: new Uint8Array(16) }, 2, 1);
+    for (let t = 1; t <= 40; t++) {
+      hero.facing = t < 20 ? 1 : -1;
+      hero.body.x = t * 256;
+      recordHeroFrame(trail, hero, { name: t < 30 ? 'run' : 'idle', startTick: t < 30 ? 1 : 30, variant: 'armour' }, t);
+    }
+    // Twelve ticks before tick 40 is tick 28: still running, still facing left (-1), flipped to the right.
+    const m = mirrorFrame(trail)!;
+    expect(m.tick).toBe(28);
+    expect(m.name).toBe('run');
+    expect(m.facing).toBe(1);
+    expect(m.x).toBe(toPx(28 * 256 + (hero.body.w >> 1)));
+    // A different delay reads further back; before the history reaches that far there is no reflection yet.
+    expect(mirrorFrame(trail, 14)!.tick).toBe(26);
+    expect(mirrorFrame(trail, 14)!.facing).toBe(1);
+    expect(mirrorFrame(trail, 30)).toBeNull();
+    expect(mirrorFrame(trail.slice(-5))).toBeNull();
+    expect(mirrorFrame([])).toBeNull();
+    // The history is bounded and starts over when the world's clock goes back.
+    expect(trail.length).toBeLessThanOrEqual(16);
+    recordHeroFrame(trail, hero, { name: 'idle', startTick: 0, variant: 'armour' }, 3);
+    expect(trail).toHaveLength(1);
+  });
+
+  it('rocks wobble only near the hero', () => {
+    const rock = { x: 120, y: 368 };
+    let moved = 0;
+    for (let t = 0; t < 120; t++) {
+      expect(rockWobble(rock, 120 + 49, 368, t)).toBe(0);
+      expect(rockWobble(rock, 120, 368 - 49, t)).toBe(0);
+      expect(rockWobble(rock, 9999, 0, t)).toBe(0);
+      const s = rockWobble(rock, 120 + 20, 368, t);
+      expect(Math.abs(s)).toBeLessThanOrEqual(2);
+      expect(Number.isInteger(s)).toBe(true);
+      if (s !== 0) moved++;
+    }
+    expect(moved).toBeGreaterThan(30);
+    // Deterministic: the same tick gives the same sway.
+    expect(rockWobble(rock, 130, 368, 77)).toBe(rockWobble(rock, 130, 368, 77));
+  });
+
+  it('the new letters change neither tiles nor entities nor props of the level', () => {
+    const plain = parseLevel(['zones: cloister:0', '---', '..P........', '###########'].join('\n'));
+    const nodded = parseLevel(['zones: cloister:0', '---', '.eIUyQOP...', '###########'].join('\n'));
+    // The nodded row has the P one tile further right, so compare what the letters leave behind.
+    expect(nodded.tiles.slice(0, 11).every((t) => t === T.Empty)).toBe(true);
+    expect(nodded.entities.map((e) => e.kind)).toEqual(plain.entities.map((e) => e.kind));
+    expect(nodded.props).toEqual(plain.props);
+    expect(nodded.decor.map((d) => d.kind)).toEqual(['e', 'I', 'U', 'y', 'Q', 'O']);
+  });
+});
+
+describe('knives put out lights', () => {
+  const torch: LightDecor = { kind: 'torch', x: 100, y: 80 };
+  const candle: LightDecor = { kind: 'candle', x: 200, y: 80 };
+  const decor: LightDecor[] = [torch, candle, { kind: 'grave', x: 300, y: 80 }];
+  const shot = (kind: Projectile['kind'], x: number, y: number, state: Projectile['state'] = 'fly'): Projectile => ({
+    id: 900,
+    kind,
+    body: { x: x * SUB, y: y * SUB, w: 8 * SUB, h: 2 * SUB, vx: 0, vy: 0, onGround: false, onLadder: false },
+    dir: 1,
+    state,
+    timer: 0,
+    owner: 'hero',
+    volley: 0,
+    hits: [],
+  });
+  const lit = (w: World, mem: ReturnType<typeof createLightsOut>, tick: number): number =>
+    collectLights(w, w.level, decor, [], tick, undefined, mem).length;
+
+  it('a knife through the flame puts a torch out, and it relights after 1800 ticks', () => {
+    const level = parseLevel(['zones: cloister:0', '---', '.P....', '######'].join('\n'));
+    const w = createWorld(level, 1, { jumpMode: 'fixed' });
+    const mem = createLightsOut();
+    const hashBefore = hashWorld(w);
+    expect(lit(w, mem, 10)).toBe(2);
+    // Near it but not in it.
+    updateLightsOut(mem, [shot('knives', 100, 60)], decor, 10);
+    expect(isOut(mem, 0, 10)).toBe(false);
+    // Through it.
+    updateLightsOut(mem, [shot('knives', 96, 79)], decor, 20);
+    expect(isOut(mem, 0, 20)).toBe(true);
+    expect(isOut(mem, 1, 20)).toBe(false);
+    expect(lit(w, mem, 20)).toBe(1);
+    expect(isOut(mem, 0, 20 + 1799)).toBe(true);
+    expect(isOut(mem, 0, 20 + 1800)).toBe(false);
+    expect(lit(w, mem, 20 + 1800)).toBe(2);
+    expect(hashWorld(w)).toBe(hashBefore);
+  });
+
+  it('puts a candle out too, but not a spear, a sickle or a flask, and not a knife stuck in the wall', () => {
+    const level = parseLevel(['zones: cloister:0', '---', '.P....', '######'].join('\n'));
+    const w = createWorld(level, 1, { jumpMode: 'fixed' });
+    for (const kind of ['spear', 'sickle', 'flask', 'golden'] as const) {
+      const mem = createLightsOut();
+      updateLightsOut(mem, [shot(kind, 98, 79), shot(kind, 198, 79)], decor, 5);
+      expect(isOut(mem, 0, 5), kind).toBe(false);
+      expect(isOut(mem, 1, 5), kind).toBe(false);
+      expect(lit(w, mem, 5)).toBe(2);
+    }
+    const mem = createLightsOut();
+    updateLightsOut(mem, [shot('knives', 194, 80)], decor, 5);
+    expect(isOut(mem, 1, 5)).toBe(true);
+    expect(lit(w, mem, 5)).toBe(1);
+    // A grave gives no light and cannot go out.
+    updateLightsOut(mem, [shot('knives', 296, 79)], decor, 6);
+    expect(isOut(mem, 2, 6)).toBe(false);
+    // A knife that is stuck is not flying.
+    const stuck = createLightsOut();
+    updateLightsOut(stuck, [shot('knives', 96, 79, 'stuck')], decor, 5);
+    expect(isOut(stuck, 0, 5)).toBe(false);
   });
 });
