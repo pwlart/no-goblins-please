@@ -80,11 +80,11 @@ describe('the shrine thief', () => {
     expect(Math.abs(last.x - first.x)).toBeGreaterThan(200);
     for (const rest of [end, end + 1, end + 500, 5000]) expect(shrineThiefAt(1000, rest)).toBeNull();
   });
-  it('is a small hunched figure with a sack, at most 8 x 8 pixels, in two walking poses', () => {
+  it('is a small hunched figure with a sack, at most 10 x 10 pixels, in two walking poses', () => {
     expect(THIEF_PIXELS).toHaveLength(2);
     for (const pose of THIEF_PIXELS) {
-      expect(pose.length).toBeLessThanOrEqual(8);
-      expect(Math.max(...pose.map((row) => row.length))).toBeLessThanOrEqual(8);
+      expect(pose.length).toBeLessThanOrEqual(10);
+      expect(Math.max(...pose.map((row) => row.length))).toBeLessThanOrEqual(10);
       expect(pose.join('')).toContain('#');
     }
     expect(new Set([0, 16, 32, 48].map((t) => shrineThiefAt(t, 130)!.frame)).size).toBe(2);
@@ -143,6 +143,11 @@ describe('the peak watcher', () => {
     expect(WATCHER_PIXELS).toHaveLength(8);
     expect(new Set(WATCHER_PIXELS.map((p) => p.join('\n'))).size).toBe(8);
     for (const p of WATCHER_PIXELS) expect(p.length).toBeGreaterThanOrEqual(12);
+    // The turn changes the silhouette too, not only the eyes: the head sits further left when it looks away.
+    const dark = (p: readonly string[]): string => p.map((row) => row.replace(/o/g, '#')).join('|');
+    expect(dark(WATCHER_PIXELS[0])).not.toEqual(dark(WATCHER_PIXELS[4]));
+    expect(WATCHER_PIXELS[0].join('')).not.toContain('o');
+    expect(WATCHER_PIXELS[7].join('')).toContain('o');
   });
   it('is drawn in the monastery set, and turns with the still ticks', () => {
     const a = recorder();

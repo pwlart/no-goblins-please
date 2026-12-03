@@ -23,19 +23,25 @@ const rgba = (rgb: number, alpha: number): number => ((rgb << 8) | Math.max(0, M
 /**
  * Draws one figure on the far layer. `shift` is the layer's whole-pixel shift to the left and `top` the layer y of
  * the picture's top row (as `drawMarchers` gets them); `pixels` is the pose as rows where `#` is lit; `colour` is
- * RGB and `weight` (0 to 1) its alpha. Every lit pixel with no lit pixel above it gets a lighter rim.
+ * RGB and `weight` (0 to 1) its alpha. Every lit pixel with no lit pixel above it gets a lighter rim. With an `accent`
+ * colour, `o` pixels are drawn in it (a lantern, glinting eyes), without rim.
  */
-export function drawFigure(r: Renderer, shift: number, top: number, fig: Figure, pixels: readonly string[], colour: number, weight: number): void {
+export function drawFigure(r: Renderer, shift: number, top: number, fig: Figure, pixels: readonly string[], colour: number, weight: number, accent?: number): void {
   if (weight <= 0) return;
   const d = r.density;
   const width = Math.max(0, ...pixels.map((row) => row.length));
   const lit = (col: number, row: number): boolean => pixels[row]?.[col] === '#';
+  const glow = accent === undefined ? 0 : rgba(accent, weight);
   const body = rgba(colour, weight);
   const rim = rgba(lighten(colour), weight);
   for (let row = 0; row < pixels.length; row++) {
     for (let col = 0; col < width; col++) {
-      if (!lit(col, row)) continue;
       const dx = fig.flip ? width - 1 - col : col;
+      if (glow !== 0 && pixels[row]?.[col] === 'o') {
+        r.rect(-shift + (fig.x + dx) * d, top + (fig.y + row) * d, d, d, glow);
+        continue;
+      }
+      if (!lit(col, row)) continue;
       r.rect(-shift + (fig.x + dx) * d, top + (fig.y + row) * d, d, d, lit(col, row - 1) ? body : rim);
     }
   }
@@ -73,25 +79,25 @@ export function skylineRow(col: number): number {
   return SKYLINE[SKYLINE.length - 1][1];
 }
 
-const THIEF_HEIGHT = 7;
+const THIEF_HEIGHT = 9;
 /** Lightning level from which the storm giant shows. */
 export const GIANT_LIGHTNING = 0.5;
 /** Picture position of the storm giant's top left, and the picture column of the statue's. */
 const GIANT_X = 18;
 const GIANT_Y = 80;
 const WATCHER_X = 222;
-const WATCHER_Y = 75;
+const WATCHER_Y = 67;
 /** Still ticks per turn step of the statue, and its last step. */
 export const WATCHER_STEP_TICKS = 90;
 export const WATCHER_STEPS = 8;
 /** The far layer's parallax factor (see `PARALLAX_FACTORS` in `parallax.ts`; repeated here so the thief can find the camera). */
 const FAR_FACTOR = 0.15;
 
-const THIEF_BODY: readonly string[] = ['.##.....', '####.##.', '#####.#.', '.####.#.', '..###...'];
-/** A small hunched figure with a sack on its back, walking right; two poses differ in the legs. */
+const THIEF_BODY: readonly string[] = ['.###......', '#####.....', '######.##.', '.#####.###', '..####.##.', '..####..o.'];
+/** A hunched figure with a sack on its back and a lantern (`o`) in its hand, walking right; two poses differ in the legs. */
 export const THIEF_PIXELS: readonly (readonly string[])[] = [
-  [...THIEF_BODY, '..#.#...', '.#...#..'],
-  [...THIEF_BODY, '..#.#...', '..#.#...'],
+  [...THIEF_BODY, '..##.##...', '..#...#...', '.##...##..'],
+  [...THIEF_BODY, '..##.##...', '...###....', '...#.#....'],
 ];
 
 const GIANT_BODY: readonly string[] = [
@@ -122,28 +128,41 @@ export const GIANT_PIXELS: readonly (readonly string[])[] = [
   [...GIANT_BODY, '....###.###..', '....##...##..', '....##...##..', '....##...##..', '....##...##..', '....###.###..', '....##...##..', '...###...###.'],
 ];
 
-/** The statue's head, 7 pixels wide: the eye gap sweeps from the left to the right with the step, odd steps add a mouth. */
+/**
+ * The statue's head shifts and its eyes light up as it turns: step 0 looks away (head shifted left, no eyes), steps 1 to 4
+ * peek round with one glint, 5 and 6 face the player with two, 7 with two tall ones. `o` pixels are the glints.
+ */
+const WATCHER_HEAD: readonly (readonly [number, readonly number[], number])[] = [
+  [-2, [], 1], [-2, [0], 1], [-1, [0], 1], [-1, [1], 1], [0, [1], 1], [0, [1, 3], 1], [0, [1, 2, 3], 1], [0, [1, 2, 3], 2],
+];
 function watcherPose(step: number): readonly string[] {
-  const gap = 1 + Math.round((step * 4) / 7);
-  const eyes = '.#####.'.split('');
-  eyes[gap] = '.';
-  const mouth = '.#####.'.split('');
-  if (step & 1) mouth[3] = '.';
+  const [hx, eyes, eyeRows] = WATCHER_HEAD[step];
+  const head = ['.###.', '#####', '#####', '.###.'].map((row) => row.split(''));
+  for (let r = 1; r <= eyeRows; r++) for (const c of eyes) head[r][c] = 'o';
+  // The head sits on the shoulders at columns 2 + hx of a 9 px wide figure.
+  const rows = head.map((h) => {
+    const line = '.........'.split('');
+    h.forEach((ch, i) => (line[2 + hx + i] = ch));
+    return line.join('');
+  });
   return [
-    '..###..',
-    eyes.join(''),
-    mouth.join(''),
-    '..###..',
-    '.#####.',
-    '#######',
-    '#.###.#',
-    '#.###.#',
-    '..###..',
-    '..###..',
-    '.#####.',
-    '.#####.',
-    '#######',
-    '#######',
+    ...rows,
+    '...###...',
+    '.#######.',
+    '#########',
+    '.#######.',
+    '.#######.',
+    '..#####..',
+    '..#####..',
+    '..#####..',
+    '.#######.',
+    '.#######.',
+    '..#####..',
+    '..#####..',
+    '..#####..',
+    '..#####..',
+    '.#######.',
+    '#########',
   ];
 }
 /** A tall statue on a distant peak; one pose per turn step. */
@@ -208,8 +227,11 @@ export interface FigureState {
   shrineX: number | null;
 }
 
-const THIEF_COLOUR = 0x0b1623;
-const WATCHER_COLOUR = 0x22344f;
+/** Pale moonlit bodies that read against the dark sky the figures stand in front of, with a warm lantern and pale glinting eyes. */
+const THIEF_COLOUR = 0x9aabcf;
+const THIEF_ACCENT = 0xffc860;
+const WATCHER_COLOUR = 0x2c4466;
+const WATCHER_ACCENT = 0xdfeaff;
 const GIANT_COLOUR = 0x04070b;
 
 /**
@@ -231,12 +253,12 @@ export function drawFarFigures(
   if (weight <= 0) return;
   const d = r.density;
   const world = pictureW / d;
-  const draw = (fig: Figure, pixels: readonly string[], colour: number, alpha: number): void => {
+  const draw = (fig: Figure, pixels: readonly string[], colour: number, alpha: number, accent?: number): void => {
     const x = ((fig.x % world) + world) % world;
     for (let k = 0; k < 2; k++) {
       const left = -shift + (k * world + x) * d;
       if (left > r.grid.w || left + 16 * d < 0) continue;
-      drawFigure(r, shift - k * pictureW, top, { ...fig, x }, pixels, colour, alpha * weight);
+      drawFigure(r, shift - k * pictureW, top, { ...fig, x }, pixels, colour, alpha * weight, accent);
     }
   };
   if (set === 'storm') {
@@ -245,12 +267,12 @@ export function drawFarFigures(
     return;
   }
   const facing = peakWatcherFacing(state.stillTicks);
-  draw({ x: WATCHER_X, y: WATCHER_Y, frame: facing, flip: false }, WATCHER_PIXELS[facing], WATCHER_COLOUR, 0.9);
+  draw({ x: WATCHER_X, y: WATCHER_Y, frame: facing, flip: false }, WATCHER_PIXELS[facing], WATCHER_COLOUR, 0.9, WATCHER_ACCENT);
   if (state.shrineX === null) return;
   const thief = shrineThiefAt(tick, state.restingTicks);
   if (thief) {
     const x = ((((state.shrineX - 160) * FAR_FACTOR + thief.x) % world) + world) % world;
-    draw({ ...thief, x, y: skylineRow(x + 3) - THIEF_HEIGHT + 1 }, THIEF_PIXELS[thief.frame], THIEF_COLOUR, 0.9);
+    draw({ ...thief, x, y: skylineRow(x + 3) - THIEF_HEIGHT + 1 }, THIEF_PIXELS[thief.frame], THIEF_COLOUR, 0.9, THIEF_ACCENT);
   }
 }
 
