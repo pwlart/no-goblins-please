@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { restoreRespawn } from '../../src/sim/damage';
-import { createBellbat } from '../../src/sim/enemies/bellbat';
+import { createBellbat, SWARM_OF } from '../../src/sim/enemies/bellbat';
 import { createCenser } from '../../src/sim/enemies/censer';
 import { createFiend } from '../../src/sim/enemies/fiend';
+import { createThief } from '../../src/sim/enemies/thief';
 import type { Enemy } from '../../src/sim/enemies';
 import { px } from '../../src/sim/fixed';
 import { A } from '../../src/sim/input';
 import { parseLevel, T } from '../../src/sim/level';
-import { TILE } from '../../src/sim/physics';
+import { solidOverlap, TILE } from '../../src/sim/physics';
 import { heroThrowsInPlay, lureInPlay, throwLure, type Projectile } from '../../src/sim/projectiles';
 import { BOSS_INTRO, HERO_THROW_RANGE, HOLLOW_SPEED, LURE_HOLD, LURE_LOOK, LURE_MAX_BOUNCES, LURE_NOTICE, LURE_PICKUP_DELAY, LURE_STARE, MAX_HERO_PROJECTILES } from '../../src/sim/tuning';
 import { createWorld, hashWorld, step, type World } from '../../src/sim/world';
@@ -783,5 +784,64 @@ describe('enemies that watch the hero keep looking at the lure for a while', () 
     const e = addEnemy(w, 230);
     step(w, 0);
     expect(e.look).toBeUndefined();
+  });
+});
+
+describe('a lure thrown against a wall is not lost', () => {
+  const inSolid = (w: World, p: Projectile): boolean => solidOverlap(w.map, p.body.x, p.body.y, p.body.w, p.body.h);
+  const wall = (col: number): [number, number, string][] => [0, 1, 2, 3, 4, 5].map((r) => [col, r, '#']);
+
+  /** Walks the hero into the wall at `wallCol` from the side `dir`, throws, and checks that the lure never rests inside it. */
+  function throwAgainst(wallCol: number, dir: 1 | -1, extra: [number, number, string][] = [], header: string[] = []): void {
+    const w = withChicken(arena([...wall(wallCol), ...extra], header));
+    standAt(w, wallCol - dir);
+    w.hero.facing = dir;
+    run(w, 10, dir === 1 ? A.Right : A.Left);
+    step(w, A.Up | A.Throw);
+    const lure = lureInPlay(w);
+    expect(lure, 'thrown').toBeDefined();
+    for (let i = 0; i < 200; i++) {
+      expect(inSolid(w, lure!), `tick ${i}`).toBe(false);
+      step(w, 0);
+      if (lureInPlay(w) === undefined) return;
+    }
+    expect(lure!.state).toBe('rest');
+    expect(inSolid(w, lure!)).toBe(false);
+  }
+
+  it('to the right', () => throwAgainst(8, 1));
+  it('to the left', () => throwAgainst(8, -1));
+  it('at a lever beside the wall', () => throwAgainst(8, 1, [[7, 5, 'l'], [12, 5, 'p']], ['links: 7,5>12,5']));
+
+  it('a lure that lies inside solid when it rests is given back', () => {
+    const w = withChicken(arena(wall(8)));
+    standAt(w, 1);
+    const lure = restingLure(w, 8 * 16 + 8);
+    lure.timer = 100;
+    const seen: number[] = [];
+    step(w, 0);
+    for (const e of w.events) if (e.type === 'lure') seen.push(e.data);
+    expect(lureInPlay(w)).toBeUndefined();
+    expect(seen).toEqual([3]);
+  });
+});
+
+describe('a lure does not turn enemies that move by facing', () => {
+  it('a fleeing thief and a swarm bat keep their direction near a resting lure', () => {
+    const w = withChicken(arena());
+    standAt(w, 28);
+    const lure = restingLure(w, 200);
+    lure.timer = LURE_NOTICE - 1;
+    const thief = createThief(w.nextId++, 13, 5, -1);
+    thief.state = 'run';
+    thief.dir = 1;
+    const bat = createBellbat(w.nextId++, 12, 4, 0);
+    bat.aux = [0, 1]; // marked as a swarm bat
+    bat.dir = 1;
+    w.enemies.push(thief, bat);
+    step(w, 0);
+    expect(thief.dir).toBe(1);
+    expect(bat.dir).toBe(1);
+    expect(lure.hits).toEqual([]);
   });
 });
