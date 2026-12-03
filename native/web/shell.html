@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>No Goblins Please · C++ room playtest</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101523; color: #f3eddf; }
+    body { max-width: 62rem; margin: auto; padding: 1rem; }
+    h1 { font-size: clamp(1.5rem, 3vw, 2.25rem); margin: 0 0 .4rem; }
+    p { max-width: 70ch; line-height: 1.5; }
+    canvas { display: block; width: 100%; max-width: 100%; height: auto; max-height: 65vh; object-fit: contain; background: #080b12; image-rendering: pixelated; }
+    canvas:focus-visible { outline: 3px solid #ffc95e; outline-offset: 3px; }
+    kbd { border: 1px solid #8e95a5; border-radius: .25em; padding: .05em .25em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>No Goblins Please</h1>
+    <p id="status" role="status">Loading the C++ test room…</p>
+    <canvas id="canvas" tabindex="0" aria-label="Playable test room" aria-describedby="controls">Your browser needs canvas and WebAssembly to play this room.</canvas>
+    <p id="controls">Click the room or tab to it. Move with the left and right arrows, jump with <kbd>Space</kbd> and throw with <kbd>J</kbd>. Hold a direction and press <kbd>C</kbd> to jump and throw together. Press <kbd>R</kbd> to restart.</p>
+    <noscript>Enable JavaScript to load the WebAssembly playtest.</noscript>
+  </main>
+  <script>
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      onRuntimeInitialized: () => {
+        Module._ngp_canvas_focus(document.activeElement === Module.canvas ? 1 : 0);
+        document.getElementById('status').textContent = 'C++ room playtest';
+      },
+      onAbort: () => { document.getElementById('status').textContent = 'The room could not start. Reload the page to try again.'; }
+    };
+    Module.canvas.addEventListener('focus', () => Module._ngp_canvas_focus?.(1));
+    Module.canvas.addEventListener('blur', () => Module._ngp_canvas_focus?.(0));
+    Module.canvas.addEventListener('pointerdown', () => Module.canvas.focus());
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

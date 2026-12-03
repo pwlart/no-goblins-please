@@ -1,0 +1,5 @@
+#pragma once
+#include <string_view>
+
+// Generated from the browser's room. Keep one level file for every host.
+inline constexpr std::string_view room_level = R"NGPLEVEL(@NGP_ROOM_LEVEL@)NGPLEVEL";

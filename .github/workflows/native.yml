@@ -1,52 +1,118 @@
-name: C++ core
+name: C++ core and playable room
 
 on:
   push:
     paths: &native_paths
       - 'CMakeLists.txt'
       - 'native/**'
+      - 'tools/bundle_room.py'
       - 'prototypes/first-level/replays/**'
       - 'prototypes/first-level/src/replay/**'
-      - 'prototypes/first-level/src/sim/input.ts'
+      - 'prototypes/first-level/src/sim/**'
+      - 'prototypes/first-level/levels/test-room.txt'
       - '.github/workflows/native.yml'
   pull_request:
     paths: *native_paths
   workflow_dispatch:
+    inputs:
+      include_macos:
+        description: Include the hosted Apple silicon build
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  desktop:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2022]
+        os: ${{ fromJSON(inputs.include_macos && '["ubuntu-24.04","windows-2022","macos-15"]' || '["ubuntu-24.04","windows-2022"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build/native --config Release --parallel
+      - name: Install Linux window and input development libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libgl-dev libegl-dev libudev-dev xvfb xauth
+      - run: cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release -DNGP_BUILD_ROOM=ON
+      - run: cmake --build build/native --config Release --parallel 4
       - run: ctest --test-dir build/native -C Release --output-on-failure
       - run: cmake --install build/native --config Release --prefix build/package
-      - name: Run the installed executable with its bundled replay
+      - name: Launch the installed room
         working-directory: build/package
-        run: ./bin/ngp-replay replays/greybox-gate-bot.json
+        run: ./bin/ngp-room --smoke
       - uses: actions/setup-node@v4
-        if: runner.os == 'Linux'
         with:
           node-version: 22
-      - name: Compare with the browser's replay decoder
-        if: runner.os == 'Linux'
+      - run: npm ci
         working-directory: prototypes/first-level
+      - name: Compare the installed core with browser 1.1
+        working-directory: prototypes/first-level
+        env:
+          NGP_REPLAY: ../../build/package/bin/ngp-replay${{ runner.os == 'Windows' && '.exe' || '' }}
+        shell: bash
         run: |
-          npm ci
-          node --import tsx ../../native/tests/browser-parity.ts ../../build/package/bin/ngp-replay replays
-      - name: Package the tested executable, sample and licences
-        working-directory: build/package
-        run: cmake -E tar cf ../ngp-replay-${{ runner.os }}-${{ runner.arch }}.zip --format=zip -- bin replays licences
+          node --import tsx ../../native/tests/browser-parity.ts "$NGP_REPLAY" replays
+          node --import tsx ../../native/tests/room-parity.ts "$NGP_REPLAY"
+      - name: Pack and run the extracted download
+        shell: bash
+        run: |
+          python tools/bundle_room.py desktop build/package build/ngp-room-${{ runner.os }}-${{ runner.arch }}.zip
+          mkdir build/unpacked
+          cd build/unpacked
+          cmake -E tar xf ../ngp-room-${{ runner.os }}-${{ runner.arch }}.zip
+          ./bin/ngp-room --smoke
+      - name: Exercise the X11 window backend
+        if: runner.os == 'Linux'
+        run: xvfb-run -a env SDL_VIDEO_DRIVER=x11 SDL_RENDER_DRIVER=software ./build/unpacked/bin/ngp-room --smoke
       - uses: actions/upload-artifact@v4
         with:
-          name: ngp-replay-${{ runner.os }}-${{ runner.arch }}
-          path: build/ngp-replay-*.zip
+          name: ngp-room-${{ runner.os }}-${{ runner.arch }}
+          path: build/ngp-room-*.zip
+          if-no-files-found: error
+
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the pinned WebAssembly compiler
+        run: |
+          git clone --quiet --depth 1 --branch 7.0.1 https://github.com/emscripten-core/emsdk.git build/emsdk
+          test "$(git -C build/emsdk rev-parse HEAD)" = a7c808831a666cc903fedb906c171a718cd97341
+          build/emsdk/emsdk install 7.0.1
+          build/emsdk/emsdk activate 7.0.1
+      - name: Compile the room and the Node replay runner
+        run: |
+          source build/emsdk/emsdk_env.sh
+          emcmake cmake -S . -B build/wasm -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGP_BUILD_ROOM=ON -DBUILD_TESTING=OFF
+          cmake --build build/wasm --parallel 4
+      - run: npm ci
+        working-directory: prototypes/first-level
+      - name: Check Wasm against the reference
+        working-directory: prototypes/first-level
+        run: |
+          node --import tsx ../../native/tests/browser-parity.ts ../../build/wasm/ngp-replay.cjs replays
+          node --import tsx ../../native/tests/room-parity.ts ../../build/wasm/ngp-replay.cjs
+          npx playwright install --with-deps chromium
+      - name: Play a jump in Chromium
+        run: |
+          python3 -m http.server 8123 --bind 127.0.0.1 --directory build/wasm/web &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8123/ngp-room.html -o /dev/null
+          node native/web/smoke.mjs http://127.0.0.1:8123/ngp-room.html
+      - name: Include licences in the web download
+        run: |
+          cmake --install build/wasm --prefix build/wasm/web --component room-notices
+          python3 tools/bundle_room.py web build/wasm/web build/ngp-room-web.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ngp-room-web
+          path: build/ngp-room-web.zip
           if-no-files-found: error

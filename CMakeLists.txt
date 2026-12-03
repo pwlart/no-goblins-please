@@ -23,6 +23,14 @@ install(FILES prototypes/first-level/replays/greybox-gate-bot.json
     prototypes/first-level/replays/running-jump-throw.json DESTINATION replays)
 install(FILES prototypes/first-level/levels/test-room.txt DESTINATION levels)
 
+if(EMSCRIPTEN)
+    # The Node runner reads local replay files. The browser room has no file access.
+    target_compile_options(ngp_core PRIVATE -fexceptions)
+    target_compile_options(ngp-replay PRIVATE -fexceptions)
+    target_link_options(ngp-replay PRIVATE -fexceptions -sNODERAWFS=1 -sENVIRONMENT=node -sEXIT_RUNTIME=1)
+    set_target_properties(ngp-replay PROPERTIES SUFFIX ".cjs")
+endif()
+
 include(CTest)
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(ngp-room-contract native/tests/portable_room_contract.cpp)
@@ -31,4 +39,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
     add_test(NAME replay-contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/native/tests/check_replays.py" $<TARGET_FILE:ngp-replay>)
+endif()
+
+option(NGP_BUILD_ROOM "Build the playable SDL3 test room" OFF)
+if(NGP_BUILD_ROOM)
+    include(native/playable.cmake)
 endif()
