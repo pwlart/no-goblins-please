@@ -129,7 +129,7 @@ const DIM = 0x000000b0;
 /** The line under the pause menu once the pause has lasted `PAUSE_LINE_TICKS`. */
 export const PAUSE_LINE = 'Ten minutes. Lucky he can hold his breath that long.';
 const PAUSE_LINE_COLOUR = 0x8a90a8ff;
-const PAUSE_LINE_MAX_W = 280;
+const PAUSE_LINE_MAX_W = 316;
 
 export function pauseLineShown(pausedFor: number): boolean {
   return pausedFor >= PAUSE_LINE_TICKS;

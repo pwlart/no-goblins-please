@@ -75,6 +75,8 @@ export interface Corpse {
   ticks: number;
   /** How long it stays when longer than its death animation (a Hollow stays for its goblin). */
   linger?: number;
+  /** World x of the view edge the goblin comes from, fixed at the first frame the renderer draws the corpse (render only). */
+  edgeX?: number;
 }
 
 /**

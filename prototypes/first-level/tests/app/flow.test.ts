@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENDING_TICKS, INPUT_LOCK_TICKS, moveCursor, nextScreen, PAUSE_LINE_TICKS, stepPausedFor } from '../../src/app/flow';
 import type { Renderer } from '../../src/render/gl';
+import { textWidth } from '../../src/render/font';
 import { drawScreen, NO_UI, PAUSE_LINE, pauseLineShown, pauseLines } from '../../src/render/hud';
 import { A } from '../../src/sim/input';
 import { parseLevel } from '../../src/sim/level';
@@ -125,6 +126,11 @@ describe('the pause line waits ten minutes', () => {
     expect(pauseLines(36000).join(' ')).toBe(PAUSE_LINE);
     expect(rects(36000)).toBeGreaterThan(rects(35999));
     expect(rects(0)).toBe(rects(35999));
+  });
+
+  it('fits on one line inside the 320 px screen', () => {
+    expect(pauseLines(36000)).toHaveLength(1);
+    expect(textWidth(PAUSE_LINE)).toBeLessThanOrEqual(316);
   });
 
   it('the line is ours, verbatim', () => {
