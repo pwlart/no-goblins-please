@@ -79,13 +79,15 @@ for (const [name, query] of [
   ['controls', '&screen=controls'],
   ['credits', '&screen=ending&age=420'],
   ['ending', '&screen=ending'],
+  ['ending with a summary', '&screen=ending&age=40&summary=10800,5000,3,7,1'],
+  ['credits with a bad summary', '&screen=ending&age=420&summary=nonsense'],
 ] as const) {
   test(`the ${name} screen draws without errors`, async ({ page }, info) => {
     const errors = collectErrors(page);
     await page.setViewportSize({ width: 960, height: 540 });
     await page.goto(`/?mute${query}`);
     await page.waitForTimeout(BOOT_MS);
-    await page.screenshot({ path: `build/look/35-${name}-${info.project.name}.png` });
+    await page.screenshot({ path: `build/look/35-${name.replaceAll(' ', '-')}-${info.project.name}.png` });
     expect(errors).toEqual([]);
   });
 }

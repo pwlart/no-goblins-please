@@ -6,7 +6,7 @@ import { BOSS_HP } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { ARRIVAL_RGB, arrivalLevel } from './arrival';
 import { drawText, textWidth } from './font';
-import { drawEnding } from './ending';
+import { drawEnding, SAMPLE_SUMMARY, type RunSummary } from './ending';
 import type { Renderer } from './gl';
 import { drawControls, drawOptions } from './menus';
 import { drawMenu, drawTitle } from './title';
@@ -157,6 +157,8 @@ export interface UiState {
   godPos?: string;
   /** Ticks in the pause menu, Options or Controls since play was left (see `stepPausedFor`); the pause line shows from `PAUSE_LINE_TICKS`. */
   pausedFor: number;
+  /** The won run, for the ending and the credits. Absent: a sample. */
+  summary?: RunSummary;
   /** Ticks since a run began from the title: the white flash of the arrival (see `arrival.ts`) lies over the screen. Absent: none. */
   arrival?: number;
 }
@@ -193,7 +195,7 @@ export function drawScreen(r: Renderer, screen: Screen, ui: UiState): void {
       drawControls(r);
       return;
     case 'ending':
-      drawEnding(r, ui.age);
+      drawEnding(r, ui.age, ui.summary ?? SAMPLE_SUMMARY);
       return;
     case 'pause':
       r.rect(0, 0, r.grid.w + 1, r.grid.h + 1, DIM);

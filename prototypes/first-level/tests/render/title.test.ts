@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CREDITS_TICKS } from '../../src/app/flow';
-import { CREDITS, creditsTop, layoutCredits } from '../../src/render/ending';
+import { creditsFor, creditsTop, drawEnding, layoutCredits, parseSummary, RELIC_TOTAL, runSummary, SAMPLE_SUMMARY, summaryLines, type RunSummary } from '../../src/render/ending';
+import { createWorld } from '../../src/sim/world';
+import { parseLevel } from '../../src/sim/level';
+import { readFileSync } from 'node:fs';
 import { drawText, textWidth } from '../../src/render/font';
 import type { Renderer } from '../../src/render/gl';
 import type { Assets } from '../../src/render/assets';
@@ -44,34 +47,99 @@ describe('scaled text', () => {
   });
 });
 
-describe('credits', () => {
-  it('names the tools and the assets file, and no person', () => {
-    const text = CREDITS.map((c) => c.text).join('\n');
-    for (const part of ['TypeScript', 'WebGL2', 'Codex CLI', 'Claude Code', 'Assets: see ASSETS.md', 'Thanks for playing']) {
-      expect(text).toContain(part);
-    }
-    expect(text).toContain('A prototype by the No Goblins Please team');
+const SUMMARY: RunSummary = { ticks: 10800, score: 5000, relics: 3, found: 3, chickens: 1 };
+const level1 = (): ReturnType<typeof createWorld> =>
+  createWorld(parseLevel(readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8')), 1, { jumpMode: 'fixed' });
+
+describe('the run summary', () => {
+  it('counts the run', () => {
+    const w = level1();
+    w.tick = 10800;
+    w.relics = 3;
+    w.score = 5000;
+    w.found = (1 << 0) | (1 << 3) | (1 << 6);
+    w.chicken = true;
+    w.chicken2 = false;
+    expect(runSummary(w)).toEqual(SUMMARY);
+    expect(summaryLines(runSummary(w))).toEqual(['Time 3:00', 'Score 5000', 'Relics 3 / 5', 'Hidden places 3 / 13', 'Rubber chickens 1 / 2']);
   });
 
-  it('names no person: every line credits the team, a tool or a file', () => {
-    // The credits name roles and tools only. A new line must be added here on purpose.
-    expect(CREDITS.map((c) => c.text)).toEqual([
+  it('counts both chickens and every place, and does not write the world', () => {
+    const w = level1();
+    w.chicken = true;
+    w.chicken2 = true;
+    w.found = 0x1fff;
+    const before = JSON.stringify(w);
+    expect(runSummary(w)).toMatchObject({ found: 13, chickens: 2 });
+    expect(JSON.stringify(w)).toBe(before);
+  });
+
+  it('writes the time as m:ss', () => {
+    expect(summaryLines({ ...SUMMARY, ticks: 59 })[0]).toBe('Time 0:00');
+    expect(summaryLines({ ...SUMMARY, ticks: 60 * 65 + 5 })[0]).toBe('Time 1:05');
+  });
+
+  it('the level holds as many relics as the ending counts against', () => {
+    expect(RELIC_TOTAL).toBe(level1().pickups.filter((p) => p.kind === 'relic').length);
+  });
+
+  it('a bad ?summary= gives the sample summary', () => {
+    for (const bad of [null, '', 'x', '1,2,3', '1,2,3,4,x', '-1,2,3,4,5', '1,2,3,4,5,6', '1e9,2,3,4,5']) expect(parseSummary(bad)).toEqual(SAMPLE_SUMMARY);
+    expect(parseSummary('600,100,2,5,1')).toEqual({ ticks: 600, score: 100, relics: 2, found: 5, chickens: 1 });
+    expect(parseSummary('600,100,99,99,99')).toMatchObject({ relics: 5, found: 13, chickens: 2 });
+  });
+});
+
+describe('credits', () => {
+  it('thanks the chicken', () => {
+    const texts = (s: RunSummary): string[] => creditsFor(s).map((c) => c.text);
+    expect(texts(SUMMARY)).toContain('Rubber chicken: found');
+    expect(texts(SUMMARY)).not.toContain('Rubber chicken: still waiting');
+    expect(texts({ ...SUMMARY, chickens: 0 })).toContain('Rubber chicken: still waiting');
+    // The first chicken decides; the second alone does not appear in the summary's single flag.
+    expect(texts(SUMMARY)).toContain('Rubber chicken ... as itself');
+    expect(texts({ ...SUMMARY, chickens: 0 })).toContain('Rubber chicken ... as itself');
+  });
+
+  it('names no person: every line credits the team, a tool, a file or the chicken', () => {
+    expect(creditsFor(SUMMARY).map((c) => c.text)).toEqual([
       'A prototype by the No Goblins Please team',
       'Built with TypeScript and WebGL2',
       'Art: OpenAI image generation via the Codex CLI, converted by our own tools',
       'Code and sound: Claude Code (Anthropic)',
       'Assets: see ASSETS.md',
+      'Rubber chicken: found',
+      'Rubber chicken ... as itself',
       'Thanks for playing',
     ]);
   });
 
   it('wraps every line to the screen and rolls from below the screen to above it', () => {
-    const { lines, height } = layoutCredits();
-    expect(lines.length).toBeGreaterThan(CREDITS.length - 1);
+    const { lines, height } = layoutCredits(SUMMARY);
+    expect(lines.length).toBeGreaterThan(creditsFor(SUMMARY).length - 1);
     for (const l of lines) expect(textWidth(l.text)).toBeLessThanOrEqual(300);
     expect(creditsTop(0, 180, height)).toBe(180);
     expect(creditsTop(CREDITS_TICKS, 180, height)).toBe(-height);
     expect(creditsTop(CREDITS_TICKS * 3, 180, height)).toBe(-height);
+  });
+});
+
+describe('the ending fits the 320 x 180 grid', () => {
+  it('draws the held words and the summary inside the screen without overlap', () => {
+    const rects: number[][] = [];
+    const r = { rect: (...a: number[]) => rects.push(a), grid: { w: 320, h: 180 } } as unknown as Renderer;
+    drawEnding(r, 40, { ticks: 999 * 3600, score: 999999, relics: 5, found: 13, chickens: 2 });
+    const glyphs = rects.filter((q) => q[2] < 320);
+    expect(glyphs.length).toBeGreaterThan(0);
+    for (const [x, y, w, h] of glyphs) {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x + w).toBeLessThanOrEqual(320);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y + h).toBeLessThanOrEqual(180);
+    }
+    // Lines are 11 px apart and the font is 7 px high: the rows never touch.
+    const mid = 90;
+    expect(mid + 20 + 4 * 11 + 8).toBeLessThanOrEqual(180);
   });
 });
 

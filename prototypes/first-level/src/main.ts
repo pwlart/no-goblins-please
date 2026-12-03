@@ -30,6 +30,7 @@ import { captureDrawState, lerpDrawState, playfieldCamera } from './render/snaps
 import { drawWorld, stepNods } from './render/world-draw';
 import { levelDecor, uploadDecorSheet } from './render/decor';
 import { uploadTilesets } from './render/tiles';
+import { parseSummary, runSummary, type RunSummary } from './render/ending';
 import { drawUi } from './render/hud';
 import { layerCamera, scaledView } from './render/view';
 import { parseLevel } from './sim/level';
@@ -167,6 +168,8 @@ function start(r: Renderer, assets: Assets): void {
   const menu: MenuState = { cursor: 0, back: wanted === 'pause' ? 'pause' : 'title' };
   /** Ticks in the pause menu, Options or Controls since play was left; the pause line shows after ten minutes. A still may start it with `?screen=pause&age=`. */
   let pausedFor = screen === 'pause' ? age : 0;
+  /** The won run for the ending, built once when the ending is entered; a still gives it by `?summary=ticks,score,relics,found,chickens`. */
+  let summary: RunSummary = parseSummary(params.get('summary'));
   let optionsCursor = 0;
   let prevInput = 0;
   /** Ticks since a run began from the title: the white flash and the hero stepping out of it (render only); undefined once it is over. */
@@ -298,6 +301,7 @@ function start(r: Renderer, assets: Assets): void {
       if (inMenu || screen === 'options' || screen === 'controls') sfx.play(inMenu ? 'ui-confirm' : 'ui-select');
       // A grid change needs another renderer: leaving the options on the title loads the page again with it.
       if (screen === 'options' && next === 'title' && options.grid !== GRID_W) reloadWithGrid(options.grid);
+      if (next === 'ending') summary = runSummary(world);
       screen = next;
       age = 0;
     } else {
@@ -348,6 +352,7 @@ function start(r: Renderer, assets: Assets): void {
       frame: ticks,
       age,
       pausedFor,
+      summary,
       cursor: menu.cursor,
       optionsCursor,
       options,
