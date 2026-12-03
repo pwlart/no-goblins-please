@@ -38,6 +38,9 @@ export interface SimOptions {
   jumpMode: 'fixed' | 'air';
 }
 
+/** The value hashed for a boss that has stared at the lure (hashed only then, so other fights hash as before). */
+const BOSS_STARED_MARK = 12;
+
 export const WORLD_MODES = ['play', 'dying', 'gameover', 'won'] as const;
 export type WorldMode = (typeof WORLD_MODES)[number];
 
@@ -388,7 +391,7 @@ export function hashWorld(w: World): number {
     hs.add(b.arena.right);
     hs.add(b.arena.top);
     // Only a boss that has stared at the lure counts, so a fight without one hashes as before.
-    if (b.stared) hs.add(12);
+    if (b.stared) hs.add(BOSS_STARED_MARK);
   }
   return hs.get();
 }

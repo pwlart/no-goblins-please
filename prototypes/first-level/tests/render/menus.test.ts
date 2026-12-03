@@ -19,7 +19,7 @@ vi.mock('../../src/render/font', async (orig) => ({
   },
 }));
 
-const { drawOptions } = await import('../../src/render/menus');
+const { drawControls, drawOptions } = await import('../../src/render/menus');
 const { GLYPH_H, textWidth } = await import('../../src/render/font');
 
 /** The drop shadow of `drawShadowed`: one pixel off its text, so it is not a box of its own. */
@@ -68,5 +68,19 @@ describe('the options screen', () => {
     drawn.length = 0;
     drawOptions({ grid: { w: 320, h: 180 }, rect: () => {} } as never, DEFAULT_OPTIONS, 0);
     expect(drawn.map((t) => t.text)).toContain('OWN');
+  });
+});
+
+describe('the controls screen', () => {
+  it('fits: every line lies inside 320 x 180, shadow included', () => {
+    drawn.length = 0;
+    drawControls({ grid: { w: 320, h: 180 }, rect: () => {} } as never);
+    const boxes = drawn.filter((t) => t.rgba !== SHADOW).map((t) => ({ ...t, w: textWidth(t.text, t.scale), h: GLYPH_H * t.scale }));
+    expect(boxes.length).toBeGreaterThan(10);
+    for (const b of boxes) {
+      expect(b.x, b.text).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.w + 1, b.text).toBeLessThanOrEqual(320);
+      expect(b.y + b.h + 1, b.text).toBeLessThanOrEqual(180);
+    }
   });
 });

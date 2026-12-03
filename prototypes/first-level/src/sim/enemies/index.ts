@@ -183,10 +183,12 @@ export function noticeLure(w: World): void {
     const dx = lx - (e.body.x + (e.body.w >> 1));
     const dy = ly - (e.body.y + (e.body.h >> 1));
     if (Math.abs(dx) > px(LURE_RANGE_X) || Math.abs(dy) > px(LURE_RANGE_Y)) continue;
+    // Only kinds whose facing is not their movement turn; a thief, a guardian and a swarm bat are left alone.
+    if (e.kind !== 'hollow' && !canLook(e)) continue;
     lure.hits.push(e.id);
     if (dx !== 0) e.dir = dx > 0 ? 1 : -1;
     if (e.kind === 'hollow') lureHollow(e, lx);
-    else if (canLook(e) && dx !== 0) e.look = { left: LURE_LOOK, dir: dx > 0 ? 1 : -1 };
+    else if (dx !== 0) e.look = { left: LURE_LOOK, dir: dx > 0 ? 1 : -1 };
   }
 }
 

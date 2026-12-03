@@ -227,16 +227,11 @@ export function throwLure(w: World): boolean {
   if (!w.chicken || h.throwCooldown > 0 || lureInPlay(w) !== undefined) return false;
   const size = px(LURE_SIZE);
   const b = h.body;
-  const body: Body = {
-    x: h.facing === 1 ? b.x + b.w : b.x - size,
-    y: throwY(h),
-    w: size,
-    h: size,
-    vx: h.facing * LURE_VX,
-    vy: -LURE_VY,
-    onGround: false,
-    onLadder: false,
-  };
+  const y = throwY(h);
+  let x = h.facing === 1 ? b.x + b.w : b.x - size;
+  // Pressed against a wall the spot ahead is solid: toss it from the hero's own column instead of into the wall.
+  if (solidOverlap(w.map, x, y, size, size)) x = b.x + ((b.w - size) >> 1);
+  const body: Body = { x, y, w: size, h: size, vx: h.facing * LURE_VX, vy: -LURE_VY, onGround: false, onLadder: false };
   const id = w.nextId++;
   w.projectiles.push({ id, kind: 'lure', body, dir: h.facing, state: 'fly', timer: 0, owner: 'hero', volley: id, hits: [], lure: { bounces: 0, landedAt: -1 } });
   h.throwCooldown = LURE_COOLDOWN;
@@ -258,6 +253,11 @@ function updateLure(w: World, p: Projectile): boolean {
   const b = p.body;
   const info = p.lure!;
   p.timer++;
+  // Safety net: a lure that lies inside solid could never be reached, so it goes back to the hero.
+  if (p.state === 'rest' && touchesSolid(w.map, b)) {
+    emit(w, 'lure', b.x + (b.w >> 1), b.y + b.h, 3);
+    return false;
+  }
   if (p.state === 'rest') {
     if (lureSupported(w.map, b)) {
       if (p.timer >= LURE_PICKUP_DELAY && w.hero.state !== 'dead' && overlaps(b, w.hero.body)) {
@@ -288,6 +288,10 @@ function updateLure(w: World, p: Projectile): boolean {
   } else if (b.vy > 0 && landsOnOneWay(w.map, b, prevBottom)) {
     b.y = Math.floor((b.y + b.h) / TILE) * TILE - b.h;
     landed = true;
+  }
+  if (landed && touchesSolid(w.map, b)) {
+    emit(w, 'lure', b.x + (b.w >> 1), b.y + b.h, 3);
+    return false;
   }
   if (landed) {
     const impact = b.vy;

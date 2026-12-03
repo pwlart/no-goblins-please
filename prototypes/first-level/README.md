@@ -45,7 +45,7 @@ The hero carries two slots: the active weapon and a spare, which starts empty. Y
 
 ### The lure
 
-Once the hero has found a rubber chicken, Up + Throw tosses it as a lure instead of a weapon. It bounces and comes to rest, and the hero picks it up again by walking over it after a short delay. Nearby Censers, Bellbats and Spire Fiends keep looking at it, Hollows walk towards it, and the Bell Warden stares at it once per fight. It does no damage. Down + Throw stays the crouching weapon throw, and at a ladder Up still grabs the ladder.
+Once the hero has found a rubber chicken, Up + Throw tosses it as a lure instead of a weapon. It bounces and comes to rest, and the hero picks it up again by walking over it after a short delay. Nearby Censers, Bellbats and Spire Fiends keep looking at it, Hollows walk towards it, and the Bell Warden stares at it once per fight. It does no damage. Down + Throw stays the crouching weapon throw, and at a ladder's centre Up still grabs the ladder.
 
 ### Nods
 
@@ -92,7 +92,8 @@ Add these to the address, for example `index.html?level=test-room&grid=640`. Swi
 | `?nopost` | In lab mode, skips the post-processing chain. | lab or debug |
 | `?god` | Testing helper: the hero cannot be hurt (no damage, no lives or score lost); a fall into a pit puts him back on the last safe ground. A red `GOD` marks the corner, with the hero's tile (`X col Y row`, the design's map coordinates on level 1) beside it for bug reports. For playtesting only. | lab or debug |
 | `?debug` | Exposes the screen and menu state on `window.__ui` and the audio state on `window.__audio` (the e2e reads them). | lab or debug |
-| `?screen=options`, `controls` or `ending` | Starts on that screen (implies `?debug`). | lab or debug |
+| `?screen=options`, `controls`, `pause` or `ending` | Starts on that screen (implies `?debug`). | lab or debug |
+| `?summary=ticks,score,relics,found,chickens[,chicken]` | With `?screen=ending`, the run it shows (ticks, score, relics, hidden places found, rubber chickens; the optional sixth value, 0 or 1, says whether the first chicken was found; missing, it follows the count). | lab or debug |
 | `?age=N` | With `?screen=`, starts N ticks into that screen. | lab or debug |
 
 ## How to test
