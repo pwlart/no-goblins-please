@@ -54,7 +54,6 @@ jobs:
           python3 tools/package_playtest.py --pwl-site
 
   e2e:
-    needs: test
     runs-on: ubuntu-latest
     env:
       CI: '1'
@@ -79,7 +78,7 @@ jobs:
 
   prerelease:
     if: github.ref_type == 'tag' && github.event_name == 'push'
-    needs: e2e
+    needs: [test, e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: write

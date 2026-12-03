@@ -35,6 +35,12 @@ jobs:
         run: |
           npm ci
           npm run build:single
+      - name: Save the offline game
+        uses: actions/upload-artifact@v4
+        with:
+          name: no-goblins-please-offline
+          path: prototypes/first-level/dist-single/no-goblins-please-first-level.html
+          if-no-files-found: error
       - name: Put the gallery and the game together
         run: |
           mkdir -p _site/play

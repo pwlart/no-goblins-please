@@ -11,6 +11,12 @@ The browser prototype already reached 1.0.0. The first community handover is 1.0
 
 The tag pipeline runs the three-platform build and browser checks before attaching the ZIP and its SHA-256 checksum to a GitHub pre-release. If a check fails, inspect the run. Changes to the tagged contents need a new candidate. Promote a final version after the outstanding hardware and player checks have been reviewed.
 
+## Play a build when GitHub Pages is unavailable
+
+The Ubuntu build in the [Pages workflow](https://github.com/pwlart/no-goblins-please/actions/workflows/pages.yml) saves `no-goblins-please-offline` before deployment. Sign in to GitHub, open the run for the commit you want, download that artifact, extract the ZIP and open the HTML file in a desktop browser with WebGL2. For a permanent local copy, keep that HTML file.
+
+If the build passes and deployment reports `404`, a repository administrator can select **GitHub Actions** in [Pages settings](https://github.com/pwlart/no-goblins-please/settings/pages), then rerun the latest deployment from `main`. Publishing to pwl.art follows the separate procedure below.
+
 ## Preview on MAMP PRO and publish to pwl.art
 
 Run `python3 tools/package_playtest.py --pwl-site` from the repository root. The resulting `-pwl.zip` contains one directory, `no-goblins-please/`, with the same game, three screenshots and tester instructions as the standalone ZIP. Its landing page loads the parent site's stylesheet, fonts and logo from `/assets/`. Verify the adjacent SHA-256 checksum before upload.
