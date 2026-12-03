@@ -76,6 +76,8 @@ export const HERO_THROW_RANGE = 192;
 export const LURE_PICKUP_DELAY = 30;
 /** Ticks after its first ground contact before the lure draws the eyes of enemies (used by the enemy effect). */
 export const LURE_NOTICE = 20;
+/** Ticks a Censer, a Bellbat or a Spire Fiend keeps facing the lure after it noticed it (only the facing, not the behaviour). */
+export const LURE_LOOK = 45;
 /** Ticks a Hollow keeps walking towards the lure (used by the enemy effect). */
 export const LURE_HOLD = 180;
 /** Ticks the Bell Warden stares at the lure, once per fight (used by the boss effect). */

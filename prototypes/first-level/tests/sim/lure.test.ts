@@ -10,7 +10,7 @@ import { A } from '../../src/sim/input';
 import { parseLevel, T } from '../../src/sim/level';
 import { TILE } from '../../src/sim/physics';
 import { heroThrowsInPlay, lureInPlay, throwLure, type Projectile } from '../../src/sim/projectiles';
-import { BOSS_INTRO, HERO_THROW_RANGE, HOLLOW_SPEED, LURE_HOLD, LURE_MAX_BOUNCES, LURE_NOTICE, LURE_PICKUP_DELAY, LURE_STARE, MAX_HERO_PROJECTILES } from '../../src/sim/tuning';
+import { BOSS_INTRO, HERO_THROW_RANGE, HOLLOW_SPEED, LURE_HOLD, LURE_LOOK, LURE_MAX_BOUNCES, LURE_NOTICE, LURE_PICKUP_DELAY, LURE_STARE, MAX_HERO_PROJECTILES } from '../../src/sim/tuning';
 import { createWorld, hashWorld, step, type World } from '../../src/sim/world';
 
 const FIXED = { jumpMode: 'fixed' } as const;
@@ -480,6 +480,8 @@ describe('enemies near a resting lure', () => {
     run(w, LURE_NOTICE);
     const bat = near[1];
     expect(bat.dir).toBe(-1);
+    // Let the look run out, then turn it away by hand: it must not be turned again.
+    run(w, LURE_LOOK);
     bat.dir = 1;
     run(w, 5);
     expect(bat.dir).toBe(1);
@@ -503,7 +505,23 @@ describe('enemies near a resting lure', () => {
     expect(lure.hits).toEqual([]);
   });
 
-  it('a lure that never lands does nothing, and the hash differs once a Hollow is lured', () => {
+  it('a lure still in flight never triggers a notice', () => {
+    const { w, lure, near } = setup();
+    lure.state = 'fly';
+    lure.lure!.landedAt = -1;
+    lure.body.vy = 0;
+    // Keep it in the air: no gravity effect is wanted, so hold it above the enemies and far from the floor each tick.
+    for (let i = 0; i < 3 * LURE_NOTICE; i++) {
+      lure.body.y = 2 * TILE;
+      lure.body.vy = 0;
+      step(w, 0);
+      lure.lure!.landedAt = -1;
+    }
+    expect(lure.hits).toEqual([]);
+    expect(near.map((e) => e.dir)).toEqual([1, 1, 1, 1]);
+  });
+
+  it('the hash differs once a Hollow is lured', () => {
     const a = setup();
     const b = setup();
     run(a.w, LURE_NOTICE + 1);
@@ -710,5 +728,60 @@ describe('the Bell Warden and the lure', () => {
     for (let i = 0; i < 100; i++) tickSafe(w, 0);
     expect(w.boss!.stared).toBe(true);
     expect(w.boss!.state).not.toBe('stare');
+  });
+});
+
+describe('enemies that watch the hero keep looking at the lure for a while', () => {
+  /**
+   * An active enemy of one kind, a resting lure that is noticed on the first step, the hero far right.
+   * `lureCx` is the lure's x in px; `towards` the direction of the lure from the enemy, `normal` its facing without a lure.
+   */
+  function looks(make: (w: World) => Enemy, lureCx: number, towards: 1 | -1, normal: 1 | -1): void {
+    const w = withChicken(arena());
+    standAt(w, 28);
+    const lure = restingLure(w, lureCx);
+    lure.timer = LURE_NOTICE - 1;
+    const e = make(w);
+    w.enemies.push(e);
+    const tick = (): void => {
+      step(w, 0);
+      w.hero.invuln = 99;
+    };
+    tick();
+    expect(lure.hits).toEqual([e.id]);
+    expect(e.dir, 'noticed').toBe(towards);
+    for (let i = 1; i <= LURE_LOOK; i++) {
+      tick();
+      expect(e.dir, `look tick ${i}`).toBe(towards);
+    }
+    tick();
+    expect(e.dir, 'after the look').toBe(normal);
+  }
+
+  it('an open Censer', () => {
+    looks((w) => { const e = createCenser(w.nextId++, 16, 5, 0); e.state = 'closed'; return e; }, 200, -1, 1);
+  });
+
+  it('a swooping Bellbat', () => {
+    looks((w) => {
+      const e = createBellbat(w.nextId++, 16, 4, 0);
+      e.state = 'swoop';
+      e.originY = 4 * TILE;
+      e.body.y = 5 * TILE - px(6);
+      return e;
+    }, 200, -1, 1);
+  });
+
+  it('a hovering Spire Fiend', () => {
+    looks((w) => { const e = createFiend(w.nextId++, 14, 4, 0); e.state = 'hover'; e.aux[0] = 1000; e.body.y = 4 * TILE; return e; }, 300, 1, -1);
+  });
+
+  it('a walking Hollow follows the lure (hold) and is not given the look', () => {
+    const w = withChicken(arena());
+    standAt(w, 20);
+    restingLure(w, 280).timer = LURE_NOTICE - 1;
+    const e = addEnemy(w, 230);
+    step(w, 0);
+    expect(e.look).toBeUndefined();
   });
 });

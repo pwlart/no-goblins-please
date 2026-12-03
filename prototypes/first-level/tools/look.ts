@@ -355,6 +355,8 @@ const SHOTS: Shot[] = [
   { kind: 'lab', name: 'boss-fight', tick: marks.bossIntro + 570, expect: (s) => inZone('arena')(s) ?? fighting(s) ?? bossWhole(s) },
   { kind: 'screen', name: 'ending', query: '&screen=ending&age=40', wait: 2 },
   { kind: 'screen', name: 'credits', query: '&screen=ending&age=420', wait: 2 },
+  // The controls page as a player opens it from the title or the pause menu: the rubber chicken line under the table.
+  { kind: 'screen', name: 'controls', query: '&screen=controls', wait: 2 },
   // Hero right under a torch on the bridge: his colours must stay cool silver in warm light.
   { kind: 'lab', name: 'bridge-torch', tick: zoneAtTick('bridge', 111), expect: beside('bridge', 36) },
   // The cuboctahedron hangs at the top left of the first zone's sky. The marchers walk the far ridge, which the

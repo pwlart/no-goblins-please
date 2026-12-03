@@ -81,7 +81,7 @@ export function drawControls(r: Renderer): void {
     drawText(r, keys, 118, y, TEXT);
     drawText(r, pad, 224, y, TEXT);
   });
-  drawShadowed(r, 'UP + THROW: RUBBER CHICKEN (ONCE FOUND)', 134, DIM_TEXT);
-  drawShadowed(r, 'IN MENUS: ARROWS SELECT, JUMP CONFIRMS, PAUSE GOES BACK', 148, DIM_TEXT);
-  drawShadowed(r, 'PRESS JUMP TO GO BACK', 164, DIM_TEXT);
+  drawShadowed(r, 'UP + THROW: RUBBER CHICKEN (ONCE FOUND)', 140, DIM_TEXT);
+  drawShadowed(r, 'IN MENUS: ARROWS SELECT, JUMP CONFIRMS, PAUSE GOES BACK', 154, DIM_TEXT);
+  drawShadowed(r, 'PRESS JUMP TO GO BACK', 168, DIM_TEXT);
 }

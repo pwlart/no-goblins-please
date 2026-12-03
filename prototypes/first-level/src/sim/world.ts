@@ -301,6 +301,11 @@ export function hashWorld(w: World): number {
     hs.add(e.flash);
     hs.add(e.aux.length);
     for (let j = 0; j < e.aux.length; j++) hs.add(e.aux[j]);
+    // The look at the lure counts only while it lasts, so a world without a lure hashes as before.
+    if (e.look !== undefined) {
+      hs.add(e.look.left);
+      hs.add(e.look.dir);
+    }
   }
   for (let i = 0; i < w.placed.length; i++) {
     hs.add(w.placed[i].killed ? 1 : 0);
