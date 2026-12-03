@@ -16,14 +16,15 @@ describe('figures', () => {
   it('drawFigure draws its pixels on the far layer, mirrored when flipped', () => {
     const rects: number[][] = [];
     const r = { density: 2, rect: (...a: number[]) => rects.push(a) } as unknown as Renderer;
-    const pixels = ['#.#', '.#.'];
-    drawFigure(r, 0, 0, { x: 5, y: 6, frame: 0, flip: false }, pixels, 0x808080, 0.5);
-    expect(rects).toHaveLength(3);
-    const plain = rects.map((q) => q.slice(0, 2));
-    rects.length = 0;
-    drawFigure(r, 0, 0, { x: 5, y: 6, frame: 0, flip: true }, pixels, 0x808080, 0.5);
-    expect(rects.map((q) => q.slice(0, 2))).not.toEqual(plain);
-    expect(rects).toHaveLength(3);
+    const pixels = ['##.', '#..'];
+    const at = (flip: boolean): number[][] => {
+      rects.length = 0;
+      drawFigure(r, 0, 0, { x: 5, y: 6, frame: 0, flip }, pixels, 0x808080, 0.5);
+      return rects.map((q) => q.slice(0, 2)).sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+    };
+    // Density 2, figure at (5, 6): column c lands at x = (5 + c) * 2, row k at y = (6 + k) * 2.
+    expect(at(false)).toEqual([[10, 12], [12, 12], [10, 14]]);
+    expect(at(true)).toEqual([[12, 12], [14, 12], [14, 14]]);
   });
 
   it('draws nothing at weight 0', () => {
