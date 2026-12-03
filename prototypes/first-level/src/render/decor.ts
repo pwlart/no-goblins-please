@@ -16,7 +16,9 @@ import { T, type Level } from '../sim/level';
  * sheet (code-drawn fallbacks without it); flames and chains are always code-drawn.
  */
 
-export type DecorKind = 'torch' | 'candle' | 'grave' | 'chain' | 'grass' | 'crack' | 'puddle' | 'ivy' | 'banner' | 'statue' | 'window' | 'fireflies';
+export type DecorKind = 'torch' | 'candle' | 'grave' | 'chain' | 'grass' | 'crack' | 'puddle' | 'ivy' | 'banner' | 'statue' | 'window' | 'fireflies'
+  // The nods (drawn by their own tasks; until then they are placed and not drawn).
+  | 'owl' | 'slugs' | 'drainpipe' | 'ajarDoor' | 'crumblingStatue' | 'runes' | 'mirror' | 'goldBars' | 'boulder' | 'pulley';
 
 export interface Decor {
   kind: DecorKind;
@@ -75,6 +77,20 @@ const BANNER_GAP = 6;
 /** The zones with crimson ivy and banners: the monastery, whose stone is otherwise one blue. */
 const MONASTERY_ZONES = new Set(['gate', 'cloister', 'shrine']);
 
+/** The kind of each nod letter. */
+export const NOD_KINDS: Readonly<Record<string, DecorKind>> = {
+  a: 'owl',
+  J: 'slugs',
+  d: 'drainpipe',
+  e: 'ajarDoor',
+  I: 'crumblingStatue',
+  U: 'runes',
+  y: 'mirror',
+  Q: 'goldBars',
+  O: 'boulder',
+  V: 'pulley',
+};
+
 /**
  * The decoration of a level, deterministic: the props of its render-only letters, then the
  * procedural ones from the tile hash. Pure; the simulation never reads it.
@@ -129,6 +145,19 @@ export function decorFor(level: Level): Decor[] {
         break;
       case 'z':
         out.push({ kind: 'fireflies', x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2, variant: 0, flip: false });
+        break;
+      case 'a':
+      case 'J':
+      case 'd':
+      case 'e':
+      case 'I':
+      case 'U':
+      case 'y':
+      case 'Q':
+      case 'O':
+      case 'V':
+        // Bottom centre of the tile, on the floor; the variant and look come with each nod's drawing.
+        out.push({ kind: NOD_KINDS[m.kind], x: tx * TILE + TILE / 2, y: (ty + 1) * TILE, variant: 0, flip: false });
         break;
       case 'n': {
         const end = !marked.has(`n:${tx},${ty + 1}`) ? 1 : 0;

@@ -29,6 +29,9 @@ import type { WeaponKind } from './projectiles';
  * `entities`, so the simulation never sees them (and the indices of the entities stay the same):
  *   i wall torch (with a light), u candles (with a light), g gravestone, n chain link (a vertical run
  *   of `n` is one hanging chain), w false wall, m statue, q picture window, z fireflies.
+ * Nod letters (also render-only; the sim never sees them):
+ *   a owl on a gravestone, J black slugs, d drainpipe, e door left ajar, I crumbling statue, U runes,
+ *   y mirror in a niche, Q gold behind bars, O wobbling rock, V pulley.
  *
  * Climbing chain: `|` is the tile `T.Chain`; the hero climbs it like a ladder and its top tile is one-way.
  *
@@ -46,6 +49,8 @@ import type { WeaponKind } from './projectiles';
  *   chests: x,y=points:N; x,y=armour; x,y=relic; x,y=weapon:<kind>; ...
  *   secrets: n=x,y,w,h; ...       the trigger area of hidden place n (1 to 13), in tiles
  *   dark: x,y,w,h; ...            dark rooms, read only by the renderer
+ *   inscriptions: x,y=Text; ...   short lines shown while the hero stands near the tile, read only by the
+ *                                 renderer; the text runs to the next `;`, so it may not contain one
  *   thief: armour | weapon:<kind> what the thief drops (required when the level has a `j`)
  * Later milestones add more letters; any other character is an entity too.
  */
@@ -53,7 +58,7 @@ import type { WeaponKind } from './projectiles';
 export const T = { Empty: 0, Solid: 1, OneWay: 2, Ladder: 3, Chain: 4 } as const;
 
 /** The render-only letters (see the top of this file). */
-const DECOR_LETTERS = 'iugnwmqz';
+const DECOR_LETTERS = 'iugnwmqzaJdeIUyQOV';
 
 /**
  * Prop letter to prop kind. The kinds are the entries of `PROP_KINDS` in `props.ts` (a test keeps the two
@@ -342,5 +347,25 @@ export function parseDark(level: Level): Rect[] {
     const [x, y, w, h] = ints('dark', e, e, 4);
     if (w < 1 || h < 1) throw bad('dark', e, 'empty area');
     return { x, y, w, h };
+  });
+}
+
+/** One inscription: its file tile and its text. */
+export interface Inscription {
+  x: number;
+  y: number;
+  text: string;
+}
+
+/** The `inscriptions` header: lines of text at file tiles. Only the renderer reads them. */
+export function parseInscriptions(level: Level): Inscription[] {
+  return entries(level, 'inscriptions').map((e) => {
+    const eq = e.indexOf('=');
+    if (eq < 0) throw bad('inscriptions', e, 'expected x,y=Text');
+    const [x, y] = ints('inscriptions', e, e.slice(0, eq), 2);
+    insideLevel(level, 'inscriptions', e, x, y);
+    const text = e.slice(eq + 1).trim();
+    if (text === '') throw bad('inscriptions', e, 'empty text');
+    return { x, y, text };
   });
 }

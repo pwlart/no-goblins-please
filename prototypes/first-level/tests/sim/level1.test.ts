@@ -4,7 +4,7 @@ import { runReplay, type Replay } from '../../src/replay/replay';
 import { px } from '../../src/sim/fixed';
 import { createHero } from '../../src/sim/hero';
 import { A } from '../../src/sim/input';
-import { parseLevel, rainStart, T, tileAt, zoneAt, type Level, type LevelEntity } from '../../src/sim/level';
+import { parseInscriptions, parseLevel, rainStart, T, tileAt, zoneAt, type Level, type LevelEntity } from '../../src/sim/level';
 import { TILE } from '../../src/sim/physics';
 import { BELLBAT_DROP, BELLBAT_TRIGGER, CENSER_RANGE, FIEND_PERCH_RANGE, HOLLOW_RANGE } from '../../src/sim/tuning';
 import { createWorld, step, type SimOptions, type World } from '../../src/sim/world';
@@ -333,6 +333,17 @@ describe('the Bellbats of level1', () => {
       expect(w.hero.state, `hero below the Bellbat at ${v.tx},${v.ty}`).toBe('stand');
       expect(bat.state, `Bellbat at ${v.tx},${v.ty}`).toBe('drop');
       expect(bat.body.y - hanging, `drop of the Bellbat at ${v.tx},${v.ty}`).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('the inscriptions of level1', () => {
+  it('has at least two, in empty tiles, with no semicolon in the text', () => {
+    const list = parseInscriptions(LEVEL);
+    expect(list.length).toBeGreaterThanOrEqual(2);
+    for (const i of list) {
+      expect(tileAt(LEVEL, i.x, i.y)).toBe(T.Empty);
+      expect(i.text).not.toContain(';');
     }
   });
 });
