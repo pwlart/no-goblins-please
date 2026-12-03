@@ -12,6 +12,7 @@ import {
   HIT_FLASH_TICKS,
   HOLLOW_COOLDOWN,
   HOLLOW_SCORE,
+  LURE_LOOK,
   LURE_NOTICE,
   LURE_RANGE_X,
   LURE_RANGE_Y,
@@ -53,6 +54,11 @@ export interface Enemy {
   flash: number;
   /** Kind-specific integers (the Fiend's timers, target and velocity); hashed. */
   aux: number[];
+  /**
+   * Only after the lure was noticed: ticks left that a Censer, Bellbat or Spire Fiend keeps facing `dir` (towards the
+   * lure) although its own AI turns it to the hero. Only the facing; hashed only while set.
+   */
+  look?: { left: number; dir: 1 | -1 };
 }
 
 /** A level entity that is an enemy from the start (Bellbat `v`, Censer `c`, Fiend `F`). */
@@ -148,7 +154,10 @@ export function updateEnemies(w: World): void {
   for (let i = 0; i < w.enemies.length; i++) {
     const e = w.enemies[i];
     if (e.flash > 0) e.flash--;
-    if (i >= before || updateEnemy(w, e)) kept.push(e);
+    if (i >= before || updateEnemy(w, e)) {
+      keepLooking(e);
+      kept.push(e);
+    }
     else removeFromSpawner(w, e);
   }
   w.enemies = kept;
@@ -177,7 +186,24 @@ export function noticeLure(w: World): void {
     lure.hits.push(e.id);
     if (dx !== 0) e.dir = dx > 0 ? 1 : -1;
     if (e.kind === 'hollow') lureHollow(e, lx);
+    else if (canLook(e) && dx !== 0) e.look = { left: LURE_LOOK, dir: dx > 0 ? 1 : -1 };
   }
+}
+
+/**
+ * The kinds that turn to the hero every tick and so would undo the turn at once. A summoned or swarm Bellbat is
+ * left out: it flies in the direction it faces, so its facing is its movement.
+ */
+function canLook(e: Enemy): boolean {
+  if (e.kind === 'bellbat') return e.state !== 'pass' && !isSwarmBat(e);
+  return e.kind === 'censer' || e.kind === 'fiend';
+}
+
+/** After its own update: while the look lasts the enemy faces the lure again, whatever its AI turned it to. */
+function keepLooking(e: Enemy): void {
+  if (e.look === undefined) return;
+  e.dir = e.look.dir;
+  if (--e.look.left <= 0) delete e.look;
 }
 
 /** Returns false when the enemy is gone. */
