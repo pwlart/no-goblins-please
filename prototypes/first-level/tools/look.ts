@@ -194,6 +194,25 @@ const STRIKE_TICK = marks.bridgeStrike + 2;
 // The boss waits at the right edge of the view during his intro (the camera follows the hero); this camera shows him whole.
 const BOSS_CAM = { x: 6806, y: 14 };
 const VIEW = { w: 320, h: 180 };
+/*
+ * The far figures are small details on the far parallax layer, which the nearer layers mostly cover. Each still says why its
+ * camera and tick were chosen and how a player meets the figure in normal play:
+ *
+ * - nod-shrine-thief: the shrine zone with the camera centred on the checkpoint (the thief's walk is laid out from there), 420
+ *   ticks into the walk, so he is on the snowy slope by the statue. He sets out after the hero has stood still within 3 tiles of
+ *   the checkpoint for 2 s and crosses the skyline in about 9 s: a player who stops at the shrine to read the map or wait
+ *   sees a small figure with a lantern walk across the far hills. The -real-cam still uses the replay's own camera instead.
+ * - nod-peak-watcher(-away, -unforced): the statue stands on the far peak, visible in the monastery zones wherever the mid layer
+ *   leaves the sky open; this view (the shrine) is one where it does. It turns one step per 1.5 s the hero stands still and
+ *   snaps back when he moves, so a player who pauses for 10 s sees it face him with glinting eyes. The forced stills show the
+ *   first and the last step; the unforced one is what a hurried run shows.
+ * - nod-storm-giant: the tick of a bridge strike (2 ticks after it) and a camera whose far layer shows column 18 to 33 of the
+ *   storm picture a third into the view. The giant shows only while lightning is above 0.5, so a player who watches the sky on
+ *   the cliff or the bridge catches it in a flash behind the parapet.
+ * - nod-umbrella: 70 ticks into the fall of the fourth marcher at the cliff edge (the camera of egg-marchers, close-up). One
+ *   marcher per 40 s lap floats down under a pale umbrella while the others drop: anyone watching the marchers' edge for a
+ *   lap sees it.
+ */
 // The far figures. The thief walks while the hero rests by the shrine checkpoint (420 ticks into his walk here: he is on the slope right of the statue); the camera is centred on it.
 const SHRINE_X = shrineCheckpointX(level);
 const SHRINE_CAM = { x: Math.max(0, (SHRINE_X ?? 0) - 160), y: 20 };
@@ -267,7 +286,13 @@ const SHOTS: Shot[] = [
   { kind: 'lab', name: 'nod-shrine-thief', tick: marks.checkpoint + 17, cam: SHRINE_CAM, figures: { still: THIEF_REST, resting: THIEF_REST }, expect: (s) => (SHRINE_X === null ? 'level1 has no shrine checkpoint' : inZone('shrine')(s) ?? thiefWalking(s)) },
   { kind: 'lab', name: 'nod-storm-giant', tick: STRIKE_TICK, cam: GIANT_CAM, expect: (s) => struck('bridge', 4)(s) ?? (stormGiantAt(s.tick, s.lightning) ? null : `no storm giant at lightning ${s.lightning}`) },
   { kind: 'lab', name: 'nod-umbrella', tick: UMBRELLA_TICK, cam: MARCH_CAM, clip: { x: 96, y: 62, w: 64, h: 36 }, expect: umbrellaFloating },
-  { kind: 'lab', name: 'nod-peak-watcher', tick: marks.checkpoint + 17, cam: SHRINE_CAM, clip: { x: 140, y: 40, w: 160, h: 90 }, figures: { still: 420, resting: 0 }, expect: (s) => inZone('shrine')(s) },
+  // The statue: the same view, looking away (no still ticks) and looking back at the player (630 still ticks: the last turn step).
+  { kind: 'lab', name: 'nod-peak-watcher-away', tick: marks.checkpoint + 17, cam: SHRINE_CAM, clip: { x: 140, y: 40, w: 160, h: 90 }, figures: { still: 0, resting: 0 }, expect: inZone('shrine') },
+  { kind: 'lab', name: 'nod-peak-watcher', tick: marks.checkpoint + 17, cam: SHRINE_CAM, clip: { x: 140, y: 40, w: 160, h: 90 }, figures: { still: 630, resting: 0 }, expect: inZone('shrine') },
+  // Unforced: the replay's own camera and hero (who has not stood still), nothing set by hand.
+  { kind: 'lab', name: 'nod-peak-watcher-unforced', tick: marks.checkpoint + 17, expect: inZone('shrine') },
+  // The thief with the game's own camera near the checkpoint (rest forced: the replay never rests for 9 s).
+  { kind: 'lab', name: 'nod-shrine-thief-real-cam', tick: marks.checkpoint + 17, figures: { still: THIEF_REST, resting: THIEF_REST }, expect: inZone('shrine') },
   { kind: 'lab', name: 'egg-marchers-close', tick: MARCH_TICK, cam: MARCH_CAM, clip: { x: 60, y: 40, w: 120, h: 68 }, expect: marchersOnRidge },
 ];
 const wanted = only ? SHOTS.filter((s) => only.includes(s.name)) : SHOTS;

@@ -166,6 +166,8 @@ const MARCH_START_X = RIDGE_FROM;
 const MARCH_COLOUR = 0x142230;
 const MARCH_RIM = 0x6f8aa8;
 const MARCH_ALPHA = 0.92;
+/** The floater's canopy is lit by the moon: a pale colour that reads against the dark sky. */
+const UMBRELLA_COLOUR = 0xb4c6e4;
 
 /** Ridge height (picture row) under picture column `x`, between `RIDGE_FROM` and the edge. */
 function ridgeAt(x: number): number {
@@ -261,7 +263,8 @@ export function drawMarchers(r: Renderer, shift: number, top: number, tick: numb
       const pixels = marcherPixels(m);
       for (const [dx, dy] of pixels) {
         const lit = !pixels.some(([x, y]) => x === dx && y === dy - 1);
-        r.rect(left + (m.x + dx - 1) * d, top + (m.y - 5 + dy) * d, d, d, lit ? rim : body);
+        const canopy = m.umbrella && dy < 0;
+        r.rect(left + (m.x + dx - 1) * d, top + (m.y - 5 + dy) * d, d, d, canopy ? rgba(UMBRELLA_COLOUR, MARCH_ALPHA * weight * m.alpha) : lit ? rim : body);
       }
     }
   }
