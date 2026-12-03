@@ -1,0 +1,17 @@
+{
+  "project": "gabime/spdlog",
+  "version": "1.17.0",
+  "license": "MIT",
+  "source": {
+    "url": "https://codeload.github.com/gabime/spdlog/tar.gz/refs/tags/v1.17.0",
+    "sha256": "d8862955c6d74e5846b3f580b1605d2428b11d97a410d86e2fb13e857cd3a744",
+    "paths": {
+      "include": "include",
+      "LICENSE": "LICENSE-spdlog.txt"
+    }
+  },
+  "bundled_fmt": {
+    "version": "12.1.0",
+    "license_file": "include/spdlog/fmt/bundled/fmt.license.rst"
+  }
+}

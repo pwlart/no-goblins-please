@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { runCli } from './run-cli';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodeInputs, type Replay } from '../../prototypes/first-level/src/replay/replay';
@@ -11,7 +11,7 @@ for (const name of files) {
   const path = join(directory, name);
   const replay: Replay = JSON.parse(readFileSync(path, 'utf8'));
   const expected = decodeInputs(replay.inputs);
-  const text = execFileSync(executable, ['--frames', path], { encoding: 'utf8' }).trimEnd();
+  const text = runCli(executable, ['--frames', path]);
   const actual = text ? text.split(/\r?\n/).map(Number) : [];
   assert.deepEqual(actual, expected, name);
   console.log(`${name}: ${expected.length} matching ticks`);

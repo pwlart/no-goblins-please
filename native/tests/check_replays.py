@@ -40,17 +40,13 @@ class ReplayCLI(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(), [str(action) for action in expected])
 
     def test_browser_fixtures(self):
-        for filename, ticks in [
-            ("greybox-gate-bot.json", 1310),
-            ("boss-only.json", 6126),
-            ("full-run.json", 10641),
-        ]:
-            with self.subTest(fixture=filename):
-                path = self.fixtures / filename
+        recordings = sorted(self.fixtures.glob("*.json"))
+        self.assertTrue(recordings, "expected stored browser recordings")
+        for path in recordings:
+            with self.subTest(fixture=path.name):
                 replay = json.loads(path.read_text(encoding="utf-8"))
                 expected = [bits for bits, count in replay["inputs"] for _ in range(count)]
-                self.assertEqual(len(expected), ticks)
-                self.check_summary(path, replay, ticks)
+                self.check_summary(path, replay, len(expected))
                 self.check_frames(path, expected)
 
     def test_air_start_and_empty_frames(self):
@@ -61,12 +57,80 @@ class ReplayCLI(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "air replay.json"
-            for runs, expected in [([], []), ([[0, 1], [64, 2], [127, 1]], [0, 64, 64, 127])]:
+            for runs, expected in [
+                ([], []), ([[0, 1], [64, 2], [127, 1]], [0, 64, 64, 127]),
+                ([[128, 1], [255, 2]], [128, 255, 255]),  # Swap alone and every action together.
+            ]:
                 with self.subTest(runs=runs):
                     replay["inputs"] = runs
                     path.write_text(json.dumps(replay), encoding="utf-8")
                     self.check_frames(path, expected)
                     self.check_summary(path, replay, len(expected))
+
+    def test_running_jump_trace(self):
+        level = FIXTURES.parent / "levels/test-room.txt"
+        recording = self.fixtures / "running-jump-throw.json"
+        result = self.run_cli(recording, "--trace", level)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        frames = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual(len(frames), 48)
+        events = [(frame["tick"], event) for frame in frames for event in frame["events"]]
+        self.assertEqual(events, [(3, "jump"), (3, "throw"), (31, "spearStick"), (38, "land")])
+        self.check_rejected(self.fixtures / "full-run.json", "--trace", level)
+
+    def test_verbose_diagnostics_leave_results_unchanged(self):
+        recording = self.fixtures / "running-jump-throw.json"
+        level = FIXTURES.parent / "levels/test-room.txt"
+        for mode, flags in [("summary", ()), ("frames", ("--frames",)), ("trace", ("--trace", level))]:
+            with self.subTest(mode=mode):
+                quiet = self.run_cli(recording, *flags)
+                self.assertEqual(quiet.returncode, 0, quiet.stderr)
+                self.assertEqual(quiet.stderr, "")
+                if mode == "summary":
+                    self.assertEqual(quiet.stdout, "test-room | 48 ticks | seed 1 | jump fixed\n")
+                for verbose in ["-v", "--verbose"]:
+                    with self.subTest(verbose=verbose):
+                        result = self.run_cli(recording, verbose, *flags)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(result.stdout, quiet.stdout)
+                        self.assertRegex(result.stderr, r"^\[ngp-replay\] \[info\] \S")
+                        self.assertNotIn("\x1b", result.stderr)
+
+    def test_cli_help(self):
+        result = self.run_cli("--help")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        for option in ["--frames", "--trace", "--verbose"]:
+            self.assertIn(option, result.stdout)
+        self.assertNotIn("\x1b", result.stdout)
+
+    def test_cli_error_codes_and_diagnostics(self):
+        recording = self.fixtures / "running-jump-throw.json"
+        level = FIXTURES.parent / "levels/test-room.txt"
+        for path, flags, code in [
+            (recording, ("--unknown",), 2),
+            (recording, ("--frames", "--trace", level), 2),
+            (self.fixtures / "missing-file.json", (), 1),
+        ]:
+            with self.subTest(path=path, flags=flags):
+                result = self.run_cli(path, *flags)
+                self.assertEqual(result.returncode, code)
+                self.assertEqual(result.stdout, "")
+                self.assertRegex(result.stderr, r"^\[ngp-replay\] \[error\] \S")
+                self.assertNotIn("\x1b", result.stderr)
+
+    def test_trace_error_identifies_first_unsupported_tick(self):
+        level = FIXTURES.parent / "levels/test-room.txt"
+        fixture = self.fixtures / "running-jump-throw.json"
+        replay = json.loads(fixture.read_text(encoding="utf-8"))
+        replay["inputs"] = [[0, 1], [4, 1]]  # Stand still, then ask the room to climb.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "climb.json"
+            path.write_text(json.dumps(replay), encoding="utf-8")
+            result = self.run_cli(path, "--trace", level)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual([json.loads(line)["tick"] for line in result.stdout.splitlines()], [1])
+        self.assertTrue(result.stderr.startswith("[ngp-replay] [error] test-room | tick 2 | "))
 
     def test_numeric_limits_in_summary(self):
         replay = {
@@ -116,8 +180,8 @@ class ReplayCLI(unittest.TestCase):
             ("zero count", {"inputs": [[16, 0]]}),
             ("negative count", {"inputs": [[16, -1]]}),
             ("fractional count", {"inputs": [[16, 1.5]]}),
-            ("unknown action bit", {"inputs": [[128, 1]]}),
-            ("invalid action after valid run", {"inputs": [[16, 3], [128, 2]]}),
+            ("unknown action bit", {"inputs": [[256, 1]]}),
+            ("invalid action after valid run", {"inputs": [[16, 3], [256, 2]]}),
         ]:
             invalid[label] = json.dumps({**valid, **change})
         with tempfile.TemporaryDirectory() as tmp:

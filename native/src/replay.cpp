@@ -1,4 +1,5 @@
 #include "ngp/replay.hpp"
+#include "ngp/input.hpp"
 
 #include <cmath>
 #include <limits>
@@ -11,7 +12,6 @@ namespace {
 
 using Json = nlohmann::json;
 constexpr std::int64_t max_safe_integer = (std::int64_t{1} << 53) - 1;
-constexpr int all_action_bits = 0x7f; // Left, right, up, down, jump, throw and pause.
 
 std::int64_t integer(const Json& value, std::string_view field, std::int64_t low, std::int64_t high) {
     if (value.is_number()) {
@@ -54,7 +54,7 @@ Replay read_replay(std::string_view document) {
     replay.inputs.reserve(inputs.size());
     for (const auto& pair : inputs) {
         if (!pair.is_array() || pair.size() != 2) throw std::invalid_argument("expected [actions, count]");
-        const auto actions = integer(pair[0], "actions", 0, all_action_bits);
+        const auto actions = integer(pair[0], "actions", 0, action::all);
         const auto count = integer(pair[1], "count", 1, max_safe_integer);
         if (replay.ticks > static_cast<std::uint64_t>(max_safe_integer - count)) {
             throw std::invalid_argument("replay exceeds the exact tick range");
