@@ -192,11 +192,9 @@ void Room::step(std::uint8_t actions) {
     previous_input_ = actions;
     if (cooldown_ > 0) --cooldown_;
     const int direction = ((actions & action::right) != 0) - ((actions & action::left) != 0);
-    int vx = jump_vx_;
-    if (!airborne_ || jump_mode_ == JumpMode::air) {
-        vx = direction * walk;
-        if (direction != 0) facing_ = direction;
-    }
+    if (direction != 0) facing_ = direction;
+    // A fixed jump keeps its horizontal speed while the hero turns to throw.
+    const int vx = (!airborne_ || jump_mode_ == JumpMode::air) ? direction * walk : jump_vx_;
     const bool take_off = !airborne_ && (pressed & action::jump);
     if (!airborne_) jump_vx_ = vx;
     if (take_off) {

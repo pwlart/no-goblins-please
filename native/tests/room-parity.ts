@@ -46,6 +46,10 @@ assert.deepEqual(compare('running-jump-throw', fixture, fixturePath), [
 ]);
 
 const variants: Record<string, Replay> = {
+  'turn-and-throw-during-fixed-jump': {
+    ...fixture,
+    inputs: [[A.Right | A.Jump, 1], [A.Left | A.Throw, 1], [0, 1]],
+  },
   'hold-through-landing': {
     ...fixture,
     inputs: [[A.Jump | A.Throw, 50], [0, 1], [A.Jump | A.Throw, 1], [0, 40]],

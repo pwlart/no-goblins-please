@@ -27,6 +27,7 @@ public:
 
     std::uint64_t tick() const { return tick_; }
     const RoomHero& hero() const { return hero_; }
+    int facing() const { return facing_; }
     const std::vector<RoomSpear>& spears() const { return spears_; }
     const std::vector<std::string_view>& events() const { return events_; }
 
