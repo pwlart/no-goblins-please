@@ -9,7 +9,7 @@ The browser prototype already reached 1.0.0. The first community handover is 1.0
 3. Use Node 22 and `npm ci` in the prototype directory. Run the [candidate checks](playtest-plan.md), then run `python3 tools/package_playtest.py` from the repository root. Unzip the result into an empty directory and launch the landing page. Record any outstanding platform or player checks.
 4. Fast-forward the reviewed candidate into `main` and create an annotated `vVERSION` tag at that exact commit. Push the branch and tag together with `git push --atomic origin main vVERSION`, substituting the tag name. If the remote has moved, fetch and review the new commits before integrating.
 
-The tag pipeline runs the three-platform build and browser checks before attaching the ZIP and its SHA-256 checksum to a GitHub pre-release. If a check fails, inspect the run. Changes to the tagged contents need a new candidate. Promote a final version after the outstanding hardware and player checks have been reviewed.
+The tag pipeline runs Linux and Windows builds and the Linux browser checks before attaching the ZIP and its SHA-256 checksum to a GitHub pre-release. Record macOS results locally or request the hosted macOS build with **Run workflow**. An unavailable macOS runner no longer holds the download in a queue. If a check fails, inspect the run. Changes to the tagged contents need a new candidate. Promote a final version after the outstanding hardware and player checks have been reviewed.
 
 ## Play a build when GitHub Pages is unavailable
 

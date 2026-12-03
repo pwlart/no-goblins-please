@@ -4,7 +4,7 @@ The TypeScript first level at 1.1.0 supplies the reference behaviour for the C++
 
 ## Test the browser candidate
 
-From `prototypes/first-level/` with Node 22, run the following. Record the OS and outcome for each command. The CI definition covers both builds and unit tests on Windows, macOS and Linux. Its browser job covers Chromium, Firefox and WebKit on Linux. [CI workflow](../.github/workflows/first-level.yml)
+From `prototypes/first-level/` with Node 22, run the following. Record the OS and outcome for each command. CI runs both builds and unit tests on Windows and Linux. Run them on macOS locally or use the optional hosted macOS job. Its browser job covers Chromium, Firefox and WebKit on Linux. [CI workflow](../.github/workflows/first-level.yml)
 
 ```sh
 npm ci

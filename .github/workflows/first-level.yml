@@ -17,6 +17,12 @@ on:
       - 'tools/package_playtest.py'
       - 'CHANGELOG.md'
       - '.github/workflows/first-level.yml'
+  workflow_dispatch:
+    inputs:
+      include_macos:
+        description: Include the hosted macOS browser build
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(inputs.include_macos && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
