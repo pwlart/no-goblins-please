@@ -731,12 +731,178 @@ function drawWindow(r: Renderer, camX: number, camY: number, o: Decor, lit: bool
   f(0, 17, 14, 1, STONE_DARK);
 }
 
+// The gate nods: the owl on a gravestone, the slugs in the grass and the drainpipe that drops a coin
+
+/** The owl turns its head when the hero is more than this many px to one side. */
+const OWL_DEAD_ZONE = 8;
+/** Slugs pull back when the hero is within this many px, and take this many ticks to come out again. */
+const SLUG_SHY_RANGE = 32;
+const SLUG_RETURN_TICKS = 60;
+/** The drainpipe lets a coin fall once per slot, at a hashed moment of it; a coin shows for `COIN_TICKS`. */
+const COIN_SLOT = 900;
+const COIN_TICKS = 40;
+/** Ticks the coin falls, then bounces; px of the spout above the floor and its reach to the right of the pipe's middle. */
+const COIN_FALL = 14;
+const COIN_BOUNCE = 12;
+const SPOUT_HEIGHT = 22;
+const SPOUT_REACH = 8;
+const COIN_BOUNCE_HEIGHT = 5;
+
+/** Which way the owl looks: -1 left, 1 right, 0 straight ahead. */
+export function owlHeadTurn(owl: { x: number; y: number }, heroX: number): -1 | 0 | 1 {
+  const dx = heroX - owl.x;
+  return dx < -OWL_DEAD_ZONE ? -1 : dx > OWL_DEAD_ZONE ? 1 : 0;
+}
+
+/** A slug patch's render memory: where it lies (world px, on the floor) and the tick the hero was last near it (-Infinity: never). */
+export interface SlugMemory {
+  x: number;
+  y: number;
+  lastNear: number;
+}
+
+export function createSlugMemory(x: number, y: number): SlugMemory {
+  return { x, y, lastNear: -Infinity };
+}
+
+/**
+ * How far the slugs have pulled back, 0 (out) to 1 (all in): 1 while the hero is within 32 px, then easing
+ * back out over 60 ticks. Remembers the last tick he was near in `slug`; reads only the hero's position.
+ */
+export function slugRetreat(slug: SlugMemory, heroX: number, heroY: number, tick: number): number {
+  if (Math.hypot(heroX - slug.x, heroY - slug.y) <= SLUG_SHY_RANGE) slug.lastNear = tick;
+  return Math.min(1, Math.max(0, 1 - (tick - slug.lastNear) / SLUG_RETURN_TICKS));
+}
+
+/** A coin on its way down from a drainpipe's spout; `age` is the tick of its 40. */
+export interface DrainCoin {
+  x: number;
+  y: number;
+  age: number;
+}
+
+/**
+ * The coin the drainpipe at (bottom centre) `pipe` is dropping at `tick`, or null. One coin per 900 ticks, at a moment
+ * the pipe's place and the slot choose (never across a slot's end): it falls, bounces once and rolls a little. It is
+ * decoration only: no body, no pickup, nothing in the world.
+ */
+export function drainCoinAt(pipe: { x: number; y: number }, tick: number): DrainCoin | null {
+  const slot = Math.floor(tick / COIN_SLOT);
+  const start = slot * COIN_SLOT + 20 + (hashInts(Math.floor(pipe.x), Math.floor(pipe.y), 0xc01 + slot) >>> 0) % (COIN_SLOT - COIN_TICKS - 40);
+  const age = tick - start;
+  if (age < 0 || age >= COIN_TICKS) return null;
+  const top = pipe.y - SPOUT_HEIGHT;
+  const floor = pipe.y - 3;
+  const x = pipe.x + SPOUT_REACH;
+  if (age < COIN_FALL) return { x, y: top + ((floor - top) * age * age) / (COIN_FALL * COIN_FALL), age };
+  const b = age - COIN_FALL;
+  if (b < COIN_BOUNCE) {
+    const u = b / COIN_BOUNCE;
+    return { x: x + Math.round(u * 3), y: floor - Math.round(4 * COIN_BOUNCE_HEIGHT * u * (1 - u)), age };
+  }
+  return { x: x + 3 + Math.round((b - COIN_BOUNCE) / 4), y: floor, age };
+}
+
+/** What the nods remember between frames, kept by the renderer: the slug patches by place. */
+export interface NodState {
+  hero: { x: number; y: number };
+  slugs: Map<string, SlugMemory>;
+}
+
+const OWL_BODY = 0x8a6a46ff;
+const OWL_LIGHT = 0xc8a878ff;
+const OWL_DARK = 0x4a3826ff;
+const OWL_EYE = 0xf4d848ff;
+const OWL_PUPIL = 0x14100aff;
+const SLUG_BODY = 0x10101aff;
+const SLUG_BACK = 0x3a3a54ff;
+const SLUG_EYE = 0xe0e8a0ff;
+const PIPE_BODY = 0x4a7a5aff;
+const PIPE_LIGHT = 0x7ab08aff;
+const PIPE_DARK = 0x2a4a38ff;
+const COIN_GOLD = 0xf0c838ff;
+const COIN_SHINE = 0xfff0a0ff;
+const COIN_EDGE = 0x906a18ff;
+
+/** The owl: a gravestone with a brown owl on it, 14 x 20 px; the head and pupils turn to `turn`. */
+function drawOwl(r: Renderer, camX: number, camY: number, o: Decor, turn: -1 | 0 | 1): void {
+  const left = o.x - 7;
+  const top = o.y - 20;
+  const f = (x: number, y: number, w: number, h: number, c: number): void => worldRect(r, camX, camY, left + x, top + y, w, h, c);
+  // The stone first.
+  f(1, 10, 12, 10, STONE_MID);
+  f(1, 10, 12, 1, STONE_LIGHT);
+  f(1, 10, 1, 10, STONE_LIGHT);
+  f(12, 10, 1, 10, STONE_DARK);
+  f(0, 19, 14, 1, STONE_EDGE);
+  // The body, wings folded.
+  f(4, 4, 6, 7, OWL_BODY);
+  f(5, 7, 4, 3, OWL_LIGHT);
+  f(3, 5, 1, 5, OWL_DARK);
+  f(10, 5, 1, 5, OWL_DARK);
+  // The head, shifted one px the way it looks; ear tufts, two big yellow eyes and a beak.
+  const h = turn;
+  f(4 + h, 0, 1, 2, OWL_DARK);
+  f(9 + h, 0, 1, 2, OWL_DARK);
+  f(4 + h, 1, 6, 4, OWL_BODY);
+  f(4 + h, 2, 3, 3, OWL_EYE);
+  f(7 + h, 2, 3, 3, OWL_EYE);
+  f(5 + h + turn, 3, 1, 2, OWL_PUPIL);
+  f(8 + h + turn, 3, 1, 2, OWL_PUPIL);
+  f(6 + h + turn, 5, 2, 1, OWL_LIGHT);
+}
+
+/** The slug patch: three black slugs in the grass; with `retreat` 1 they are pulled in to dots with their eyestalks gone. */
+function drawSlugs(r: Renderer, camX: number, camY: number, o: Decor, retreat: number): void {
+  const slugs: readonly [number, number][] = [
+    [-8, 6],
+    [-1, 5],
+    [6, 7],
+  ];
+  const stalk = Math.round(3 * (1 - retreat));
+  for (const [dx, len] of slugs) {
+    const l = Math.max(2, Math.round(len * (1 - 0.6 * retreat)));
+    const left = o.x + dx - Math.floor(l / 2);
+    worldRect(r, camX, camY, left, o.y - 3, l, 3, SLUG_BODY);
+    worldRect(r, camX, camY, left + 1, o.y - 3, Math.max(1, l - 2), 1, SLUG_BACK);
+    if (stalk > 0) {
+      worldRect(r, camX, camY, left + l - 1, o.y - 3 - stalk, 1, stalk, SLUG_BODY);
+      worldRect(r, camX, camY, left + l - 1, o.y - 4 - stalk, 1, 1, SLUG_EYE);
+    }
+  }
+}
+
+/** The drainpipe: a green iron pipe down a wall, its spout bending out at the height the coin falls from; the coin is drawn too, while it falls. */
+function drawDrainpipe(r: Renderer, camX: number, camY: number, o: Decor, tick: number): void {
+  const left = o.x - 3;
+  const top = o.y - 30;
+  const f = (x: number, y: number, w: number, h: number, c: number): void => worldRect(r, camX, camY, left + x, top + y, w, h, c);
+  f(0, 0, 6, 30, PIPE_BODY);
+  f(0, 0, 2, 30, PIPE_LIGHT);
+  f(5, 0, 1, 30, PIPE_DARK);
+  // Clamps and the foot.
+  for (const y of [4, 15, 26]) f(-1, y, 8, 2, PIPE_DARK);
+  // The spout: out to the right at the coin's height, open at its end.
+  const spoutY = 30 - SPOUT_HEIGHT - 2;
+  f(6, spoutY, SPOUT_REACH - 2, 4, PIPE_BODY);
+  f(6, spoutY, SPOUT_REACH - 2, 1, PIPE_LIGHT);
+  f(SPOUT_REACH - 1, spoutY, 2, 5, PIPE_DARK);
+  const coin = drainCoinAt(o, tick);
+  if (!coin) return;
+  // It spins: 5, 3, 1, 3 px wide, 5 tall, with a dark rim so it reads against the stone.
+  const w = [5, 3, 1, 3][Math.floor(coin.age / 3) % 4];
+  const x = Math.round(coin.x - w / 2);
+  worldRect(r, camX, camY, x - 1, coin.y - 3, w + 2, 6, COIN_EDGE);
+  worldRect(r, camX, camY, x, coin.y - 2, w, 4, COIN_GOLD);
+  worldRect(r, camX, camY, x, coin.y - 2, w, 1, COIN_SHINE);
+}
+
 /**
  * Draws the decoration into the pixel layer, after the tiles and before the bodies: the overlays on
  * the tiles first (cracks, grass, puddles), then chains, posts, gravestones, candles and torches, and
  * the flames last. `camX`, `camY` are whole layer pixels; `tick` animates the flames.
  */
-export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: readonly Decor[], camX: number, camY: number, tick: number, statues?: StatueMemory): void {
+export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: readonly Decor[], camX: number, camY: number, tick: number, statues?: StatueMemory, nods?: NodState): void {
   const d = r.density;
   const zones = columnZones(level);
   // World px of the view, with a margin for props that reach beyond their tile.
@@ -772,6 +938,16 @@ export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: read
   // Windows in the wall, then statues in front of it; the fireflies come last.
   for (const o of visible) if (o.kind === 'window') drawWindow(r, camX, camY, o, windowLit(o, decor));
   for (const o of visible) if (o.kind === 'statue') drawStatue(r, camX, camY, o, statues ? statueLook(statues, o) : { facing: STATUE_HOME, pointing: false, turns: 0 });
+
+  // The gate nods: render-only, they only look at the hero.
+  for (const o of visible) {
+    if (o.kind === 'owl') drawOwl(r, camX, camY, o, nods ? owlHeadTurn(o, nods.hero.x) : 0);
+    else if (o.kind === 'slugs') {
+      let m = nods?.slugs.get(statueKey(o));
+      if (nods && !m) nods.slugs.set(statueKey(o), (m = createSlugMemory(o.x, o.y)));
+      drawSlugs(r, camX, camY, o, m && nods ? slugRetreat(m, nods.hero.x, nods.hero.y, tick) : 0);
+    } else if (o.kind === 'drainpipe') drawDrainpipe(r, camX, camY, o, tick);
+  }
 
   const flames: { cell: number; x: number; y: number }[] = [];
   for (const o of visible) {

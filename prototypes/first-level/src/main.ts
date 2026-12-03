@@ -9,6 +9,7 @@ import { readPad } from './app/gamepad';
 import { moveCursor, nextScreen, TITLE_ITEMS, type MenuState, type Screen } from './app/flow';
 import { loadOptions, OPTION_ROWS, saveOptions, stepOption, type Options } from './app/options';
 import { A } from './sim/input';
+import { ARRIVAL_TICKS } from './render/arrival';
 import { titleDrift } from './render/title';
 import pkg from '../package.json';
 import { createLab } from './app/lab';
@@ -161,6 +162,8 @@ function start(r: Renderer, assets: Assets): void {
   const menu: MenuState = { cursor: 0, back: 'title' };
   let optionsCursor = 0;
   let prevInput = 0;
+  /** Ticks since a run began from the title: the white flash and the hero stepping out of it (render only); undefined once it is over. */
+  let arrival: number | undefined;
   let godState = createGodState();
   let heroAnim = INITIAL_HERO_ANIM;
   const entities = createEntityAnim();
@@ -248,6 +251,7 @@ function start(r: Renderer, assets: Assets): void {
       updateEntityAnim(entities, world, entityMeta);
       cam = cameraFor(world, cam, r.view.w, r.view.h);
       updateAtmosphere(atmosphere, world, cam.x, cam.y, r.view.w, r.view.h);
+      if (arrival !== undefined && ++arrival >= ARRIVAL_TICKS) arrival = undefined;
       prevDraw = curDraw;
       curDraw = captureDrawState(world, cam);
     }
@@ -270,6 +274,8 @@ function start(r: Renderer, assets: Assets): void {
         resetAtmosphere(atmosphere);
         cam = initialCamera(world, r.view.w, r.view.h);
       }
+      // A run that starts from the title arrives in a flash; coming back from a pause or game over does not.
+      if (screen === 'title' && next === 'play') arrival = 0;
       // A button still held from the menu is not a new press in the game.
       if (next === 'play') world.hero.prevInput = input;
       // The hero or the whole world is somewhere else now: no frame blends from where it was.
@@ -325,7 +331,7 @@ function start(r: Renderer, assets: Assets): void {
     const iy = pf.y * r.density;
     const bg = layerCamera(draw.cam.x, draw.cam.y, r.density);
     const backdrop = { x: bg.ix, y: bg.iy };
-    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time, draw, backdrop });
+    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time, draw, backdrop, arrival });
     drawUi(scaledView(r), world, screen, {
       frame: ticks,
       age,
@@ -334,6 +340,7 @@ function start(r: Renderer, assets: Assets): void {
       options,
       version: pkg.version,
       god: GOD,
+      arrival,
       godPos: GOD ? godReadout(world, LEVEL === 'level1' ? LEVEL1_ROW_OFFSET : 0) : undefined,
     });
     // The light follows the same drawn state as the sprites; the level's torches and candles light it.

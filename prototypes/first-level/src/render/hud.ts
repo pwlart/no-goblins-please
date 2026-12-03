@@ -4,6 +4,7 @@ import { bossFightRunning } from '../sim/boss';
 import { DEATH_LINES, TRAP_LINES } from '../sim/lines';
 import { BOSS_HP } from '../sim/tuning';
 import type { World } from '../sim/world';
+import { ARRIVAL_RGB, arrivalLevel } from './arrival';
 import { drawText, textWidth } from './font';
 import { drawEnding } from './ending';
 import type { Renderer } from './gl';
@@ -140,6 +141,8 @@ export interface UiState {
   god?: boolean;
   /** With the godmode: the hero's tile ("X 83 Y 10") for bug reports, drawn beside the marker. */
   godPos?: string;
+  /** Ticks since a run began from the title: the white flash of the arrival (see `arrival.ts`) lies over the screen. Absent: none. */
+  arrival?: number;
 }
 
 /** For the lab, which draws the playing HUD only. */
@@ -201,6 +204,10 @@ export function drawUi(r: Renderer, w: World, screen: Screen, ui: UiState): void
   if (ui.god) {
     drawText(r, 'GOD', 2, r.grid.h - 9, 0xff4040ff);
     if (ui.godPos) drawText(r, ui.godPos, 2 + textWidth('GOD') + 6, r.grid.h - 9, 0xff4040ff);
+  }
+  if (screen === 'play' && ui.arrival !== undefined) {
+    const white = arrivalLevel(ui.arrival);
+    if (white > 0) r.rect(0, 0, r.grid.w + 1, r.grid.h + 1, ((ARRIVAL_RGB << 8) | Math.round(white * 255)) >>> 0);
   }
   r.endUi();
 }
