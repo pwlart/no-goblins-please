@@ -3,6 +3,8 @@ import { CREDITS_TICKS } from '../../src/app/flow';
 import { CREDITS, creditsTop, layoutCredits } from '../../src/render/ending';
 import { drawText, textWidth } from '../../src/render/font';
 import type { Renderer } from '../../src/render/gl';
+import type { Assets } from '../../src/render/assets';
+import { drawParallax, PARALLAX_FACTORS, TITLE_LAYERS } from '../../src/render/parallax';
 import { DRIFT_TICKS, DRIFT_PX, drawMenu, drawTitle, titleDrift } from '../../src/render/title';
 
 function recorder(): { r: Renderer; rects: number[][] } {
@@ -109,5 +111,40 @@ describe('title panels', () => {
     expect(Math.min(...panel.map((p) => p[1]))).toBeGreaterThanOrEqual(34 + 12);
     // And does not span the whole screen: it ends within the logo's width plus a margin.
     expect(Math.max(...panel.map((p) => p[2]))).toBeLessThan(300);
+  });
+});
+
+describe('the title has more layers', () => {
+  const sheet = { tex: {} as never, image: { width: 100, height: 50 } };
+  const assets = { density: 1, sheets: { 'bg/monastery-far': sheet, 'bg/monastery-mid': sheet, 'bg/monastery-near': sheet } } as unknown as Assets;
+  const draw = (title: boolean): { layers: number; rects: number } => {
+    let rects = 0;
+    const r = {
+      density: 1,
+      grid: { w: 320, h: 180 },
+      view: { w: 320, h: 180 },
+      sprite: () => undefined,
+      rect: () => rects++,
+    } as unknown as Renderer;
+    const layers = drawParallax(r, assets, 0, 200, 20, 12, undefined, 0, 500, null, title);
+    return { layers, rects };
+  };
+
+  it('draws at least 6 parallax layers: the 3 sheets and 3 or more code-drawn ones', () => {
+    const t = draw(true);
+    expect(t.layers).toBeGreaterThanOrEqual(6);
+    expect(t.rects).toBeGreaterThan(0);
+    expect(TITLE_LAYERS.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('gives every layer its own scroll factor', () => {
+    const factors = [...Object.values(PARALLAX_FACTORS), ...TITLE_LAYERS.map((l) => l.factor)];
+    expect(new Set(factors).size).toBe(factors.length);
+  });
+
+  it('still draws 3 layers (and no code-drawn ones) in play', () => {
+    const p = draw(false);
+    expect(p.layers).toBe(3);
+    expect(p.rects).toBe(0);
   });
 });

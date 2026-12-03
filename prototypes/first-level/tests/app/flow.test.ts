@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ENDING_TICKS, INPUT_LOCK_TICKS, moveCursor, nextScreen } from '../../src/app/flow';
+import { ENDING_TICKS, INPUT_LOCK_TICKS, moveCursor, nextScreen, PAUSE_LINE_TICKS, stepPausedFor } from '../../src/app/flow';
+import type { Renderer } from '../../src/render/gl';
+import { drawScreen, NO_UI, PAUSE_LINE, pauseLineShown, pauseLines } from '../../src/render/hud';
 import { A } from '../../src/sim/input';
 import { parseLevel } from '../../src/sim/level';
 import { continueGame, createWorld, step, type World, type WorldMode } from '../../src/sim/world';
@@ -103,5 +105,48 @@ describe('continueGame', () => {
     expect(w.hero.body.x >> 8).toBeGreaterThanOrEqual(32);
     step(w, 0);
     expect(w.mode).toBe('play');
+  });
+});
+
+describe('the pause line waits ten minutes', () => {
+  /** The rectangles the pause screen draws (the font is drawn with them). */
+  const rects = (pausedFor: number): number => {
+    let n = 0;
+    const r = { grid: { w: 320, h: 180 }, rect: () => n++ } as unknown as Renderer;
+    drawScreen(r, 'pause', { ...NO_UI, pausedFor });
+    return n;
+  };
+
+  it('is absent at 35999 ticks and present at 36000', () => {
+    expect(PAUSE_LINE_TICKS).toBe(36000);
+    expect(pauseLineShown(35999)).toBe(false);
+    expect(pauseLineShown(36000)).toBe(true);
+    expect(pauseLines(35999)).toEqual([]);
+    expect(pauseLines(36000).join(' ')).toBe(PAUSE_LINE);
+    expect(rects(36000)).toBeGreaterThan(rects(35999));
+    expect(rects(0)).toBe(rects(35999));
+  });
+
+  it('the line is ours, verbatim', () => {
+    expect(PAUSE_LINE).toBe('Ten minutes. Lucky he can hold his breath that long.');
+  });
+
+  it('counts in pause and in Options or Controls opened from it, and resets in play', () => {
+    let n = 0;
+    n = stepPausedFor(n, 'pause', 'pause');
+    n = stepPausedFor(n, 'pause', 'pause');
+    expect(n).toBe(2);
+    n = stepPausedFor(n, 'options', 'pause');
+    n = stepPausedFor(n, 'controls', 'pause');
+    expect(n).toBe(4);
+    n = stepPausedFor(n, 'pause', 'pause');
+    expect(n).toBe(5);
+    expect(stepPausedFor(n, 'play', 'pause')).toBe(0);
+  });
+
+  it('does not count Options or Controls opened from the title', () => {
+    expect(stepPausedFor(7, 'options', 'title')).toBe(0);
+    expect(stepPausedFor(7, 'title', 'title')).toBe(0);
+    expect(stepPausedFor(7, 'gameover', 'pause')).toBe(0);
   });
 });

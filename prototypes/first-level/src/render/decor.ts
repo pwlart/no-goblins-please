@@ -1,7 +1,7 @@
 import type { Assets } from './assets';
 import { cellOrigin } from './entity-draw';
 import type { Renderer, Tex } from './gl';
-import { mirrorFrame, type HeroSnap } from './hero-anim';
+import { createImpatience, mirrorFrame, type HeroSnap, type ImpatienceMemory } from './hero-anim';
 import { createLightsOut, isOut, LIGHT_SOURCES, type LightsOut, type LightSource } from './light';
 import { Atlas, Cell, hashInts, pick, seeded } from './paint';
 import { animFrame, frameRect } from './sprites';
@@ -829,10 +829,12 @@ export interface NodState {
   lightsOut: LightsOut;
   /** The hero's last ticks, for the mirror. */
   trail: HeroSnap[];
+  /** His waiting, for the impatient swing. */
+  impatience: ImpatienceMemory;
 }
 
 export function createNodState(): NodState {
-  return { hero: { x: 0, y: 0 }, slugs: new Map(), buckets: new Map(), crumbles: new Map(), lightsOut: createLightsOut(), trail: [] };
+  return { hero: { x: 0, y: 0 }, slugs: new Map(), buckets: new Map(), crumbles: new Map(), lightsOut: createLightsOut(), trail: [], impatience: createImpatience() };
 }
 
 const NODS = new WeakMap<World, NodState>();
@@ -1389,6 +1391,42 @@ function drawBoulder(r: Renderer, camX: number, camY: number, o: Decor, sway: nu
   f(8 + sway, 8, 1, 3, ROCK_DARK);
 }
 
+const PULLEY_WOOD = 0x6a4a2cff;
+const PULLEY_WOOD_DARK = 0x45301cff;
+const PULLEY_IRON = 0x8890a0ff;
+const PULLEY_IRON_DARK = 0x50586aff;
+const PULLEY_ROPE = 0xc8b078ff;
+
+/**
+ * The pulley (a nod to a certain pirate adventure): a block that hangs from the ceiling over the rubber chicken, an iron wheel with
+ * a rope over it, one end a loose knot and the other a hook that dangles just above the chicken and swings a pixel now and then.
+ * The tile's bottom centre is 2 tiles below the ceiling.
+ */
+function drawPulley(r: Renderer, camX: number, camY: number, o: Decor, tick: number): void {
+  const left = o.x - 8;
+  const top = o.y - 32;
+  const f = (x: number, y: number, w: number, h: number, c: number): void => worldRect(r, camX, camY, left + x, top + y, w, h, c);
+  // The plate on the ceiling and the hanger.
+  f(3, 0, 10, 2, PULLEY_WOOD);
+  f(3, 1, 10, 1, PULLEY_WOOD_DARK);
+  f(7, 2, 2, 4, PULLEY_IRON_DARK);
+  // The wheel: a ring with a hub, rope lying in its groove.
+  f(6, 5, 4, 1, PULLEY_IRON);
+  f(5, 6, 1, 4, PULLEY_IRON);
+  f(10, 6, 1, 4, PULLEY_IRON);
+  f(6, 10, 4, 1, PULLEY_IRON);
+  f(7, 7, 2, 2, PULLEY_IRON_DARK);
+  // The rope: the short end on the left with a knot, the long end on the right down to the hook, which sways a pixel in a slow cycle.
+  const sway = tri(tick, 240) > 0.6 ? 1 : 0;
+  f(4, 7, 1, 12, PULLEY_ROPE);
+  f(3, 19, 3, 2, PULLEY_ROPE);
+  f(11, 7, 1, 17, PULLEY_ROPE);
+  f(10 + sway, 24, 3, 1, PULLEY_IRON);
+  f(12 + sway, 25, 1, 3, PULLEY_IRON);
+  f(10 + sway, 28, 3, 1, PULLEY_IRON);
+  f(10 + sway, 27, 1, 1, PULLEY_IRON);
+}
+
 /** Smoke over a torch or candle a knife put out: grey puffs rising and drifting, out of step by `seed`. */
 function drawSmoke(r: Renderer, camX: number, camY: number, x: number, y: number, tick: number, seed: number): void {
   for (let i = 0; i < 5; i++) {
@@ -1471,6 +1509,9 @@ export function drawDecor(r: Renderer, level: Level, assets: Assets, decor: read
         break;
       case 'goldBars':
         drawGoldBars(r, camX, camY, o, tick);
+        break;
+      case 'pulley':
+        drawPulley(r, camX, camY, o, tick);
         break;
       case 'boulder':
         drawBoulder(r, camX, camY, o, nods ? rockWobble(o, nods.hero.x, nods.hero.y, tick) : 0, tick);

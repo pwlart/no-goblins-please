@@ -146,3 +146,41 @@ export function mirrorFrame(trail: readonly HeroSnap[], delayTicks = MIRROR_DELA
   }
   return null;
 }
+
+/** The hero swings his weapon after this many ticks standing still with no input (10 s), and again every so many. Render only. */
+export const IMPATIENCE_TICKS = 600;
+
+/** What the renderer counts of the hero's waiting. */
+export interface ImpatienceMemory {
+  /** Ticks standing with no button held. */
+  still: number;
+  /** The tick the latest swing began; -Infinity before the first. */
+  swingStart: number;
+}
+
+export function createImpatience(): ImpatienceMemory {
+  return { still: 0, swingStart: -Infinity };
+}
+
+/**
+ * Counts one tick of the hero's waiting: it grows while he stands with no button held, and the impatient swing starts on every
+ * `IMPATIENCE_TICKS`th tick of it. Any button or any other state starts the count over (and ends a swing). Call once per tick.
+ */
+export function stepImpatience(m: ImpatienceMemory, h: Hero, tick: number): void {
+  if (h.state !== 'stand' || h.prevInput !== 0) {
+    m.still = 0;
+    m.swingStart = -Infinity;
+    return;
+  }
+  m.still++;
+  if (m.still % IMPATIENCE_TICKS === 0) m.swingStart = tick;
+}
+
+/**
+ * The throw frames of the impatient swing at `tick` (the animation and the ticks into it), or null. It throws nothing: the
+ * projectile never exists and the world is not touched.
+ */
+export function impatientSwing(m: ImpatienceMemory, tick: number, meta?: SheetMeta): { name: 'throw'; elapsed: number } | null {
+  const elapsed = tick - m.swingStart;
+  return elapsed >= 0 && elapsed < throwTicks('throw', meta) ? { name: 'throw', elapsed } : null;
+}

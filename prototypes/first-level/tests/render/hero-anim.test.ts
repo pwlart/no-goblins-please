@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { drawFallbackHero, fallbackPose, POSE_WIDTH } from '../../src/render/fallback-hero';
 import type { Renderer } from '../../src/render/gl';
-import { heroAnimation, heroSpriteOrigin, INITIAL_HERO_ANIM, type HeroAnimState } from '../../src/render/hero-anim';
+import { createImpatience, heroAnimation, heroSpriteOrigin, impatientSwing, INITIAL_HERO_ANIM, stepImpatience, type HeroAnimState, type ImpatienceMemory } from '../../src/render/hero-anim';
+import { createWorld, hashWorld } from '../../src/sim/world';
 import type { SheetMeta } from '../../src/render/sprites';
 import type { SimEvent } from '../../src/sim/events';
 import { px } from '../../src/sim/fixed';
@@ -144,5 +145,57 @@ describe('fallback hero', () => {
     expect(left.length).toBe(right.length);
     expect(Math.max(...right.map((q) => q.x + q.w))).toBe(100 + 8);
     expect(Math.min(...left.map((q) => q.x))).toBe(100 - 8);
+  });
+});
+
+describe('the hero swings impatiently', () => {
+  const idle = (): Hero => hero('stand');
+  const swinging = (m: ImpatienceMemory, tick: number) => impatientSwing(m, tick) !== null;
+
+  it('after 600 ticks standing still with no input the throw frames play once, then again every 600 ticks', () => {
+    const m = createImpatience();
+    const h = idle();
+    const starts: number[] = [];
+    for (let tick = 1; tick <= 1500; tick++) {
+      const before = swinging(m, tick - 1);
+      stepImpatience(m, h, tick);
+      if (swinging(m, tick) && !before) starts.push(tick);
+    }
+    expect(starts).toEqual([600, 1200]);
+  });
+
+  it('plays the throw animation for its length and then stops', () => {
+    const m = createImpatience();
+    const h = idle();
+    for (let tick = 1; tick <= 600; tick++) stepImpatience(m, h, tick);
+    expect(impatientSwing(m, 600)).toEqual({ name: 'throw', elapsed: 0 });
+    expect(impatientSwing(m, 605)?.elapsed).toBe(5);
+    expect(impatientSwing(m, 600 + 12)).toBeNull();
+  });
+
+  it('is not started by any input, a step, or a state other than standing; and it ends when he moves', () => {
+    const m = createImpatience();
+    const h = idle();
+    for (let tick = 1; tick <= 599; tick++) stepImpatience(m, h, tick);
+    h.prevInput = 1; // a button is down
+    stepImpatience(m, h, 600);
+    expect(swinging(m, 600)).toBe(false);
+    h.prevInput = 0;
+    for (let tick = 601; tick <= 1199; tick++) stepImpatience(m, h, tick);
+    expect(swinging(m, 1199)).toBe(false);
+    stepImpatience(m, h, 1200);
+    expect(swinging(m, 1200)).toBe(true);
+    h.state = 'walk';
+    stepImpatience(m, h, 1201);
+    expect(swinging(m, 1201)).toBe(false);
+  });
+
+  it('throws nothing: it only draws, the world is untouched', () => {
+    const w = createWorld(level, 1, { jumpMode: 'fixed' });
+    const m = createImpatience();
+    const before = hashWorld(w);
+    for (let tick = 1; tick <= 1300; tick++) stepImpatience(m, w.hero, tick);
+    expect(w.projectiles).toHaveLength(0);
+    expect(hashWorld(w)).toBe(before);
   });
 });

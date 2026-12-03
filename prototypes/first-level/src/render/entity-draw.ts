@@ -4,8 +4,10 @@ import {
   BOSS_LEAD_FRAMES,
   DEATH_ANIMATION,
   enemyAnimation,
+  goblinDragAt,
   type Corpse,
   type EntityAnimState,
+  type GoblinDrag,
 } from './entity-anim';
 import {
   drawFallbackFrame,
@@ -145,17 +147,62 @@ function drawEnemy(
 
 /** The death animations of enemies that were killed, at their last position. */
 export function drawCorpses(r: Renderer, world: World, assets: Assets, st: EntityAnimState, camX: number, camY: number): void {
-  for (const c of st.corpses) drawCorpse(r, world, assets, c, camX, camY);
+  const left = camX / r.density;
+  for (const c of st.corpses) {
+    // The goblin of a dead Hollow comes in from the nearer edge of the view and takes the corpse out of it.
+    const cx = toPx(c.x);
+    const edgeX = cx - left < r.view.w / 2 ? left : left + r.view.w;
+    const drag = goblinDragAt(c, world.tick - c.start, edgeX);
+    drawCorpse(r, world, assets, c, camX, camY, drag?.corpseX);
+    if (drag) drawGoblin(r, drag, toPx(c.y), camX, camY);
+  }
 }
 
-function drawCorpse(r: Renderer, world: World, assets: Assets, c: Corpse, camX: number, camY: number): void {
+function drawCorpse(r: Renderer, world: World, assets: Assets, c: Corpse, camX: number, camY: number, atX?: number): void {
   drawPose(
     r,
     assets,
-    { sheet: c.kind, anim: DEATH_ANIMATION, elapsed: world.tick - c.start, ax: toPx(c.x), ay: toPx(c.y), facing: c.dir, flash: false, actor: true },
+    { sheet: c.kind, anim: DEATH_ANIMATION, elapsed: world.tick - c.start, ax: atX ?? toPx(c.x), ay: toPx(c.y), facing: c.dir, flash: false, actor: true },
     camX,
     camY,
   );
+}
+
+const GOBLIN_SKIN = 0x8cc04cff;
+const GOBLIN_DARK = 0x3c5424ff;
+const GOBLIN_RAG = 0x6a4a30ff;
+const GOBLIN_EYE = 0xf0d060ff;
+
+/**
+ * The goblin: a hunched green figure about 10 px tall with long ears and a ragged tunic, code-drawn (a walking pair of frames,
+ * and a leaning pair when it pulls). `g.x` is its bottom centre in world px, `footY` its feet.
+ */
+function drawGoblin(r: Renderer, g: GoblinDrag, footY: number, camX: number, camY: number): void {
+  const v = scaledView(r);
+  const ox = camX / r.density;
+  const oy = camY / r.density;
+  const flip = g.dir === -1;
+  const f = (x: number, y: number, w: number, h: number, rgba: number): void => {
+    // x counts from the figure's middle towards the way it faces.
+    const px0 = flip ? -x - w + 1 : x;
+    v.rect(Math.round(g.x + px0 - ox), Math.round(footY + y - oy), w, h, rgba);
+  };
+  const pulling = g.frame >= 2;
+  const step = g.frame & 1;
+  const lean = pulling ? 2 : 0;
+  // Legs.
+  f(-2 + (step ? 1 : 0), -3, 2, 3, GOBLIN_DARK);
+  f(1 - (step ? 1 : 0), -3, 2, 3, GOBLIN_DARK);
+  // Body and tunic, hunched forwards.
+  f(-3 + lean, -8, 6, 5, GOBLIN_RAG);
+  f(-4 + lean, -7, 2, 3, GOBLIN_RAG);
+  // Head, ear and eye.
+  f(0 + lean, -11, 5, 4, GOBLIN_SKIN);
+  f(-3 + lean, -12, 3, 3, GOBLIN_SKIN);
+  f(-4 + lean, -13, 1, 2, GOBLIN_SKIN);
+  f(3 + lean, -10, 1, 1, GOBLIN_EYE);
+  // The arm that reaches back for the corpse when it pulls, forwards otherwise.
+  f(pulling ? -6 : 3 + lean, -6, 3, 1, GOBLIN_SKIN);
 }
 
 /** The Bell Warden: anchor on the bottom centre of its body, turned towards the hero. Nothing once dead. */
