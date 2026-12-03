@@ -1,3 +1,23 @@
+## 1.1.0 – stage 3: nods, lure, music and the ending
+
+- **Nods.** The level and its backdrop carry small references to things players know and love: inscriptions, far figures, creatures that watch, and small scenes in the cloister and the crypt. Some react to the hero, for example knives put out torches and candles, which are relit after half a minute. They are render-only, so they never change a rule, and they are there to be noticed in normal play, not listed here.
+- **The lure.** Up + Throw with the rubber chicken found tosses it as a lure that bounces and comes to rest. The hero picks it up again by walking over it, after a short delay. Nearby Censers, Bellbats and Spire Fiends keep looking at it, Hollows walk to it, and the Bell Warden stares at it once per fight. This is the one rule change of stage 3.
+- **Music style.** A new option, Own or MAM: the repository owner's two pieces for the level, with the own track as fallback.
+- **The ending** shows the run: time, score, relics, hidden places and rubber chickens. The credits thank the rubber chicken.
+- A line appears in the pause menu after ten minutes spent away from play.
+- No replay changed in stage 3: `full-run.json`, `boss-only.json` and `greybox-gate-bot.json` are byte-identical to stage 2. All new simulation state is hashed only when set.
+
+### Native follow-up for the repository owner
+
+The C++ port under `native/` was not touched. No stored replay changed, so its replay checks are unaffected. The lure is a new rule that a native simulation will have to mirror later. All enum arrays only grow at the end:
+
+- `PROJECTILE_KINDS` adds `lure` (after `chandelier`) and `PROJECTILE_STATES` adds `rest`; a lure projectile carries the optional `lure { bounces, landedAt }`.
+- `SimEventType` adds `lure`, with `data` 1 = bounce, 2 = rest, 3 = picked up or given back, 4 = the Bell Warden stares.
+- `BOSS_STATES` adds `stare`, and the boss gets `stared` (once per fight; a fresh boss after a death starts with false).
+- Enemies get the optional `look { left, dir }` (the look hold for Censer, Bellbat and Spire Fiend). A Hollow's lure walk is stored in `aux` as [ticks left, x of the lure].
+- New tuning values in `src/sim/tuning.ts`: `LURE_PICKUP_DELAY`, `LURE_NOTICE`, `LURE_HOLD`, `LURE_STARE`, `LURE_LOOK`, `LURE_RANGE_X`, `LURE_RANGE_Y` and the toss values next to them; copy them from the file.
+- The new state enters `hashWorld` only when set, so a level without a lure hashes as before.
+
 ## 1.1.0-alpha.2 â€“ stage 2: the level
 
 - The level is 25 rows high (was 18) and holds 13 optional hidden places. The main route did not get longer and needs none of them.

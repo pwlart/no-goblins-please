@@ -24,6 +24,7 @@ Needs a browser with WebGL2 (a current Chrome, Edge, Firefox or Safari). Develop
 | Jump | Z or Space | A |
 | Throw the spear or the weapon in hand | X or J | B or X |
 | Swap weapon | K | Y (button 3) |
+| Toss the rubber chicken as a lure (once found) | Up + X or J | Up + B or X |
 | Pause | Esc or P | Start |
 | Fullscreen | F | |
 
@@ -42,6 +43,14 @@ The hero carries two slots: the active weapon and a spare, which starts empty. Y
 | Sickle | Flies diagonally up and forward, comes back along the same line like a boomerang, and the hero catches it. It pierces and hits each enemy once per way. |
 | Fire flask | Drops steeply when thrown from a jump. The fire spreads from 24 px to 48 px and no longer counts towards the limit of throws. |
 
+### The lure
+
+Once the hero has found a rubber chicken, Up + Throw tosses it as a lure instead of a weapon. It bounces and comes to rest, and the hero picks it up again by walking over it after a short delay. Nearby Censers, Bellbats and Spire Fiends keep looking at it, Hollows walk towards it, and the Bell Warden stares at it once per fight. It does no damage.
+
+### Nods
+
+The level and its backdrop hold small references to things the authors like. Some react to the hero. They change no rule. Look around; nothing marks them.
+
 ### Enemies that changed in 1.1
 
 - **Bellbat:** drops with a squeak when it wakes (about a third of a second), down to the hero's chest height, then swoops on, and each swing dips through that height again about once a second. Bellbats summoned in the boss fight are unchanged.
@@ -53,6 +62,10 @@ Thirteen optional places hide in the level. The main route never needs one and n
 
 A death keeps what the hero has discovered and taken (relics, chickens, the key, opened doors and chests, broken walls and the found places) and gives points for relics and chests only once. Everything else, including enemies, armour, weapon and coin pickups and traps, returns to its state at the checkpoint; floors and ledges that broke before the checkpoint stay broken.
 
+### The ending
+
+The ending shows the run: time, score, relics, hidden places and rubber chickens found. The credits thank the rubber chicken.
+
 ### Options
 
 The options screen (from the title or the pause menu) stores its values in `localStorage` under `ngp.options.v1`:
@@ -60,6 +73,7 @@ The options screen (from the title or the pause menu) stores its values in `loca
 - **Grid:** 320x180 or 640x360 (reloads the page).
 - **Jump:** a fixed jump arc, or air control.
 - **Quality:** automatic, high, standard or low.
+- **Music style:** Own (our scores) or MAM (the repository owner's two pieces for the level; the title, boss and jingles stay our own tracks, and a missing file falls back to our own).
 - **Music and sound volume:** 0 to 10.
 
 ### Address switches
@@ -123,13 +137,12 @@ Everything the run knew about and left open.
 - **Art.** 17 of the 40 allowed image generations were used (`art-src/generations.md`). Whatever the images do not cover is drawn in code: tiles, decoration, sky, weather and the fallback sprites. The item icons (knives, chicken) and the sickle animation are crude. Every image is a placeholder, and the team has not chosen final art. Per the cut list there are no videos, only stills.
 - **Easter eggs.** They are deliberately subtle and easy to miss; the marching creatures show only in the storm zones, for about 10 s of each 40 s lap.
 - **Level and bot details.** The bot farms enemy spawners. A few Hollows rise behind take-off edges. The Bell Warden's weak spot in the art sits a few pixels off the simulation's hit band; hits are judged by height, and the band contains the art's core.
-- **Gameplay against the design.** The HUD shows the score but no run time, and the ending shows no result of the run. Hollows rise at one speed everywhere and do not climb over the bridge railing. Nobody has played the level yet: the bot needs about 2:51, so the 3 to 5 minutes for a player are an estimate.
+- **Gameplay against the design.** The HUD shows the score but no run time (the ending shows it). Hollows rise at one speed everywhere and do not climb over the bridge railing. Nobody has played the level yet: the bot needs about 2:51, so the 3 to 5 minutes for a player are an estimate.
 - **Tests.** Browser tests check rules on read-back pixels (positions, colours, edges), not stored reference images.
 - **Look (from the visual review).** A fresh reviewer compared the stills with the two favourite concepts (moonlit monastery, storm bridge). The polish round added a moon with a halo, a lightning bolt and wet highlights on the bridge, crimson ivy and banners, backed title menus and a cooler hero under torches; the polish was checked by its implementer and the controller, not by a second fresh reviewer. The camera now frames the boss arena from the intro on. Still open:
   - The storm bridge has no sea, waterfalls or lit distant castles, so it stays short of the storm-bridge concept. The lightning bolt is drawn in the sky layer, so towers and chains partly hide it.
   - The moon is greyer than the concept's near-white moon, and its colour still drifts slightly between zones.
   - There is no foreground silhouette layer. The monastery's lower half is one brick pattern under ivy, banners and a haze, and the ivy reads as crimson-magenta bushes at 1080p.
-  - The ending and credits screens show no result of the run (time, score), only the text over the scene.
   - `npm run look` renders 4K stills through software WebGL here and is slow; after the polish only the 1080p stills were rendered again.
 
 ## Performance
