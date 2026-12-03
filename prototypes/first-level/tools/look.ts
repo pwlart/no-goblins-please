@@ -36,7 +36,9 @@ import { build, preview } from 'vite';
 import { cameraFor, initialCamera } from '../src/app/camera';
 import { createAtmosphere, updateAtmosphere } from '../src/render/atmosphere';
 import { levelDecor } from '../src/render/decor';
-import { MARCH_LOOP, MARCHERS, marchersAt } from '../src/render/eggs';
+import { MARCH_LOOP, MARCHERS, marchersAt, UMBRELLA_MARCHER } from '../src/render/eggs';
+import { shrineCheckpointX, shrineThiefAt, stormGiantAt } from '../src/render/figures';
+import { atmosphereLightning } from '../src/render/atmosphere';
 import { decodeInputs, runReplay, type Replay } from '../src/replay/replay';
 import { parseLevel, zoneAt } from '../src/sim/level';
 import { SUB } from '../src/sim/fixed';
@@ -93,6 +95,8 @@ interface Scene {
   boss: { x0: number; x1: number; state: string } | null;
   /** Ticks since the latest lightning strike; null before the first. */
   sinceStrike: number | null;
+  /** The lightning level (0 to 1) at the tick. */
+  lightning: number;
   /** Horizontal distance from the hero to the nearest torch whose flame is in view; null when none is. */
   torchDistance: number | null;
 }
@@ -104,6 +108,8 @@ interface LabShot {
   tick: number;
   cam?: { x: number; y: number };
   clip?: Clip;
+  /** What the far figures have counted at this tick (the replay's hero does not stand still for minutes): ticks still, ticks rested by the shrine. */
+  figures?: { still: number; resting: number };
   /**
    * What the still must show. The ticks are found in the current `replays/full-run.json`; when a regenerated
    * replay changes the scene, this fails loudly instead of writing a wrong picture. Returns what is wrong, or null.
@@ -188,6 +194,14 @@ const STRIKE_TICK = marks.bridgeStrike + 2;
 // The boss waits at the right edge of the view during his intro (the camera follows the hero); this camera shows him whole.
 const BOSS_CAM = { x: 6806, y: 14 };
 const VIEW = { w: 320, h: 180 };
+// The far figures. The thief walks while the hero rests by the shrine checkpoint (420 ticks into his walk here: he is on the slope right of the statue); the camera is centred on it.
+const SHRINE_X = shrineCheckpointX(level);
+const SHRINE_CAM = { x: Math.max(0, (SHRINE_X ?? 0) - 160), y: 20 };
+const THIEF_REST = 120 + 420;
+// The storm giant strides at picture column 18 or so of the storm's far layer; this camera puts it a third into the view (the layer moves at 0.15 of the camera).
+const GIANT_CAM = { x: Math.round((398 + 480) / 0.15), y: 20 };
+// 70 ticks into the floater's fall (it sets out with the fourth marcher, who reaches the edge 469 ticks into a lap).
+const UMBRELLA_TICK = 3 * MARCH_LOOP + 469 + 70;
 
 /** The check of a still that must be in `zone`. */
 const inZone =
@@ -219,6 +233,8 @@ const inState =
 /** The fight runs: after the intro, before the boss starts dying. */
 const fighting = (s: Scene): string | null =>
   s.boss && !['dormant', 'intro', 'dying', 'dead'].includes(s.boss.state) ? null : `expected the boss fight, found the boss "${s.boss?.state ?? 'no boss'}"`;
+const thiefWalking = (s: Scene): string | null => (shrineThiefAt(s.tick, THIEF_REST) ? null : 'the thief is not walking at this rest');
+const umbrellaFloating = (s: Scene): string | null => (marchersAt(s.tick).some((m) => m.index === UMBRELLA_MARCHER && m.umbrella) ? null : 'expected the floating marcher');
 const marchersOnRidge = (s: Scene): string | null =>
   marchersAt(s.tick).length === MARCHERS ? null : `expected ${MARCHERS} marchers on the ridge, found ${marchersAt(s.tick).length}`;
 
@@ -247,6 +263,11 @@ const SHOTS: Shot[] = [
   // The test room with every new block: its two screens, and the HUD with the key and relics in hand.
   { kind: 'room', name: 'props-room-1', level: 'props-test', cam: { x: 0, y: 0 } },
   { kind: 'room', name: 'props-room-2', level: 'props-test', cam: { x: 320, y: 0 } },
+  // The far figures: the thief on the hills while the hero rests by the shrine, the giant in a bridge strike, the umbrella marcher, the statue.
+  { kind: 'lab', name: 'nod-shrine-thief', tick: marks.checkpoint + 17, cam: SHRINE_CAM, figures: { still: THIEF_REST, resting: THIEF_REST }, expect: (s) => (SHRINE_X === null ? 'level1 has no shrine checkpoint' : inZone('shrine')(s) ?? thiefWalking(s)) },
+  { kind: 'lab', name: 'nod-storm-giant', tick: STRIKE_TICK, cam: GIANT_CAM, expect: (s) => struck('bridge', 4)(s) ?? (stormGiantAt(s.tick, s.lightning) ? null : `no storm giant at lightning ${s.lightning}`) },
+  { kind: 'lab', name: 'nod-umbrella', tick: UMBRELLA_TICK, cam: MARCH_CAM, clip: { x: 96, y: 62, w: 64, h: 36 }, expect: umbrellaFloating },
+  { kind: 'lab', name: 'nod-peak-watcher', tick: marks.checkpoint + 17, cam: SHRINE_CAM, clip: { x: 140, y: 40, w: 160, h: 90 }, figures: { still: 420, resting: 0 }, expect: (s) => inZone('shrine')(s) },
   { kind: 'lab', name: 'egg-marchers-close', tick: MARCH_TICK, cam: MARCH_CAM, clip: { x: 60, y: 40, w: 120, h: 68 }, expect: marchersOnRidge },
 ];
 const wanted = only ? SHOTS.filter((s) => only.includes(s.name)) : SHOTS;
@@ -281,6 +302,7 @@ function sampleScenes(shots: LabShot[]): Map<string, Scene> {
         hero: { x: hx, y: Math.floor(world.hero.body.y / SUB) },
         cam: { x: view.x, y: view.y },
         boss: b ? { x0: Math.floor(b.body.x / SUB), x1: Math.floor((b.body.x + b.body.w) / SUB), state: b.state } : null,
+        lightning: atmosphereLightning(atmosphere, world.tick),
         sinceStrike: atmosphere.lightning.strike === null ? null : world.tick - atmosphere.lightning.strike,
         torchDistance: near.length > 0 ? Math.min(...near) : null,
       });
@@ -354,13 +376,14 @@ try {
             labReady = true;
           }
           await page.evaluate(
-            ([tick, cam]) => {
+            ([tick, cam, figures]) => {
               const lab = window.lab!;
               lab.playReplay(tick as number);
+              if (figures) lab.setFigureRest((figures as { still: number }).still, (figures as { resting: number }).resting);
               if (cam) lab.renderAt((cam as { x: number }).x, (cam as { y: number }).y, 'all');
               else lab.render(1);
             },
-            [shot.tick, shot.cam ?? null] as const,
+            [shot.tick, shot.cam ?? null, shot.figures ?? null] as const,
           );
         }
         const clip = shot.kind === 'lab' && shot.clip

@@ -6,7 +6,7 @@ import type { Renderer } from '../render/gl';
 import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/hero-anim';
 import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../render/entity-anim';
 import { captureDrawState, lerpDrawState, playfieldCamera, type DrawState } from '../render/snapshot';
-import { drawWorld } from '../render/world-draw';
+import { drawWorld, figureMemory } from '../render/world-draw';
 import { drawUi, NO_UI } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
 import { zoneInView } from '../render/parallax';
@@ -80,6 +80,8 @@ export interface Lab {
   renderAt(x: number, y: number, what: 'far' | 'all'): void;
   /** Live effect particles and the lightning level now. */
   fx(): { particles: number; lightning: number };
+  /** Sets what the far figures have counted (ticks the hero stood still, and rested by the shrine checkpoint) for the world's current tick: for stills. */
+  setFigureRest(stillTicks: number, restingTicks: number): void;
   /** Changes the render quality from the next tick and frame on, as the automatic step-down will. */
   setQuality(quality: Quality): void;
   /**
@@ -254,6 +256,12 @@ export function createLab(cfg: LabConfig): Lab {
       r.present(0, 0);
     },
     fx: () => ({ particles: liveParticles(atmosphere.particles), lightning: atmosphereLightning(atmosphere, world.tick) }),
+    setFigureRest(stillTicks, restingTicks) {
+      const m = figureMemory(world);
+      m.tick = world.tick;
+      m.stillTicks = stillTicks;
+      m.restingTicks = restingTicks;
+    },
     setQuality(q) {
       quality = q;
       atmosphere.quality = q;

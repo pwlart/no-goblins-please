@@ -158,6 +158,9 @@ const MARCH_GAP = 8 * MARCH_PACE;
 /** Ticks of the fade in when a figure appears on the slope, and of its fall. */
 const FADE_IN = 24;
 export const FALL_TICKS = 36;
+/** The one marcher of each lap that opens an umbrella at the edge, and how long it floats. */
+export const UMBRELLA_MARCHER = 3;
+export const UMBRELLA_TICKS = 150;
 const MARCH_START_X = RIDGE_FROM;
 /** A dark body one step lighter than the ridge's shadow, and a lighter rim where nothing of the figure is above a pixel (the moon's light on heads and shoulders). */
 const MARCH_COLOUR = 0x142230;
@@ -177,6 +180,8 @@ export interface Marcher {
   y: number;
   frame: 0 | 1;
   falling: boolean;
+  /** Falls with an open umbrella: one marcher per lap (`UMBRELLA_MARCHER`). */
+  umbrella: boolean;
   alpha: number;
 }
 
@@ -191,20 +196,35 @@ export function marchersAt(tick: number): Marcher[] {
   const out: Marcher[] = [];
   for (let i = 0; i < MARCHERS; i++) {
     const age = t - i * MARCH_GAP;
-    if (age < 0 || age >= walk * MARCH_PACE + FALL_TICKS) continue;
+    const fall = i === UMBRELLA_MARCHER ? UMBRELLA_TICKS : FALL_TICKS;
+    if (age < 0 || age >= walk * MARCH_PACE + fall) continue;
     if (age < walk * MARCH_PACE) {
       const x = MARCH_START_X + Math.floor(age / MARCH_PACE);
       // The feet bob by a pixel on every other step.
       const frame = (Math.floor(age / 14) & 1) as 0 | 1;
-      out.push({ index: i, x, y: ridgeAt(x), frame, falling: false, alpha: Math.min(1, (age + 1) / FADE_IN) });
+      out.push({ index: i, x, y: ridgeAt(x), frame, falling: false, umbrella: false, alpha: Math.min(1, (age + 1) / FADE_IN) });
     } else {
       const f = age - walk * MARCH_PACE;
+      if (i === UMBRELLA_MARCHER) {
+        // It floats: a slow drift to the right and a sink of one px per 24 ticks, fading out at the end.
+        out.push({
+          index: i,
+          x: MARCH_EDGE.x + Math.floor(f / 12),
+          y: MARCH_EDGE.y + Math.floor(f / 24),
+          frame: 0,
+          falling: true,
+          umbrella: true,
+          alpha: Math.min(1, (UMBRELLA_TICKS - f) / 24),
+        });
+        continue;
+      }
       out.push({
         index: i,
         x: MARCH_EDGE.x + Math.floor(f / 6),
         y: MARCH_EDGE.y + Math.floor((f * f) / 90),
         frame: 0,
         falling: true,
+        umbrella: false,
         alpha: Math.min(1, (FALL_TICKS - f) / 12),
       });
     }
@@ -213,7 +233,9 @@ export function marchersAt(tick: number): Marcher[] {
 }
 
 /** The figure's 3 x 5 pixels as `[dx, dy]` from its top left; the walk frames differ in the legs. */
-export function marcherPixels(m: Pick<Marcher, 'frame' | 'falling'>): [number, number][] {
+export function marcherPixels(m: Pick<Marcher, 'frame' | 'falling'> & { umbrella?: boolean }): [number, number][] {
+  // The floater hangs under a canopy of 5 x 2 pixels above its head (rows -2 and -1).
+  if (m.umbrella) return [[0, -2], [1, -2], [2, -2], [-1, -1], [0, -1], [1, -1], [2, -1], [3, -1], [1, 0], [1, 1], [0, 2], [1, 2], [2, 2], [0, 3], [2, 3], [0, 4], [2, 4]];
   if (m.falling) return [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1], [1, 2], [0, 3], [2, 4]];
   const head: [number, number][] = [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]];
   return m.frame === 0 ? [...head, [0, 3], [2, 3], [0, 4], [2, 4]] : [...head, [1, 3], [1, 4], [2, 3]];
