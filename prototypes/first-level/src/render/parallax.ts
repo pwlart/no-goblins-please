@@ -2,6 +2,7 @@ import type { Assets } from './assets';
 import { framedMapH } from '../app/camera';
 import type { Renderer } from './gl';
 import { drawMarchers } from './eggs';
+import { drawFarFigures, type FigureState } from './figures';
 import { zoneAt, type Level } from '../sim/level';
 
 /** The two background sets. */
@@ -110,7 +111,7 @@ export function layerBottom(camWorldY: number, levelH: number, viewH: number): n
  * camera in world pixels; `stormShare` is the storm share (0 monastery, 1 storm). Layers that are
  * missing are skipped; `layers` limits which are drawn (tests). While they crossfade the monastery layer is opaque and the storm layer is drawn over it with the storm share as alpha.
  * `silhouette` (0 to 1) darkens the far layers towards black, against a sky lit by lightning. With a
- * `tick` the storm's far layer also carries its easter egg (see `drawMarchers`).
+ * `tick` the storm's far layer also carries its easter egg (see `drawMarchers`), and with `figures` the far layers carry the shrine thief, the storm giant and the watching peak (see `drawFarFigures`; the giant shows in `silhouette`, the lightning level).
  */
 export function drawParallax(
   r: Renderer,
@@ -122,6 +123,7 @@ export function drawParallax(
   layers: readonly (typeof LAYERS)[number][] = LAYERS,
   silhouette = 0,
   tick: number | null = null,
+  figures: FigureState | null = null,
 ): void {
   const d = r.density;
   const bottom = Math.round(layerBottom(camY, mapH, r.view.h) * d);
@@ -147,6 +149,7 @@ export function drawParallax(
         r.sprite(sheet.tex, 0, 0, img.width, img.height, x, y, false, tint, false, scale);
       }
       if (tick !== null && set === 'storm' && layer === 'far') drawMarchers(r, shift, y, tick, weight);
+      if (tick !== null && figures && layer === 'far') drawFarFigures(r, set, shift, y, w, tick, weight, figures, silhouette);
     }
   }
 }

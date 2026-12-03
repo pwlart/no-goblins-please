@@ -117,6 +117,41 @@ describe('marchers', () => {
   });
 });
 
+describe('the umbrella', () => {
+  /** The fall of marcher `index`: the first tick it falls, and its y `f` ticks into the fall. */
+  function fallOf(index: number): { start: number; at: (f: number) => number; umbrella: boolean } {
+    let start = -1;
+    for (let t = 0; t < MARCH_LOOP && start < 0; t++) if (marchersAt(t).some((m) => m.index === index && m.falling)) start = t;
+    const at = (f: number): number => marchersAt(start + f).find((m) => m.index === index)!.y;
+    return { start, at, umbrella: marchersAt(start + 1).find((m) => m.index === index)!.umbrella };
+  }
+  it('exactly one marcher per loop has an umbrella frame at the edge', () => {
+    const falls = Array.from({ length: MARCHERS }, (_, i) => fallOf(i));
+    expect(falls.filter((f) => f.umbrella)).toHaveLength(1);
+    for (let t = 0; t < MARCH_LOOP; t++) expect(marchersAt(t).filter((m) => m.umbrella).every((m) => m.falling)).toBe(true);
+  });
+  it('one marcher floats: at most a quarter as fast as the others', () => {
+    const falls = Array.from({ length: MARCHERS }, (_, i) => fallOf(i));
+    const float = falls.find((f) => f.umbrella)!;
+    const dropped = falls.filter((f) => !f.umbrella);
+    for (const f of [12, 24, FALL_TICKS - 2]) {
+      const sink = float.at(f) - MARCH_EDGE.y;
+      for (const other of dropped) expect(sink * 4).toBeLessThanOrEqual(other.at(f) - MARCH_EDGE.y);
+    }
+    // It drifts on after the others have gone, and is gone before the loop ends.
+    expect(marchersAt(float.start + FALL_TICKS + 20).some((m) => m.umbrella)).toBe(true);
+    expect(marchersAt(MARCH_LOOP - 1)).toEqual([]);
+  });
+  it('is drawn with a canopy above the head, and the loop still repeats', () => {
+    const open = marcherPixels({ frame: 0, falling: true, umbrella: true });
+    const shut = marcherPixels({ frame: 0, falling: true });
+    expect(open.some(([, y]) => y < 0)).toBe(true);
+    expect(Math.min(...open.map(([, y]) => y))).toBeGreaterThanOrEqual(-3);
+    expect(open).not.toEqual(shut);
+    for (const t of [0, 469 + 20, 469 + 90, 1000]) expect(marchersAt(t + MARCH_LOOP)).toEqual(marchersAt(t));
+  });
+});
+
 describe('wiring into the sky and the parallax layers', () => {
   /** Whether `part` appears in `all` as one run of consecutive entries. */
   function containsRun(all: Rect[], part: Rect[]): boolean {
@@ -182,5 +217,44 @@ describe('wiring into the sky and the parallax layers', () => {
     const dry = ordered();
     drawParallax(dry.r, assets, 0, 6500, 20, 40, undefined, 0, WALKING);
     expect(dry.calls).not.toContain('rect');
+  });
+});
+
+describe('wiring of the far figures into the parallax layers', () => {
+  const calls: string[] = [];
+  const r = {
+    density: 1,
+    grid: { w: 320, h: 180 },
+    view: { w: 320, h: 180 },
+    rect: () => calls.push('rect'),
+    sprite: (tex: { name: string }) => calls.push(tex.name),
+  } as unknown as Renderer;
+  const assets = {
+    density: 1,
+    sheets: Object.fromEntries(
+      (['far', 'mid', 'near'] as const).flatMap((l) =>
+        (['monastery', 'storm'] as const).map((s) => [`bg/${s}-${l}`, { tex: { name: `${s}-${l}` }, image: { width: 480, height: 180 } }]),
+      ),
+    ),
+  } as unknown as Assets;
+  it('the storm giant is drawn right after the storm far layer in lightning, and not in calm', () => {
+    calls.length = 0;
+    // Tick 1500 is after the marchers' lap, so any rect is the giant's.
+    drawParallax(r, assets, 1, 6500, 20, 40, undefined, 1, 1500, { restingTicks: 0, stillTicks: 0, shrineX: null });
+    const far = calls.indexOf('storm-far');
+    expect(calls[far + 1]).toBe('rect');
+    expect(calls.indexOf('storm-mid')).toBeGreaterThan(far + 50);
+    calls.length = 0;
+    drawParallax(r, assets, 1, 6500, 20, 40, undefined, 0, 1500, { restingTicks: 0, stillTicks: 0, shrineX: null });
+    expect(calls).not.toContain('rect');
+  });
+  it('the monastery far layer carries the statue, and nothing without a tick', () => {
+    calls.length = 0;
+    drawParallax(r, assets, 0, 433, 20, 40, ['far'], 0, 1500, { restingTicks: 0, stillTicks: 0, shrineX: null });
+    expect(calls.indexOf('monastery-far')).toBe(0);
+    expect(calls.filter((c) => c === 'rect').length).toBeGreaterThan(20);
+    calls.length = 0;
+    drawParallax(r, assets, 0, 433, 20, 40, ['far'], 0, null);
+    expect(calls).not.toContain('rect');
   });
 });

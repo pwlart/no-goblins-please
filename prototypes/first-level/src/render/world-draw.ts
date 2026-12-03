@@ -6,6 +6,7 @@ import type { Renderer } from './gl';
 import { drawBoss, drawCorpses, drawEnemies, drawPickups, drawProjectiles, drawPropSprites } from './entity-draw';
 import { createEntityAnim, type EntityAnimState } from './entity-anim';
 import { drawGreybox } from './greybox';
+import { createFigureMemory, shrineCheckpointX, stepFigureMemory, type FigureMemory } from './figures';
 import { createInscriptionMemory, drawInscriptions, type InscriptionMemory } from './inscriptions';
 import { createStatueMemory, drawDecor, levelDecor, updateStatues, type StatueMemory } from './decor';
 import { heroSpriteOrigin, type HeroAnimState } from './hero-anim';
@@ -46,7 +47,16 @@ const NO_ENTITIES = createEntityAnim();
 
 /** What each game's statues have done so far: render-side only, the simulation never reads it. */
 const STATUES = new WeakMap<World, StatueMemory>();
+/** How long the hero has stood still, for the far figures: render-side only. */
+const FIGURES = new WeakMap<World, FigureMemory>();
 const INSCRIPTIONS = new WeakMap<World, InscriptionMemory>();
+
+/** The far figures' render memory of `world` (the lab sets it for stills). */
+export function figureMemory(world: World): FigureMemory {
+  let m = FIGURES.get(world);
+  if (!m) FIGURES.set(world, (m = createFigureMemory()));
+  return m;
+}
 
 /**
  * Draws the world into the pixel layers: sky and parallax into the background layer, tiles,
@@ -85,7 +95,10 @@ export function drawWorld(
   r.beginBackground();
   const strike = a && !t.still ? a.lightning.strike : null;
   drawSky(r, storm, wx, world.tick, lightning, strike === null ? null : { strike, age: world.tick - strike });
-  drawParallax(r, assets, storm, wx, wy, world.map.h, undefined, lightning, world.tick);
+  const fm = figureMemory(world);
+  const shrineX = shrineCheckpointX(world.level);
+  stepFigureMemory(fm, world.tick, toPx(world.hero.body.x + (world.hero.body.w >> 1)), shrineX);
+  drawParallax(r, assets, storm, wx, wy, world.map.h, undefined, lightning, world.tick, { restingTicks: fm.restingTicks, stillTicks: fm.stillTicks, shrineX });
   r.endBackground();
 
   r.beginPixels();
