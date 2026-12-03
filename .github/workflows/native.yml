@@ -111,6 +111,13 @@ jobs:
         run: |
           cmake --install build/wasm --prefix build/wasm/web --component room-notices
           python3 tools/bundle_room.py web build/wasm/web build/ngp-room-web.zip
+      - name: Play the extracted HTML with the network disabled
+        run: |
+          mkdir build/offline
+          cd build/offline
+          cmake -E tar xf ../ngp-room-web.zip
+          sha256sum --check SHA256SUMS
+          node ../../native/web/smoke.mjs "file://$PWD/ngp-room.html"
       - uses: actions/upload-artifact@v4
         with:
           name: ngp-room-web

@@ -12,12 +12,13 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader'],
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 900, height: 560 } });
+  const offline = new URL(url).protocol === 'file:';
+  const page = await browser.newPage({ viewport: { width: 900, height: 560 }, offline });
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
   page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()); });
   const response = await page.goto(url);
-  assert.equal(response?.status(), 200);
+  if (!offline) assert.equal(response?.status(), 200);
   const canvas = page.locator('#canvas');
   assert.equal(await canvas.isVisible(), true);
   await canvas.focus();
