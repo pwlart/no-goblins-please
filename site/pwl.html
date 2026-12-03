@@ -26,9 +26,12 @@
   <style>
     .header-inner { justify-content: space-between; flex-wrap: wrap; }
     .header-inner nav, .site-footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
-    .hero { min-height: auto; }
-    .hero h1 { text-transform: uppercase; }
-    .hero h1 em { color: var(--pink-ink); font-style: normal; }
+    .game-cover { display: block; background: #101523; }
+    .game-cover img { display: block; width: 100%; max-width: min(1200px, 120svh); height: auto; margin-inline: auto; }
+    .game-cover:focus-visible { outline: 4px solid var(--pink); outline-offset: -4px; }
+    .hero { min-height: auto; padding-block: clamp(1.5rem, 3vw, 3rem); }
+    /* The poster carries the visible title. Keep its text heading for navigation. */
+    .hero h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .edition, .platforms, .hero figcaption { font: .78rem/1.6 var(--mono); color: var(--muted); }
     .edition { text-transform: uppercase; letter-spacing: .08em; }
     .lead { max-width: 46ch; font-size: 1.12rem; }
@@ -86,6 +89,10 @@
       </nav>
     </div>
   </header>
+  <a class="game-cover" href="play/index.html?v=@@VERSION@@" aria-label="Play No Goblins Please">
+    <img src="no-goblins-please-cover-v1.jpg" width="1200" height="630" fetchpriority="high"
+         alt="No Goblins Please. A red-cloaked spearman leaps across a moonlit cloister beneath a great bronze bell.">
+  </a>
 @@PLAYTEST_MAIN@@
   <footer class="site-footer">
     <div class="wrap footer-links">
