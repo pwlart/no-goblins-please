@@ -18,11 +18,12 @@ const LABELS: Record<OptionRow, string> = {
   jumpMode: 'JUMP',
   quality: 'QUALITY',
   music: 'MUSIC',
+  soundtrack: 'MUSIC STYLE',
   sfx: 'EFFECTS',
 };
 
 /** The text of a non-volume option's value. */
-export function optionValue(options: Options, row: 'grid' | 'jumpMode' | 'quality'): string {
+export function optionValue(options: Options, row: 'grid' | 'jumpMode' | 'quality' | 'soundtrack'): string {
   switch (row) {
     case 'grid':
       return options.grid === 640 ? '640 x 360' : '320 x 180';
@@ -30,6 +31,8 @@ export function optionValue(options: Options, row: 'grid' | 'jumpMode' | 'qualit
       return options.jumpMode === 'air' ? 'AIR CONTROL' : 'FIXED HEIGHT';
     case 'quality':
       return options.quality.toUpperCase();
+    case 'soundtrack':
+      return options.soundtrack === 'mam' ? 'MAM' : 'OWN';
   }
 }
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { Screen } from '../../src/app/flow';
-import { DUCK_GAIN, createMusicDirector, createMusicPlayer } from '../../src/audio/music-player';
+import { DUCK_GAIN, createMusicDirector, createMusicPlayer, type FileTrackId, type PlayTrackId } from '../../src/audio/music-player';
 import type { RenderJob } from '../../src/audio/music/jobs';
 import type { RenderedTrack } from '../../src/audio/music/score';
 import { MUSIC_SAMPLE_RATE, type TrackId } from '../../src/audio/music/tracks';
@@ -19,7 +19,7 @@ const moveTo = (w: World, column: number): void => {
 describe('music director', () => {
   test('title, monastery, storm from the cliff zone on, and the storm holds when the hero walks back', () => {
     const w = fresh();
-    const direct = createMusicDirector();
+    const direct = createMusicDirector(() => 'own');
     expect(direct('title', w)).toEqual({ track: 'title', duck: false, restart: false });
     expect(direct('play', w).track).toBe('monastery');
     moveTo(w, 210); // shrine
@@ -34,7 +34,7 @@ describe('music director', () => {
 
   test('the boss music starts at the roar, the intro ducks, and the boss death falls silent', () => {
     const w = fresh();
-    const direct = createMusicDirector();
+    const direct = createMusicDirector(() => 'own');
     moveTo(w, 430);
     const b = w.boss!;
     expect(direct('play', w)).toEqual({ track: 'storm', duck: false, restart: false });
@@ -56,7 +56,7 @@ describe('music director', () => {
 
   test('a respawn restarts the level track once, from the checkpoint zone', () => {
     const w = fresh();
-    const direct = createMusicDirector();
+    const direct = createMusicDirector(() => 'own');
     moveTo(w, 230);
     expect(direct('play', w).track).toBe('storm');
     // A respawn: a new hero at the shrine checkpoint.
@@ -67,7 +67,7 @@ describe('music director', () => {
 
   test('pause ducks the level track; game over plays the sting; a new game starts over', () => {
     const w = fresh();
-    const direct = createMusicDirector();
+    const direct = createMusicDirector(() => 'own');
     expect(direct('play', w).track).toBe('monastery');
     expect(direct('pause', w)).toEqual({ track: 'monastery', duck: true, restart: false });
     expect(direct('gameover', w)).toEqual({ track: 'gameover', duck: false, restart: false });
@@ -168,6 +168,16 @@ class FakeContext {
     this.buffers.push(b);
     return b;
   }
+  /** Byte lengths that decodeAudioData refuses (a browser without FLAC), and the buffers it makes per byte length. */
+  undecodable = new Set<number>();
+  decodeCalls = 0;
+  decodeAudioData(bytes: ArrayBuffer): Promise<FakeBuffer> {
+    this.decodeCalls++;
+    if (this.undecodable.has(bytes.byteLength)) return Promise.reject(new Error('EncodingError'));
+    const b = new FakeBuffer(2, FILE_LENGTH[bytes.byteLength], 48000);
+    this.buffers.push(b);
+    return Promise.resolve(b);
+  }
   createBufferSource(): FakeSource {
     const s = new FakeSource();
     this.sources.push(s);
@@ -186,6 +196,12 @@ class FakeContext {
 
 /** A different length per track, so a buffer tells which track it holds. */
 const LENGTH: Record<TrackId, number> = { title: 100, monastery: 200, storm: 300, boss: 400, gameover: 500, victory: 600 };
+/** The decoded MAM files: their byte length in the fake download picks the buffer length. */
+const FILE_BYTES: Record<FileTrackId, number> = { 'mam-vespers': 7, 'mam-span': 8 };
+const FILE_LENGTH: Record<number, number> = { 7: 700, 8: 800 };
+const FILES: Record<FileTrackId, string> = { 'mam-vespers': 'vespers.flac', 'mam-span': 'span.flac' };
+const fetchBytes = (url: string): Promise<ArrayBuffer> =>
+  Promise.resolve(new ArrayBuffer(url === FILES['mam-vespers'] ? 7 : 8));
 
 /** Tracks arrive when the test says so; `hurried` records what the player asked to render next. */
 function fakeRender() {
@@ -208,12 +224,14 @@ function fakeRender() {
 /** Lets the callbacks of arrived tracks run. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
-const trackOf = (s: FakeSource): TrackId | undefined =>
-  (Object.keys(LENGTH) as TrackId[]).find((id) => LENGTH[id] === s.buffer?.length);
+const trackOf = (s: FakeSource): PlayTrackId | undefined =>
+  (Object.keys(LENGTH) as TrackId[]).find((id) => LENGTH[id] === s.buffer?.length) ??
+  (Object.keys(FILE_BYTES) as FileTrackId[]).find((id) => FILE_LENGTH[FILE_BYTES[id]] === s.buffer?.length);
 
 /** A player on a fake context, locked until `unlock` when `unlocked` is false. */
-function rig(unlocked = true) {
+function rig(unlocked = true, soundtrack: 'own' | 'mam' = 'own') {
   const w = fresh();
+  const choice = { soundtrack };
   const ctx = new FakeContext();
   const render = fakeRender();
   let open = unlocked;
@@ -224,9 +242,13 @@ function rig(unlocked = true) {
     render: render.service,
     context: () => (open ? (ctx as unknown as AudioContext) : null),
     output: () => (open ? (master as unknown as AudioNode) : null),
+    soundtrack: () => choice.soundtrack,
+    files: FILES,
+    fetchBytes,
   });
   return {
     w,
+    choice,
     ctx,
     render,
     unlock(): void {
@@ -238,7 +260,7 @@ function rig(unlocked = true) {
       expect(ctx.live().length).toBeLessThanOrEqual(1);
     },
     /** The track of the one live source, or null. */
-    playing(): TrackId | null {
+    playing(): PlayTrackId | null {
       const live = ctx.live();
       return live.length === 0 ? null : (trackOf(live[0]) ?? null);
     },
@@ -395,9 +417,177 @@ describe('music player', () => {
     const w = fresh();
     const ctx = new FakeContext();
     const context = (): AudioContext => ctx as unknown as AudioContext;
-    createMusicPlayer({ enabled: false, render: fakeRender().service, context, output: () => null }).tick(w, 'title');
-    createMusicPlayer({ enabled: true, context, output: () => null }).tick(w, 'title');
+    createMusicPlayer({ enabled: false, render: fakeRender().service, context, output: () => null, soundtrack: () => 'own' }).tick(w, 'title');
+    createMusicPlayer({ enabled: true, context, output: () => null, soundtrack: () => 'own' }).tick(w, 'title');
     expect(ctx.gains).toHaveLength(0);
     expect(ctx.sources).toHaveLength(0);
+  });
+});
+
+describe('MAM soundtrack: director', () => {
+  test('MAM replaces the level pieces only', () => {
+    const w = fresh();
+    const direct = createMusicDirector(() => 'mam');
+    expect(direct('title', w).track).toBe('title');
+    expect(direct('play', w).track).toBe('mam-vespers'); // gate
+    moveTo(w, 100); // cloister
+    expect(direct('play', w).track).toBe('mam-vespers');
+    moveTo(w, 210); // shrine
+    expect(direct('play', w).track).toBe('mam-vespers');
+    moveTo(w, 230); // cliff
+    expect(direct('play', w).track).toBe('mam-span');
+    moveTo(w, 330); // bridge
+    expect(direct('play', w).track).toBe('mam-span');
+    moveTo(w, 430); // arena, before the fight
+    expect(direct('play', w).track).toBe('mam-span');
+    const b = w.boss!;
+    b.state = 'intro';
+    b.timer = BOSS_INTRO_ROAR - 1;
+    expect(direct('play', w).track).toBe('mam-span');
+    b.timer = BOSS_INTRO_ROAR;
+    expect(direct('play', w).track).toBe('boss');
+    b.state = 'dying';
+    expect(direct('play', w).track).toBeNull();
+    expect(direct('ending', w).track).toBe('victory');
+    expect(direct('gameover', w).track).toBe('gameover');
+  });
+
+  test('the pause screen keeps the level piece, and a respawn restarts it', () => {
+    const w = fresh();
+    const direct = createMusicDirector(() => 'mam');
+    moveTo(w, 230);
+    expect(direct('play', w).track).toBe('mam-span');
+    expect(direct('pause', w)).toEqual({ track: 'mam-span', duck: true, restart: false });
+    w.hero = { ...w.hero, body: { ...w.hero.body, x: 207 * TILE } };
+    expect(direct('play', w)).toEqual({ track: 'mam-vespers', duck: false, restart: true });
+  });
+
+  test('the choice is read at every call, so a switch takes effect at the next cue', () => {
+    const w = fresh();
+    let choice: 'own' | 'mam' = 'own';
+    const direct = createMusicDirector(() => choice);
+    expect(direct('play', w).track).toBe('monastery');
+    choice = 'mam';
+    expect(direct('play', w).track).toBe('mam-vespers');
+    choice = 'own';
+    expect(direct('play', w).track).toBe('monastery');
+  });
+});
+
+describe('MAM soundtrack: player', () => {
+  test('decodes the file with decodeAudioData and loops it whole', async () => {
+    const r = rig(true, 'mam');
+    r.tick('play');
+    expect(r.playing()).toBeNull(); // still downloading and decoding
+    await settle();
+    r.tick('play');
+    expect(r.playing()).toBe('mam-vespers');
+    const src = r.ctx.live()[0];
+    expect(src.loop).toBe(true);
+    expect(src.loopStart).toBe(0);
+    expect(src.loopEnd).toBeCloseTo(src.buffer!.duration, 9);
+    expect(r.ctx.decodeCalls).toBe(1);
+    r.tick('play');
+    expect(r.ctx.decodeCalls).toBe(1); // once
+  });
+
+  test('plays the storm piece from the cliff on and the title in its own sound', async () => {
+    const r = rig(true, 'mam');
+    r.render.arrive('title');
+    await settle();
+    r.tick('title');
+    expect(r.playing()).toBe('title');
+    moveTo(r.w, 230);
+    r.tick('play');
+    await settle();
+    r.tick('play');
+    expect(r.playing()).toBe('mam-span');
+  });
+
+  test('does not download or decode anything while the own soundtrack plays', async () => {
+    const r = rig(true, 'own');
+    r.render.arrive('monastery');
+    await settle();
+    r.tick('play');
+    r.tick('play');
+    expect(r.playing()).toBe('monastery');
+    expect(r.ctx.decodeCalls).toBe(0);
+  });
+
+  test('switching during play takes effect at the next cue', async () => {
+    const r = rig(true, 'own');
+    r.render.arrive('monastery');
+    await settle();
+    r.tick('play');
+    expect(r.playing()).toBe('monastery');
+    r.choice.soundtrack = 'mam';
+    r.tick('pause'); // the options screen opened from the pause menu: the pause cue
+    await settle();
+    r.tick('pause');
+    expect(r.playing()).toBe('mam-vespers');
+    expect(r.ctx.sources[0].stopped).not.toBeNull(); // the own piece fades out
+    r.choice.soundtrack = 'own';
+    r.tick('play');
+    expect(r.playing()).toBe('monastery');
+    expect(r.ctx.sources.map(trackOf)).toEqual(['monastery', 'mam-vespers', 'monastery']);
+  });
+
+  test('a failed decode falls back to the own track and never throws or logs louder than info', async () => {
+    const r = rig(true, 'mam');
+    r.ctx.undecodable.add(FILE_BYTES['mam-vespers']);
+    const loud = vi.spyOn(console, 'error');
+    const warn = vi.spyOn(console, 'warn');
+    r.render.arrive('monastery');
+    await settle();
+    r.tick('play');
+    await settle();
+    r.tick('play');
+    expect(r.playing()).toBe('monastery');
+    for (let i = 0; i < 5; i++) r.tick('play');
+    expect(r.ctx.decodeCalls).toBe(1); // no retry every tick
+    expect(loud).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    // The other piece still decodes.
+    moveTo(r.w, 230);
+    r.render.arrive('storm');
+    r.tick('play');
+    await settle();
+    r.tick('play');
+    expect(r.playing()).toBe('mam-span');
+    loud.mockRestore();
+    warn.mockRestore();
+  });
+
+  test('a download that fails falls back too, and so does a player without files', async () => {
+    const w = fresh();
+    const ctx = new FakeContext();
+    const render = fakeRender();
+    const master = ctx.createGain();
+    master.connect(ctx.destination);
+    const player = createMusicPlayer({
+      enabled: true,
+      render: render.service,
+      context: () => ctx as unknown as AudioContext,
+      output: () => master as unknown as AudioNode,
+      soundtrack: () => 'mam',
+      files: FILES,
+      fetchBytes: () => Promise.reject(new Error('404')),
+    });
+    render.arrive('monastery');
+    await settle();
+    player.tick(w, 'play');
+    await settle();
+    player.tick(w, 'play');
+    expect(ctx.live().map(trackOf)).toEqual(['monastery']);
+
+    const bare = rig(true, 'mam');
+    const noFiles = createMusicPlayer({
+      enabled: true,
+      render: bare.render.service,
+      context: () => bare.ctx as unknown as AudioContext,
+      output: () => null,
+      soundtrack: () => 'mam',
+    });
+    expect(() => noFiles.tick(bare.w, 'play')).not.toThrow();
   });
 });

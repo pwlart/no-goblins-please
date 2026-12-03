@@ -14,15 +14,17 @@ export interface Options {
   quality: 'auto' | Quality;
   /** Volume from 0 to 10. */
   music: number;
+  /** The level music: our own scores, or the two MAM pieces from `docs/concept/music/`. */
+  soundtrack: 'own' | 'mam';
   sfx: number;
 }
 
 export const OPTIONS_KEY = 'ngp.options.v1';
 
-export const DEFAULT_OPTIONS: Readonly<Options> = { grid: 320, jumpMode: 'fixed', quality: 'auto', music: 7, sfx: 8 };
+export const DEFAULT_OPTIONS: Readonly<Options> = { grid: 320, jumpMode: 'fixed', quality: 'auto', music: 7, soundtrack: 'own', sfx: 8 };
 
 /** The rows of the options screen, in order; a last row (Back) follows them. */
-export const OPTION_ROWS = ['grid', 'jumpMode', 'quality', 'music', 'sfx'] as const;
+export const OPTION_ROWS = ['grid', 'jumpMode', 'quality', 'music', 'soundtrack', 'sfx'] as const;
 export type OptionRow = (typeof OPTION_ROWS)[number];
 
 /** The values a row cycles through. Volumes are 0 to 10. */
@@ -30,6 +32,7 @@ export const CHOICES = {
   grid: [320, 640],
   jumpMode: ['fixed', 'air'],
   quality: ['auto', 'high', 'standard', 'low'],
+  soundtrack: ['own', 'mam'],
 } as const;
 
 const MAX_VOLUME = 10;
@@ -58,6 +61,7 @@ export function parseOptions(text: string | null): Options {
     jumpMode: oneOf(o.jumpMode, CHOICES.jumpMode, d.jumpMode),
     quality: oneOf(o.quality, CHOICES.quality, d.quality),
     music: volume(o.music, d.music),
+    soundtrack: oneOf(o.soundtrack, CHOICES.soundtrack, d.soundtrack),
     sfx: volume(o.sfx, d.sfx),
   };
 }

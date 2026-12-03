@@ -140,6 +140,7 @@ Scores written as code in `src/audio/music/tracks/` and rendered at start-up in 
 | `boss` | Code, this repository (`src/audio/music/tracks/boss.ts`) | Score for the synthesizer | MIT | placeholder |
 | `gameover` | Code, this repository (`src/audio/music/tracks/gameover.ts`) | Score for the synthesizer | MIT | placeholder |
 | `victory` | Code, this repository (`src/audio/music/tracks/victory.ts`) | Score for the synthesizer | MIT | placeholder |
+| Music by the repository owner: `moonlit-monastery.flac` ("After Vespers") and `storm-bridge.flac` ("The Missing Span") | Files in this repository: `docs/concept/music/moonlit-monastery.flac` and `docs/concept/music/storm-bridge.flac`, played by the option Music style = MAM (the level pieces only) | Original score and arrangements by the repository owner, synthesized by MAM | MIT | placeholder |
 
 ## Stills in `docs/stills/`
 

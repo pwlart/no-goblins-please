@@ -1,6 +1,9 @@
 import { createAmbiencePlayer } from './audio/ambience';
 import { createMixer } from './audio/mixer';
-import { createMusicPlayer } from './audio/music-player';
+import { createMusicPlayer, type PlayTrackId } from './audio/music-player';
+// The two MAM pieces stay where they are, in the repository's concept docs; Vite serves and bundles them from there.
+import vespersUrl from '../../../docs/concept/music/moonlit-monastery.flac?url';
+import spanUrl from '../../../docs/concept/music/storm-bridge.flac?url';
 import { createSfxPlayer } from './audio/player';
 import { createWorkerRenderService } from './audio/render-worker';
 import { cameraFor, initialCamera } from './app/camera';
@@ -72,6 +75,8 @@ declare global {
       cursor: number;
       optionsCursor: number;
       grid: 320 | 640;
+      /** The track that sounds now (see `MusicPlayer.current`). */
+      music: PlayTrackId | null;
       /** Loop ticks since this page load. */
       ticks: number;
       /** How many times this tab loaded the page (`sessionStorage`): a second reload shows. */
@@ -191,6 +196,8 @@ function start(r: Renderer, assets: Assets): void {
     render,
     context: mixer.context,
     output: () => mixer.bus('music'),
+    soundtrack: () => options.soundtrack,
+    files: { 'mam-vespers': vespersUrl, 'mam-span': spanUrl },
   });
   const ambience = createAmbiencePlayer({ enabled: AUDIO, mixer, render: render?.ambience });
 
@@ -299,7 +306,7 @@ function start(r: Renderer, assets: Assets): void {
     pausedFor = stepPausedFor(pausedFor, screen, menu.back);
     // Options and controls sound like the screen behind them.
     const heard = screen === 'options' || screen === 'controls' ? menu.back : screen;
-    if (DEBUG) window.__ui = { screen, cursor: menu.cursor, optionsCursor, grid: options.grid, ticks, loads: LOADS, layerPixels: () => r.readPixels().length / 4 };
+    if (DEBUG) window.__ui = { screen, cursor: menu.cursor, optionsCursor, grid: options.grid, music: music.current(), ticks, loads: LOADS, layerPixels: () => r.readPixels().length / 4 };
     sfx.tick(world, heard);
     music.tick(world, heard);
     ambience.tick(world, atmosphere.lightning, heard);

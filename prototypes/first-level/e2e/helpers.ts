@@ -1,4 +1,5 @@
-import type { Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { OPTIONS_KEY } from '../src/app/options';
 import '../src/app/lab';
 
 /** Opens the game in lab mode and waits for `window.lab`. Returns the live list of console errors. */
@@ -65,4 +66,63 @@ export async function webglWarnings(page: Page): Promise<string[]> {
     }
   });
   return warnings;
+}
+
+/**
+ * Opens `url` (with `?debug`) with the MAM soundtrack stored, starts a game and waits for the first
+ * piece to sound in the cloister. Returns the track that played.
+ * - Chromium and Firefox decode FLAC, so `mam-vespers` must play there.
+ * - A browser that cannot decode it must fall back to the own `monastery` track, quietly (the
+ *   test then notes the fallback in an annotation). `failDecode` makes every browser take that path:
+ *   `decodeAudioData` is made to refuse, as in a browser without FLAC.
+ * - A browser without Web Audio (WebKit on Windows) has no sound at all: the game must still start
+ *   and run with the option stored, silent and without console errors; the result is `'silent'`.
+ */
+export async function playMamOpening(page: Page, url: string, browserName: string, failDecode = false): Promise<string> {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(([key]) => localStorage.setItem(key, JSON.stringify({ soundtrack: 'mam' })), [OPTIONS_KEY]);
+  if (failDecode) {
+    await page.addInitScript(() => {
+      if (typeof AudioContext === 'function') {
+        AudioContext.prototype.decodeAudioData = () => Promise.reject(new DOMException('no FLAC here', 'EncodingError'));
+      }
+    });
+  }
+  await page.goto(url);
+  const webAudio = await page.evaluate(() => typeof AudioContext === 'function');
+  await page.waitForFunction(() => window.__ui?.screen === 'title', null, { timeout: 60_000 });
+  // START: a press between two slow frames can go unseen, so press until the level has begun.
+  for (let i = 0; i < 12 && (await page.evaluate(() => window.__ui?.screen)) === 'title'; i++) {
+    await page.keyboard.press('Space', { delay: 120 });
+    await page.waitForTimeout(400);
+  }
+  await page.waitForFunction(() => window.__ui?.screen === 'play', null, { timeout: 30_000 });
+  if (!webAudio) {
+    await page.waitForTimeout(2000);
+    expect(await page.evaluate(() => window.__ui?.music)).toBeNull();
+    test.info().annotations.push({ type: 'silent', description: 'this browser has no Web Audio: the game runs without music' });
+    expect(errors).toEqual([]);
+    return 'silent';
+  }
+  const heard = await page.waitForFunction(
+    () => {
+      const m = window.__ui?.music;
+      return m === 'mam-vespers' || m === 'monastery' ? m : false;
+    },
+    null,
+    { timeout: 45_000, polling: 250 },
+  );
+  const music = (await heard.jsonValue()) as string;
+  const decodes = !failDecode && (browserName === 'chromium' || browserName === 'firefox');
+  expect(music).toBe(decodes ? 'mam-vespers' : failDecode ? 'monastery' : music);
+  expect(['mam-vespers', 'monastery']).toContain(music);
+  if (music === 'monastery') {
+    test.info().annotations.push({ type: 'fallback', description: 'the file could not be decoded: the own track plays' });
+  }
+  expect(errors).toEqual([]);
+  return music;
 }
