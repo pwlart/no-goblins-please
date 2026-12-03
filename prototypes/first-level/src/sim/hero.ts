@@ -4,7 +4,7 @@ import { A } from './input';
 import { isClimbTile, tileAt, type TileMap } from './level';
 import { DEATH_LINES, TRAP_LINES } from './lines';
 import { pullLever } from './props';
-import { stuckSpearPlatforms, throwWeapon } from './projectiles';
+import { lureInPlay, stuckSpearPlatforms, throwLure, throwWeapon } from './projectiles';
 import { nextInt } from './rng';
 import { moveBody, solidOverlap, TILE, type Body, type Rect } from './physics';
 import {
@@ -89,11 +89,12 @@ export function updateHero(w: World, buttons: number): void {
   if (h.throwCooldown > 0) h.throwCooldown--;
   if (h.invuln > 0) h.invuln--;
   const before = h.state;
+  const lure = wantsLure(w, h, input, pressed);
   switch (h.state) {
     case 'stand':
     case 'walk':
     case 'crouch':
-      updateGround(w, h, input, pressed);
+      updateGround(w, h, input, pressed, lure);
       break;
     case 'jump':
     case 'fall':
@@ -107,9 +108,22 @@ export function updateHero(w: World, buttons: number): void {
       break;
   }
   if ((pressed & A.Swap) !== 0 && h.state !== 'hurt' && h.state !== 'dead') swapWeapons(w);
-  if ((pressed & A.Throw) !== 0 && canThrow(h.state)) throwWeapon(w);
+  if ((pressed & A.Throw) !== 0 && canThrow(h.state)) {
+    if (lure) throwLure(w);
+    else throwWeapon(w);
+  }
   h.animTick = h.state === before ? h.animTick + 1 : 0;
   if (h.body.y >= w.map.h * TILE) killHero(w);
+}
+
+/**
+ * A fresh Throw press with Up held (and not Down) tosses the lure instead of a weapon: with the chicken found, none
+ * out yet and the hero able to throw and not at a ladder centre (there Up grabs the ladder). Such a press does not
+ * pull a lever either.
+ */
+function wantsLure(w: World, h: Hero, input: number, pressed: number): boolean {
+  if (!w.chicken || (pressed & A.Throw) === 0 || (input & A.Up) === 0 || (input & A.Down) !== 0) return false;
+  return canThrow(h.state) && lureInPlay(w) === undefined && !ladderAtCentre(w.map, h.body);
 }
 
 /** Throwing is possible on the ground and in the air, not while climbing, hurt or dead. */
@@ -134,7 +148,7 @@ export function killHero(w: World, trap = false): void {
   w.deathByTrap = trap;
 }
 
-function updateGround(w: World, h: Hero, input: number, pressed: number): void {
+function updateGround(w: World, h: Hero, input: number, pressed: number, lure: boolean): void {
   const b = h.body;
   const map = w.map;
   const dir = inputDir(input);
@@ -144,7 +158,7 @@ function updateGround(w: World, h: Hero, input: number, pressed: number): void {
   if (dir !== 0) h.facing = dir;
 
   // Up at a lever pulls it; a ladder at the centre of the body wins (then he climbs).
-  if (up && !ladderAtCentre(map, b)) pullLever(w);
+  if (up && !lure && !ladderAtCentre(map, b)) pullLever(w);
 
   // A Jump press wins over grabbing: it jumps, or with Down drops through a ladder top.
   const ladder = !jump && (down ? !up && ladderBelow(map, b) : up && ladderAtCentre(map, b));

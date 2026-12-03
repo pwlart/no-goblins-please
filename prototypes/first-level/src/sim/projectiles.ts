@@ -27,6 +27,14 @@ import {
   KNIFE_LIFE,
   KNIFE_SPREAD_VY,
   KNIFE_SPEED,
+  LURE_BOUNCE_KEEP,
+  LURE_COOLDOWN,
+  LURE_MAX_BOUNCES,
+  LURE_MIN_BOUNCE_VY,
+  LURE_PICKUP_DELAY,
+  LURE_SIZE,
+  LURE_VX,
+  LURE_VY,
   KNIFE_W,
   MAX_FALL,
   HERO_THROW_RANGE,
@@ -47,10 +55,10 @@ export const WEAPON_KINDS = ['spear', 'knives', 'flask', 'sickle', 'golden'] as 
 export type WeaponKind = (typeof WEAPON_KINDS)[number];
 
 /** Everything that flies: the hero's weapons, the Censer's embers, the Bell Warden's shockwaves and shards. */
-export const PROJECTILE_KINDS = [...WEAPON_KINDS, 'ember', 'shockwave', 'shard', 'arrow', 'rock', 'chandelier'] as const;
+export const PROJECTILE_KINDS = [...WEAPON_KINDS, 'ember', 'shockwave', 'shard', 'arrow', 'rock', 'chandelier', 'lure'] as const;
 export type ProjectileKind = (typeof PROJECTILE_KINDS)[number];
 
-export const PROJECTILE_STATES = ['fly', 'stuck', 'burn', 'return'] as const;
+export const PROJECTILE_STATES = ['fly', 'stuck', 'burn', 'return', 'rest'] as const;
 export type ProjectileState = (typeof PROJECTILE_STATES)[number];
 
 /** Who sent a projectile: the hero, an enemy or the boss, or a trap of the level. Only grows at the end (it feeds the hash). */
@@ -74,6 +82,8 @@ export interface Projectile {
    * each only once per way) and, for a knife, those another knife of its fan has hit.
    */
   hits: number[];
+  /** Only for the lure: ground contacts so far, and the `timer` value (ticks since the throw) of the first one, -1 before. */
+  lure?: { bounces: number; landedAt: number };
 }
 
 const SPEAR_W_SUB = px(SPEAR_W);
@@ -174,7 +184,7 @@ export function heroThrowsInPlay(w: World): number {
   const seen: number[] = [];
   for (let i = 0; i < w.projectiles.length; i++) {
     const p = w.projectiles[i];
-    if (p.owner !== 'hero' || p.state === 'burn' || p.state === 'stuck') continue;
+    if (p.owner !== 'hero' || p.kind === 'lure' || p.state === 'burn' || p.state === 'stuck') continue;
     if (!seen.includes(p.volley)) seen.push(p.volley);
   }
   return seen.length;
@@ -200,6 +210,106 @@ export function throwWeapon(w: World): boolean {
   h.throwCooldown = launchOf(w.weapon, h.facing, isAirborne(h)).cooldown;
   // The kind thrown rides along: a Swap in the same tick has already changed the weapon in hand.
   emit(w, 'throw', h.facing === 1 ? body.x : body.x + body.w, body.y, WEAPON_KINDS.indexOf(w.weapon));
+  return true;
+}
+
+/** The lure in play, if any (there is at most one). */
+export function lureInPlay(w: World): Projectile | undefined {
+  return w.projectiles.find((p) => p.kind === 'lure');
+}
+
+/**
+ * Tosses the rubber chicken ahead of the hero as a lure, if he carries it, none is out and the cooldown is over.
+ * It is no weapon: it does not count towards MAX_HERO_PROJECTILES. Emits `lure` 1 on every bounce later on.
+ */
+export function throwLure(w: World): boolean {
+  const h = w.hero;
+  if (!w.chicken || h.throwCooldown > 0 || lureInPlay(w) !== undefined) return false;
+  const size = px(LURE_SIZE);
+  const b = h.body;
+  const body: Body = {
+    x: h.facing === 1 ? b.x + b.w : b.x - size,
+    y: throwY(h),
+    w: size,
+    h: size,
+    vx: h.facing * LURE_VX,
+    vy: -LURE_VY,
+    onGround: false,
+    onLadder: false,
+  };
+  const id = w.nextId++;
+  w.projectiles.push({ id, kind: 'lure', body, dir: h.facing, state: 'fly', timer: 0, owner: 'hero', volley: id, hits: [], lure: { bounces: 0, landedAt: -1 } });
+  h.throwCooldown = LURE_COOLDOWN;
+  return true;
+}
+
+/** Whether something solid or a one-way top supports a resting lure from below. */
+function lureSupported(map: TileMap, b: Body): boolean {
+  const below = { ...b, y: b.y + 1 };
+  return touchesSolid(map, below) || landsOnOneWay(map, below, b.y + b.h);
+}
+
+/**
+ * The lure: a short toss with gravity that bounces up to LURE_MAX_BOUNCES times and then rests. `timer` counts
+ * the ticks since the throw. A resting lure is taken back when the hero touches it after LURE_PICKUP_DELAY ticks.
+ * Falling out of the map gives it back (event 3).
+ */
+function updateLure(w: World, p: Projectile): boolean {
+  const b = p.body;
+  const info = p.lure!;
+  p.timer++;
+  if (p.state === 'rest') {
+    if (lureSupported(w.map, b)) {
+      if (p.timer >= LURE_PICKUP_DELAY && w.hero.state !== 'dead' && overlaps(b, w.hero.body)) {
+        emit(w, 'lure', b.x + (b.w >> 1), b.y + b.h, 3);
+        return false;
+      }
+      return true;
+    }
+    p.state = 'fly';
+  }
+  b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
+  b.x += b.vx;
+  if (touchesSolid(w.map, b)) {
+    b.x -= b.vx;
+    b.vx = -Math.trunc(b.vx / 2);
+  }
+  const prevBottom = b.y + b.h;
+  b.y += b.vy;
+  let landed = false;
+  if (touchesSolid(w.map, b)) {
+    if (b.vy > 0) {
+      b.y = Math.floor((b.y + b.h - 1) / TILE) * TILE - b.h;
+      landed = true;
+    } else {
+      b.y -= b.vy;
+      b.vy = 0;
+    }
+  } else if (b.vy > 0 && landsOnOneWay(w.map, b, prevBottom)) {
+    b.y = Math.floor((b.y + b.h) / TILE) * TILE - b.h;
+    landed = true;
+  }
+  if (landed) {
+    const impact = b.vy;
+    if (info.landedAt < 0) info.landedAt = p.timer;
+    if (info.bounces < LURE_MAX_BOUNCES && impact > LURE_MIN_BOUNCE_VY) {
+      info.bounces++;
+      b.vy = -Math.trunc((impact * LURE_BOUNCE_KEEP) / 4);
+      b.vx = Math.trunc(b.vx / 2);
+      emit(w, 'lure', b.x + (b.w >> 1), b.y + b.h, 1);
+    } else {
+      info.bounces++;
+      b.vx = 0;
+      b.vy = 0;
+      b.onGround = true;
+      p.state = 'rest';
+      emit(w, 'lure', b.x + (b.w >> 1), b.y + b.h, 2);
+    }
+  }
+  if (leftMap(w.map, b)) {
+    emit(w, 'lure', b.x + (b.w >> 1), Math.min(b.y + b.h, w.map.h * TILE), 3);
+    return false;
+  }
   return true;
 }
 
@@ -239,6 +349,9 @@ export function updateProjectiles(w: World): void {
       case 'chandelier':
         alive = updateChandelier(w, p);
         break;
+      case 'lure':
+        alive = updateLure(w, p);
+        break;
       default: {
         // A new kind must be handled above; this fails the typecheck until it is.
         const unreachable: never = p.kind;
@@ -249,7 +362,7 @@ export function updateProjectiles(w: World): void {
     // when they were just spent on the solid tile of the prop (a cracked wall is solid).
     if (!isSpearLike(p.kind) && p.kind !== 'flask' && inFlight(p) && propHit(w, p)) alive = false;
     // A flying throw that has left the range around the hero is gone, so a miss frees its slot.
-    if (alive && p.owner === 'hero' && p.state === 'fly' && outOfThrowRange(w, p)) alive = false;
+    if (alive && p.owner === 'hero' && p.kind !== 'lure' && p.state === 'fly' && outOfThrowRange(w, p)) alive = false;
     if (alive && p.owner === 'trap' && w.mode === 'play' && overlaps(p.body, w.hero.body)) {
       // A trap projectile hurts the hero (as a trap) and is spent on him.
       hurtHero(w, p.body.x + (p.body.w >> 1), true);
@@ -391,9 +504,9 @@ function updateSickle(w: World, p: Projectile): boolean {
   return !(p.state === 'return' && overlaps(b, w.hero.body));
 }
 
-/** A hero projectile that can hit things: flying out or, for the sickle, coming back. */
+/** A hero projectile that can hit things: flying out or, for the sickle, coming back. The lure never hits anything. */
 export function inFlight(p: Projectile): boolean {
-  return p.state === 'fly' || p.state === 'return';
+  return (p.state === 'fly' || p.state === 'return') && p.kind !== 'lure';
 }
 
 /**

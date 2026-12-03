@@ -60,7 +60,9 @@ export type SimEventType =
   /** The bell tolls; data is the number of tolls so far. */
   | 'toll'
   /** The 13th toll releases the swarm of Bellbats. */
-  | 'swarm';
+  | 'swarm'
+  /** The lure: 1 bounces, 2 comes to rest, 3 is picked up (or given back), 4 the Bell Warden starts staring. */
+  | 'lure';
 
 /** Something that happened during one tick, for sound, effects and tests. `x` and `y` are in sub-units. */
 export interface SimEvent {

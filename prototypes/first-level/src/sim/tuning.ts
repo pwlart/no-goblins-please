@@ -72,6 +72,32 @@ export const MAX_HERO_PROJECTILES = 2;
 /** A flying throw of the hero is removed once its centre is farther than this many px from his centre (a little over half a screen). */
 export const HERO_THROW_RANGE = 192;
 
+/** Ticks after the throw before the hero can pick a resting lure up again (so he does not catch it at once). */
+export const LURE_PICKUP_DELAY = 30;
+/** Ticks after its first ground contact before the lure draws the eyes of enemies (used by the enemy effect). */
+export const LURE_NOTICE = 20;
+/** Ticks a Hollow keeps walking towards the lure (used by the enemy effect). */
+export const LURE_HOLD = 180;
+/** Ticks the Bell Warden stares at the lure, once per fight (used by the boss effect). */
+export const LURE_STARE = 120;
+/** Enemies whose centre is this many px away horizontally (or less) from the lure notice it. */
+export const LURE_RANGE_X = 96;
+/** Enemies whose centre is this many px away vertically (or less) from the lure notice it. */
+export const LURE_RANGE_Y = 48;
+/** Size of the thrown rubber chicken, a square in px. */
+export const LURE_SIZE = 8;
+/** Start speed of the lure toss: 2 px forward and 2.5 px up per tick (an underhand arc, lands 48 to 80 px ahead). */
+export const LURE_VX = 512;
+export const LURE_VY = 640;
+/** Cooldown in ticks after a lure toss. */
+export const LURE_COOLDOWN = 12;
+/** Most ground bounces before the lure comes to rest. */
+export const LURE_MAX_BOUNCES = 2;
+/** A bounce keeps this share of the landing speed (numerator over 4 for the fall speed and 2 for the sideways speed). */
+export const LURE_BOUNCE_KEEP = 2;
+/** A landing slower than this (sub-units per tick) does not bounce: the lure rests. */
+export const LURE_MIN_BOUNCE_VY = 256;
+
 /** Knockback when the hero loses his armour: 1.5 px per tick away from the source, then a hop. */
 export const KNOCKBACK_VX = 384;
 export const KNOCKBACK_VY = -640;

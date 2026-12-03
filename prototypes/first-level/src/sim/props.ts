@@ -457,7 +457,7 @@ export function explode(w: World, cx: number, cy: number): void {
  * knives of one fan count once. What a hit does to the other kinds comes with the kinds.
  */
 export function propHit(w: World, p: Projectile): boolean {
-  if (p.owner !== 'hero' || (p.state !== 'fly' && p.state !== 'return')) return false;
+  if (p.owner !== 'hero' || p.kind === 'lure' || (p.state !== 'fly' && p.state !== 'return')) return false;
   for (const prop of w.props) {
     if (prop.kind === 'rope') {
       // Only the sickle cuts the rope, and it flies on; every other weapon passes through.
