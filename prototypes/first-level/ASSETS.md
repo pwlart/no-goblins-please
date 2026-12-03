@@ -60,7 +60,7 @@ These are part of the source code, so they carry the repository's MIT licence an
 | Pixel font | Code, this repository (`src/render/font.ts`) | Glyphs as bit patterns | MIT | placeholder |
 | Sky, stars, moon, clouds, rain, fog, moonbeams, particles | Code, this repository (`src/render/sky.ts`, `weather.ts`, `fog.ts`, `particles.ts`) | Drawn each frame | MIT | placeholder |
 | Fallback hero and fallback enemy sprites | Code, this repository (`src/render/fallback-hero.ts`, `fallback-sprites.ts`) | Used when a sheet is missing, and in `?greybox` | MIT | placeholder |
-| Nods: inscriptions, far figures, cloister and crypt scenes, the lure and the ending's result lines | Code, this repository (`src/render/`) | Drawn in code, render-only | MIT | placeholder |
+| Nods (small background and level references), the lure and the ending's result lines | Code, this repository (`src/render/`) | Drawn in code, render-only | MIT | placeholder |
 | Background easter eggs | Code, this repository (`src/render/eggs.ts`) | Drawn in code | MIT | placeholder |
 | Title and ending screens | Code, this repository (`src/render/title.ts`, `ending.ts`) | Drawn in code | MIT | placeholder |
 

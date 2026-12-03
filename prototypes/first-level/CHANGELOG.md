@@ -1,6 +1,6 @@
-## 1.1.0 – stage 3: nods, lure, music and the ending
+## 1.1.0 â€“ stage 3: nods, lure, music and the ending
 
-- **Nods.** The level and its backdrop carry small references to things players know and love: inscriptions, far figures, creatures that watch, and small scenes in the cloister and the crypt. Some react to the hero, for example knives put out torches and candles, which are relit after half a minute. They are render-only, so they never change a rule, and they are there to be noticed in normal play, not listed here.
+- **Nods.** The level and its backdrop hold small references to things the authors like, all drawn in code. They are there to be found in normal play, none of them changes a rule, and they are not listed here.
 - **The lure.** Up + Throw with the rubber chicken found tosses it as a lure that bounces and comes to rest. The hero picks it up again by walking over it, after a short delay. Nearby Censers, Bellbats and Spire Fiends keep looking at it, Hollows walk to it, and the Bell Warden stares at it once per fight. This is the one rule change of stage 3.
 - **Music style.** A new option, Own or MAM: the repository owner's two pieces for the level, with the own track as fallback.
 - **The ending** shows the run: time, score, relics, hidden places and rubber chickens. The credits thank the rubber chicken.
