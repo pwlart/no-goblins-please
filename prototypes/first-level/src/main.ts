@@ -24,7 +24,7 @@ import { createAtmosphere, createAtmosphereFx, resetAtmosphere, updateAtmosphere
 import { zoneInView } from './render/parallax';
 import { AutoQuality, qualityParam } from './render/quality';
 import { captureDrawState, lerpDrawState, playfieldCamera } from './render/snapshot';
-import { drawWorld } from './render/world-draw';
+import { drawWorld, stepNods } from './render/world-draw';
 import { levelDecor, uploadDecorSheet } from './render/decor';
 import { uploadTilesets } from './render/tiles';
 import { drawUi } from './render/hud';
@@ -248,6 +248,7 @@ function start(r: Renderer, assets: Assets): void {
         }
       } else step(world, input);
       heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, assets.sheets['hero-armour']?.meta);
+      stepNods(world, heroAnim);
       updateEntityAnim(entities, world, entityMeta);
       cam = cameraFor(world, cam, r.view.w, r.view.h);
       updateAtmosphere(atmosphere, world, cam.x, cam.y, r.view.w, r.view.h);

@@ -8,10 +8,10 @@ import { createEntityAnim, type EntityAnimState } from './entity-anim';
 import { drawGreybox } from './greybox';
 import { createFigureMemory, shrineCheckpointX, stepFigureMemory, type FigureMemory } from './figures';
 import { createInscriptionMemory, drawInscriptions, type InscriptionMemory } from './inscriptions';
-import { createStatueMemory, drawDecor, levelDecor, updateStatues, type NodState, type StatueMemory } from './decor';
+import { bucketSplash, createBucketMemory, createStatueMemory, drawDecor, levelDecor, nodStateOf, updateStatues, type StatueMemory } from './decor';
 import { arrivalHeroHidden } from './arrival';
-import { heroSpriteOrigin, type HeroAnimState } from './hero-anim';
-import { darkRooms, roomLit, type DarkRoom } from './light';
+import { heroSpriteOrigin, recordHeroFrame, type HeroAnimState } from './hero-anim';
+import { darkRooms, roomLit, updateLightsOut, type DarkRoom } from './light';
 import { drawParallax, zoneBlend } from './parallax';
 import { drawParticles } from './particles';
 import { heroShift, type DrawState } from './snapshot';
@@ -52,8 +52,6 @@ const NO_ENTITIES = createEntityAnim();
 const STATUES = new WeakMap<World, StatueMemory>();
 /** How long the hero has stood still, for the far figures: render-side only. */
 const FIGURES = new WeakMap<World, FigureMemory>();
-/** What the gate nods remember (the slugs' shyness): render-side only. */
-const NODS = new WeakMap<World, NodState>();
 const INSCRIPTIONS = new WeakMap<World, InscriptionMemory>();
 
 /** The far figures' render memory of `world` (the lab sets it for stills). */
@@ -61,6 +59,31 @@ export function figureMemory(world: World): FigureMemory {
   let m = FIGURES.get(world);
   if (!m) FIGURES.set(world, (m = createFigureMemory()));
   return m;
+}
+
+/** The hero's feet must be this close to the door's floor (world px) to walk through it. */
+const BUCKET_REACH_Y = 20;
+
+/**
+ * Lets the nods see one simulation tick: the hero's frame for the mirror, the bucket over a door the hero walks
+ * through, and the torches and candles a flying knife puts out. Call once per tick, after `heroAnimation`; the world
+ * is only read.
+ */
+export function stepNods(world: World, anim: HeroAnimState): void {
+  const nods = nodStateOf(world);
+  const hb = world.hero.body;
+  nods.hero = { x: toPx(hb.x + (hb.w >> 1)), y: toPx(hb.y + hb.h) };
+  recordHeroFrame(nods.trail, world.hero, anim, world.tick);
+  const decor = levelDecor(world.level);
+  updateLightsOut(nods.lightsOut, world.projectiles, decor, world.tick);
+  for (const o of decor) {
+    if (o.kind !== 'ajarDoor') continue;
+    const key = `${o.x},${o.y}`;
+    let m = nods.buckets.get(key);
+    if (!m) nods.buckets.set(key, (m = createBucketMemory()));
+    // A hero falling or leaping past the doorway high above it does not set the bucket off.
+    bucketSplash(o, Math.abs(nods.hero.y - o.y) <= BUCKET_REACH_Y ? nods.hero.x : Infinity, world.tick, m);
+  }
 }
 
 /**
@@ -113,8 +136,7 @@ export function drawWorld(
   const decor = levelDecor(world.level);
   const hb = world.hero.body;
   updateStatues(statues, decor, world.level, { x: toPx(hb.x + (hb.w >> 1)), facing: world.hero.facing });
-  let nods = NODS.get(world);
-  if (!nods) NODS.set(world, (nods = { hero: { x: 0, y: 0 }, slugs: new Map() }));
+  const nods = nodStateOf(world);
   nods.hero = { x: toPx(hb.x + (hb.w >> 1)), y: toPx(hb.y + hb.h) };
   drawDecor(r, world.level, assets, decor, camX, camY, world.tick, statues, nods);
   const st = opts.entities ?? NO_ENTITIES;

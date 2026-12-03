@@ -87,6 +87,52 @@ export const LIGHT_SOURCES = {
   chandelier: { radius: 120, color: 0xffc870, intensity: 1.5, flicker: 0.15 },
 } as const satisfies Record<string, LightSource>;
 
+// ---------------------------------------------------------------------------
+// Lights put out by a thrown knife (render only: the world and its hash never change)
+
+/** Ticks a torch or candle stays out after a knife flew through its flame. */
+export const LIGHTS_OUT_TICKS = 1800;
+/** The flame of a torch and of a candle group as a box round the decoration's light point, world px (left/right, up, down). */
+const FLAME_BOX: Record<string, { hw: number; up: number; down: number }> = {
+  torch: { hw: 3, up: 5, down: 5 },
+  candle: { hw: 6, up: 5, down: 3 },
+};
+
+/** Which torches and candles are out, by their index in the decoration list, and until which tick (render side only). */
+export interface LightsOut {
+  until: Map<number, number>;
+}
+
+export function createLightsOut(): LightsOut {
+  return { until: new Map() };
+}
+
+/**
+ * Puts out every torch and candle of `decor` that a flying knife of `projectiles` has its body in at `tick`:
+ * the body overlaps the flame's box. Spears, sickles, flasks and a knife that is stuck do nothing.
+ */
+export function updateLightsOut(mem: LightsOut, projectiles: readonly Projectile[], decor: readonly LightDecor[], tick: number): void {
+  for (const p of projectiles) {
+    if (p.kind !== 'knives' || p.state !== 'fly') continue;
+    const b = p.body;
+    const x0 = b.x / SUB;
+    const x1 = (b.x + b.w) / SUB;
+    const y0 = b.y / SUB;
+    const y1 = (b.y + b.h) / SUB;
+    for (let i = 0; i < decor.length; i++) {
+      const d = decor[i];
+      const box = FLAME_BOX[d.kind];
+      if (box && x1 > d.x - box.hw && x0 < d.x + box.hw && y1 > d.y - box.up && y0 < d.y + box.down) mem.until.set(i, tick + LIGHTS_OUT_TICKS);
+    }
+  }
+}
+
+/** True while the torch or candle at `decorIndex` is out at `tick`. */
+export function isOut(mem: LightsOut, decorIndex: number, tick: number): boolean {
+  const until = mem.until.get(decorIndex);
+  return until !== undefined && tick < until;
+}
+
 /** Ticks the sparks of a sticking spear light the wall, fading. */
 export const SPARK_TICKS = 10;
 /** Ticks of events the light needs to remember (see `RecentEvent`). */
@@ -195,7 +241,8 @@ function censerOpen(e: Enemy): number {
  * `lerpDrawState`), the same state the sprites are drawn from: the lights of flasks, embers and fire,
  * and the sparks' origin at their spear, follow their sprites between ticks. Without it, or for a
  * projectile it lacks, the current tick. `level` is the world's level; the decoration comes in
- * through `decor` (the game passes `levelDecor(level)`), so nothing here reads it.
+ * through `decor` (the game passes `levelDecor(level)`), so nothing here reads it. A torch or candle
+ * that a knife put out (`lightsOut`, by index in `decor`) gives no light.
  */
 export function collectLights(
   w: World,
@@ -204,6 +251,7 @@ export function collectLights(
   events: readonly RecentEvent[],
   tick: number,
   draw?: DrawState,
+  lightsOut?: LightsOut,
 ): Light[] {
   const out: Light[] = [];
   /** The top left of a projectile's body as the frame draws it, world px. */
@@ -212,9 +260,10 @@ export function collectLights(
     const intensity = s.intensity * scale * (1 - s.flicker * flickerNoise(tick, id));
     if (intensity > 0) out.push({ x, y, radius: s.radius, color: s.color, intensity, flicker: s.flicker });
   };
-  for (const d of decor) {
+  for (let i = 0; i < decor.length; i++) {
+    const d = decor[i];
     const s = d.kind === 'torch' ? LIGHT_SOURCES.torch : d.kind === 'candle' ? LIGHT_SOURCES.candle : null;
-    if (s) add(s, d.x, d.y, placeId(d.x, d.y));
+    if (s && !(lightsOut && isOut(lightsOut, i, tick))) add(s, d.x, d.y, placeId(d.x, d.y));
   }
   for (const p of w.projectiles) {
     const b = p.body;

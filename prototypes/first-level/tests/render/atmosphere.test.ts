@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createAtmosphere, HERO_FLASH_TICKS, heroFlash, stagePlan, updateAtmosphere } from '../../src/render/atmosphere';
+import { levelDecor, nodStateOf, statueCrumble } from '../../src/render/decor';
 import { SPLASHES_PER_TICK } from '../../src/render/weather';
 import { SUB } from '../../src/sim/fixed';
 import { parseLevel } from '../../src/sim/level';
@@ -68,5 +69,28 @@ describe('atmosphere frames', () => {
       const born = a.particles.pool.filter((p) => p.alive && p.age === 0).length;
       expect(born).toBeLessThanOrEqual(SPLASHES_PER_TICK.low * 2);
     }
+  });
+});
+
+describe('statues that crumble', () => {
+  it('a spawner raising a Hollow crumbles the statue beside it', () => {
+    const level = parseLevel(['name: cloister', 'zones: cloister:0', '---', ...Array.from({ length: 8 }, () => '#'.padEnd(39, '.') + '#'), '#P..hI.........I'.padEnd(39, '.') + '#', '#'.repeat(40)].join('\n'));
+    const w = createWorld(level, 1, { jumpMode: 'fixed' });
+    const a = createAtmosphere({ quality: 'high', rain: false });
+    const nods = nodStateOf(w);
+    const [near, far] = levelDecor(level).filter((d) => d.kind === 'crumblingStatue');
+    expect(near.x).toBeLessThan(far.x);
+    // The spawner is at tile 4; its Hollow rises at the tile's centre on the floor.
+    w.tick = 50;
+    w.events = [{ type: 'enemySpawn', x: (4 * 16 + 8) * SUB, y: 10 * 16 * SUB, data: 0 }];
+    updateAtmosphere(a, w, 0, 0, 320, 180);
+    expect(statueCrumble(nods, near, 50)).toEqual({ stage: 'crumbling', age: 0 });
+    expect(statueCrumble(nods, near, 90).stage).toBe('rubble');
+    expect(statueCrumble(nods, far, 90).stage).toBe('whole');
+    // Without a spawn event nothing crumbles.
+    w.events = [];
+    w.tick = 60;
+    updateAtmosphere(a, w, 0, 0, 320, 180);
+    expect(statueCrumble(nods, far, 60).stage).toBe('whole');
   });
 });

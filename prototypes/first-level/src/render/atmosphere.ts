@@ -1,4 +1,5 @@
 import type { Assets } from './assets';
+import { levelDecor, nodStateOf, noteSpawn } from './decor';
 import { floorLine, fogTint, FogPass, mistAmount, MoonbeamPass, type FogParams } from './fog';
 import type { Renderer } from './gl';
 import { ambientLight, collectLights, LightBuffer, RECENT_TICKS, stuckSpearAt, type LightDecor, type LightFrameParams, type RecentEvent } from './light';
@@ -145,6 +146,7 @@ export function updateAtmosphere(a: Atmosphere, world: World, camX: number, camY
         break;
       case 'enemySpawn':
         soil(ps, rng, x, y, 12);
+        crumbleStatues(a, world, x, y);
         break;
       case 'bossSlam':
         slamDebris(ps, rng, x, y);
@@ -179,6 +181,17 @@ export function updateAtmosphere(a: Atmosphere, world: World, camX: number, camY
   for (const ev of world.events) a.recent.push({ ...ev, tick: world.tick });
 
   a.enemies = world.enemies.map((e) => ({ id: e.id, kind: e.kind, x: e.body.x + (e.body.w >> 1), y: e.body.y + (e.body.h >> 1) }));
+}
+
+/** The crumbling statue beside a Hollow's spawner starts to fall apart, in a puff of dust (render only). */
+function crumbleStatues(a: Atmosphere, world: World, x: number, y: number): void {
+  const nods = nodStateOf(world);
+  const decor = levelDecor(world.level);
+  const before = nods.crumbles.size;
+  noteSpawn(nods, decor, x, y, world.tick);
+  if (nods.crumbles.size === before) return;
+  const rng = fxRng(world.tick ^ TICK_SALT ^ 0x5a7e);
+  for (const o of decor) if (o.kind === 'crumblingStatue' && nods.crumbles.get(`${o.x},${o.y}`) === world.tick) soil(a.particles, rng, o.x, o.y - 6, 10);
 }
 
 /** The direction of the spear that stuck where `ev` happened (its tip and top), 1 when none matches. */
@@ -297,7 +310,7 @@ export function createAtmosphereFx(r: Renderer, assets: Assets): AtmosphereFx {
       const bg = opts.backdrop ?? { x: camX, y: camY };
       const storm = zoneBlend(world.level, camX, r.view.w);
       const lightParams: LightFrameParams = {
-        lights: collectLights(world, world.level, opts.decor ?? NO_DECOR, t.still ? [] : a.recent, world.tick, opts.draw),
+        lights: collectLights(world, world.level, opts.decor ?? NO_DECOR, t.still ? [] : a.recent, world.tick, opts.draw, nodStateOf(world).lightsOut),
         map: world.map,
         quality: a.quality,
         ambience: ambientLight(world.level, camX, r.view.w, plan.lightning),

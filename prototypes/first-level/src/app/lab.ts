@@ -6,7 +6,7 @@ import type { Renderer } from '../render/gl';
 import { heroAnimation, INITIAL_HERO_ANIM, type HeroAnimState } from '../render/hero-anim';
 import { createEntityAnim, updateEntityAnim, type EntityAnimState } from '../render/entity-anim';
 import { captureDrawState, lerpDrawState, playfieldCamera, type DrawState } from '../render/snapshot';
-import { drawWorld, figureMemory } from '../render/world-draw';
+import { drawWorld, figureMemory, stepNods } from '../render/world-draw';
 import { drawUi, NO_UI } from '../render/hud';
 import { layerCamera, scaledView } from '../render/view';
 import { zoneInView } from '../render/parallax';
@@ -19,7 +19,9 @@ import { AutoQuality, type Quality } from '../render/quality';
 import { frameRect } from '../render/sprites';
 import { decodeInputs, runReplay, type Replay } from '../replay/replay';
 import { createWorld, hashWorld, step, type SimOptions, type World } from '../sim/world';
+import { px } from '../sim/fixed';
 import { parseLevel } from '../sim/level';
+import type { WeaponKind } from '../sim/projectiles';
 
 /** What `Lab.realtime` plays: the loaded replay's ticks `from` to `to`, after `warmup` ticks that are drawn but not recorded. */
 export interface RealtimeOptions {
@@ -61,7 +63,9 @@ export interface Lab {
   };
   loadLevel(name: string): void;
   /** Puts the key and relics into the hero's hands (a test hook: the HUD and its drawing are what a test looks at). */
-  give(items: { key?: boolean; relics?: number }): void;
+  give(items: { key?: boolean; relics?: number; weapon?: WeaponKind }): void;
+  /** Puts the hero's feet (their middle) at world px (x, y), standing still, with the camera on him: a test hook for stills of a place the replay never visits. */
+  place(x: number, y: number): void;
   /** Marks a hidden place (1 to 13) as found, a test hook: the sealed cover of its room comes off. */
   find(place: number): void;
   /** Resets the world from a replay (JSON), without playing it. */
@@ -166,6 +170,7 @@ export function createLab(cfg: LabConfig): Lab {
     cam = cameraFor(world, cam, r.view.w, r.view.h);
     updateEntityAnim(entities, world, (kind) => cfg.assets.sheets[kind]?.meta);
     heroAnim = heroAnimation(world.hero, world.events, heroAnim, world.tick, cfg.assets.sheets['hero-armour']?.meta);
+    stepNods(world, heroAnim);
     updateAtmosphere(atmosphere, world, cam.x, cam.y, r.view.w, r.view.h);
   };
   /** Draws the world with the camera at layer pixel (ix, iy) and presents it with the atmosphere's passes. */
@@ -214,6 +219,16 @@ export function createLab(cfg: LabConfig): Lab {
     give(items) {
       if (items.key !== undefined) world.key = items.key;
       if (items.relics !== undefined) world.relics = items.relics;
+      if (items.weapon !== undefined) world.weapon = items.weapon;
+    },
+    place(x, y) {
+      const b = world.hero.body;
+      b.x = px(x) - (b.w >> 1);
+      b.y = px(y) - b.h;
+      b.vx = 0;
+      b.vy = 0;
+      cam = initialCamera(world, r.view.w, r.view.h);
+      prev = null;
     },
     find(place) {
       world.found |= 1 << (place - 1);

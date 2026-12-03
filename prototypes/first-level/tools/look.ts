@@ -35,9 +35,11 @@ import { chromium } from '@playwright/test';
 import { build, preview } from 'vite';
 import { cameraFor, initialCamera } from '../src/app/camera';
 import { createAtmosphere, updateAtmosphere } from '../src/render/atmosphere';
-import { drainCoinAt, levelDecor } from '../src/render/decor';
+import { drainCoinAt, levelDecor, nodStateOf, splashAge } from '../src/render/decor';
 import { MARCH_LOOP, MARCHERS, marchersAt, UMBRELLA_MARCHER } from '../src/render/eggs';
 import { shrineCheckpointX, shrineThiefAt, stormGiantAt } from '../src/render/figures';
+import { INITIAL_HERO_ANIM } from '../src/render/hero-anim';
+import { stepNods } from '../src/render/world-draw';
 import { atmosphereLightning } from '../src/render/atmosphere';
 import { decodeInputs, runReplay, type Replay } from '../src/replay/replay';
 import { parseLevel, zoneAt } from '../src/sim/level';
@@ -133,7 +135,19 @@ interface RoomShot {
   level: string;
   cam: { x: number; y: number };
 }
-type Shot = LabShot | ScreenShot | RoomShot;
+/**
+ * A still of a place the replay never visits: the level, the hero put at `at` (feet, world px) with `weapon` in hand,
+ * then `script` played (ticks and input bits), then drawn with the game's own camera.
+ */
+interface PlaceShot {
+  kind: 'place';
+  name: string;
+  level: string;
+  at: { x: number; y: number };
+  weapon?: string;
+  script: [number, number][];
+}
+type Shot = LabShot | ScreenShot | RoomShot | PlaceShot;
 
 const levelText = readFileSync(new URL('levels/level1.txt', root), 'utf8');
 const level = parseLevel(levelText);
@@ -157,6 +171,10 @@ interface Marks {
   bossIntro: number;
   /** Tick of the first lightning strike while the hero is on the bridge. */
   bridgeStrike: number;
+  /** Tick the bucket over the cloister door starts to fall on the hero. */
+  bucket: number;
+  /** Tick the first crumbling statue starts to crumble. */
+  crumble: number;
 }
 
 function findMarks(): Marks {
@@ -169,10 +187,15 @@ function findMarks(): Marks {
   let bossIntro = -1;
   let bridgeStrike = -1;
   let lastStrike: number | null = null;
+  let bucket = -1;
+  let crumble = -1;
   for (const input of decodeInputs(replay.inputs)) {
     step(world, input);
     cam = cameraFor(world, cam, 320, 180);
     updateAtmosphere(atmosphere, world, cam.x, cam.y, 320, 180);
+    stepNods(world, INITIAL_HERO_ANIM);
+    if (bucket < 0) for (const m of nodStateOf(world).buckets.values()) if (splashAge(m, world.tick) === 0) bucket = world.tick;
+    if (crumble < 0) for (const at of nodStateOf(world).crumbles.values()) crumble = at;
     const zone = zoneAt(world.level, Math.floor((world.hero.body.x + world.hero.body.w / 2) / SUB) >> 4);
     if (!zoneStart.has(zone)) zoneStart.set(zone, world.tick);
     if (checkpoint < 0 && world.checkpointsReached.length > 0) checkpoint = world.tick;
@@ -182,9 +205,9 @@ function findMarks(): Marks {
     if (bridgeStrike < 0 && zone === 'bridge' && strike !== null && strike !== lastStrike) bridgeStrike = strike;
     lastStrike = strike;
   }
-  for (const [name, tick] of Object.entries({ checkpoint, bossIntro, bridgeStrike })) if (tick < 0) fail(`The replay has no ${name}; look.ts cannot place its stills.`);
+  for (const [name, tick] of Object.entries({ checkpoint, bossIntro, bridgeStrike, bucket, crumble })) if (tick < 0) fail(`The replay has no ${name}; look.ts cannot place its stills.`);
   for (const zone of ['gate', 'cloister', 'shrine', 'cliff', 'bridge', 'arena']) if (!zoneStart.has(zone)) fail(`The replay never enters zone "${zone}".`);
-  return { zoneStart, checkpoint, bossIntro, bridgeStrike };
+  return { zoneStart, checkpoint, bossIntro, bridgeStrike, bucket, crumble };
 }
 const marks = findMarks();
 const zoneAtTick = (zone: string, offset: number): number => marks.zoneStart.get(zone)! + offset;
@@ -230,6 +253,23 @@ const VIEW = { w: 320, h: 180 };
  * - nod-gate-real-cam: the same tick with the game's own camera, to see what the owl shows in normal play.
  * - nod-arrival: 12 ticks into the arrival with the game's own camera at tick 1 (the start screen of a run): the hero has stepped
  *   out, the white is at about 0.6 and clearing. A player sees this at every start from the title.
+ */
+/*
+ * The cloister and crypt nods, all with the game's own camera (no hand-picked view), because each is something a player walks past:
+ *
+ * - nod-cloister: tick 1978 of the replay, the hero walking the cloister's lower corridor past the mirror niche between two torches
+ *   (the mirror stands 88 tiles in; the hero is within 10 px of it from tick 1971 to 1986). The glass shows his frame of 12 ticks ago,
+ *   turned round, so it lags and faces the other way; a player who walks the corridor sees himself in it.
+ * - nod-runes: tick 2182, the hero at the rune slab in the same corridor (within 10 px from tick 2175): the glyphs light up as he
+ *   comes within 56 px and glow fully within 16.
+ * - nod-gold: tick 3830, the corridor with the first Hollow spawner and its statue, the alcove with gold behind bars a few tiles on.
+ * - nod-statue-whole / -crumble / -rubble: the cracked statue next to the first spawner of the corridor, 12 ticks before its Hollow
+ *   rises, 15 ticks into the crumbling and 80 ticks after; the camera is the replay's, so the hero walks towards it from the left.
+ * - nod-bucket: 12 ticks after the pail over the door by the shrine falls (the hero drops into the shaft and walks right: the door
+ *   is the first thing in his way). The drops reach to either side of him.
+ * - nod-crypt: the crypt of the first hidden place with the hero put beside the rocks (the replay never goes in), the camera settled;
+ *   the rocks next to him sway and gems glint under their edges.
+ * - nod-lights-out: the hero in the shrine with knives throws one to the left along the candles: two of them are out and smoke.
  */
 const GATE_CAM = { x: 100, y: Math.max(0, Math.min(level.h * 16 - VIEW.h, 19 * 16 - 130)) };
 const SLUG_CAM = { x: 230, y: GATE_CAM.y };
@@ -325,6 +365,17 @@ const SHOTS: Shot[] = [
   { kind: 'lab', name: 'nod-slugs-pulled', tick: 530, cam: SLUG_CAM, clip: { x: 90, y: 80, w: 120, h: 68 }, expect: inZone('gate') },
   { kind: 'lab', name: 'nod-gate-real-cam', tick: GATE_TICK, expect: inZone('gate') },
   { kind: 'lab', name: 'nod-arrival', tick: 1, arrival: 12, expect: inZone('gate') },
+  // The cloister and crypt nods.
+  { kind: 'lab', name: 'nod-cloister', tick: 2000, expect: inZone('cloister') },
+  { kind: 'lab', name: 'nod-runes', tick: 2155, expect: inZone('cloister') },
+  { kind: 'lab', name: 'nod-gold', tick: 3795, expect: inZone('cloister') },
+  { kind: 'lab', name: 'nod-statue-whole', tick: marks.crumble - 12, expect: inZone('cloister') },
+  { kind: 'lab', name: 'nod-statue-crumble', tick: marks.crumble + 15, expect: inZone('cloister') },
+  { kind: 'lab', name: 'nod-statue-rubble', tick: marks.crumble + 80, expect: inZone('cloister') },
+  { kind: 'lab', name: 'nod-bucket', tick: marks.bucket + 6, expect: inZone('shrine') },
+  { kind: 'lab', name: 'nod-bucket-splash', tick: marks.bucket + 22, expect: inZone('shrine') },
+  { kind: 'place', name: 'nod-crypt', level: 'level1', at: { x: 200, y: 384 }, script: [[90, 0]] },
+  { kind: 'place', name: 'nod-lights-out', level: 'level1', at: { x: 3476, y: 304 }, weapon: 'knives', script: [[2, 1], [1, 32], [16, 0]] },
   { kind: 'lab', name: 'egg-marchers-close', tick: MARCH_TICK, cam: MARCH_CAM, clip: { x: 60, y: 40, w: 120, h: 68 }, expect: marchersOnRidge },
 ];
 const wanted = only ? SHOTS.filter((s) => only.includes(s.name)) : SHOTS;
@@ -423,6 +474,21 @@ try {
               lab.renderAt((cam as { x: number }).x, (cam as { y: number }).y, 'all');
             },
             [shot.level, shot.cam] as const,
+          );
+          labReady = false;
+        } else if (shot.kind === 'place') {
+          await page.goto(`http://localhost:${port}/?lab&grid=${grid}&quality=${quality}`);
+          await page.waitForFunction(() => window.lab !== undefined, undefined, { timeout: 60_000 });
+          await page.evaluate(
+            ([name, at, weapon, script]) => {
+              const lab = window.lab!;
+              lab.loadLevel(name as string);
+              if (weapon) lab.give({ weapon: weapon as 'knives' });
+              lab.place((at as { x: number }).x, (at as { y: number }).y);
+              for (const [n, input] of script as [number, number][]) lab.step(n, input);
+              lab.render(1);
+            },
+            [shot.level, shot.at, shot.weapon ?? null, shot.script] as const,
           );
           labReady = false;
         } else {
