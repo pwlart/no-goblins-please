@@ -214,16 +214,14 @@ describe('the hidden niche in the cloister', () => {
     }
   });
 
-  it('cannot be reached by a normal jump from anywhere on the gallery, in either jump mode', () => {
+  it.each(['fixed', 'air'] as const)('cannot be reached by a normal %s jump from anywhere on the gallery', (jumpMode) => {
     const jumps = [A.Jump, A.Right | A.Jump, A.Left | A.Jump];
-    for (const jumpMode of ['fixed', 'air'] as const) {
-      const x0 = onGallery({ jumpMode }).hero.body.x;
-      for (let x = x0 - px(8 * 16); x <= x0 + px(2); x += px(2)) {
-        for (const jump of jumps) {
-          const hold = jump & (A.Left | A.Right);
-          const inputs = [jump, ...Array<number>(90).fill(hold)];
-          expect(reachesNiche(onGallery({ jumpMode }, x), inputs), `${jumpMode} jump ${jump} from x ${x}`).toBe(false);
-        }
+    const x0 = onGallery({ jumpMode }).hero.body.x;
+    for (let x = x0 - px(8 * 16); x <= x0 + px(2); x += px(2)) {
+      for (const jump of jumps) {
+        const hold = jump & (A.Left | A.Right);
+        const inputs = [jump, ...Array<number>(90).fill(hold)];
+        expect(reachesNiche(onGallery({ jumpMode }, x), inputs), `${jumpMode} jump ${jump} from x ${x}`).toBe(false);
       }
     }
   });
