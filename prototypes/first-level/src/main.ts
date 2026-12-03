@@ -6,7 +6,7 @@ import { createWorkerRenderService } from './audio/render-worker';
 import { cameraFor, initialCamera } from './app/camera';
 import { createGodState, godReadout, LEVEL1_ROW_OFFSET, stepGod } from './app/god';
 import { readPad } from './app/gamepad';
-import { moveCursor, nextScreen, TITLE_ITEMS, type MenuState, type Screen } from './app/flow';
+import { moveCursor, nextScreen, stepPausedFor, TITLE_ITEMS, type MenuState, type Screen } from './app/flow';
 import { loadOptions, OPTION_ROWS, saveOptions, stepOption, type Options } from './app/options';
 import { A } from './sim/input';
 import { ARRIVAL_TICKS } from './render/arrival';
@@ -156,10 +156,12 @@ function start(r: Renderer, assets: Assets): void {
   let world = newWorld();
   // `?screen=` and `?age=` start on another screen (for the e2e and the stills); the game never sets them.
   const wanted = params.get('screen');
-  let screen: Screen = wanted === 'options' || wanted === 'controls' || wanted === 'ending' ? wanted : 'title';
+  let screen: Screen = wanted === 'options' || wanted === 'controls' || wanted === 'ending' || wanted === 'pause' ? wanted : 'title';
   /** Ticks since the screen was entered. */
   let age = Number(params.get('age') ?? 0) | 0;
-  const menu: MenuState = { cursor: 0, back: 'title' };
+  const menu: MenuState = { cursor: 0, back: wanted === 'pause' ? 'pause' : 'title' };
+  /** Ticks in the pause menu, Options or Controls since play was left; the pause line shows after ten minutes. A still may start it with `?screen=pause&age=`. */
+  let pausedFor = screen === 'pause' ? age : 0;
   let optionsCursor = 0;
   let prevInput = 0;
   /** Ticks since a run began from the title: the white flash and the hero stepping out of it (render only); undefined once it is over. */
@@ -294,6 +296,7 @@ function start(r: Renderer, assets: Assets): void {
     } else {
       age++;
     }
+    pausedFor = stepPausedFor(pausedFor, screen, menu.back);
     // Options and controls sound like the screen behind them.
     const heard = screen === 'options' || screen === 'controls' ? menu.back : screen;
     if (DEBUG) window.__ui = { screen, cursor: menu.cursor, optionsCursor, grid: options.grid, ticks, loads: LOADS, layerPixels: () => r.readPixels().length / 4 };
@@ -322,8 +325,9 @@ function start(r: Renderer, assets: Assets): void {
     // interpolation jitter, and a lightning flash or the armour's flash does not hang on screen.
     const time = stepped ? { alpha: loop.alpha, still: false } : { alpha: 1, still: true };
     let draw = lerpDrawState(prevDraw, curDraw, time.alpha);
-    // The title scene's camera drifts right and back, behind its menus too.
-    if (screen === 'title' || ((screen === 'options' || screen === 'controls') && menu.back === 'title')) {
+    // The title scene's camera drifts right and back, behind its menus too; it also has more layers in the distance.
+    const onTitle = screen === 'title' || ((screen === 'options' || screen === 'controls') && menu.back === 'title');
+    if (onTitle) {
       draw = { ...draw, cam: { x: draw.cam.x + titleDrift(ticks), y: draw.cam.y } };
     }
     // The playfield sits on whole pixels, locked to the hero; only the background keeps the fraction.
@@ -332,10 +336,11 @@ function start(r: Renderer, assets: Assets): void {
     const iy = pf.y * r.density;
     const bg = layerCamera(draw.cam.x, draw.cam.y, r.density);
     const backdrop = { x: bg.ix, y: bg.iy };
-    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time, draw, backdrop, arrival });
+    drawWorld(r, world, assets, heroAnim, ix, iy, { greybox, entities, atmosphere, time, draw, backdrop, arrival, titleLayers: onTitle });
     drawUi(scaledView(r), world, screen, {
       frame: ticks,
       age,
+      pausedFor,
       cursor: menu.cursor,
       optionsCursor,
       options,

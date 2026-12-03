@@ -15,6 +15,18 @@ export const ENDING_TICKS = ENDING_HOLD_TICKS + CREDITS_TICKS;
 export const TITLE_ITEMS = ['START', 'OPTIONS', 'CONTROLS'] as const;
 export const PAUSE_ITEMS = ['RESUME', 'OPTIONS', 'CONTROLS'] as const;
 
+/** After this many ticks (10 minutes) in the pause menu a line of ours appears under it. */
+export const PAUSE_LINE_TICKS = 36000;
+
+/**
+ * The ticks spent away from play, for the pause line: one more while paused or in Options or Controls opened from
+ * the pause menu (`back` says where they were opened from); any other screen starts the count over.
+ */
+export function stepPausedFor(pausedFor: number, screen: Screen, back: 'title' | 'pause'): number {
+  const inPause = screen === 'pause' || ((screen === 'options' || screen === 'controls') && back === 'pause');
+  return inPause ? pausedFor + 1 : 0;
+}
+
 /** Where the cursor of a menu stands, and the screen options and controls go back to. */
 export interface MenuState {
   cursor: number;

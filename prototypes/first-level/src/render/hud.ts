@@ -1,4 +1,4 @@
-import { PAUSE_ITEMS, TITLE_ITEMS, type Screen } from '../app/flow';
+import { PAUSE_ITEMS, PAUSE_LINE_TICKS, TITLE_ITEMS, type Screen } from '../app/flow';
 import { DEFAULT_OPTIONS, type Options } from '../app/options';
 import { bossFightRunning } from '../sim/boss';
 import { DEATH_LINES, TRAP_LINES } from '../sim/lines';
@@ -126,6 +126,20 @@ export function drawDeathLine(r: Renderer, w: World): void {
 
 const DIM = 0x000000b0;
 
+/** The line under the pause menu once the pause has lasted `PAUSE_LINE_TICKS`. */
+export const PAUSE_LINE = 'Ten minutes. Lucky he can hold his breath that long.';
+const PAUSE_LINE_COLOUR = 0x8a90a8ff;
+const PAUSE_LINE_MAX_W = 280;
+
+export function pauseLineShown(pausedFor: number): boolean {
+  return pausedFor >= PAUSE_LINE_TICKS;
+}
+
+/** The pause line wrapped to the screen, or no lines before its time. */
+export function pauseLines(pausedFor: number): string[] {
+  return pauseLineShown(pausedFor) ? wrapText(PAUSE_LINE, PAUSE_LINE_MAX_W) : [];
+}
+
 /** What the screens over the world need besides the world: the frame counter, the menus and the options. */
 export interface UiState {
   /** Loop ticks since the page started: drives the blinking, independent of the display's refresh rate. */
@@ -141,6 +155,8 @@ export interface UiState {
   god?: boolean;
   /** With the godmode: the hero's tile ("X 83 Y 10") for bug reports, drawn beside the marker. */
   godPos?: string;
+  /** Ticks in the pause menu, Options or Controls since play was left (see `stepPausedFor`); the pause line shows from `PAUSE_LINE_TICKS`. */
+  pausedFor: number;
   /** Ticks since a run began from the title: the white flash of the arrival (see `arrival.ts`) lies over the screen. Absent: none. */
   arrival?: number;
 }
@@ -153,6 +169,7 @@ export const NO_UI: UiState = {
   optionsCursor: 0,
   options: DEFAULT_OPTIONS,
   version: '',
+  pausedFor: 0,
 };
 
 /**
@@ -182,6 +199,7 @@ export function drawScreen(r: Renderer, screen: Screen, ui: UiState): void {
       r.rect(0, 0, r.grid.w + 1, r.grid.h + 1, DIM);
       centred('PAUSED', mid - 30);
       drawMenu(r, PAUSE_ITEMS, ui.cursor, mid - 10);
+      pauseLines(ui.pausedFor).forEach((line, i) => centred(line, mid - 10 + PAUSE_ITEMS.length * 12 + 10 + i * LINE_HEIGHT, PAUSE_LINE_COLOUR));
       return;
     case 'gameover': {
       r.rect(0, 0, r.grid.w + 1, r.grid.h + 1, DIM);

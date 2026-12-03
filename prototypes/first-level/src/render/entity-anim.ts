@@ -1,6 +1,7 @@
 import type { Boss, BossState } from '../sim/boss';
 import type { Enemy } from '../sim/enemies';
 import type { SimEvent } from '../sim/events';
+import { toPx } from '../sim/fixed';
 import type { World } from '../sim/world';
 import type { SheetMeta } from './sprites';
 import { FALLBACK_SETS } from './fallback-sprites';
@@ -72,6 +73,53 @@ export interface Corpse {
   y: number;
   start: number;
   ticks: number;
+  /** How long it stays when longer than its death animation (a Hollow stays for its goblin). */
+  linger?: number;
+}
+
+/**
+ * The goblin that drags a dead Hollow away (a nod to the thing that does so in a famous old adventure's graveyard). Render only:
+ * it comes in from the nearer screen edge and takes the corpse out of the view again. Ticks after the death:
+ */
+/** The goblin steps in at the screen edge this many ticks after the death (within 20). */
+export const GOBLIN_ENTER = 16;
+/** It walks to the corpse in this many ticks (a hurry, so about 3 px per tick from the screen edge). */
+export const GOBLIN_WALK = 40;
+/** And drags it to the edge and out of the view in this many (about 90). */
+export const GOBLIN_DRAG = 90;
+export const GOBLIN_END = GOBLIN_ENTER + GOBLIN_WALK + GOBLIN_DRAG;
+/** How far beyond the screen edge the goblin starts and the corpse ends, world px. */
+const GOBLIN_MARGIN = 16;
+/** The goblin stands this far from the corpse on the side of the edge, world px. */
+const GOBLIN_GRAB = 10;
+
+/** Where the goblin stands (world px, bottom centre), its animation frame (0 to 3) and where it has the corpse, or null while it is not there. */
+export interface GoblinDrag {
+  x: number;
+  frame: number;
+  corpseX: number;
+  /** The way it faces: towards the corpse when it comes, towards the edge when it drags. */
+  dir: 1 | -1;
+}
+
+/**
+ * The goblin of a dead Hollow `age` ticks after its death, or null (only Hollows draw one: not Bellbats, the boss or anything else;
+ * and not before it steps in or after it has left). `edgeX` is the world x of the nearer screen edge: it comes in from there
+ * and takes the corpse back out that way. The corpse stays where it fell until the goblin grips it.
+ */
+export function goblinDragAt(corpse: Pick<Corpse, 'kind' | 'x'>, age: number, edgeX: number = toPx(corpse.x) + 160): GoblinDrag | null {
+  if (corpse.kind !== 'hollow' || age < GOBLIN_ENTER || age >= GOBLIN_END) return null;
+  const cx = toPx(corpse.x);
+  const side: 1 | -1 = edgeX >= cx ? 1 : -1;
+  const from = edgeX + side * GOBLIN_MARGIN;
+  const t = age - GOBLIN_ENTER;
+  if (t < GOBLIN_WALK) {
+    const u = t / GOBLIN_WALK;
+    return { x: from + (cx + side * GOBLIN_GRAB - from) * u, frame: Math.floor(t / 5) & 1, corpseX: cx, dir: (-side) as 1 | -1 };
+  }
+  const u = (t - GOBLIN_WALK) / GOBLIN_DRAG;
+  const x = cx + side * GOBLIN_GRAB + (from + side * GOBLIN_GRAB - cx - side * GOBLIN_GRAB) * u;
+  return { x, frame: 2 + (Math.floor(t / 8) & 1), corpseX: x - side * GOBLIN_GRAB, dir: side };
 }
 
 export interface EntityAnimState {
@@ -127,7 +175,7 @@ export function updateEntityAnim(
   const next = new Map<number, Tracked>();
   for (const e of world.enemies) next.set(e.id, track(st.enemies.get(e.id), e, world.tick));
   st.enemies = next;
-  st.corpses = st.corpses.filter((c) => world.tick - c.start < c.ticks);
+  st.corpses = st.corpses.filter((c) => world.tick - c.start < (c.linger ?? c.ticks));
 
   const b = world.boss;
   if (b === null) return;
@@ -183,5 +231,6 @@ function addCorpse(
     y: ev.y + (best.h >> 1),
     start: world.tick,
     ticks: animTicks(best.kind, DEATH_ANIMATION, metaOf(best.kind)),
+    linger: best.kind === 'hollow' ? GOBLIN_END : undefined,
   });
 }

@@ -4,6 +4,7 @@ import type { Renderer } from './gl';
 import { drawMarchers } from './eggs';
 import { drawFarFigures, type FigureState } from './figures';
 import { zoneAt, type Level } from '../sim/level';
+import { hash32 } from '../util/hash';
 
 /** The two background sets. */
 export type BgSet = 'monastery' | 'storm';
@@ -12,6 +13,102 @@ const SETS: readonly BgSet[] = ['monastery', 'storm'];
 const LAYERS = ['far', 'mid', 'near'] as const;
 /** Horizontal scroll factor of each layer, relative to the camera. */
 export const PARALLAX_FACTORS = { far: 0.15, mid: 0.35, near: 0.6 } as const;
+/** Where a code-drawn title layer sits among the sheets: behind all of them, or in front of the sheet of that name. */
+type Slot = 'back' | (typeof LAYERS)[number];
+
+/** What a title layer needs to draw itself: layer pixels per world pixel, the layer's bottom edge in layer pixels, the camera and the tick. */
+interface TitleCtx {
+  d: number;
+  bottom: number;
+  camX: number;
+  tick: number;
+  width: number;
+}
+
+/**
+ * The extra layers of the title scene, drawn in code between and over the three sheets: a far ridge, spires, drifting mist and
+ * pennants on ropes in front. Each scrolls at its own factor (none equals a sheet's). Play draws none of them.
+ */
+export const TITLE_LAYERS: readonly { name: string; factor: number; slot: Slot; draw: (r: Renderer, c: TitleCtx, shift: number) => void }[] = [
+  { name: 'ridge', factor: 0.08, slot: 'back', draw: drawRidge },
+  { name: 'spires', factor: 0.25, slot: 'far', draw: drawSpires },
+  { name: 'mist', factor: 0.45, slot: 'mid', draw: drawMist },
+  { name: 'pennants', factor: 0.9, slot: 'near', draw: drawPennants },
+];
+
+/** World px after which each pattern repeats. */
+const PATTERN_W = 256;
+
+/** Calls `one(x, i)` for each copy of a pattern of `PATTERN_W` world px whose layer pixel offset `x` lies in the view. */
+function eachCopy(c: TitleCtx, shift: number, one: (x: number, i: number) => void): void {
+  const w = PATTERN_W * c.d;
+  for (let x = -shift, i = 0; x < c.width; x += w, i++) if (x + w > 0) one(x, i);
+}
+
+/** A far ridge of dark blue hills just above the floor line, a column of 4 world px at a time. */
+function drawRidge(r: Renderer, c: TitleCtx, shift: number): void {
+  const step = 4 * c.d;
+  eachCopy(c, shift, (x0) => {
+    for (let k = 0; k < PATTERN_W / 4; k++) {
+      // Rolling heights from two hashed anchors every 32 px, blended between them.
+      const a = hash32(Math.floor(k / 8) * 31 + 5) % 18;
+      const b = hash32((Math.floor(k / 8) + 1) * 31 + 5) % 18;
+      const t = (k % 8) / 8;
+      const h = (44 + a + (b - a) * t) * c.d;
+      r.rect(Math.round(x0 + k * step), Math.round(c.bottom - h), step, Math.round(h), 0x1a2038a0);
+    }
+  });
+}
+
+/** Thin spires and a few cypresses against the far wall. */
+function drawSpires(r: Renderer, c: TitleCtx, shift: number): void {
+  eachCopy(c, shift, (x0) => {
+    for (let k = 0; k < 6; k++) {
+      const hv = hash32(k * 977 + 13);
+      const x = x0 + (k * 44 + (hv % 17)) * c.d;
+      const h = (36 + (hv >> 8) % 34) * c.d;
+      const w = (3 + (hv >> 16) % 3) * c.d;
+      const top = c.bottom - h;
+      r.rect(Math.round(x), Math.round(top + 6 * c.d), w, Math.round(h - 6 * c.d), 0x141a2ec8);
+      r.rect(Math.round(x + c.d), Math.round(top + 2 * c.d), w - 2 * c.d, 4 * c.d, 0x141a2ec8);
+      r.rect(Math.round(x + (w >> 1)), Math.round(top - 2 * c.d), c.d, 4 * c.d, 0x141a2ec8);
+    }
+  });
+}
+
+/** Pale mist in three bands over the floor, drifting slowly to the left with the tick. */
+function drawMist(r: Renderer, c: TitleCtx, shift: number): void {
+  const drift = Math.round(c.tick * 0.06 * c.d);
+  eachCopy(c, shift + drift, (x0) => {
+    for (let band = 0; band < 3; band++) {
+      for (let k = 0; k < 4; k++) {
+        const hv = hash32(band * 211 + k * 53 + 7);
+        const x = x0 + ((k * 64 + (hv % 40) + band * 21) * c.d);
+        const w = (36 + (hv >> 8) % 40) * c.d;
+        const y = c.bottom - (10 + band * 9) * c.d;
+        r.rect(Math.round(x), Math.round(y), w, 2 * c.d, 0xa8bcd818);
+        r.rect(Math.round(x + 4 * c.d), Math.round(y + 2 * c.d), w - 8 * c.d, c.d, 0xa8bcd810);
+      }
+    }
+  });
+}
+
+/** Ropes with ragged pennants hanging from the top edge, close and fast. They stay above the logo (the top 40 px). */
+function drawPennants(r: Renderer, c: TitleCtx, shift: number): void {
+  eachCopy(c, shift, (x0) => {
+    for (let k = 0; k < 3; k++) {
+      const hv = hash32(k * 613 + 29);
+      const x = Math.round(x0 + (k * 92 + (hv % 30)) * c.d);
+      const len = (14 + (hv >> 8) % 14) * c.d;
+      r.rect(x, 0, c.d, len, 0x1c1214e0);
+      const sway = (hash32(Math.floor(c.tick / 45) + k) & 1) * c.d;
+      r.rect(x + c.d, len - 10 * c.d, 6 * c.d + sway, 6 * c.d, 0x4a1a22e0);
+      r.rect(x + c.d, len - 4 * c.d, 4 * c.d + sway, 2 * c.d, 0x4a1a22e0);
+      r.rect(x + c.d, len - 2 * c.d, 2 * c.d, 2 * c.d, 0x4a1a22e0);
+    }
+  });
+}
+
 /** Vertical factor of every layer. */
 export const VERTICAL_FACTOR = 0.2;
 /** Brightness the far layers fall to as lightning silhouettes them (of 255). */
@@ -111,7 +208,8 @@ export function layerBottom(camWorldY: number, levelH: number, viewH: number): n
  * camera in world pixels; `stormShare` is the storm share (0 monastery, 1 storm). Layers that are
  * missing are skipped; `layers` limits which are drawn (tests). While they crossfade the monastery layer is opaque and the storm layer is drawn over it with the storm share as alpha.
  * `silhouette` (0 to 1) darkens the far layers towards black, against a sky lit by lightning. With a
- * `tick` the storm's far layer also carries its easter egg (see `drawMarchers`), and with `figures` the far layers carry the shrine thief, the storm giant and the watching peak (see `drawFarFigures`; the giant shows in `silhouette`, the lightning level).
+ * With `title` the title's code-drawn layers (see `TITLE_LAYERS`) lie among the sheets. Returns how many layers were drawn.
+ * With a `tick` the storm's far layer also carries its easter egg (see `drawMarchers`), and with `figures` the far layers carry the shrine thief, the storm giant and the watching peak (see `drawFarFigures`; the giant shows in `silhouette`, the lightning level).
  */
 export function drawParallax(
   r: Renderer,
@@ -124,11 +222,24 @@ export function drawParallax(
   silhouette = 0,
   tick: number | null = null,
   figures: FigureState | null = null,
-): void {
+  title = false,
+): number {
   const d = r.density;
   const bottom = Math.round(layerBottom(camY, mapH, r.view.h) * d);
   const layerW = r.grid.w + 1;
+  let drawn = 0;
+  const titleCtx: TitleCtx = { d, bottom, camX, tick: tick ?? 0, width: layerW };
+  const extra = (slot: Slot): void => {
+    if (!title) return;
+    for (const l of TITLE_LAYERS) {
+      if (l.slot !== slot) continue;
+      l.draw(r, titleCtx, wrap(Math.round(camX * l.factor * d), PATTERN_W * d));
+      drawn++;
+    }
+  };
+  extra('back');
   for (const layer of layers) {
+    let drew = false;
     // A true crossfade: the outgoing set (monastery) is drawn opaque, the incoming one (storm) on top
     // with the storm share as alpha. A missing incoming layer leaves the outgoing one at full alpha.
     for (const set of SETS) {
@@ -145,11 +256,15 @@ export function drawParallax(
       // A hint of blue keeps the silhouette from going flat black.
       const tint = ((shade << 24) | (shade << 16) | (Math.min(255, shade + 8) << 8) | Math.round(weight * 255)) >>> 0;
       const y = bottom - h;
+      drew = true;
       for (let x = -shift; x < layerW; x += w) {
         r.sprite(sheet.tex, 0, 0, img.width, img.height, x, y, false, tint, false, scale);
       }
       if (tick !== null && set === 'storm' && layer === 'far') drawMarchers(r, shift, y, tick, weight);
       if (tick !== null && figures && layer === 'far') drawFarFigures(r, set, shift, y, w, tick, weight, figures, silhouette);
     }
+    if (drew) drawn++;
+    extra(layer);
   }
+  return drawn;
 }

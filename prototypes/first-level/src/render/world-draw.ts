@@ -10,7 +10,7 @@ import { createFigureMemory, shrineCheckpointX, stepFigureMemory, type FigureMem
 import { createInscriptionMemory, drawInscriptions, type InscriptionMemory } from './inscriptions';
 import { bucketSplash, createBucketMemory, createStatueMemory, drawDecor, levelDecor, nodStateOf, updateStatues, type StatueMemory } from './decor';
 import { arrivalHeroHidden } from './arrival';
-import { heroSpriteOrigin, recordHeroFrame, type HeroAnimState } from './hero-anim';
+import { heroSpriteOrigin, impatientSwing, recordHeroFrame, stepImpatience, type HeroAnimState } from './hero-anim';
 import { darkRooms, roomLit, updateLightsOut, type DarkRoom } from './light';
 import { drawParallax, zoneBlend } from './parallax';
 import { drawParticles } from './particles';
@@ -44,6 +44,8 @@ export interface WorldDrawOptions {
   backdrop?: { x: number; y: number };
   /** Ticks since a run began from the title (the arrival, see `arrival.ts`): the hero is not drawn at first. Absent: no arrival. */
   arrival?: number;
+  /** The title scene: it has extra code-drawn layers among the parallax sheets. */
+  titleLayers?: boolean;
 }
 
 const NO_ENTITIES = createEntityAnim();
@@ -74,6 +76,7 @@ export function stepNods(world: World, anim: HeroAnimState): void {
   const hb = world.hero.body;
   nods.hero = { x: toPx(hb.x + (hb.w >> 1)), y: toPx(hb.y + hb.h) };
   recordHeroFrame(nods.trail, world.hero, anim, world.tick);
+  stepImpatience(nods.impatience, world.hero, world.tick);
   const decor = levelDecor(world.level);
   updateLightsOut(nods.lightsOut, world.projectiles, decor, world.tick);
   for (const o of decor) {
@@ -126,7 +129,7 @@ export function drawWorld(
   const fm = figureMemory(world);
   const shrineX = shrineCheckpointX(world.level);
   stepFigureMemory(fm, world.tick, toPx(world.hero.body.x + (world.hero.body.w >> 1)), shrineX);
-  drawParallax(r, assets, storm, wx, wy, world.map.h, undefined, lightning, world.tick, { restingTicks: fm.restingTicks, stillTicks: fm.stillTicks, shrineX });
+  drawParallax(r, assets, storm, wx, wy, world.map.h, undefined, lightning, world.tick, { restingTicks: fm.restingTicks, stillTicks: fm.stillTicks, shrineX }, opts.titleLayers === true);
   r.endBackground();
 
   r.beginPixels();
@@ -227,10 +230,13 @@ function drawHero(
 ): void {
   const h = world.hero;
   const { dx, dy } = heroShift(ds, h.body.x, h.body.y);
-  const elapsed = world.tick - anim.startTick;
   const sheet = assets.sheets[`hero-${anim.variant}`];
   const meta = sheet?.meta;
-  const def = meta?.animations[anim.name];
+  // Standing about for ten seconds, he swings his weapon (render only: nothing is thrown).
+  const swing = anim.name === 'idle' && h.state === 'stand' ? impatientSwing(nodStateOf(world).impatience, world.tick, meta) : null;
+  const animName = swing?.name ?? anim.name;
+  const elapsed = swing ? swing.elapsed : world.tick - anim.startTick;
+  const def = meta?.animations[animName];
   if (sheet?.tex && meta && def) {
     // A sheet that only exists at the lower density is enlarged.
     const scale = sheet.scale ?? 1;
@@ -242,5 +248,5 @@ function drawHero(
   }
   const ax = toPx(h.body.x + (h.body.w >> 1)) + dx - camX / r.density;
   const ay = toPx(h.body.y + h.body.h) + dy - camY / r.density;
-  drawFallbackHero(scaledView(r), fallbackPose(anim.name, Math.max(0, elapsed)), anim.variant, h.facing, ax, ay);
+  drawFallbackHero(scaledView(r), fallbackPose(animName, Math.max(0, elapsed)), anim.variant, h.facing, ax, ay);
 }

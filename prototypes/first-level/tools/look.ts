@@ -38,6 +38,7 @@ import { createAtmosphere, updateAtmosphere } from '../src/render/atmosphere';
 import { drainCoinAt, levelDecor, nodStateOf, splashAge } from '../src/render/decor';
 import { MARCH_LOOP, MARCHERS, marchersAt, UMBRELLA_MARCHER } from '../src/render/eggs';
 import { shrineCheckpointX, shrineThiefAt, stormGiantAt } from '../src/render/figures';
+import { createEntityAnim, GOBLIN_ENTER, GOBLIN_WALK, updateEntityAnim } from '../src/render/entity-anim';
 import { INITIAL_HERO_ANIM } from '../src/render/hero-anim';
 import { stepNods } from '../src/render/world-draw';
 import { atmosphereLightning } from '../src/render/atmosphere';
@@ -175,6 +176,8 @@ interface Marks {
   bucket: number;
   /** Tick the first crumbling statue starts to crumble. */
   crumble: number;
+  /** Tick the first dead Hollow's corpse starts (the goblin comes for it after `GOBLIN_ENTER`). */
+  hollowDeath: number;
 }
 
 function findMarks(): Marks {
@@ -189,11 +192,15 @@ function findMarks(): Marks {
   let lastStrike: number | null = null;
   let bucket = -1;
   let crumble = -1;
+  let hollowDeath = -1;
+  const entities = createEntityAnim();
   for (const input of decodeInputs(replay.inputs)) {
     step(world, input);
     cam = cameraFor(world, cam, 320, 180);
     updateAtmosphere(atmosphere, world, cam.x, cam.y, 320, 180);
     stepNods(world, INITIAL_HERO_ANIM);
+    updateEntityAnim(entities, world);
+    if (hollowDeath < 0 && entities.corpses.some((c) => c.kind === 'hollow' && c.start === world.tick)) hollowDeath = world.tick;
     if (bucket < 0) for (const m of nodStateOf(world).buckets.values()) if (splashAge(m, world.tick) === 0) bucket = world.tick;
     if (crumble < 0) for (const at of nodStateOf(world).crumbles.values()) crumble = at;
     const zone = zoneAt(world.level, Math.floor((world.hero.body.x + world.hero.body.w / 2) / SUB) >> 4);
@@ -205,9 +212,9 @@ function findMarks(): Marks {
     if (bridgeStrike < 0 && zone === 'bridge' && strike !== null && strike !== lastStrike) bridgeStrike = strike;
     lastStrike = strike;
   }
-  for (const [name, tick] of Object.entries({ checkpoint, bossIntro, bridgeStrike, bucket, crumble })) if (tick < 0) fail(`The replay has no ${name}; look.ts cannot place its stills.`);
+  for (const [name, tick] of Object.entries({ checkpoint, bossIntro, bridgeStrike, bucket, crumble, hollowDeath })) if (tick < 0) fail(`The replay has no ${name}; look.ts cannot place its stills.`);
   for (const zone of ['gate', 'cloister', 'shrine', 'cliff', 'bridge', 'arena']) if (!zoneStart.has(zone)) fail(`The replay never enters zone "${zone}".`);
-  return { zoneStart, checkpoint, bossIntro, bridgeStrike, bucket, crumble };
+  return { zoneStart, checkpoint, bossIntro, bridgeStrike, bucket, crumble, hollowDeath };
 }
 const marks = findMarks();
 const zoneAtTick = (zone: string, offset: number): number => marks.zoneStart.get(zone)! + offset;
@@ -253,6 +260,16 @@ const VIEW = { w: 320, h: 180 };
  * - nod-gate-real-cam: the same tick with the game's own camera, to see what the owl shows in normal play.
  * - nod-arrival: 12 ticks into the arrival with the game's own camera at tick 1 (the start screen of a run): the hero has stepped
  *   out, the white is at about 0.6 and clearing. A player sees this at every start from the title.
+ */
+/*
+ * The goblin, the pulley and the pause line:
+ *
+ * - nod-goblin: 70 ticks after the first Hollow of the replay dies (it steps in 16 ticks after the death, walks 40 ticks to the corpse
+ *   and has dragged it for 14 of its 90): the replay's own camera, so this is what a player who kills a Hollow with room around him sees.
+ *   He sees the little green figure at the edge of the view take the body away.
+ * - nod-pulley: the camera on the first rubber chicken (the niche), where the pulley stands on the same ledge. A player who goes for
+ *   the chicken, a hidden place, stands next to it.
+ * - pause-10min: the pause screen 36000 ticks in (the address starts it there): the line under the menu.
  */
 /*
  * The cloister and crypt nods, all with the game's own camera (no hand-picked view), because each is something a player walks past:
@@ -376,6 +393,10 @@ const SHOTS: Shot[] = [
   { kind: 'lab', name: 'nod-bucket-splash', tick: marks.bucket + 22, expect: inZone('shrine') },
   { kind: 'place', name: 'nod-crypt', level: 'level1', at: { x: 200, y: 384 }, script: [[90, 0]] },
   { kind: 'place', name: 'nod-lights-out', level: 'level1', at: { x: 3476, y: 304 }, weapon: 'knives', script: [[2, 1], [1, 32], [16, 0]] },
+  { kind: 'lab', name: 'nod-goblin', tick: marks.hollowDeath + GOBLIN_ENTER + GOBLIN_WALK + 14, expect: () => null },
+  { kind: 'lab', name: 'nod-goblin-coming', tick: marks.hollowDeath + GOBLIN_ENTER + 10, expect: () => null },
+  { kind: 'lab', name: 'nod-pulley', tick: 900, cam: nicheCam, expect: () => null },
+  { kind: 'screen', name: 'pause-10min', query: '&screen=pause&age=36000', wait: 2 },
   { kind: 'lab', name: 'egg-marchers-close', tick: MARCH_TICK, cam: MARCH_CAM, clip: { x: 60, y: 40, w: 120, h: 68 }, expect: marchersOnRidge },
 ];
 const wanted = only ? SHOTS.filter((s) => only.includes(s.name)) : SHOTS;
