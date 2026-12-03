@@ -1,9 +1,23 @@
 import { PICKUP_LETTERS, revealBellRelic, revealThiefDrop } from '../damage';
 import { emit } from '../events';
 import type { Level } from '../level';
+import { px } from '../fixed';
 import { overlaps, type Body } from '../physics';
-import type { Projectile } from '../projectiles';
-import { BELLBAT_SCORE, CENSER_SCORE, FIEND_SCORE, GUARDIAN_SCORE, HIT_FLASH_TICKS, HOLLOW_COOLDOWN, HOLLOW_SCORE, MIMIC_SCORE, THIEF_SCORE } from '../tuning';
+import { lureInPlay, type Projectile } from '../projectiles';
+import {
+  BELLBAT_SCORE,
+  CENSER_SCORE,
+  FIEND_SCORE,
+  GUARDIAN_SCORE,
+  HIT_FLASH_TICKS,
+  HOLLOW_COOLDOWN,
+  HOLLOW_SCORE,
+  LURE_NOTICE,
+  LURE_RANGE_X,
+  LURE_RANGE_Y,
+  MIMIC_SCORE,
+  THIEF_SCORE,
+} from '../tuning';
 import type { World } from '../world';
 import { createBellbat, isSwarmBat, SWARM_OF, touchBellbat, updateBellbat } from './bellbat';
 import { censerVulnerable, createCenser, embersTouchHero, updateCenser } from './censer';
@@ -13,6 +27,7 @@ import { createMimic, touchMimic, updateMimic } from './mimic';
 import { createThief, updateThief } from './thief';
 import {
   hollowHarmful,
+  lureHollow,
   hollowHittable,
   touchHollow,
   updateHollow,
@@ -137,6 +152,32 @@ export function updateEnemies(w: World): void {
     else removeFromSpawner(w, e);
   }
   w.enemies = kept;
+}
+
+/**
+ * The lure draws the eyes of enemies, once per throw. From LURE_NOTICE ticks after its first ground contact, every
+ * awake enemy whose centre is within LURE_RANGE_X px horizontally and LURE_RANGE_Y px vertically of the lure
+ * turns towards it (`dir`) and its id goes into the lure's `hits`, so it never reacts to the same throw twice.
+ * A Hollow also walks to it (see `lureHollow`). Asleep (a Mimic), dead or still hidden enemies do not notice.
+ * Called once per tick, after the enemies have moved.
+ */
+export function noticeLure(w: World): void {
+  const lure = lureInPlay(w);
+  if (lure === undefined || lure.lure === undefined) return;
+  if (lure.lure.landedAt < 0 || lure.timer - lure.lure.landedAt < LURE_NOTICE) return;
+  const lb = lure.body;
+  const lx = lb.x + (lb.w >> 1);
+  const ly = lb.y + (lb.h >> 1);
+  for (let i = 0; i < w.enemies.length; i++) {
+    const e = w.enemies[i];
+    if (e.hp <= 0 || e.state === 'sleep' || (e.kind === 'hollow' && e.state === 'rise') || lure.hits.includes(e.id)) continue;
+    const dx = lx - (e.body.x + (e.body.w >> 1));
+    const dy = ly - (e.body.y + (e.body.h >> 1));
+    if (Math.abs(dx) > px(LURE_RANGE_X) || Math.abs(dy) > px(LURE_RANGE_Y)) continue;
+    lure.hits.push(e.id);
+    if (dx !== 0) e.dir = dx > 0 ? 1 : -1;
+    if (e.kind === 'hollow') lureHollow(e, lx);
+  }
 }
 
 /** Returns false when the enemy is gone. */

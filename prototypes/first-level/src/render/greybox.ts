@@ -200,6 +200,7 @@ function projectileColour(kind: string, state: string): number {
   if (kind === 'shard') return SHARD;
   if (kind === 'knives') return KNIFE;
   if (kind === 'sickle') return SICKLE;
+  if (kind === 'lure') return CHICKEN;
   if (kind === 'flask') return state === 'burn' ? FIRE : FLASK;
   return SPEAR;
 }

@@ -74,8 +74,8 @@ export const SOUND_TABLE: Record<SimEventType, string | null> = {
   chandelierCrash: 'break',
   toll: 'toll',
   swarm: 'swarm',
-  /** The lure has no sound yet (the sound comes with its effect). */
-  lure: null,
+  /** The squeak of the rubber chicken on a bounce and when it comes to rest (data 1, 2); the rest is silent (`eventSound`). */
+  lure: 'pickup-chicken',
 };
 
 const THROW_SOUNDS: Record<WeaponKind, string> = {
@@ -170,6 +170,8 @@ function eventSound(events: readonly SimEvent[], i: number, w: CueView): string 
     }
     case 'bossIntro':
       return INTRO_SOUNDS[e.data] ?? SOUND_TABLE.bossIntro;
+    case 'lure':
+      return e.data === 1 || e.data === 2 ? SOUND_TABLE.lure : null;
     default:
       return SOUND_TABLE[e.type];
   }
