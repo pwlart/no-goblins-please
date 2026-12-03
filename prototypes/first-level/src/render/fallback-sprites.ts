@@ -458,7 +458,16 @@ function hideTip(frame: string[], depth: number): string[] {
 /** How far the tip of a stuck spear reaches into the wall (the simulation's TIP_DEPTH). */
 export const SPEAR_TIP_HIDDEN = 4;
 
+/** The rubber chicken of the items sheet as a square frame, so that it can tumble in quarter turns. */
+const LURE_CHICKEN = ['............', ...ITEMS_FALLBACK.anims.chicken.frames[0]];
+const LURE_SPIN = [LURE_CHICKEN, rotate(LURE_CHICKEN), rotate(rotate(LURE_CHICKEN)), rotate(rotate(rotate(LURE_CHICKEN)))];
+
 export const PROJECTILE_FALLBACK: Record<string, FallbackSet> = {
+  // The lure is the chicken: tumbling in flight, upright at rest.
+  lure: {
+    palette: ITEMS_FALLBACK.palette,
+    anims: { fly: loop(LURE_SPIN, 12), rest: loop([LURE_CHICKEN], 1) },
+  },
   spear: {
     palette: { o: OUTLINE, h: 0x8a6a3aff, m: 0xe0e8f0ff, f: 0xb04040ff },
     anims: {

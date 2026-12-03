@@ -348,7 +348,21 @@ describe('sounds of the hidden places', () => {
       expect(cues(w, 'play'), type).toEqual([id]);
     }
     // Nothing is left silent but the level end.
-    expect(Object.entries(SOUND_TABLE).filter(([, id]) => id === null).map(([t]) => t)).toEqual(['levelEnd', 'lure']);
+    expect(Object.entries(SOUND_TABLE).filter(([, id]) => id === null).map(([t]) => t)).toEqual(['levelEnd']);
+  });
+
+  test('a squeak plays on a lure bounce and when it comes to rest, nothing on pick-up or the boss staring', () => {
+    const w = setupWorld();
+    const cues = createCueTracker();
+    cues(w, 'play');
+    expect(SOUND_TABLE.lure).toBe('pickup-chicken');
+    const heard: Record<number, string[]> = {};
+    for (const data of [1, 2, 3, 4]) {
+      w.tick++;
+      w.events = [{ type: 'lure', x: 0, y: 0, data }];
+      heard[data] = cues(w, 'play');
+    }
+    expect(heard).toEqual({ 1: ['pickup-chicken'], 2: ['pickup-chicken'], 3: [], 4: [] });
   });
 
   test('the coin, the relic and the second chicken have their own sounds', () => {

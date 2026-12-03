@@ -2,6 +2,7 @@ import type { Boss, BossState } from '../sim/boss';
 import type { Enemy } from '../sim/enemies';
 import type { SimEvent } from '../sim/events';
 import { toPx } from '../sim/fixed';
+import { lureInPlay } from '../sim/projectiles';
 import type { World } from '../sim/world';
 import type { SheetMeta } from './sprites';
 import { FALLBACK_SETS } from './fallback-sprites';
@@ -34,6 +35,8 @@ export const BOSS_ANIMATIONS: Record<BossState, string | null> = {
   stagger: 'stagger',
   dying: 'die',
   dead: null,
+  // The Warden stares at the lure: the idle frame, held.
+  stare: 'idle',
 };
 
 /**
@@ -185,7 +188,11 @@ export function updateEntityAnim(
   const entering = anim !== st.boss.anim;
   if (entering) st.boss.start = world.tick;
   st.boss.anim = anim;
-  if (entering || anim === 'idle') {
+  if (b.state === 'stare') {
+    // He looks at the lure, not at the hero.
+    const lure = lureInPlay(world);
+    if (lure !== undefined) st.boss.facing = centre(lure.body.x, lure.body.w) >= centre(b.body.x, b.body.w) ? 1 : -1;
+  } else if (entering || anim === 'idle') {
     st.boss.facing = centre(world.hero.body.x, world.hero.body.w) >= centre(b.body.x, b.body.w) ? 1 : -1;
   }
 }

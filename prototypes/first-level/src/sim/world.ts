@@ -7,7 +7,7 @@ import {
   type RespawnState,
 } from './damage';
 import { BOSS_ACTIONS, BOSS_STATES, bossTouchesHero, createBoss, hitBoss, resetBoss, updateBoss, type Boss } from './boss';
-import { createPlaced, createSpawners, spawnPlaced, ENEMY_KINDS, ENEMY_STATES, enemiesTouchHero, updateEnemies, type Enemy, type PlacedEnemy, type Spawner } from './enemies';
+import { createPlaced, createSpawners, spawnPlaced, ENEMY_KINDS, ENEMY_STATES, enemiesTouchHero, noticeLure, updateEnemies, type Enemy, type PlacedEnemy, type Spawner } from './enemies';
 import type { SimEvent } from './events';
 import { Hasher } from './hash';
 import { createHero, HERO_STATES, updateHero, type Hero } from './hero';
@@ -177,6 +177,7 @@ export function step(w: World, input: number): void {
     if (w.mode === 'play') updateProps(w);
     if (w.mode === 'play') {
       updateEnemies(w);
+      noticeLure(w);
       updateBoss(w);
       hitEnemies(w);
       hitBoss(w);
@@ -381,6 +382,8 @@ export function hashWorld(w: World): number {
     hs.add(b.arena.left);
     hs.add(b.arena.right);
     hs.add(b.arena.top);
+    // Only a boss that has stared at the lure counts, so a fight without one hashes as before.
+    if (b.stared) hs.add(12);
   }
   return hs.get();
 }

@@ -18,6 +18,7 @@ import {
   HOLLOW_RISE,
   HOLLOW_SPEED,
   HOLLOW_W,
+  LURE_HOLD,
   MAX_FALL,
 } from '../tuning';
 import type { World } from '../world';
@@ -62,9 +63,19 @@ export function updateHollowSpawner(w: World, s: Spawner, index: number): void {
   emit(w, 'enemySpawn', sx, body.y + body.h, index);
 }
 
+/** A Hollow that noticed the lure: `aux` is [ticks left, x of the lure in sub-units]; empty otherwise (and then not hashed). */
+export function lureHollow(e: Enemy, lureX: number): void {
+  e.aux = [LURE_HOLD, lureX];
+}
+
+/** Within this distance (sub-units) of the lure's centre a lured Hollow stands still. */
+const LURE_STOP = px(2);
+
 /**
  * Rises in place, then walks in its spawn direction with gravity. It turns around at a wall,
  * falls off ledges, and is removed below the map or when more than HOLLOW_DESPAWN px from the hero.
+ * For LURE_HOLD ticks after it noticed the lure it faces and walks towards it instead (it stops on it, and a
+ * wall does not turn it round); afterwards it walks on in the direction it faces, a wall turning it as usual.
  * Returns false when the Hollow is gone.
  */
 export function updateHollow(w: World, e: Enemy): boolean {
@@ -72,10 +83,18 @@ export function updateHollow(w: World, e: Enemy): boolean {
   if (e.state === 'rise') {
     if (--e.timer <= 0) e.state = 'walk';
   } else {
-    b.vx = e.dir * HOLLOW_SPEED;
+    const lured = e.aux.length > 0;
+    let stop = false;
+    if (lured) {
+      const dx = e.aux[1] - enemyCentreX(e);
+      stop = Math.abs(dx) <= LURE_STOP;
+      if (!stop) e.dir = dx > 0 ? 1 : -1;
+    }
+    b.vx = stop ? 0 : e.dir * HOLLOW_SPEED;
     b.vy = Math.min(b.vy + GRAVITY, MAX_FALL);
     const r = moveBody(w.map, b, { dropThrough: false, platforms: NO_PLATFORMS });
-    if (r.hitWall) e.dir = e.dir === 1 ? -1 : 1;
+    if (r.hitWall && !lured) e.dir = e.dir === 1 ? -1 : 1;
+    if (lured && --e.aux[0] <= 0) e.aux = [];
   }
   if (b.y > w.map.h * TILE) return false;
   return Math.abs(enemyCentreX(e) - heroCentreX(w)) <= px(HOLLOW_DESPAWN);

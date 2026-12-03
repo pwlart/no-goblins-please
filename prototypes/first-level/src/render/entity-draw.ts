@@ -290,6 +290,7 @@ export function drawProjectiles(r: Renderer, world: World, camX: number, camY: n
 
 /** The animation of a projectile in its state: a flask on the ground burns, everything else flies. */
 export function projectileAnimation(kind: string, state: string): string {
+  if (kind === 'lure') return state === 'rest' ? 'rest' : 'fly';
   if (kind === 'flask' && state === 'burn') return 'burn';
   return (kind === 'spear' || kind === 'golden') && state === 'stuck' ? 'stuck' : 'fly';
 }

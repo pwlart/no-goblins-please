@@ -4,7 +4,7 @@ import { emit, type SimEventType } from './events';
 import { px } from './fixed';
 import { T, type Level } from './level';
 import { moveBody, overlaps, TILE, type Body, type Rect } from './physics';
-import { burnStrikes, ignite, inFlight, shareFanHit, type Projectile } from './projectiles';
+import { burnStrikes, ignite, inFlight, lureInPlay, shareFanHit, type Projectile } from './projectiles';
 import {
   BOSS_DYING,
   BOSS_H,
@@ -25,6 +25,7 @@ import {
   BOSS_WEAK_Y,
   GRAVITY,
   HIT_FLASH_TICKS,
+  LURE_STARE,
   MAX_FALL,
   SHARD_SIZE,
   SHARD_VX,
@@ -35,7 +36,7 @@ import {
 } from './tuning';
 import type { World } from './world';
 
-export const BOSS_STATES = ['dormant', 'intro', 'idle', 'slam', 'shards', 'summon', 'stagger', 'dying', 'dead'] as const;
+export const BOSS_STATES = ['dormant', 'intro', 'idle', 'slam', 'shards', 'summon', 'stagger', 'dying', 'dead', 'stare'] as const;
 export type BossState = (typeof BOSS_STATES)[number];
 
 /** What the boss does after an idle; the attack cycle is slam, shards and, in phase 2, sometimes summon. */
@@ -74,6 +75,8 @@ export interface Boss {
   struck: boolean;
   /** The gates are closed: their tiles in `World.map` are solid. */
   locked: boolean;
+  /** He has stared at a lure in this fight (once per fight; a fresh boss after a death starts with false). */
+  stared: boolean;
   arena: Arena;
 }
 
@@ -118,6 +121,7 @@ export function createBoss(w: World): Boss | null {
     next: 'slam',
     struck: false,
     locked: false,
+    stared: false,
     arena: arenaOf(w.level, start.tx, lock.tx),
   };
 }
@@ -186,6 +190,7 @@ function wait(b: Boss, ticks: number): number {
  *   shards   three shards towards the hero's side, then recovery
  *   summon   two Bellbats in the upper corners of the arena, each flying one pass across it; skipped
  *            while summoned Bellbats are still alive
+ *   stare    once per fight, from idle, when a lure lies at rest in the arena: LURE_STARE ticks, `lure` 4, then idle
  *   stagger  after every BOSS_STAGGER_HITS-th hit; then idle, and the cycle goes on
  *   dying    from the last hit; after BOSS_DYING ticks `dead`, and the level is won
  * Gravity always holds the boss on the floor; it moves sideways only while idle, never out of the arena.
@@ -211,7 +216,11 @@ function advance(w: World, b: Boss): void {
       if (b.timer >= BOSS_INTRO) enter(w, b, 'idle');
       break;
     case 'idle':
-      if (b.timer >= wait(b, BOSS_IDLE)) enter(w, b, b.next);
+      if (!b.stared && lureInArena(w, b)) enter(w, b, 'stare');
+      else if (b.timer >= wait(b, BOSS_IDLE)) enter(w, b, b.next);
+      break;
+    case 'stare':
+      if (b.timer >= LURE_STARE) enter(w, b, 'idle');
       break;
     case 'slam':
       if (!b.struck && b.timer >= wait(b, BOSS_SLAM_WINDUP)) strike(w, b);
@@ -248,6 +257,10 @@ function enter(w: World, b: Boss, state: BossState): void {
       b.locked = true;
       bossEvent(w, b, 'bossIntro', 0);
       break;
+    case 'stare':
+      b.stared = true;
+      bossEvent(w, b, 'lure', 4);
+      break;
     case 'slam':
       b.struck = false;
       b.next = 'shards';
@@ -274,6 +287,14 @@ function enter(w: World, b: Boss, state: BossState): void {
     default:
       break;
   }
+}
+
+/** A lure lies at rest inside the arena. */
+function lureInArena(w: World, b: Boss): boolean {
+  const lure = lureInPlay(w);
+  if (lure === undefined || lure.state !== 'rest') return false;
+  const x = centreX(lure.body);
+  return x >= b.arena.left && x < b.arena.right;
 }
 
 function endCycle(b: Boss): void {

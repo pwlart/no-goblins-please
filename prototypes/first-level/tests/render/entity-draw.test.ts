@@ -77,10 +77,17 @@ describe('state to animation tables', () => {
     }
   });
 
+  it('draw the lure as the chicken, tumbling in flight and still at rest', () => {
+    const anims = PROJECTILE_FALLBACK.lure.anims;
+    expect(anims.fly.frames.length).toBeGreaterThan(1);
+    expect(anims.rest.frames).toHaveLength(1);
+    expect(anims.rest.frames[0]).toEqual(anims.fly.frames[0]);
+    expect(projectileAnimation('lure', 'rest')).toBe('rest');
+    expect(projectileAnimation('lure', 'fly')).toBe('fly');
+  });
+
   it('give every projectile kind and state a fallback animation', () => {
     for (const kind of PROJECTILE_KINDS) {
-      // The lure has no sprite yet (the drawing code skips kinds without one); the lure's art comes with its effect.
-      if (kind === 'lure') continue;
       for (const state of PROJECTILE_STATES) {
         expect(Object.keys(PROJECTILE_FALLBACK[kind].anims)).toContain(projectileAnimation(kind, state));
       }
