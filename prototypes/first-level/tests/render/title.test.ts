@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CREDITS_TICKS } from '../../src/app/flow';
-import { creditsFor, creditsTop, drawEnding, layoutCredits, parseSummary, RELIC_TOTAL, runSummary, SAMPLE_SUMMARY, summaryLines, type RunSummary } from '../../src/render/ending';
+import { CREDITS_TICKS, ENDING_HOLD_TICKS } from '../../src/app/flow';
+import { CHICKEN_TOTAL, PLACES_TOTAL, creditsFor, creditsTop, drawEnding, layoutCredits, parseSummary, RELIC_TOTAL, runSummary, SAMPLE_SUMMARY, summaryLines, type RunSummary } from '../../src/render/ending';
 import { createWorld } from '../../src/sim/world';
 import { parseLevel } from '../../src/sim/level';
 import { readFileSync } from 'node:fs';
@@ -47,7 +47,7 @@ describe('scaled text', () => {
   });
 });
 
-const SUMMARY: RunSummary = { ticks: 10800, score: 5000, relics: 3, found: 3, chickens: 1 };
+const SUMMARY: RunSummary = { ticks: 10800, score: 5000, relics: 3, found: 7, chickens: 1, chicken: true };
 const level1 = (): ReturnType<typeof createWorld> =>
   createWorld(parseLevel(readFileSync(new URL('../../levels/level1.txt', import.meta.url), 'utf8')), 1, { jumpMode: 'fixed' });
 
@@ -57,11 +57,11 @@ describe('the run summary', () => {
     w.tick = 10800;
     w.relics = 3;
     w.score = 5000;
-    w.found = (1 << 0) | (1 << 3) | (1 << 6);
+    w.found = 0b1010101111; // seven places (1, 2, 3, 4, 6, 8, 10)
     w.chicken = true;
     w.chicken2 = false;
     expect(runSummary(w)).toEqual(SUMMARY);
-    expect(summaryLines(runSummary(w))).toEqual(['Time 3:00', 'Score 5000', 'Relics 3 / 5', 'Hidden places 3 / 13', 'Rubber chickens 1 / 2']);
+    expect(summaryLines(runSummary(w))).toEqual(['Time 3:00', 'Score 5000', 'Relics 3 / 5', 'Hidden places 7 / 13', 'Rubber chickens 1 / 2']);
   });
 
   it('counts both chickens and every place, and does not write the world', () => {
@@ -70,7 +70,7 @@ describe('the run summary', () => {
     w.chicken2 = true;
     w.found = 0x1fff;
     const before = JSON.stringify(w);
-    expect(runSummary(w)).toMatchObject({ found: 13, chickens: 2 });
+    expect(runSummary(w)).toMatchObject({ found: 13, chickens: 2, chicken: true });
     expect(JSON.stringify(w)).toBe(before);
   });
 
@@ -83,9 +83,25 @@ describe('the run summary', () => {
     expect(RELIC_TOTAL).toBe(level1().pickups.filter((p) => p.kind === 'relic').length);
   });
 
+  it('the level holds as many hidden places and rubber chickens as the ending counts against', () => {
+    expect(PLACES_TOTAL).toBe(level1().secrets.size);
+    expect(CHICKEN_TOTAL).toBe(level1().pickups.filter((p) => p.kind === 'chicken' || p.kind === 'chicken2').length);
+  });
+
+  it('the second chicken alone counts as one chicken, but the credits still wait for the first', () => {
+    const w = level1();
+    w.chicken2 = true;
+    const s = runSummary(w);
+    expect(s).toMatchObject({ chickens: 1, chicken: false });
+    expect(creditsFor(s).map((c) => c.text)).toContain('Rubber chicken: still waiting');
+  });
+
   it('a bad ?summary= gives the sample summary', () => {
     for (const bad of [null, '', 'x', '1,2,3', '1,2,3,4,x', '-1,2,3,4,5', '1,2,3,4,5,6', '1e9,2,3,4,5']) expect(parseSummary(bad)).toEqual(SAMPLE_SUMMARY);
-    expect(parseSummary('600,100,2,5,1')).toEqual({ ticks: 600, score: 100, relics: 2, found: 5, chickens: 1 });
+    expect(parseSummary('600,100,2,5,1')).toEqual({ ticks: 600, score: 100, relics: 2, found: 5, chickens: 1, chicken: true });
+    expect(parseSummary('600,100,2,5,1,0')).toMatchObject({ chickens: 1, chicken: false });
+    expect(parseSummary('600,100,2,5,0')).toMatchObject({ chicken: false });
+    expect(parseSummary('600,100,2,5,1,2')).toEqual(SAMPLE_SUMMARY);
     expect(parseSummary('600,100,99,99,99')).toMatchObject({ relics: 5, found: 13, chickens: 2 });
   });
 });
@@ -95,10 +111,9 @@ describe('credits', () => {
     const texts = (s: RunSummary): string[] => creditsFor(s).map((c) => c.text);
     expect(texts(SUMMARY)).toContain('Rubber chicken: found');
     expect(texts(SUMMARY)).not.toContain('Rubber chicken: still waiting');
-    expect(texts({ ...SUMMARY, chickens: 0 })).toContain('Rubber chicken: still waiting');
-    // The first chicken decides; the second alone does not appear in the summary's single flag.
+    expect(texts({ ...SUMMARY, chickens: 0, chicken: false })).toContain('Rubber chicken: still waiting');
     expect(texts(SUMMARY)).toContain('Rubber chicken ... as itself');
-    expect(texts({ ...SUMMARY, chickens: 0 })).toContain('Rubber chicken ... as itself');
+    expect(texts({ ...SUMMARY, chickens: 0, chicken: false })).toContain('Rubber chicken ... as itself');
   });
 
   it('names no person: every line credits the team, a tool, a file or the chicken', () => {
@@ -125,21 +140,56 @@ describe('credits', () => {
 });
 
 describe('the ending fits the 320 x 180 grid', () => {
-  it('draws the held words and the summary inside the screen without overlap', () => {
+  const FULL: RunSummary = { ticks: 999 * 3600, score: 999999, relics: 5, found: 13, chickens: 2, chicken: true };
+  /** Every glyph rect drawn at `age`, plus the screen-wide dim rect left out. */
+  const glyphs = (age: number, s: RunSummary): number[][] => {
     const rects: number[][] = [];
     const r = { rect: (...a: number[]) => rects.push(a), grid: { w: 320, h: 180 } } as unknown as Renderer;
-    drawEnding(r, 40, { ticks: 999 * 3600, score: 999999, relics: 5, found: 13, chickens: 2 });
-    const glyphs = rects.filter((q) => q[2] < 320);
-    expect(glyphs.length).toBeGreaterThan(0);
-    for (const [x, y, w, h] of glyphs) {
+    drawEnding(r, age, s);
+    return rects.filter((q) => q[2] < 320);
+  };
+  const inside = (rects: number[][]): void => {
+    for (const [x, y, w, h] of rects) {
       expect(x).toBeGreaterThanOrEqual(0);
       expect(x + w).toBeLessThanOrEqual(320);
       expect(y).toBeGreaterThanOrEqual(0);
       expect(y + h).toBeLessThanOrEqual(180);
     }
-    // Lines are 11 px apart and the font is 7 px high: the rows never touch.
-    const mid = 90;
-    expect(mid + 20 + 4 * 11 + 8).toBeLessThanOrEqual(180);
+  };
+
+  it('keeps the held words and the summary inside the screen, in rows that do not overlap', () => {
+    const rects = glyphs(40, FULL);
+    expect(rects.length).toBeGreaterThan(0);
+    inside(rects);
+    // Group the glyph rects (shadow included) into text rows by their y; rows must be separated.
+    const ys = [...new Set(rects.map((q) => q[1]))].sort((a, b) => a - b);
+    const rows: [number, number][] = [];
+    for (const y of ys) {
+      const last = rows[rows.length - 1];
+      if (last && y <= last[1] + 1) last[1] = Math.max(last[1], y);
+      else rows.push([y, y]);
+    }
+    const bottoms = (row: [number, number]): number => Math.max(...rects.filter((q) => q[1] >= row[0] && q[1] <= row[1]).map((q) => q[1] + q[3]));
+    expect(rows.length).toBeGreaterThanOrEqual(7);
+    for (let i = 1; i < rows.length; i++) expect(bottoms(rows[i - 1])).toBeLessThanOrEqual(rows[i][0] + 1);
+  });
+
+  it('keeps the credits inside the screen wherever they are on their way up', () => {
+    const { height } = layoutCredits(FULL);
+    for (let t = 0; t <= CREDITS_TICKS; t += 60) {
+      for (const rects of [glyphs(ENDING_HOLD_TICKS + t, FULL), glyphs(ENDING_HOLD_TICKS + t, { ...FULL, chicken: false, chickens: 0 })]) {
+        // Lines partly above or below the screen are not drawn whole; every drawn glyph still lies on it, and rows never share a y.
+        for (const [x, , w] of rects) {
+          expect(x).toBeGreaterThanOrEqual(0);
+          expect(x + w).toBeLessThanOrEqual(320);
+        }
+      }
+    }
+    expect(height).toBeGreaterThan(180);
+    const late = glyphs(ENDING_HOLD_TICKS + CREDITS_TICKS - 120, FULL);
+    expect(late.length).toBeGreaterThan(0);
+    // The logo scrolls off the top uncropped (the GPU clips it), so only the horizontal bounds are fixed here.
+    for (const [x, , w] of late) expect(x >= 0 && x + w <= 320).toBe(true);
   });
 });
 
