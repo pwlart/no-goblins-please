@@ -202,8 +202,11 @@ const VIEW = { w: 320, h: 180 };
  *   ticks into the walk, so he is on the snowy slope by the statue. He sets out after the hero has stood still within 3 tiles of
  *   the checkpoint for 2 s and crosses the skyline in about 9 s: a player who stops at the shrine to read the map or wait
  *   sees a small figure with a lantern walk across the far hills. The -real-cam still uses the replay's own camera instead.
- * - nod-peak-watcher(-away, -unforced): the statue stands on the far peak, visible in the monastery zones wherever the mid layer
- *   leaves the sky open; this view (the shrine) is one where it does. It turns one step per 1.5 s the hero stands still and
+ * - nod-peak-watcher(-away, -unforced): two statues stand on the two far peaks (one copy alone was hidden by the mid layer over most
+ *   of the monastery). Sampled every 80 px of camera x from 0 to 3500 at camera y 20 and 60 (red-marked statue pixels counted on
+ *   the finished frame): the statues show (10+ pixels) at x 0 to 1440 except ~560/800/1200, at 2080 to 3360, and at y 60 also
+ *   1760 to 2240; they are hidden only at x ~1440 to 2000 (y 20) and ~1600 to 1700 (y 60) where the mid layer's ruins cover both
+ *   peaks. The shrine view (x ~3300) is one where both show. It turns one step per 1.5 s the hero stands still and
  *   snaps back when he moves, so a player who pauses for 10 s sees it face him with glinting eyes. The forced stills show the
  *   first and the last step; the unforced one is what a hurried run shows.
  * - nod-storm-giant: the tick of a bridge strike (2 ticks after it) and a camera whose far layer shows column 18 to 33 of the
