@@ -54,6 +54,7 @@ const EVENT_TYPES: Record<SimEventType, true> = {
   chandelierCrash: true,
   toll: true,
   swarm: true,
+  lure: true,
 };
 
 /** The ids the plan asks for, at least. */
@@ -347,7 +348,7 @@ describe('sounds of the hidden places', () => {
       expect(cues(w, 'play'), type).toEqual([id]);
     }
     // Nothing is left silent but the level end.
-    expect(Object.entries(SOUND_TABLE).filter(([, id]) => id === null).map(([t]) => t)).toEqual(['levelEnd']);
+    expect(Object.entries(SOUND_TABLE).filter(([, id]) => id === null).map(([t]) => t)).toEqual(['levelEnd', 'lure']);
   });
 
   test('the coin, the relic and the second chicken have their own sounds', () => {

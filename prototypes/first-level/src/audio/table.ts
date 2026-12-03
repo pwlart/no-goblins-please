@@ -74,6 +74,8 @@ export const SOUND_TABLE: Record<SimEventType, string | null> = {
   chandelierCrash: 'break',
   toll: 'toll',
   swarm: 'swarm',
+  /** The lure has no sound yet (the sound comes with its effect). */
+  lure: null,
 };
 
 const THROW_SOUNDS: Record<WeaponKind, string> = {

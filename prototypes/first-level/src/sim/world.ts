@@ -332,6 +332,11 @@ export function hashWorld(w: World): number {
     hs.add(p.volley);
     hs.add(p.hits.length);
     for (let j = 0; j < p.hits.length; j++) hs.add(p.hits[j]);
+    // Only a lure carries extra state, so a world without one hashes as before.
+    if (p.lure !== undefined) {
+      hs.add(p.lure.bounces);
+      hs.add(p.lure.landedAt);
+    }
   }
 
   const h = w.hero;
