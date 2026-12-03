@@ -39,24 +39,27 @@ export interface RunSummary {
   found: number;
   /** Rubber chickens found (0 to 2). */
   chickens: number;
+  /** The (first) rubber chicken, the lure, is found: the credits thank it by this. */
+  chicken: boolean;
 }
 
 /** The summary of the world as the run is won. Read only. */
 export function runSummary(w: World): RunSummary {
   let found = 0;
   for (let b = w.found >>> 0; b !== 0; b &= b - 1) found++;
-  return { ticks: w.tick, score: w.score, relics: w.relics, found, chickens: (w.chicken ? 1 : 0) + (w.chicken2 ? 1 : 0) };
+  return { ticks: w.tick, score: w.score, relics: w.relics, found, chickens: (w.chicken ? 1 : 0) + (w.chicken2 ? 1 : 0), chicken: w.chicken };
 }
 
 /** A summary for stills and as the fallback of a bad `?summary=`. */
-export const SAMPLE_SUMMARY: RunSummary = { ticks: 10800, score: 7400, relics: 3, found: 7, chickens: 1 };
+export const SAMPLE_SUMMARY: RunSummary = { ticks: 10800, score: 7400, relics: 3, found: 7, chickens: 1, chicken: true };
 
-/** Reads `ticks,score,relics,found,chickens` (whole numbers); anything else gives the sample summary. */
+/** Reads `ticks,score,relics,found,chickens[,chicken]` (whole numbers; `chicken` is 0 or 1, missing: chickens > 0); anything else gives the sample summary. */
 export function parseSummary(text: string | null): RunSummary {
   if (text === null) return SAMPLE_SUMMARY;
   const n = text.split(',').map((v) => (/^\d{1,9}$/.test(v.trim()) ? Number(v) : NaN));
-  if (n.length !== 5 || n.some((v) => Number.isNaN(v))) return SAMPLE_SUMMARY;
-  return { ticks: n[0], score: n[1], relics: Math.min(n[2], RELIC_TOTAL), found: Math.min(n[3], PLACES_TOTAL), chickens: Math.min(n[4], CHICKEN_TOTAL) };
+  if ((n.length !== 5 && n.length !== 6) || n.some((v) => Number.isNaN(v)) || (n.length === 6 && n[5] > 1)) return SAMPLE_SUMMARY;
+  const chickens = Math.min(n[4], CHICKEN_TOTAL);
+  return { ticks: n[0], score: n[1], relics: Math.min(n[2], RELIC_TOTAL), found: Math.min(n[3], PLACES_TOTAL), chickens, chicken: n.length === 6 ? n[5] === 1 : chickens > 0 };
 }
 
 /** Ticks (60 a second) as `m:ss`. */
@@ -84,7 +87,7 @@ export function creditsFor(s: RunSummary): CreditLine[] {
     { text: 'Art: OpenAI image generation via the Codex CLI, converted by our own tools', gap: LINE_HEIGHT, colour: TEXT },
     { text: 'Code and sound: Claude Code (Anthropic)', gap: LINE_HEIGHT, colour: TEXT },
     { text: 'Assets: see ASSETS.md', gap: LINE_HEIGHT, colour: DIM_TEXT },
-    { text: s.chickens > 0 ? 'Rubber chicken: found' : 'Rubber chicken: still waiting', gap: GAP, colour: TEXT },
+    { text: s.chicken ? 'Rubber chicken: found' : 'Rubber chicken: still waiting', gap: GAP, colour: TEXT },
     { text: 'Rubber chicken ... as itself', gap: LINE_HEIGHT, colour: DIM_TEXT },
     { text: 'Thanks for playing', gap: GAP * 2, colour: GOLD },
   ];
