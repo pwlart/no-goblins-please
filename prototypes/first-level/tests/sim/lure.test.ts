@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { restoreRespawn } from '../../src/sim/damage';
+import { createFiend } from '../../src/sim/enemies/fiend';
 import type { Enemy } from '../../src/sim/enemies';
 import { px } from '../../src/sim/fixed';
 import { A } from '../../src/sim/input';
-import { parseLevel } from '../../src/sim/level';
+import { parseLevel, T } from '../../src/sim/level';
 import { TILE } from '../../src/sim/physics';
 import { heroThrowsInPlay, lureInPlay, throwLure, type Projectile } from '../../src/sim/projectiles';
-import { LURE_MAX_BOUNCES, LURE_PICKUP_DELAY, MAX_HERO_PROJECTILES } from '../../src/sim/tuning';
-import { createWorld, step, type World } from '../../src/sim/world';
+import { BOSS_INTRO, HERO_THROW_RANGE, LURE_MAX_BOUNCES, LURE_PICKUP_DELAY, MAX_HERO_PROJECTILES } from '../../src/sim/tuning';
+import { createWorld, hashWorld, step, type World } from '../../src/sim/world';
 
 const FIXED = { jumpMode: 'fixed' } as const;
 const COLS = 30;
@@ -69,6 +71,18 @@ function addEnemy(w: World, xPx: number): Enemy {
   };
   w.enemies.push(e);
   return e;
+}
+
+/** A lure in flight (state fly), its centre at (cx, cy) sub-units, moving by `vx`. */
+function flyingLure(w: World, cx: number, cy: number, vx = 0): Projectile {
+  const size = px(8);
+  const p: Projectile = {
+    id: w.nextId++, kind: 'lure', body: { x: cx - (size >> 1), y: cy - (size >> 1), w: size, h: size, vx, vy: 0, onGround: false, onLadder: false },
+    dir: 1, state: 'fly', timer: 1, owner: 'hero', volley: 0, hits: [], lure: { bounces: 0, landedAt: -1 },
+  };
+  p.volley = p.id;
+  w.projectiles.push(p);
+  return p;
 }
 
 const withChicken = (w: World): World => {
@@ -186,10 +200,59 @@ describe('the lure throw', () => {
     standAt(w, 3);
     step(w, A.Up | A.Throw);
     const lure = lureInPlay(w)!;
-    run(w, 100);
+    run(w, 3);
+    expect(lure.state).toBe('fly');
+    // The hero is moved far away while the lure is still flying (the range rule only applies to flights).
     standAt(w, 25);
+    expect((w.hero.body.x - lure.body.x) / px(1)).toBeGreaterThan(HERO_THROW_RANGE);
     step(w, 0);
+    expect(lure.state).toBe('fly');
     expect(lureInPlay(w)).toBe(lure);
+  });
+
+  it('a flying lure hurts no Hollow and no Spire Fiend, which does not dodge it', () => {
+    const w = withChicken(arena());
+    standAt(w, 1);
+    const foe = addEnemy(w, 10 * 16);
+    const fiend = createFiend(w.nextId++, 14, 3, 0);
+    fiend.state = 'hover';
+    w.enemies.push(fiend);
+    const hp = [foe.hp, fiend.hp];
+    const l1 = flyingLure(w, foe.body.x + (foe.body.w >> 1), foe.body.y + px(14), 0);
+    const l2 = flyingLure(w, fiend.body.x + px(30) + px(8), fiend.body.y + px(9), -px(4));
+    const events: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      step(w, 0);
+      for (const e of w.events) events.push(e.type);
+    }
+    expect([foe.hp, fiend.hp]).toEqual(hp);
+    expect(events.filter((t) => t === 'enemyHit' || t === 'enemyDie')).toEqual([]);
+    expect(fiend.state).not.toBe('dodge');
+    expect(w.projectiles).toContain(l1);
+    expect(w.projectiles).toContain(l2);
+  });
+
+  it('a flying lure does not hurt the Bell Warden (no hit, no block)', () => {
+    const w = createWorld(parseLevel(readFileSync(new URL('../../levels/boss-test.txt', import.meta.url), 'utf8')), 1, FIXED);
+    w.chicken = true;
+    const boss = w.boss!;
+    for (let i = 0; i < 300 && boss.state === 'dormant'; i++) step(w, A.Right);
+    for (let i = 0; i < BOSS_INTRO + 2 && boss.state !== 'idle'; i++) step(w, 0);
+    expect(boss.state).toBe('idle');
+    const hp = boss.hp;
+    const weak = { x: boss.body.x + px(20), y: boss.body.y + px(42) };
+    const lure = flyingLure(w, weak.x, weak.y, 0);
+    const lure2 = flyingLure(w, boss.body.x + px(20), boss.body.y + px(10), 0);
+    const types: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      step(w, 0);
+      w.hero.invuln = 99;
+      for (const e of w.events) types.push(e.type);
+    }
+    expect(boss.hp).toBe(hp);
+    expect(types.filter((t) => t === 'bossHit' || t === 'bossBlock')).toEqual([]);
+    expect(w.projectiles).toContain(lure);
+    expect(w.projectiles).toContain(lure2);
   });
 });
 
@@ -222,6 +285,23 @@ describe('the lure and the other Up rules', () => {
     step(w, A.Down | A.Throw);
     expect(w.projectiles.map((p) => p.kind)).toEqual(['spear']);
     expect(w.hero.state).toBe('crouch');
+  });
+
+  it('Up + Down + Throw is a weapon throw, not a lure', () => {
+    const w = withChicken(arena());
+    standAt(w, 3);
+    step(w, A.Up | A.Down | A.Throw);
+    expect(w.projectiles.map((p) => p.kind)).toEqual(['spear']);
+  });
+
+  it('during the throw cooldown Up + Throw on a lever pulls the lever (no lure is thrown, so nothing is skipped)', () => {
+    const w = withChicken(arena([[5, 5, 'l'], [10, 5, 'p']], header));
+    standAt(w, 5);
+    w.hero.throwCooldown = 5;
+    // The fresh press is the first tick: the lever must open on that very tick.
+    step(w, A.Up | A.Throw);
+    expect(w.projectiles).toHaveLength(0);
+    expect(w.props.find((p) => p.kind === 'lever')!.state).toBe('open');
   });
 
   it('in mid-air Up + Throw throws the lure', () => {
@@ -285,6 +365,26 @@ describe('the lure comes back', () => {
     expect(lureInPlay(w)).toBe(q);
   });
 
+  it('a resting lure that loses its floor falls and is given back', () => {
+    const w = withChicken(arena());
+    standAt(w, 25);
+    const hb = w.hero.body;
+    hb.x = 27 * TILE;
+    const lure = flyingLure(w, 8 * TILE + px(8), 6 * TILE - px(4), 0);
+    lure.state = 'rest';
+    lure.timer = 100;
+    lure.lure = { bounces: 1, landedAt: 3 };
+    run(w, 3);
+    expect(lure.state).toBe('rest');
+    // The floor under it goes away.
+    for (const ty of [6, 7]) for (const tx of [7, 8, 9]) w.map.tiles[ty * w.map.w + tx] = T.Empty;
+    step(w, 0);
+    expect(lure.state).toBe('fly');
+    expect(eventData(w, 120)).toEqual([3]);
+    expect(lureInPlay(w)).toBeUndefined();
+    expect(w.chicken).toBe(true);
+  });
+
   it('a pick-up emits event 3', () => {
     const w = withChicken(arena());
     standAt(w, 5);
@@ -298,14 +398,27 @@ describe('the lure comes back', () => {
 });
 
 describe('the world hash', () => {
-  it('a world without a lure hashes as before (no extra state)', async () => {
-    const { hashWorld } = await import('../../src/sim/world');
+  const withLure = (): World => {
+    const w = withChicken(arena());
+    standAt(w, 3);
+    step(w, A.Up | A.Throw);
+    return w;
+  };
+
+  it('a world without a lure hashes as before, and a lure changes it', () => {
     const a = arena();
-    const b = arena();
-    expect(hashWorld(a)).toBe(hashWorld(b));
-    standAt(b, 3);
-    withChicken(b);
-    step(b, A.Up | A.Throw);
-    expect(hashWorld(b)).not.toBe(hashWorld(a));
+    expect(hashWorld(a)).toBe(hashWorld(arena()));
+    expect(hashWorld(withLure())).not.toBe(hashWorld(a));
+  });
+
+  it('the lure bounce count and first-contact tick are part of the hash', () => {
+    const base = hashWorld(withLure());
+    expect(hashWorld(withLure())).toBe(base);
+    const b = withLure();
+    lureInPlay(b)!.lure!.bounces++;
+    expect(hashWorld(b)).not.toBe(base);
+    const c = withLure();
+    lureInPlay(c)!.lure!.landedAt = 7;
+    expect(hashWorld(c)).not.toBe(base);
   });
 });

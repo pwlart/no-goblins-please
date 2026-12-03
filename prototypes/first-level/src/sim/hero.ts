@@ -118,11 +118,11 @@ export function updateHero(w: World, buttons: number): void {
 
 /**
  * A fresh Throw press with Up held (and not Down) tosses the lure instead of a weapon: with the chicken found, none
- * out yet and the hero able to throw and not at a ladder centre (there Up grabs the ladder). Such a press does not
+ * out yet, the cooldown over, the hero able to throw and not at a ladder centre (there Up grabs the ladder). Such a press does not
  * pull a lever either.
  */
 function wantsLure(w: World, h: Hero, input: number, pressed: number): boolean {
-  if (!w.chicken || (pressed & A.Throw) === 0 || (input & A.Up) === 0 || (input & A.Down) !== 0) return false;
+  if (!w.chicken || h.throwCooldown > 0 || (pressed & A.Throw) === 0 || (input & A.Up) === 0 || (input & A.Down) !== 0) return false;
   return canThrow(h.state) && lureInPlay(w) === undefined && !ladderAtCentre(w.map, h.body);
 }
 
