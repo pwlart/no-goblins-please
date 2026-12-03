@@ -45,7 +45,7 @@ The hero carries two slots: the active weapon and a spare, which starts empty. Y
 
 ### The lure
 
-Once the hero has found a rubber chicken, Up + Throw tosses it as a lure instead of a weapon. It bounces and comes to rest, and the hero picks it up again by walking over it after a short delay. Nearby Censers, Bellbats and Spire Fiends keep looking at it, Hollows walk towards it, and the Bell Warden stares at it once per fight. It does no damage.
+Once the hero has found a rubber chicken, Up + Throw tosses it as a lure instead of a weapon. It bounces and comes to rest, and the hero picks it up again by walking over it after a short delay. Nearby Censers, Bellbats and Spire Fiends keep looking at it, Hollows walk towards it, and the Bell Warden stares at it once per fight. It does no damage. Down + Throw stays the crouching weapon throw, and at a ladder Up still grabs the ladder.
 
 ### Nods
 
