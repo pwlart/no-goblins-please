@@ -25,6 +25,17 @@ const { GLYPH_H, textWidth } = await import('../../src/render/font');
 /** The drop shadow of `drawShadowed`: one pixel off its text, so it is not a box of its own. */
 const SHADOW = 0x000000d0;
 
+function expectNoOverlap(boxes: (TextBox & { w: number; h: number })[]): void {
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i];
+      const b = boxes[j];
+      const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+      expect(apart, `"${a.text}" and "${b.text}" overlap`).toBe(true);
+    }
+  }
+}
+
 describe('the options screen', () => {
   it('has six option rows: the music style follows the music volume', () => {
     expect(OPTION_ROWS).toEqual(['grid', 'jumpMode', 'quality', 'music', 'soundtrack', 'sfx']);
@@ -47,14 +58,7 @@ describe('the options screen', () => {
           expect(b.x + b.w + 1, b.text).toBeLessThanOrEqual(320);
           expect(b.y + b.h + 1, b.text).toBeLessThanOrEqual(180);
         }
-        for (let i = 0; i < boxes.length; i++) {
-          for (let j = i + 1; j < boxes.length; j++) {
-            const a = boxes[i];
-            const b = boxes[j];
-            const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
-            expect(apart, `"${a.text}" and "${b.text}" overlap`).toBe(true);
-          }
-        }
+        expectNoOverlap(boxes);
       }
     }
   });
@@ -76,7 +80,10 @@ describe('the controls screen', () => {
     drawn.length = 0;
     drawControls({ grid: { w: 320, h: 180 }, rect: () => {} } as never);
     const boxes = drawn.filter((t) => t.rgba !== SHADOW).map((t) => ({ ...t, w: textWidth(t.text, t.scale), h: GLYPH_H * t.scale }));
-    expect(boxes.length).toBeGreaterThan(10);
+    expectNoOverlap(boxes);
+    const combo = boxes.find(b => b.text === 'JUMP + THROW');
+    expect(combo).toBeDefined();
+    expect(boxes.filter(b => b.y === combo!.y).map(b => b.text)).toEqual(['JUMP + THROW', 'C', 'A+B OR A+X']);
     for (const b of boxes) {
       expect(b.x, b.text).toBeGreaterThanOrEqual(0);
       expect(b.x + b.w + 1, b.text).toBeLessThanOrEqual(320);

@@ -23,10 +23,13 @@ Needs a browser with WebGL2 (a current Chrome, Edge, Firefox or Safari). Develop
 | Move, climb ladders, crouch | Arrow keys or A, D, W, S | D-pad or left stick |
 | Jump | Z or Space | A |
 | Throw the spear or the weapon in hand | X or J | B or X |
+| Jump and throw together | C, or press Jump and Throw together | A + B or A + X |
 | Swap weapon | K | Y (button 3) |
 | Toss the rubber chicken as a lure (once found) | Up + X or J | Up + B or X |
 | Pause | Esc or P | Start |
 | Fullscreen | F | |
+
+Keep a direction held and tap C to throw on take-off. This gives keyboards that miss three keys held together a two-key alternative.
 
 In the menus the arrows select, Jump confirms and Pause goes back. The first key press, click or touch also unlocks the audio.
 

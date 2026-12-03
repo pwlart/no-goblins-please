@@ -67,6 +67,7 @@ const CONTROLS: readonly (readonly [string, string, string])[] = [
   ['MOVE', 'ARROWS, A D', 'D-PAD, STICK'],
   ['JUMP', 'Z, SPACE', 'A'],
   ['THROW', 'X, J', 'B, X'],
+  ['JUMP + THROW', 'C', 'A+B OR A+X'],
   ['SWAP WEAPON', 'K', 'Y'],
   ['PAUSE', 'ESC, P', 'START'],
   ['FULLSCREEN', 'F', ''],
@@ -79,7 +80,7 @@ export function drawControls(r: Renderer): void {
   drawText(r, 'KEYBOARD', 118, 38, DIM_TEXT);
   drawText(r, 'GAMEPAD', 224, 38, DIM_TEXT);
   CONTROLS.forEach(([action, keys, pad], i) => {
-    const y = 54 + i * 14;
+    const y = 52 + i * 12;
     drawText(r, action, 24, y, TEXT);
     drawText(r, keys, 118, y, TEXT);
     drawText(r, pad, 224, y, TEXT);
