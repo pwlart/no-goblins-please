@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseChests, parseDark, parseLevel, parseLinks, parseSecrets, tileAt, T } from '../../src/sim/level';
+import { parseChests, parseDark, parseInscriptions, parseLevel, parseLinks, parseSecrets, tileAt, T } from '../../src/sim/level';
 
 const FIXTURE = ['name: Fixture', 'author: test', '---', '#..#', '#P=#', '#H##'].join('\n');
 
@@ -116,5 +116,36 @@ describe('header parsers', () => {
     expect(() => parseSecrets(withHeader('secrets: 1=1,1,0,1'))).toThrow(/"secrets"/);
     expect(() => parseSecrets(withHeader('secrets: 1=1,1,1'))).toThrow(/"secrets"/);
     expect(() => parseDark(withHeader('dark: 1,1,2'))).toThrow(/"dark"/);
+  });
+});
+
+describe('inscriptions and the nod letters', () => {
+  it('parses inscriptions', () => {
+    const rows = ['.'.repeat(12), '.'.repeat(12), '.'.repeat(12), '.'.repeat(12), '.'.repeat(12)];
+    const l = parseLevel(['inscriptions: 3,4=The door remembers; 9,2=Seven steps', '---', ...rows].join('\n'));
+    expect(parseInscriptions(l)).toEqual([
+      { x: 3, y: 4, text: 'The door remembers' },
+      { x: 9, y: 2, text: 'Seven steps' },
+    ]);
+    expect(parseInscriptions(parseLevel(['---', ...rows].join('\n')))).toEqual([]);
+  });
+
+  it('rejects an inscription outside the level or without text', () => {
+    expect(() => parseInscriptions(parseLevel(['inscriptions: 40,0=Far', '---', '....'].join('\n')))).toThrow();
+    expect(() => parseInscriptions(parseLevel(['inscriptions: 1,0=', '---', '....'].join('\n')))).toThrow();
+  });
+
+  it('new decor letters stay out of the simulation', () => {
+    const base = ['#P.....E#', '#.......#', '#SRh$..k#', '#=======#'];
+    const withLetters = base.map((r, i) => (i === 1 ? '#aJdeIUy#' : r));
+    const withLetters2 = base.map((r, i) => (i === 1 ? '#QOV....#' : r));
+    for (const [rows, letters] of [[withLetters, 'aJdeIUy'], [withLetters2, 'QOV']] as const) {
+      const plain = parseLevel(['---', ...base].join('\n'));
+      const marked = parseLevel(['---', ...rows].join('\n'));
+      expect(Array.from(marked.tiles)).toEqual(Array.from(plain.tiles));
+      expect(marked.entities).toEqual(plain.entities);
+      expect(marked.props).toEqual(plain.props);
+      expect(marked.decor.map((d) => d.kind).join('')).toBe(letters);
+    }
   });
 });

@@ -6,6 +6,7 @@ import type { Renderer } from './gl';
 import { drawBoss, drawCorpses, drawEnemies, drawPickups, drawProjectiles, drawPropSprites } from './entity-draw';
 import { createEntityAnim, type EntityAnimState } from './entity-anim';
 import { drawGreybox } from './greybox';
+import { createInscriptionMemory, drawInscriptions, type InscriptionMemory } from './inscriptions';
 import { createStatueMemory, drawDecor, levelDecor, updateStatues, type StatueMemory } from './decor';
 import { heroSpriteOrigin, type HeroAnimState } from './hero-anim';
 import { darkRooms, roomLit, type DarkRoom } from './light';
@@ -45,6 +46,7 @@ const NO_ENTITIES = createEntityAnim();
 
 /** What each game's statues have done so far: render-side only, the simulation never reads it. */
 const STATUES = new WeakMap<World, StatueMemory>();
+const INSCRIPTIONS = new WeakMap<World, InscriptionMemory>();
 
 /**
  * Draws the world into the pixel layers: sky and parallax into the background layer, tiles,
@@ -105,6 +107,9 @@ export function drawWorld(
   drawDarkness(r, world, camX, camY);
   drawHero(r, world, assets, anim, camX, camY, a ? heroFlash(a, world.tick, t) : false, opts.draw);
   if (a) drawParticles(r, a.particles, camX, camY, t.alpha);
+  let inscriptions = INSCRIPTIONS.get(world);
+  if (!inscriptions) INSCRIPTIONS.set(world, (inscriptions = createInscriptionMemory()));
+  drawInscriptions(r, world, camX, camY, inscriptions);
   r.endPixels();
 }
 
