@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import './helpers';
+import { playMamOpening } from './helpers';
 
 const SINGLE_FILE = resolve('dist-single', 'no-goblins-please-first-level.html');
 
@@ -53,4 +53,16 @@ test('the single-file build renders the music in its inline worker', async ({ pa
 
   expect(where).toBe('worker');
   expect(errors).toEqual([]);
+});
+
+test('the single-file build inlines both MAM pieces and plays the stored soundtrack from file://', async ({ page, browserName }) => {
+  test.setTimeout(120_000);
+  expect(existsSync(SINGLE_FILE), 'run npm run build:single first').toBe(true);
+
+  // Both FLAC files travel inside the page as data addresses ("fLaC" in base64 starts with ZkxhQ).
+  const html = readFileSync(SINGLE_FILE, 'latin1');
+  expect(html.match(/;base64,ZkxhQ/g)).toHaveLength(2);
+  expect(statSync(SINGLE_FILE).size).toBeGreaterThan(3_000_000);
+
+  await playMamOpening(page, `${pathToFileURL(SINGLE_FILE).href}?greybox&debug`, browserName);
 });

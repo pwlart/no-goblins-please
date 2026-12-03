@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import '../src/audio/mixer';
-import './helpers';
+import { playMamOpening } from './helpers';
 
 /** Console and page errors of a page, collected from now on. */
 function collectErrors(page: Page): string[] {
@@ -52,4 +52,14 @@ test('the audio graph is created by the first key press, even while the game loa
   await page.keyboard.press('Space');
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
+});
+
+test('with the MAM soundtrack stored, the cloister plays a decoded file (or the own track where FLAC cannot be decoded)', async ({ page, browserName }) => {
+  test.setTimeout(120_000);
+  await playMamOpening(page, '/?greybox&debug', browserName);
+});
+
+test('when the browser cannot decode the file, the cloister plays the own track and nothing is logged as an error', async ({ page, browserName }) => {
+  test.setTimeout(120_000);
+  await playMamOpening(page, '/?greybox&debug', browserName, true);
 });

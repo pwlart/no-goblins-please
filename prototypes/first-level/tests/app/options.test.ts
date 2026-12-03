@@ -9,7 +9,7 @@ function store(initial?: string) {
 describe('options', () => {
   it('round trips through storage', () => {
     const s = store();
-    const o = { grid: 640, jumpMode: 'air', quality: 'low', music: 3, sfx: 0 } as const;
+    const o = { grid: 640, jumpMode: 'air', quality: 'low', music: 3, soundtrack: 'mam', sfx: 0 } as const;
     saveOptions(s, o);
     expect(loadOptions(s)).toEqual(o);
   });
@@ -37,5 +37,21 @@ describe('options', () => {
     expect(stepOption({ ...DEFAULT_OPTIONS, music: 10 }, 'music', 1).music).toBe(10);
     expect(stepOption({ ...DEFAULT_OPTIONS, sfx: 0 }, 'sfx', -1).sfx).toBe(0);
     expect(stepOption(DEFAULT_OPTIONS, 'sfx', 1).sfx).toBe(9);
+  });
+
+  it('the option defaults to own and survives old stored options', () => {
+    expect(DEFAULT_OPTIONS.soundtrack).toBe('own');
+    // Stored by 1.0 and early 1.1 builds: no soundtrack field.
+    const old = parseOptions('{"grid":640,"jumpMode":"air","quality":"low","music":3,"sfx":0}');
+    expect(old).toEqual({ grid: 640, jumpMode: 'air', quality: 'low', music: 3, soundtrack: 'own', sfx: 0 });
+    expect(parseOptions('{"soundtrack":"loud"}').soundtrack).toBe('own');
+    expect(parseOptions('{"soundtrack":"mam"}').soundtrack).toBe('mam');
+  });
+
+  it('steps the soundtrack between own and mam', () => {
+    const mam = stepOption(DEFAULT_OPTIONS, 'soundtrack', 1);
+    expect(mam.soundtrack).toBe('mam');
+    expect(stepOption(mam, 'soundtrack', 1).soundtrack).toBe('own');
+    expect(stepOption(DEFAULT_OPTIONS, 'soundtrack', -1).soundtrack).toBe('mam');
   });
 });
