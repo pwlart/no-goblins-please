@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { noAssets } from '../../src/render/assets';
-import { decorFor, drawDecor, type Decor } from '../../src/render/decor';
+import { createSlugMemory, decorFor, drainCoinAt, drawDecor, owlHeadTurn, slugRetreat, type Decor } from '../../src/render/decor';
+import { createWorld } from '../../src/sim/world';
 import type { Renderer, Tex } from '../../src/render/gl';
 import { parseLevel, T, zoneAt, type Level } from '../../src/sim/level';
 
@@ -93,5 +94,62 @@ describe('crimson ivy and banners', () => {
         expect(s.sy + s.sh).toBeLessThanOrEqual(s.tex.h);
       }
     }
+  });
+});
+
+describe('the gate nods: owl, slugs, drainpipe', () => {
+  const owl = { x: 100, y: 288 };
+
+  it('the owl turns its head with the hero', () => {
+    expect(owlHeadTurn(owl, 80)).toBe(-1);
+    expect(owlHeadTurn(owl, 120)).toBe(1);
+    expect(owlHeadTurn(owl, 100)).toBe(0);
+    expect(owlHeadTurn(owl, 92)).toBe(0);
+    expect(owlHeadTurn(owl, 108)).toBe(0);
+    expect(owlHeadTurn(owl, 91)).toBe(-1);
+    expect(owlHeadTurn(owl, 109)).toBe(1);
+  });
+
+  it('slugs pull back', () => {
+    const slug = createSlugMemory(200, 288);
+    expect(slugRetreat(slug, 0, 288, 0)).toBe(0);
+    expect(slugRetreat(slug, 220, 288, 10)).toBe(1);
+    expect(slugRetreat(slug, 232, 288, 11)).toBe(1);
+    // He leaves: back out within 60 ticks, gradually.
+    const mid = slugRetreat(slug, 400, 288, 41);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
+    expect(slugRetreat(slug, 400, 288, 71)).toBe(0);
+    expect(slugRetreat(slug, 400, 288, 500)).toBe(0);
+  });
+
+  it('a coin tumbles now and then', () => {
+    for (const pipe of [{ x: 280, y: 288 }, { x: 8, y: 288 }, { x: 1000, y: 100 }]) {
+      let coins = 0;
+      let visible = 0;
+      let longest = 0;
+      for (let t = 0; t < 3600; t++) {
+        const c = drainCoinAt(pipe, t);
+        expect(drainCoinAt(pipe, t)).toEqual(c);
+        if (c) {
+          visible++;
+          if (visible === 1) coins++;
+          longest = Math.max(longest, visible);
+          expect(c.y).toBeLessThanOrEqual(pipe.y);
+        } else visible = 0;
+      }
+      expect(coins).toBeGreaterThanOrEqual(2);
+      expect(coins).toBeLessThanOrEqual(6);
+      expect(longest).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it('no coin is a pickup: the world is unchanged', () => {
+    const level = parseLevel(['zones: gate:0', '---', '.d.P..', '######'].join('\n'));
+    const w = createWorld(level, 1, { jumpMode: 'fixed' });
+    const before = JSON.stringify(w.pickups);
+    for (let t = 0; t < 3600; t++) drainCoinAt({ x: 8, y: 16 }, t);
+    expect(JSON.stringify(w.pickups)).toBe(before);
+    expect(w.level.entities.map((e) => e.kind)).toEqual(['P']);
   });
 });

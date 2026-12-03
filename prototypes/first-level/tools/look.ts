@@ -35,7 +35,7 @@ import { chromium } from '@playwright/test';
 import { build, preview } from 'vite';
 import { cameraFor, initialCamera } from '../src/app/camera';
 import { createAtmosphere, updateAtmosphere } from '../src/render/atmosphere';
-import { levelDecor } from '../src/render/decor';
+import { drainCoinAt, levelDecor } from '../src/render/decor';
 import { MARCH_LOOP, MARCHERS, marchersAt, UMBRELLA_MARCHER } from '../src/render/eggs';
 import { shrineCheckpointX, shrineThiefAt, stormGiantAt } from '../src/render/figures';
 import { atmosphereLightning } from '../src/render/atmosphere';
@@ -110,6 +110,8 @@ interface LabShot {
   clip?: Clip;
   /** What the far figures have counted at this tick (the replay's hero does not stand still for minutes): ticks still, ticks rested by the shrine. */
   figures?: { still: number; resting: number };
+  /** Ticks into the arrival flash (see `arrival.ts`); the still shows the flash and, in its first ticks, no hero. */
+  arrival?: number;
   /**
    * What the still must show. The ticks are found in the current `replays/full-run.json`; when a regenerated
    * replay changes the scene, this fails loudly instead of writing a wrong picture. Returns what is wrong, or null.
@@ -216,6 +218,27 @@ const VIEW = { w: 320, h: 180 };
  *   marcher per 40 s lap floats down under a pale umbrella while the others drop: anyone watching the marchers' edge for a
  *   lap sees it.
  */
+/*
+ * The gate nods (owl, slugs, drainpipe coin) and the arrival flash:
+ *
+ * - nod-gate: the camera shows the whole gate stretch (owl at tile 8, pipe at 20, slugs at 25) at the floor, and the tick is the first
+ *   one in the gate zone, after tick 300, at which the drainpipe's coin is in its bounce, so all three show. A player meets them on
+ *   the first walk right from the start: the owl sits on a gravestone a few steps from the start and turns its head as he passes, the
+ *   pipe drops a coin about once every 15 s, and the slugs by the grass pull in when he comes near.
+ * - nod-slugs-out / nod-slugs-pulled: a camera centred on the slugs (tile 25), clipped round them, at two ticks of the walk. At tick 300
+ *   the hero is 9 tiles to their left and they are out; at tick 530 he passes beside them and they have pulled in.
+ * - nod-gate-real-cam: the same tick with the game's own camera, to see what the owl shows in normal play.
+ * - nod-arrival: 12 ticks into the arrival with the game's own camera at tick 1 (the start screen of a run): the hero has stepped
+ *   out, the white is at about 0.6 and clearing. A player sees this at every start from the title.
+ */
+const GATE_CAM = { x: 100, y: Math.max(0, Math.min(level.h * 16 - VIEW.h, 19 * 16 - 130)) };
+const SLUG_CAM = { x: 230, y: GATE_CAM.y };
+const gatePipe = levelDecor(level).find((d) => d.kind === 'drainpipe');
+if (!gatePipe) fail('level1 has no drainpipe');
+const GATE_TICK = (() => {
+  for (let t = 300; t < 1500; t++) if (drainCoinAt(gatePipe, t)?.age === 20) return t;
+  return fail('no coin falls at the gate in the first 1500 ticks');
+})();
 // The far figures. The thief walks while the hero rests by the shrine checkpoint (420 ticks into his walk here: he is on the slope right of the statue); the camera is centred on it.
 const SHRINE_X = shrineCheckpointX(level);
 const SHRINE_CAM = { x: Math.max(0, (SHRINE_X ?? 0) - 160), y: 20 };
@@ -296,6 +319,12 @@ const SHOTS: Shot[] = [
   { kind: 'lab', name: 'nod-peak-watcher-unforced', tick: marks.checkpoint + 17, expect: inZone('shrine') },
   // The thief with the game's own camera near the checkpoint (rest forced: the replay never rests for 9 s).
   { kind: 'lab', name: 'nod-shrine-thief-real-cam', tick: marks.checkpoint + 17, figures: { still: THIEF_REST, resting: THIEF_REST }, expect: inZone('shrine') },
+  // The gate nods and the arrival.
+  { kind: 'lab', name: 'nod-gate', tick: GATE_TICK, cam: GATE_CAM, expect: inZone('gate') },
+  { kind: 'lab', name: 'nod-slugs-out', tick: 300, cam: SLUG_CAM, clip: { x: 90, y: 80, w: 120, h: 68 }, expect: inZone('gate') },
+  { kind: 'lab', name: 'nod-slugs-pulled', tick: 530, cam: SLUG_CAM, clip: { x: 90, y: 80, w: 120, h: 68 }, expect: inZone('gate') },
+  { kind: 'lab', name: 'nod-gate-real-cam', tick: GATE_TICK, expect: inZone('gate') },
+  { kind: 'lab', name: 'nod-arrival', tick: 1, arrival: 12, expect: inZone('gate') },
   { kind: 'lab', name: 'egg-marchers-close', tick: MARCH_TICK, cam: MARCH_CAM, clip: { x: 60, y: 40, w: 120, h: 68 }, expect: marchersOnRidge },
 ];
 const wanted = only ? SHOTS.filter((s) => only.includes(s.name)) : SHOTS;
@@ -404,14 +433,15 @@ try {
             labReady = true;
           }
           await page.evaluate(
-            ([tick, cam, figures]) => {
+            ([tick, cam, figures, arrival]) => {
               const lab = window.lab!;
+              lab.setArrival(arrival as number | null);
               lab.playReplay(tick as number);
               if (figures) lab.setFigureRest((figures as { still: number }).still, (figures as { resting: number }).resting);
               if (cam) lab.renderAt((cam as { x: number }).x, (cam as { y: number }).y, 'all');
               else lab.render(1);
             },
-            [shot.tick, shot.cam ?? null, shot.figures ?? null] as const,
+            [shot.tick, shot.cam ?? null, shot.figures ?? null, shot.arrival ?? null] as const,
           );
         }
         const clip = shot.kind === 'lab' && shot.clip

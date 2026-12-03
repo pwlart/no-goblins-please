@@ -8,7 +8,8 @@ import { createEntityAnim, type EntityAnimState } from './entity-anim';
 import { drawGreybox } from './greybox';
 import { createFigureMemory, shrineCheckpointX, stepFigureMemory, type FigureMemory } from './figures';
 import { createInscriptionMemory, drawInscriptions, type InscriptionMemory } from './inscriptions';
-import { createStatueMemory, drawDecor, levelDecor, updateStatues, type StatueMemory } from './decor';
+import { createStatueMemory, drawDecor, levelDecor, updateStatues, type NodState, type StatueMemory } from './decor';
+import { arrivalHeroHidden } from './arrival';
 import { heroSpriteOrigin, type HeroAnimState } from './hero-anim';
 import { darkRooms, roomLit, type DarkRoom } from './light';
 import { drawParallax, zoneBlend } from './parallax';
@@ -41,6 +42,8 @@ export interface WorldDrawOptions {
    * background by the fraction). Default: `camX`, `camY`, the playfield's.
    */
   backdrop?: { x: number; y: number };
+  /** Ticks since a run began from the title (the arrival, see `arrival.ts`): the hero is not drawn at first. Absent: no arrival. */
+  arrival?: number;
 }
 
 const NO_ENTITIES = createEntityAnim();
@@ -49,6 +52,8 @@ const NO_ENTITIES = createEntityAnim();
 const STATUES = new WeakMap<World, StatueMemory>();
 /** How long the hero has stood still, for the far figures: render-side only. */
 const FIGURES = new WeakMap<World, FigureMemory>();
+/** What the gate nods remember (the slugs' shyness): render-side only. */
+const NODS = new WeakMap<World, NodState>();
 const INSCRIPTIONS = new WeakMap<World, InscriptionMemory>();
 
 /** The far figures' render memory of `world` (the lab sets it for stills). */
@@ -108,7 +113,10 @@ export function drawWorld(
   const decor = levelDecor(world.level);
   const hb = world.hero.body;
   updateStatues(statues, decor, world.level, { x: toPx(hb.x + (hb.w >> 1)), facing: world.hero.facing });
-  drawDecor(r, world.level, assets, decor, camX, camY, world.tick, statues);
+  let nods = NODS.get(world);
+  if (!nods) NODS.set(world, (nods = { hero: { x: 0, y: 0 }, slugs: new Map() }));
+  nods.hero = { x: toPx(hb.x + (hb.w >> 1)), y: toPx(hb.y + hb.h) };
+  drawDecor(r, world.level, assets, decor, camX, camY, world.tick, statues, nods);
   const st = opts.entities ?? NO_ENTITIES;
   drawPropSprites(r, world, camX, camY);
   drawPickups(r, world, assets, camX, camY, opts.draw);
@@ -118,7 +126,7 @@ export function drawWorld(
   drawProjectiles(r, world, camX, camY, opts.draw);
   drawSealed(r, world, camX, camY);
   drawDarkness(r, world, camX, camY);
-  drawHero(r, world, assets, anim, camX, camY, a ? heroFlash(a, world.tick, t) : false, opts.draw);
+  if (!arrivalHeroHidden(opts.arrival)) drawHero(r, world, assets, anim, camX, camY, a ? heroFlash(a, world.tick, t) : false, opts.draw);
   if (a) drawParticles(r, a.particles, camX, camY, t.alpha);
   let inscriptions = INSCRIPTIONS.get(world);
   if (!inscriptions) INSCRIPTIONS.set(world, (inscriptions = createInscriptionMemory()));

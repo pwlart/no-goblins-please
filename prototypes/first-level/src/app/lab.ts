@@ -82,6 +82,8 @@ export interface Lab {
   fx(): { particles: number; lightning: number };
   /** Sets what the far figures have counted (ticks the hero stood still, and rested by the shrine checkpoint) for the world's current tick: for stills. */
   setFigureRest(stillTicks: number, restingTicks: number): void;
+  /** Draws the arrival (the white flash and the hidden hero) at `age` ticks into it; null for none. For stills. */
+  setArrival(age: number | null): void;
   /** Changes the render quality from the next tick and frame on, as the automatic step-down will. */
   setQuality(quality: Quality): void;
   /**
@@ -150,6 +152,8 @@ export function createLab(cfg: LabConfig): Lab {
   let heroAnim: HeroAnimState = INITIAL_HERO_ANIM;
   let entities: EntityAnimState = createEntityAnim();
   let quality = cfg.quality;
+  /** Ticks into the arrival, null for none (`setArrival`). */
+  let arrival: number | null = null;
   let atmosphere: Atmosphere = createAtmosphere({ quality, rain: cfg.rain });
   const fx = createAtmosphereFx(r, cfg.assets);
   /** The torches and candles that light the scene: the level's own, unless `setDecor` replaced them. */
@@ -167,8 +171,8 @@ export function createLab(cfg: LabConfig): Lab {
   /** Draws the world with the camera at layer pixel (ix, iy) and presents it with the atmosphere's passes. */
   const draw = (draw: DrawState, ix: number, iy: number, bg: { ix: number; iy: number; fx: number; fy: number } | null, ui: boolean): void => {
     const backdrop = bg ? { x: bg.ix, y: bg.iy } : undefined;
-    drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere, draw, backdrop });
-    if (ui) drawUi(scaledView(r), world, 'play', NO_UI);
+    drawWorld(r, world, cfg.assets, heroAnim, ix, iy, { greybox: cfg.greybox, entities, atmosphere, draw, backdrop, arrival: arrival ?? undefined });
+    if (ui) drawUi(scaledView(r), world, 'play', { ...NO_UI, arrival: arrival ?? undefined });
     const stageBg = bg ? { x: bg.ix / r.density, y: bg.iy / r.density } : undefined;
     const stage = cfg.greybox ? {} : fx.stage(world, atmosphere, ix, iy, { draw, backdrop: stageBg, decor });
     r.present(bg?.fx ?? 0, bg?.fy ?? 0, cfg.post ? stage : { ...stage, post: undefined });
@@ -256,6 +260,9 @@ export function createLab(cfg: LabConfig): Lab {
       r.present(0, 0);
     },
     fx: () => ({ particles: liveParticles(atmosphere.particles), lightning: atmosphereLightning(atmosphere, world.tick) }),
+    setArrival(age) {
+      arrival = age;
+    },
     setFigureRest(stillTicks, restingTicks) {
       const m = figureMemory(world);
       m.tick = world.tick;
