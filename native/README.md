@@ -1,57 +1,55 @@
-# Build the C++20 core
+# Build the portable C++ room
 
-`ngp-replay` reads the browser’s recorded inputs. In the test room it can also run the C++ simulation and report where the hero and spears go. The playable first level is the TypeScript prototype. [Port milestones and acceptance tests](../docs/playtest-plan.md#port-one-c20-slice-at-a-time)
+[Download a playtest build](https://github.com/pwlart/no-goblins-please/actions/workflows/native.yml) from a successful run. Under **Artifacts**, choose your platform or `ngp-room-web` and extract both ZIPs. [Controls and the five-minute playtest](PLAYTEST.md) · [Port roadmap](../docs/playtest-plan.md#port-one-c20-slice-at-a-time)
 
-## Install the tools
+## Desktop
 
-| Platform | Build tools |
-| --- | --- |
-| macOS | Xcode Command Line Tools (`xcode-select --install`), CMake 3.20 or newer, Python 3.8 or newer for CTest |
-| Linux | A C++20 compiler such as GCC or Clang, CMake 3.20 or newer, Make or Ninja, and Python 3.8 or newer for CTest |
-| Windows 10/11 | Visual Studio Build Tools with **Desktop development with C++**, the MSVC toolset, Windows SDK and **C++ CMake tools for Windows**. Install Python 3.8 or newer for CTest. Open **Developer PowerShell for Visual Studio**. |
+Use a C++20 compiler, CMake 3.20 or newer, and Python 3.8 or newer for the tests. On macOS use Xcode Command Line Tools. On Windows use Developer PowerShell for Visual Studio with Desktop development with C++ installed. On Linux install a compiler and the window and input development libraries for your distribution. The [workflow](../.github/workflows/native.yml) lists the Ubuntu packages.
 
-Use Git to clone the sources or extract a source archive. The C++ build and tests work offline. The command-line tool uses CLI11 for arguments and spdlog for messages. The core uses the same JSON reader as MAM. [CLI11](vendor/cli11/upstream.json) · [spdlog](vendor/spdlog/upstream.json) · [JSON reader](vendor/nlohmann/upstream.json)
-
-## Build and run
-
-From the repository root on any of the three systems:
+Run these commands from the repository root. The first graphical build downloads a checksum-pinned SDL3 release and links it statically. Repeat builds reuse the download.
 
 ```sh
-cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build/native -DNGP_BUILD_ROOM=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build/native --config Release --parallel
 ctest --test-dir build/native -C Release --output-on-failure
-cmake --install build/native --config Release --prefix build/playtest
-./build/playtest/bin/ngp-replay build/playtest/replays/greybox-gate-bot.json
+cmake --install build/native --config Release --prefix build/package
+./build/package/bin/ngp-room
 ```
 
-In PowerShell the executable is also available as `.\build\playtest\bin\ngp-replay.exe`. The sample prints `greybox-gate | 1310 ticks | seed 1 | jump fixed`. Add `--frames` before the filename to print one decimal action mask per tick. The OS-specific CI archives contain this executable, the sample replay and the licences. [Native builds](https://github.com/pwlart/no-goblins-please/actions/workflows/native.yml)
+On Windows use `.\build\package\bin\ngp-room.exe`. To use an installed SDL3 development package, add `-DNGP_SYSTEM_SDL=ON` at configure time. To build only the core and its replay tool offline, omit `-DNGP_BUILD_ROOM=ON` in a fresh build directory. A physical controller is optional. A Windows PC on the same LAN can build the checkout locally. If you already administer it via OpenSSH, use your normal build account and keep connection details outside Git. [Windows OpenSSH setup](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse)
 
-Use `--help` for the available modes. A successful run writes its result to standard output. Add `-v` or `--verbose` for a diagnostic on standard error. For example, from the unpacked folder:
+## Browser
+
+Activate Emscripten 7.0.1 from the [official SDK](https://emscripten.org/docs/getting_started/downloads.html). With Ninja available, build the same host and level into one offline HTML file.
+
+```sh
+emcmake cmake -S . -B build/wasm -G Ninja -DCMAKE_BUILD_TYPE=Release -DNGP_BUILD_ROOM=ON -DBUILD_TESTING=OFF
+cmake --build build/wasm --parallel
+```
+
+Open `build/wasm/web/ngp-room.html` or serve its directory with `python3 -m http.server 8000 --directory build/wasm/web`. Open the page and focus the canvas to play. No web service, SDK or game assets need installing on a player's machine.
+
+## Repeat a run
+
+The installed runner accepts recorded inputs and writes one JSON object per simulation tick with `--trace`. Positions use 256 units per pixel. From the package directory run
 
 ```sh
 ./bin/ngp-replay -v --trace levels/test-room.txt replays/running-jump-throw.json > run.jsonl
 ```
 
-The terminal shows `[ngp-replay] [info] Loaded test-room | 48 ticks | seed 1`. The file contains 48 JSON objects, one per line. Errors use `[ngp-replay] [error]`. Exit codes are 0 for success, 1 for a replay or I/O error and 2 for invalid arguments.
+Look for jump and throw on tick 3, spear impact on tick 31 and landing on tick 38. Verbose messages go to standard error. Use `--frames` to print the action mask for each tick of any browser replay. The full level, ladders, respawning, enemies, inventory and audio are outside the playable room.
 
-## Trace the test room
-
-From the installed `build/playtest` directory or an extracted CI archive, run
+From `prototypes/first-level` with Node 22 and `npm ci`, run the comparisons below. On Windows append `.exe` to the native executable path. Substitute `../../build/wasm/ngp-replay.cjs` to check the WebAssembly build against the same reference.
 
 ```sh
-./bin/ngp-replay --trace levels/test-room.txt replays/running-jump-throw.json
+node --import tsx ../../native/tests/browser-parity.ts ../../build/package/bin/ngp-replay replays
+node --import tsx ../../native/tests/room-parity.ts ../../build/package/bin/ngp-replay
 ```
 
-Each line is one tick of JSON. It contains the hero’s top-left position and grounded flag, each spear’s position and stuck flag, and the events in order. Positions use 256 units per pixel. Look for `jump` and `throw` together on tick 3, `spearStick` on tick 31 and `land` on tick 38.
+## Distribution and dependencies
 
-The room supports walking, fixed jumps, air control and spear throws. The trace stops with a non-zero exit status if it reaches an action or game state outside that scope, such as climbing or respawning. Any earlier lines describe completed ticks. Use `--frames` to inspect recordings for the full level.
+The [room workflow](../.github/workflows/native.yml) builds desktop and web independently of the public website. It exercises extracted desktop downloads and checks the browser with Chromium. Use **Run workflow** to request hosted macOS coverage. Apple silicon also builds locally. Every room archive includes licences, per-file SHA-256 checksums, its build revision and the playtest instructions.
 
-To compare the room with the reference simulation, run `node --import tsx ../../native/tests/room-parity.ts ../../build/playtest/bin/ngp-replay` from `prototypes/first-level` after `npm ci`. On Windows append `.exe` to the executable name.
+To make a desktop ZIP after the pinned SDL build, run `python3 tools/bundle_room.py desktop build/package build/ngp-room-desktop.zip`. For web, run `cmake --install build/wasm --prefix build/wasm/web --component room-notices` and then `python3 tools/bundle_room.py web build/wasm/web build/ngp-room-web.zip`. Use a clean checkout for a shareable build.
 
-## Use a physical Windows machine
-
-For a local build, run the commands above on the PC. For remote command-line builds, enable **OpenSSH Server** in Windows Optional Features, start the **OpenSSH SSH Server** service and authorise the Mac's **public** key for a standard build account. Scope inbound SSH to the private LAN. From the Mac, use `ssh user@host` with that account and the PC's hostname or LAN address. Confirm the host key fingerprint with the PC owner on first connection. Keep hostnames, login details and keys in local configuration. [Microsoft's OpenSSH setup](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) · [Key-based authentication](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement)
-
-## Browser 1.1 rules
-
-Replay v1 accepts all eight input bits, including Swap (128). The room begins with no spare weapon. Swapping there leaves the active spear unchanged. A spear stuck in a wall remains a platform and frees its throw slot. A flying spear disappears when its centre is more than 192 pixels from the hero's centre on either axis. The replay and room tests cover these boundaries against the 1.1 TypeScript simulation.
+[SDL3](https://github.com/libsdl-org/SDL) handles windows, controllers and drawing under the zlib licence. The CLI uses [CLI11](vendor/cli11/upstream.json) and [spdlog](vendor/spdlog/upstream.json). Replay files use the same [JSON library](vendor/nlohmann/upstream.json) as MAM. The room simulation takes input and data in memory and has no windowing or audio dependencies.

@@ -1,6 +1,6 @@
 # First-level playtest and C++20 roadmap
 
-The browser prototype at 1.0.0 is the reference for candidate 1.0.1-rc.1. Record each native iteration against its commit and the browser replay it reproduces. [Development cycle](../CONTRIBUTING.md)
+The TypeScript first level at 1.1.0 supplies the reference behaviour for the C++ room. Record each native iteration against its commit and the browser replay it reproduces. [Development cycle](../CONTRIBUTING.md)
 
 ## Test the browser candidate
 
@@ -26,21 +26,20 @@ For frame pacing, run `npm run measure` on hardware. Compare p95 with 16.7 ms at
 
 ## Port one C++20 slice at a time
 
-Desktop executables, the replay tool and the future browser module all link the same `ngp_core` sources. The core owns the fixed 60 Hz simulation, input masks, RNG and ordered events as each rule is ported. Its API accepts data in memory. Device input, clocks, rendering, file access and audio output belong to the host. A recorded input and a controller press enter the same simulation step.
+The browser game at 1.1.0 remains playable throughout the port. The C++ test room has its own [playtest instructions](../native/PLAYTEST.md) and [build guide](../native/README.md). It covers one room with spears and placeholder graphics. The browser and desktop room use the same SDL3 renderer. The original TypeScript renderer continues to serve the full level.
 
-Use the same level files and replay inputs in both engines. Replay v1 stores the seed, options, optional starting tile and lives, and pairs of action bits and repeat counts. The reference advances at 60 ticks per second. Compare world hashes every 60 ticks, ordered events and the final tick, hash and outcome. On a mismatch, rerun with `hashEvery: 1` to find the first divergent tick. [Replay contract](../prototypes/first-level/src/replay/replay.ts) · [Stored inputs](../prototypes/first-level/replays/)
+| Iteration | Evidence or next acceptance check |
+| --- | --- |
+| Read recorded input | The native and WebAssembly runners decode four recordings identically to TypeScript. Include all eight action bits and reject malformed input before emitting frames. |
+| Play a running jump | Six room recordings compare hero and spear positions, grounded state and ordered events on every tick. Cover a quick chord, held buttons, a backwards throw during a fixed jump, wall collisions, cooldown and landing on an expiring spear. |
+| Put the room in players' hands | Run the exact packaged room on macOS, Linux and Windows, then the offline HTML in a browser. Log a physical keyboard and controller verdict for the take-off question in the [playtest](../native/PLAYTEST.md). The automated frame and input checks run in the [room workflow](../.github/workflows/native.yml). |
+| First encounter | Port one encounter rule per change. Compare the greybox bot's world hash every 60 ticks, ordered events and the final outcome against the browser; it must win with all lives. Check the first divergent tick before moving on. |
+| Shrine, Bell Warden and full level | Use the current boss-only and full-run recordings and the [browser replay tests](../prototypes/first-level/tests/bot/) as the reference for the revision being built. Decoding the inputs alone does not demonstrate a win. |
+| First MAM cue | Play the same MAM-rendered WAV on a landing in native and web hosts. Compare the replay with sound enabled and muted. Investigate live synthesis separately in MAM, pin a portable DSP revision and compare its PCM output before integrating. |
+| Android and iOS | Reuse the SDL host, C++ core and level. First add a touch adapter that emits the existing action bits, then test movement with simultaneous jump and throw on a real touchscreen. Package one Android build and one iOS build. Check pause/resume, rotation, safe areas and controller reconnection on physical devices. |
 
-| Slice | Start with | Exit check |
-| --- | --- | --- |
-| Replay reader (implemented) | The TypeScript replay v1 contract and three stored inputs | Build and test the headless executable on all three systems. Match the decoded action bits on every tick and reject malformed input before emitting frames. [Build the reader](../native/README.md) |
-| One jump | Passing reader tests and the small test room | Feed the same jump to both simulations. Match the position and landing event at each tick, including the first grounded tick. |
-| Play that jump in a browser | The passing C++ jump fixture | Compile the same core with Emscripten to WebAssembly. Let the existing browser renderer draw the C++ positions and send input to the core. Compare the native and WebAssembly traces and ask a player to try the jump. Keep the TypeScript RC available as the reference. |
-| Play that jump on the desktop | One matching room and trace | Add a thin window, keyboard and drawing adapter on macOS and Linux, then build that same executable on Windows. Run the keyboard jump on each physical platform. Try one controller on Windows before extending input or graphics. |
-| First encounter | Passing movement tests | Play `greybox-gate-bot.json` in both engines. Match the reference hashes and win after 1,310 ticks with all lives. |
-| Shrine and Bell Warden | Matching greybox hashes | Port one encounter rule per change, with its own event trace. Use `boss-only.json` to check the assembled encounter from the shrine: one boss death and victory at tick 6,126. |
-| Whole-level parity | A matching boss run | Play `full-run.json` from the start and win at tick 10,641 with all lives. Require replay parity on every OS. |
-| First MAM cue | An agreed landing event | Play the same MAM-rendered WAV on desktop and web for that event. Check replay parity with sound enabled and muted. In a later MAM branch isolate the required portable DSP target from its Apple host, pin one revision, and compare the PCM generated by native and WebAssembly builds before adopting live synthesis. |
+Keep platform handles, file access, input devices, presentation clocks and audio outside the core. Render and audio code consume state and events after the fixed 60 Hz simulation step. A replay, a keyboard and a future touch adapter must feed the same step. Keep CLI11, spdlog and the replay JSON reader out of gameplay logic.
 
-For each native game candidate, build every desktop executable and the playable WebAssembly module from one tagged revision of the core and the same level data. Run the replay suite against those built artefacts. Record the revision, architecture and checksums, and smoke-test the packaged game on each target before attaching it to the release. A headless CI build is a developer artefact. The first public native game candidate needs a playable room on all three desktops.
+Before tagging a native game candidate, package all targets from one revision, run the replay suite against the built artefacts and record the hardware verdicts. The branch downloads are development playtests. Publishing a tag, replacing the full browser game or shipping phone binaries is a separate release decision.
 
 Report one reproducible issue at a time. Include the revision, OS, browser or native build, input device, expected and observed behaviour, and the shortest steps or replay with its failing tick. Mark untested cases as pending. Before promotion, an independent reviewer reruns the affected checks and records the player's verdict alongside the technical results. [Community issues](https://github.com/pwlart/no-goblins-please/issues)

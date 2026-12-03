@@ -12,7 +12,9 @@ Choose **Play in your browser** or **Download offline HTML** on the playtest pag
 
 To play the version you have checked out, use Node.js 22. In `prototypes/first-level/`, run `npm ci` and then `npm run dev -- --open`. For a portable copy, run `npm run build:single` in the same directory and open `dist-single/no-goblins-please-first-level.html`. [Controls and known gaps](prototypes/first-level/README.md) · [Playtest plan and native roadmap](docs/playtest-plan.md)
 
-The C++20 development build simulates a running jump and spear throw in a test room. Its command-line trace shows the hero and spear positions after each tick. [Build and run the native snapshot](https://github.com/pwlart/no-goblins-please/blob/0acf981bac092e22d1096031a7d5c9d7927eaa60/native/README.md#build-and-run)
+## Play the C++ test room
+
+The C++ room lets you run, jump and throw in the cloister. One SDL3 host draws the same C++20 simulation on desktop and in WebAssembly. Open the offline HTML or launch the desktop executable from a [playtest build](https://github.com/pwlart/no-goblins-please/actions/workflows/native.yml). [Controls and feedback](native/PLAYTEST.md) · [Build from source](native/README.md) · [What is still missing](docs/playtest-plan.md#port-one-c20-slice-at-a-time)
 
 ## Look around
 
