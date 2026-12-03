@@ -27,7 +27,15 @@ set(room_map "${PROJECT_SOURCE_DIR}/prototypes/first-level/levels/test-room.txt"
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${room_map}")
 file(READ "${room_map}" NGP_ROOM_LEVEL)
 configure_file(native/host/room_level.hpp.in generated/room_level.hpp @ONLY)
+set(generated "${CMAKE_CURRENT_BINARY_DIR}/generated")
+add_custom_target(ngp-room-revision
+    COMMAND "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}" "-DOUT=${generated}"
+        -P "${PROJECT_SOURCE_DIR}/native/host/stamp.cmake"
+    BYPRODUCTS "${generated}/REVISION.txt" "${generated}/room_build.hpp"
+    VERBATIM)
 add_executable(ngp-room native/host/play.cpp)
+add_dependencies(ngp-room ngp-room-revision)
+install(FILES "${generated}/REVISION.txt" DESTINATION . COMPONENT room-notices)
 target_include_directories(ngp-room PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(ngp-room PRIVATE ngp_core ${ngp_sdl})
 

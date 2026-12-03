@@ -8,6 +8,7 @@
 #include "input.hpp"
 #include "render.hpp"
 #include "room_level.hpp"
+#include "room_build.hpp"
 #include <algorithm>
 #include <exception>
 #include <memory>
@@ -175,6 +176,7 @@ bool check_controls(Player& p) {
 #ifdef __EMSCRIPTEN__
 // Browser acceptance tests use the same observed state that the renderer draws.
 Player* observed = nullptr;
+bool canvas_has_focus = false;
 #endif
 
 SDL_AppResult fail(const char* message) {
@@ -186,7 +188,8 @@ SDL_AppResult fail(const char* message) {
 #ifdef __EMSCRIPTEN__
 extern "C" {
 EMSCRIPTEN_KEEPALIVE void ngp_canvas_focus(int focused) {
-    if (observed) observed->set_focus_flag(observed->canvas_focus, focused != 0);
+    canvas_has_focus = focused != 0;
+    if (observed) observed->set_focus_flag(observed->canvas_focus, canvas_has_focus);
 }
 EMSCRIPTEN_KEEPALIVE int ngp_hero_x() { return observed ? observed->room.hero().x : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_hero_y() { return observed ? observed->room.hero().y : -1; }
@@ -199,6 +202,7 @@ EMSCRIPTEN_KEEPALIVE int ngp_last_throw_tick() { return observed ? observed->las
 
 SDL_AppResult SDLCALL SDL_AppInit(void** state, int argc, char** argv) {
     try {
+        SDL_SetAppMetadata("No Goblins Please", room_revision, "art.pwl.nogoblinsplease");
         bool smoke = false;
         for (int i = 1; i < argc; ++i) {
             if (std::string_view(argv[i]) == "--smoke") smoke = true;
@@ -231,6 +235,7 @@ SDL_AppResult SDLCALL SDL_AppInit(void** state, int argc, char** argv) {
         } else p->find_pad();
         p->clock_reset();
 #ifdef __EMSCRIPTEN__
+        p->set_focus_flag(p->canvas_focus, canvas_has_focus);
         observed = p.get();
 #endif
         *state = p.release();

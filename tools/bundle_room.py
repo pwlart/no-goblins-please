@@ -1,7 +1,6 @@
 """Package an installed desktop room or the single-file web build for playtesting."""
 import argparse
 import hashlib
-import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -28,8 +27,7 @@ def main():
         for name in ('bin/ngp-room' + ext, 'bin/ngp-replay' + ext,
                      'levels/test-room.txt', 'replays/greybox-gate-bot.json', 'replays/running-jump-throw.json'):
             files[name] = (base / name).read_bytes()
-    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    files['REVISION.txt'] = (revision + '\n').encode()
+    files['REVISION.txt'] = (base / 'REVISION.txt').read_bytes()
     files['SHA256SUMS'] = ''.join(f'{hashlib.sha256(data).hexdigest()}  {name}\n'
                                   for name, data in sorted(files.items())).encode()
     args.output.parent.mkdir(parents=True, exist_ok=True)
