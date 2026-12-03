@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { GOBLIN_ENTER, GOBLIN_END, createEntityAnim, goblinDragAt, updateEntityAnim, type Corpse } from '../../src/render/entity-anim';
+import { noAssets } from '../../src/render/assets';
+import { drawCorpses } from '../../src/render/entity-draw';
+import type { Renderer } from '../../src/render/gl';
+import type { World } from '../../src/sim/world';
 import { px } from '../../src/sim/fixed';
 import { parseLevel } from '../../src/sim/level';
 import { createWorld, step } from '../../src/sim/world';
@@ -7,6 +11,33 @@ import { createWorld, step } from '../../src/sim/world';
 const corpse = (kind: string, x = 100): Corpse => ({ kind, dir: 1, x: px(x), y: px(100), start: 0, ticks: 20 });
 const EDGE_RIGHT = 260;
 const EDGE_LEFT = -20;
+
+describe('the goblin keeps its edge while the camera moves', () => {
+  it('takes the edge once at the first frame and stays continuous and on one side', () => {
+    const c: Corpse = { ...corpse('hollow', 100), linger: GOBLIN_END };
+    const world = { tick: 0 } as unknown as World;
+    const r = { density: 1, grid: { w: 320, h: 180 }, view: { w: 320, h: 180 }, rect: () => undefined, sprite: () => undefined } as unknown as Renderer;
+    const st = createEntityAnim();
+    st.corpses.push(c);
+    let first: number | undefined;
+    let prev: { x: number; corpseX: number } | null = null;
+    for (let tick = 0; tick < GOBLIN_END; tick++) {
+      world.tick = tick;
+      // The hero walks away to the right: the camera runs 3 px a tick, past the corpse's middle of the view.
+      drawCorpses(r, world, noAssets(), st, tick * 3, 0);
+      first ??= c.edgeX;
+      expect(c.edgeX).toBe(first);
+      const g = goblinDragAt(c, tick, c.edgeX);
+      if (g && prev) {
+        expect(Math.abs(g.x - prev.x)).toBeLessThan(6);
+        expect(Math.abs(g.corpseX - prev.corpseX)).toBeLessThan(6);
+      }
+      prev = g;
+    }
+    // The corpse at x 100 is nearer the left edge of the first view (0 to 320).
+    expect(first).toBe(0);
+  });
+});
 
 describe('a goblin drags a dead Hollow away', () => {
   it('comes only for Hollows, not for a Bellbat, the boss or any other kind', () => {

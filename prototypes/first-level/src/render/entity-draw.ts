@@ -150,9 +150,9 @@ export function drawCorpses(r: Renderer, world: World, assets: Assets, st: Entit
   const left = camX / r.density;
   for (const c of st.corpses) {
     // The goblin of a dead Hollow comes in from the nearer edge of the view and takes the corpse out of it.
-    const cx = toPx(c.x);
-    const edgeX = cx - left < r.view.w / 2 ? left : left + r.view.w;
-    const drag = goblinDragAt(c, world.tick - c.start, edgeX);
+    // The edge is taken once, at the first frame of the corpse: a camera that moves meanwhile must not move the goblin's start or flip its side.
+    c.edgeX ??= toPx(c.x) - left < r.view.w / 2 ? left : left + r.view.w;
+    const drag = goblinDragAt(c, world.tick - c.start, c.edgeX);
     drawCorpse(r, world, assets, c, camX, camY, drag?.corpseX);
     if (drag) drawGoblin(r, drag, toPx(c.y), camX, camY);
   }

@@ -30,9 +30,9 @@ interface TitleCtx {
  * pennants on ropes in front. Each scrolls at its own factor (none equals a sheet's). Play draws none of them.
  */
 export const TITLE_LAYERS: readonly { name: string; factor: number; slot: Slot; draw: (r: Renderer, c: TitleCtx, shift: number) => void }[] = [
-  { name: 'ridge', factor: 0.08, slot: 'back', draw: drawRidge },
-  { name: 'spires', factor: 0.25, slot: 'far', draw: drawSpires },
-  { name: 'mist', factor: 0.45, slot: 'mid', draw: drawMist },
+  { name: 'ridge', factor: 0.08, slot: 'far', draw: drawRidge },
+  { name: 'spires', factor: 0.25, slot: 'mid', draw: drawSpires },
+  { name: 'mist', factor: 0.45, slot: 'near', draw: drawMist },
   { name: 'pennants', factor: 0.9, slot: 'near', draw: drawPennants },
 ];
 
@@ -55,7 +55,7 @@ function drawRidge(r: Renderer, c: TitleCtx, shift: number): void {
       const b = hash32((Math.floor(k / 8) + 1) * 31 + 5) % 18;
       const t = (k % 8) / 8;
       const h = (44 + a + (b - a) * t) * c.d;
-      r.rect(Math.round(x0 + k * step), Math.round(c.bottom - h), step, Math.round(h), 0x1a2038a0);
+      r.rect(Math.round(x0 + k * step), Math.round(c.bottom - h), step, Math.round(h), 0x56689cff);
     }
   });
 }
@@ -66,12 +66,12 @@ function drawSpires(r: Renderer, c: TitleCtx, shift: number): void {
     for (let k = 0; k < 6; k++) {
       const hv = hash32(k * 977 + 13);
       const x = x0 + (k * 44 + (hv % 17)) * c.d;
-      const h = (36 + (hv >> 8) % 34) * c.d;
+      const h = (52 + (hv >> 8) % 40) * c.d;
       const w = (3 + (hv >> 16) % 3) * c.d;
       const top = c.bottom - h;
-      r.rect(Math.round(x), Math.round(top + 6 * c.d), w, Math.round(h - 6 * c.d), 0x141a2ec8);
-      r.rect(Math.round(x + c.d), Math.round(top + 2 * c.d), w - 2 * c.d, 4 * c.d, 0x141a2ec8);
-      r.rect(Math.round(x + (w >> 1)), Math.round(top - 2 * c.d), c.d, 4 * c.d, 0x141a2ec8);
+      r.rect(Math.round(x), Math.round(top + 6 * c.d), w, Math.round(h - 6 * c.d), 0x0c1226ff);
+      r.rect(Math.round(x + c.d), Math.round(top + 2 * c.d), w - 2 * c.d, 4 * c.d, 0x0c1226ff);
+      r.rect(Math.round(x + (w >> 1)), Math.round(top - 2 * c.d), c.d, 4 * c.d, 0x0c1226ff);
     }
   });
 }
@@ -86,8 +86,8 @@ function drawMist(r: Renderer, c: TitleCtx, shift: number): void {
         const x = x0 + ((k * 64 + (hv % 40) + band * 21) * c.d);
         const w = (36 + (hv >> 8) % 40) * c.d;
         const y = c.bottom - (10 + band * 9) * c.d;
-        r.rect(Math.round(x), Math.round(y), w, 2 * c.d, 0xa8bcd818);
-        r.rect(Math.round(x + 4 * c.d), Math.round(y + 2 * c.d), w - 8 * c.d, c.d, 0xa8bcd810);
+        r.rect(Math.round(x), Math.round(y), w, 2 * c.d, 0xdce8ff90);
+        r.rect(Math.round(x + 4 * c.d), Math.round(y + 2 * c.d), w - 8 * c.d, c.d, 0xdce8ff68);
       }
     }
   });
