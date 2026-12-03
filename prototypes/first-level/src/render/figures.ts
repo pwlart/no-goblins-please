@@ -87,6 +87,9 @@ const GIANT_X = 18;
 const GIANT_Y = 80;
 const WATCHER_X = 222;
 const WATCHER_Y = 67;
+/** A second statue on the left peak (feet on skyline row 100 at column 137), turning with the first: the nearer layers hide each of them over different stretches of the camera. */
+const WATCHER2_X = 133;
+const WATCHER2_Y = 79;
 /** Still ticks per turn step of the statue, and its last step. */
 export const WATCHER_STEP_TICKS = 90;
 export const WATCHER_STEPS = 8;
@@ -268,6 +271,7 @@ export function drawFarFigures(
   }
   const facing = peakWatcherFacing(state.stillTicks);
   draw({ x: WATCHER_X, y: WATCHER_Y, frame: facing, flip: false }, WATCHER_PIXELS[facing], WATCHER_COLOUR, 0.9, WATCHER_ACCENT);
+  draw({ x: WATCHER2_X, y: WATCHER2_Y, frame: facing, flip: false }, WATCHER_PIXELS[facing], WATCHER_COLOUR, 0.9, WATCHER_ACCENT);
   if (state.shrineX === null) return;
   const thief = shrineThiefAt(tick, state.restingTicks);
   if (thief) {
