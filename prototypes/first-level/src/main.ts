@@ -16,7 +16,7 @@ import { ARRIVAL_TICKS } from './render/arrival';
 import { titleDrift } from './render/title';
 import pkg from '../package.json';
 import { createLab } from './app/lab';
-import { keysToActions, trackKeyboard } from './app/keyboard';
+import { trackKeyboard } from './app/keyboard';
 import { FixedLoop } from './app/loop';
 import { createRenderer, type Renderer } from './render/gl';
 import { loadAssets, uploadTextures, type Assets } from './render/assets';
@@ -245,7 +245,7 @@ function start(r: Renderer, assets: Assets): void {
   let ticks = 0;
   const loop = new FixedLoop(() => {
     ticks++;
-    const input = keysToActions(keyboard.down) | readPad();
+    const input = keyboard.sample() | readPad();
     const pressed = input & ~prevInput;
     prevInput = input;
     if (pressed !== 0) sfx.resume(); // a gamepad press is no user gesture: it can only resume a context that a key or pointer press made
