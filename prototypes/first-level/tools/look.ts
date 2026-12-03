@@ -353,8 +353,10 @@ const SHOTS: Shot[] = [
   { kind: 'lab', name: 'bridge-calm', tick: STRIKE_TICK + 106, expect: inZone('bridge') },
   { kind: 'lab', name: 'boss-intro', tick: marks.bossIntro + 100, cam: BOSS_CAM, expect: (s) => inState('intro')(s) ?? bossWhole(s) },
   { kind: 'lab', name: 'boss-fight', tick: marks.bossIntro + 570, expect: (s) => inZone('arena')(s) ?? fighting(s) ?? bossWhole(s) },
-  { kind: 'screen', name: 'ending', query: '&screen=ending&age=40', wait: 2 },
-  { kind: 'screen', name: 'credits', query: '&screen=ending&age=420', wait: 2 },
+  { kind: 'screen', name: 'ending', query: '&screen=ending&age=40&summary=10800,5000,3,7,1', wait: 2 },
+  { kind: 'screen', name: 'credits', query: '&screen=ending&age=420&summary=10800,5000,3,7,1', wait: 2 },
+  // The credits late in the roll with no chicken found: the "still waiting" line sits under Assets.
+  { kind: 'screen', name: 'credits-late', query: '&screen=ending&age=720&summary=10800,5000,3,7,0', wait: 2 },
   // The controls page as a player opens it from the title or the pause menu: the rubber chicken line under the table.
   { kind: 'screen', name: 'controls', query: '&screen=controls', wait: 2 },
   // Hero right under a torch on the bridge: his colours must stay cool silver in warm light.
