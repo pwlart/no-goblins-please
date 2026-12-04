@@ -1,6 +1,7 @@
 """Summarise an optional No Goblins Please playtest log without sending it anywhere."""
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -19,12 +20,20 @@ def boolean(row, key):
     return value
 
 
+def weapon(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", value):
+        raise ValueError("invalid weapon name")
+    return value
+
+
 class Run:
     def __init__(self, number, level=None):
         self.number, self.level = number, level
         self.frames = self.inputs = self.deaths = self.breaks = 0
         self.tick = self.score = self.lives = self.top = None
         self.previous_y = self.position = self.first_hit = self.first_death = None
+        self.inventory = self.knives_pickup = None
+        self.swaps = 0
 
     def frame(self, row):
         tick, actions = integer(row, "tick"), integer(row, "actions")
@@ -38,10 +47,22 @@ class Run:
             raise ValueError("invalid hero or events")
         # A continuous upward climb that stands on the top surface. Jumping off
         # and letting go part-way up must not count as reaching the top.
-        if (self.level == "gate-ladder" and self.top is None and self.previous_y is not None
+        if (self.level in ("gate-ladder", "gate-knives") and self.top is None and self.previous_y is not None
                 and self.tick == tick - 1 and not climbing and grounded and y <= self.previous_y
                 and actions & (4 | 8 | 16) == 4 and row["mode"] == "play"):
             self.top = tick
+        slots = row.get("inventory")
+        if "inventory" in row:
+            if not isinstance(slots, dict):
+                raise ValueError("invalid weapon slots")
+            slots = (weapon(slots["active"]), None if slots["spare"] is None else weapon(slots["spare"]))
+            if self.inventory and self.tick == tick - 1:
+                if ("pickup" in row["events"] and self.knives_pickup is None
+                        and "knives" not in self.inventory and slots[0] == "knives"):
+                    self.knives_pickup = tick
+                if "swap" in row["events"] and slots == self.inventory[::-1] and slots != self.inventory:
+                    self.swaps += 1
+        self.inventory = slots
         self.previous_y = y if climbing else None
         self.frames += 1
         self.tick, self.score, self.lives = tick, integer(row, "score"), row["lives"]
@@ -61,9 +82,18 @@ class Run:
                 if self.frames else "")
         print(f"Run {self.number} · {title} · {self.frames} frames, {self.inputs} inputs, "
               f"last tick {self.tick if self.tick is not None else 'unobserved'}{tail}")
-        if self.level == "gate-ladder":
+        if self.level in ("gate-ladder", "gate-knives"):
             print(f"  Ladder top reached on tick {self.top}." if self.top is not None else
                   "  Ladder top was not observed.")
+        if self.level == "gate-knives" or self.inventory is not None:
+            if self.knives_pickup is not None:
+                print(f"  Knives picked up on tick {self.knives_pickup}.")
+            if self.inventory is not None:
+                active, spare = self.inventory
+                print(f"  Last inventory has active {active}, spare {spare or 'empty'}. "
+                      f"{self.swaps} weapon swap{'s' if self.swaps != 1 else ''} observed.")
+            else:
+                print("  Inventory was not recorded on the last observed tick.")
         if self.breaks:
             print(f"  Armour breaks {self.breaks}, first on tick {self.first_hit}.")
         if self.deaths:
@@ -106,7 +136,7 @@ def report(stream):
                     run.show()
                 run = Run(n)
             if seq > previous + 1:
-                run.previous_y = None
+                run.previous_y = run.inventory = None
             if kind == "run":
                 if run.level is not None or run.frames:
                     raise ValueError("duplicate run header")

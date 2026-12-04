@@ -1,10 +1,13 @@
-// Drive the public recorder with synthetic state. The Python contract checks both files.
+// Drive the public recorder with synthetic state. The Python contract checks the resulting files.
+#include "ngp/input.hpp"
 #include "ngp/playtest_log.hpp"
 #include "ngp/room.hpp"
+#include <fstream>
 #include <iostream>
+#include <iterator>
 
 int main(int argc, char** argv) {
-    if (argc != 3) return 2;
+    if (argc != 3 && argc != 5) return 2;
     try {
         // Two separate floors keep the player out of contact with the crowd above.
         constexpr auto crowded = "---\n############\n#hhhhhhhhhh#\n#hhhhhhhhhh#\n"
@@ -27,6 +30,27 @@ int main(int argc, char** argv) {
                 log.frame(room, 0);
             }
             if (room.hollows().size() != 50 || !log.finish()) return 1;
+        }
+        if (argc == 5) {
+            std::ifstream map(argv[4]);
+            if (!map) return 1;
+            const std::string level{std::istreambuf_iterator<char>(map), {}};
+            const ngp::ReplayStart start{35, 4, 3};
+            ngp::Room practice(level, ngp::JumpMode::fixed, start);
+            ngp::PlaytestLog log(argv[3], "synthetic");
+            log.run("gate-knives", start);
+            log.input(0, "keyboard", "6", 1);
+            // Lodge spears in the right wall, then throw two knife volleys to the left.
+            for (int tick = 1; tick <= 164; ++tick) {
+                std::uint8_t actions = 0;
+                if (tick <= 4) actions = ngp::action::right;
+                else if (tick == 9) actions = ngp::action::swap;
+                else if (tick == 154) actions = ngp::action::left | ngp::action::swap;
+                else if ((tick >= 11 && tick <= 143 && (tick - 11) % 12 == 0) || tick == 155 || tick == 164)
+                    actions = ngp::action::throw_weapon;
+                practice.step(actions, &log);
+            }
+            if (!log.finish()) return 1;
         }
         // A one-slot producer queue in front of deliberately expensive crowd snapshots.
         ngp::PlaytestLog log(argv[1], "synthetic", 1);

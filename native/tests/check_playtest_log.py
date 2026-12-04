@@ -89,6 +89,25 @@ class PlaytestLog(unittest.TestCase):
             self.assertIn("Ladder top reached on tick 998", self.ok(sys.executable, REPORT, path))
             self.assertEqual(list(directory.iterdir()), [path])
 
+    def test_knives_pickup_matches_packaged_trace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "knives.jsonl"
+            self.ok(ROOM, "--smoke-knives", "--playtest-log", path, cwd=tmp)
+            rows = records(path)
+            self.assertTrue(rows[-1]["complete"])
+            frames = [r for r in rows if r["type"] == "frame"]
+            trace = self.ok(REPLAY, "--trace", LEVELS / "gate-knives.txt", REPLAYS / "gate-knives-bot.json")
+            reference = [json.loads(line) for line in trace.splitlines()]
+            self.assertEqual(len(frames), len(reference))
+            for actual, ref in zip(frames, reference):
+                self.assertEqual(actual["inventory"], {k: ref["inventory"][k] for k in ("active", "spare")})
+                self.assertEqual(actual["events"], ref["events"])
+                self.assertEqual([p.get("kind", "spear") for p in actual["spears"]],
+                                 [p.get("kind", "spear") for p in ref["spears"]])
+            self.assertEqual(frames[1025]["inventory"], {"active": "spear", "spare": None})
+            self.assertEqual(frames[1026]["inventory"], {"active": "knives", "spare": "spear"})
+            self.assertIn("Knives picked up on tick 1027", self.ok(sys.executable, REPORT, path))
+
     def test_existing_or_unwritable_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -118,6 +137,30 @@ class PlaytestLog(unittest.TestCase):
             self.assertIn("end record is missing", check([header, run, start], 1))
             self.assertIn("not observed", check([header, run, top, dict(end, written=2, dropped=1, complete=False)], 1))
             self.assertIn("not observed", check([header, run, start, dict(top, actions=16), end], 0))
+            # Old captures have no inventory field. A gap must not manufacture a pickup.
+            knife_run = dict(run, level="gate-knives")
+            empty = {"active": "spear", "spare": None}
+            equipped = {"active": "knives", "spare": "spear"}
+            before = dict(start, inventory=empty)
+            pickup = dict(top, inventory=equipped, events=["pickup"])
+            swapped = dict(top, seq=4, tick=3, actions=128, inventory={"active": "spear", "spare": "knives"},
+                           events=["swap"])
+            observed = check([header, knife_run, before, pickup, swapped,
+                              dict(end, seq=5, written=4, attempted=4)], 0)
+            self.assertIn("Knives picked up on tick 2.", observed)
+            self.assertIn("1 weapon swap", observed)
+            self.assertIn("active spear, spare knives", observed)
+            self.assertNotIn("Knives picked up on tick", check([header, knife_run, before, dict(pickup, tick=4),
+                                                                end], 1))
+            self.assertNotIn("Knives picked up on tick", check([header, knife_run, before, dict(pickup, seq=4),
+                dict(end, seq=5, attempted=4, dropped=1, complete=False)], 1))
+            self.assertNotIn("Knives picked up on tick", check([header, knife_run, start, pickup, end], 0))
+            self.assertIn("Inventory was not recorded", check([header, knife_run, start, top, end], 0))
+            future = dict(top, inventory={"active": "shield", "spare": "spear", "extra": 1})
+            self.assertIn("active shield, spare spear", check([header, knife_run, before, future, end], 0))
+            check([header, knife_run, before, dict(top, inventory={"active": "bad\nname", "spare": None}), end], 2)
+            self.assertNotIn("Inventory", check([header, run, start, top, end], 0))
+            check([header, knife_run, before, dict(pickup, inventory={"active": "knives"}), end], 2)
             check([header, run, start, top, dict(end, attempted=199)], 2)
             check([header, run, run], 2)
             check([dict(header, schema=0)], 2)
@@ -129,8 +172,24 @@ class PlaytestLog(unittest.TestCase):
         if not OVERFLOW:
             self.skipTest("optional developer stress helper was not supplied")
         with tempfile.TemporaryDirectory() as tmp:
-            queue, snapshot = (Path(tmp) / n for n in ("queue.jsonl", "truncated.jsonl"))
-            self.ok(OVERFLOW, queue, snapshot)
+            queue, snapshot, practice = (Path(tmp) / n for n in ("queue.jsonl", "truncated.jsonl", "practice.jsonl"))
+            self.ok(OVERFLOW, queue, snapshot, practice, LEVELS / "gate-knives.txt")
+            practice_rows = records(practice)
+            self.assertTrue(practice_rows[-1]["complete"])
+            self.assertIn("6", [r["binding"] for r in practice_rows if r["type"] == "input"])
+            frames = [r for r in practice_rows if r["type"] == "frame"]
+            pickup, = [r for r in frames if "pickup" in r["events"]]
+            self.assertEqual(pickup["inventory"], {"active": "knives", "spare": "spear"})
+            self.assertIn("swap", frames[8]["events"])
+            self.assertEqual(frames[8]["inventory"], {"active": "spear", "spare": "knives"})
+            self.assertEqual(frames[-1]["inventory"], {"active": "knives", "spare": "spear"})
+            projectiles = frames[-1]["spears"]
+            self.assertEqual(sum(p["stuck"] and "kind" not in p for p in projectiles), 9)
+            self.assertEqual(sum(not p["stuck"] and p.get("kind") == "knives" for p in projectiles), 6)
+            self.assertEqual(frames[-1]["omitted"]["spears"], 0)
+            report = self.ok(sys.executable, REPORT, practice)
+            self.assertIn(f"Knives picked up on tick {pickup['tick']}", report)
+            self.assertIn("2 weapon swaps", report)
             for path in (queue, snapshot):
                 rows = records(path)
                 seq = [r["seq"] for r in rows]

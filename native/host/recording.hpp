@@ -48,7 +48,7 @@ struct Recording {
             {SDL_SCANCODE_Z,"z"}, {SDL_SCANCODE_J,"j"}, {SDL_SCANCODE_X,"x"}, {SDL_SCANCODE_C,"c"},
             {SDL_SCANCODE_K,"k"}, {SDL_SCANCODE_R,"r"}, {SDL_SCANCODE_P,"p"}, {SDL_SCANCODE_ESCAPE,"escape"},
             {SDL_SCANCODE_T,"t"}, {SDL_SCANCODE_L,"l"}, {SDL_SCANCODE_1,"1"}, {SDL_SCANCODE_2,"2"},
-            {SDL_SCANCODE_3,"3"}, {SDL_SCANCODE_4,"4"}, {SDL_SCANCODE_5,"5"}
+            {SDL_SCANCODE_3,"3"}, {SDL_SCANCODE_4,"4"}, {SDL_SCANCODE_5,"5"}, {SDL_SCANCODE_6,"6"}
         };
         for (auto [id, name] : bindings) if (code == id) {
             keys[code] = down; log->input(tick, "keyboard", name, down); return;

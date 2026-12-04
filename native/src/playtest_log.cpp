@@ -21,7 +21,7 @@ namespace {
 
 using Json = nlohmann::json;
 using File = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
-constexpr std::size_t max_enemies = 32, max_spears = 8, max_events = 32;
+constexpr std::size_t max_enemies = 32, max_projectiles = 32, max_events = 32;
 using Name = std::array<char, 32>;
 
 File create_file(const std::filesystem::path& path) {
@@ -51,7 +51,7 @@ const char* token(std::string_view text, const char* const (&allowed)[N]) {
     return found == std::end(allowed) ? nullptr : *found;
 }
 constexpr const char* keys[] = {"left","right","up","down","a","d","w","s","space","z","j","x","c","k",
-                                "1","2","3","4","5","l","t","r","p","escape"};
+                                "1","2","3","4","5","6","l","t","r","p","escape"};
 constexpr const char* buttons[] = {"dpad-left","dpad-right","dpad-up","dpad-down","south","east","west","north",
                                    "start","back","left-shoulder","right-shoulder"};
 constexpr const char* axes[] = {"left-x","left-y"};
@@ -80,15 +80,15 @@ struct Frame {
     RoomHero hero;
     int facing;
     bool climbing;
-    const char* mode;
+    const char *mode, *active, *spare;
     std::int64_t score, lives;
     int hit_stop;
     std::uint8_t actions;
-    std::size_t enemies, spears, events;
+    std::size_t enemies, projectiles, events;
     std::size_t saved_events;
 };
 constexpr auto capacity = sizeof(Header) + sizeof(Frame) + max_enemies * sizeof(RoomHollow)
-                        + max_spears * sizeof(RoomSpear) + max_events * sizeof(Name);
+                        + max_projectiles * sizeof(RoomProjectile) + max_events * sizeof(Name);
 static_assert(sizeof(Run) + sizeof(Header) <= capacity && sizeof(Input) + sizeof(Header) <= capacity);
 struct Packet {
     char bytes[capacity];
@@ -99,6 +99,8 @@ struct Packet {
         size += sizeof(T);
     }
 };
+// The producer holds one packet on the stack. Only its used bytes enter the bounded queue.
+static_assert(sizeof(Packet) <= 4096);
 struct Reader {
     const char* next;
     template<class T> T pop() {
@@ -128,20 +130,23 @@ Json decode(Reader& data) {
                       {"hitStop",f.hit_stop},{"hero",{{"x",f.hero.x},{"y",f.hero.y},{"facing",f.facing},
                       {"grounded",f.hero.grounded},{"climbing",f.climbing},{"armour",f.hero.armour},
                       {"invuln",f.hero.invuln},{"body_height",f.hero.body_height}}}});
-        auto enemies = Json::array(), spears = Json::array(), events = Json::array();
+        if (f.active)
+            j["inventory"] = {{"active", f.active}, {"spare", f.spare ? Json(f.spare) : Json(nullptr)}};
+        auto enemies = Json::array(), projectiles = Json::array(), events = Json::array();
         for (std::size_t i=0; i<std::min(f.enemies,max_enemies); ++i) {
             const auto v=data.pop<RoomHollow>();
             enemies.push_back({{"x",v.x},{"y",v.y},{"dir",v.direction},{"riseTicks",v.rise_ticks},
                                {"spawner",v.spawner},{"vy",v.vy}});
         }
-        for (std::size_t i=0; i<std::min(f.spears,max_spears); ++i) {
-            const auto v=data.pop<RoomSpear>();
-            spears.push_back({{"x",v.x},{"y",v.y},{"dir",v.direction},{"stuck",v.stuck},{"ticksLeft",v.ticks_left}});
+        for (std::size_t i=0; i<std::min(f.projectiles,max_projectiles); ++i) {
+            const auto v=data.pop<RoomProjectile>();
+            projectiles.push_back({{"x",v.x},{"y",v.y},{"dir",v.direction},{"stuck",v.stuck},{"ticksLeft",v.ticks_left}});
+            if (v.knife) projectiles.back()["kind"] = "knives";
         }
         for (std::size_t i=0; i<f.saved_events; ++i) events.push_back(data.pop<Name>().data());
-        j["omitted"] = {{"enemies",f.enemies-enemies.size()},{"spears",f.spears-spears.size()},{"events",f.events-events.size()}};
+        j["omitted"] = {{"enemies",f.enemies-enemies.size()},{"spears",f.projectiles-projectiles.size()},{"events",f.events-events.size()}};
         j["enemies"]=std::move(enemies);
-        j["spears"]=std::move(spears);
+        j["spears"]=std::move(projectiles);
         j["events"]=std::move(events);
     }
     return j;
@@ -246,7 +251,7 @@ void PlaytestLog::frame(const Room& room, std::uint8_t actions) noexcept {
     Packet p;
     out.begin(p,Kind::frame,room.tick());
     const auto& enemies=room.hollows();
-    const auto& spears=room.spears();
+    const auto& projectiles=room.projectiles();
     const auto& events=room.events();
     const auto limit = std::min(events.size(), max_events);
     std::size_t saved=0;
@@ -254,9 +259,11 @@ void PlaytestLog::frame(const Room& room, std::uint8_t actions) noexcept {
         if (events[i].size()<std::tuple_size_v<Name>) ++saved;
     const auto mode=room.mode();
     p.add(Frame{room.hero(),room.facing(),room.climbing(),mode=="play"?"play":mode=="dying"?"dying":"gameover",
-                room.score(),room.lives(),room.hit_stop(),actions,enemies.size(),spears.size(),events.size(),saved});
+                room.weapon_pickups().empty() ? nullptr : room.active_weapon().data(),
+                room.spare_weapon().empty() ? nullptr : room.spare_weapon().data(),
+                room.score(),room.lives(),room.hit_stop(),actions,enemies.size(),projectiles.size(),events.size(),saved});
     for (std::size_t i=0; i<std::min(enemies.size(),max_enemies); ++i) p.add(enemies[i]);
-    for (std::size_t i=0; i<std::min(spears.size(),max_spears); ++i) p.add(spears[i]);
+    for (std::size_t i=0; i<std::min(projectiles.size(),max_projectiles); ++i) p.add(projectiles[i]);
     for (std::size_t i=0; i<limit; ++i) {
         const auto e=events[i];
         Name name{};
@@ -264,7 +271,7 @@ void PlaytestLog::frame(const Room& room, std::uint8_t actions) noexcept {
         if (!e.empty()) std::memcpy(name.data(),e.data(),e.size());
         p.add(name);
     }
-    if (enemies.size()>max_enemies || spears.size()>max_spears || saved<events.size()) ++out.truncated;
+    if (enemies.size()>max_enemies || projectiles.size()>max_projectiles || saved<events.size()) ++out.truncated;
     out.send(p);
 }
 

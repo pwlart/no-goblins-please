@@ -17,11 +17,13 @@ EM_JS(void, ngp_capture_state, (int reason), {
 EM_JS(void, ngp_capture_save, (const unsigned char* frames, int count,
       const char* level, const char* revision, int has_start, int tx, int ty, int lives,
       int reason, int x, int y, int grounded, int climbing, int armour, int score,
-      int final_lives, int enemies, int spears), {
+      int final_lives, int enemies, int spears, const char* active, const char* spare), {
+    const final = count ? {x, y, grounded: !!grounded, climbing: !!climbing, armour, score,
+        lives: final_lives, enemies, spears} : null;
+    if (final && active) final.inventory = {active: UTF8ToString(active), spare: spare ? UTF8ToString(spare) : null};
     Module['playtestReplay'].save(HEAPU8.subarray(frames, frames + count),
         UTF8ToString(level), UTF8ToString(revision), has_start ? {tx, ty, lives} : null,
-        reason, count ? {x, y, grounded: !!grounded, climbing: !!climbing, armour, score,
-            lives: final_lives, enemies, spears} : null);
+        reason, final);
 });
 
 // Only used by the browser host, which starts every run with seed 1 and fixed jumps.
@@ -34,6 +36,7 @@ class Capture final : public RoomObserver {
     std::optional<ReplayStart> start_;
     struct {
         int x{}, y{}, grounded{}, climbing{}, armour{}, score{}, lives{}, enemies{}, spears{};
+        const char *active{}, *spare{}; // Static weapon names from the core.
     } last_;
     void finish(State state) noexcept {
         if (active()) {
@@ -59,7 +62,9 @@ public:
         const auto& hero = room.hero();
         last_ = {hero.x, hero.y, hero.grounded, room.climbing(), hero.armour,
             static_cast<int>(room.score()), static_cast<int>(room.lives()),
-            static_cast<int>(room.hollows().size()), static_cast<int>(room.spears().size())};
+            static_cast<int>(room.hollows().size()), static_cast<int>(room.projectiles().size()),
+            room.weapon_pickups().empty() ? nullptr : room.active_weapon().data(),
+            room.spare_weapon().empty() ? nullptr : room.spare_weapon().data()};
         if (frames_.size() == limit) finish(State::limit);
     }
     void stop() noexcept { finish(State::changed); }
@@ -70,7 +75,7 @@ public:
         ngp_capture_save(frames_.data(), static_cast<int>(frames_.size()), level_.c_str(), revision_.c_str(),
             start_.has_value(), spawn.tx, spawn.ty, spawn.lives, static_cast<int>(state_),
             last_.x, last_.y, last_.grounded, last_.climbing, last_.armour, last_.score,
-            last_.lives, last_.enemies, last_.spears);
+            last_.lives, last_.enemies, last_.spears, last_.active, last_.spare);
     }
 };
 } // namespace ngp::web
