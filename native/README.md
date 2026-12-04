@@ -44,6 +44,7 @@ Look for jump and throw on tick 3, spear impact on tick 31 and landing on tick 3
 ./bin/ngp-replay --trace levels/first-gap.txt replays/first-gap-bot.json
 ./bin/ngp-replay --trace levels/high-ledge.txt replays/high-ledge-bot.json
 ./bin/ngp-replay --trace levels/gate-ladder.txt replays/gate-ladder-bot.json
+./bin/ngp-replay --trace levels/gate-knives.txt replays/gate-knives-bot.json
 ```
 
 Each map and bundled recording is an excerpt of the original gate. A right wall marks the end of each playable section.
@@ -54,10 +55,11 @@ Each map and bundled recording is an excerpt of the original gate. A right wall 
 | First Gap | 25 | Tick 537, after the first gap and fourth Hollow |
 | High Ledge | 31 | Tick 860, on the raised platform with 600 points and three lives |
 | Gate Ladder | 34 | Tick 998, standing at the ladder top with 600 points and three lives |
+| Gate Knives | 38 | Tick 1,027, knives equipped and spear in reserve with 600 points and three lives |
 
-The ledge practice shortcut uses replay start tile `(25, 11)` on the same map. It has its own fresh score and starting position. The packaged bot replay always starts at the gate.
+Gate Knives practice starts at tile `(32, 4)` on the upper floor with a fresh score and spear. The packaged bot replay always starts at the gate.
 
-The gate trace includes Hollow positions, armour, lives, score and hit-stop (the short freeze on impact). Use `--frames` to print the action mask for any browser replay. Verbose messages go to standard error. Inventory, the rest of the gate, the boss and audio remain to be ported.
+The gate trace includes Hollow positions, armour, lives, score and hit-stop (the short freeze on impact). Use `--frames` to print the action mask for any browser replay. Verbose messages go to standard error. In a room with weapon pickups, the trace also includes both weapon slots and the pickup positions and flags. A flying knife has `kind: "knives"` in the projectile array. Checkpoints, other weapons, the exit, the boss and audio remain to be ported.
 
 From `prototypes/first-level` with Node 22 and `npm ci`, run the comparisons below. On Windows append `.exe` to the native executable path. Substitute `../../build/wasm/ngp-replay.cjs` to check the WebAssembly build against the same reference.
 

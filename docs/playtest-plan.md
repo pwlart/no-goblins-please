@@ -26,7 +26,7 @@ For frame pacing, run `npm run measure` on hardware. Compare p95 with 16.7 ms at
 
 ## Port one C++20 slice at a time
 
-The browser game at 1.1.0 remains playable throughout the port. The C++ test room has its own [playtest instructions](../native/PLAYTEST.md) and [build guide](../native/README.md). The default route reaches the top of the gate ladder. Players can practise at the wall or on the first rung. The earlier rooms remain available for testing movement and combat. The browser and desktop room use the same SDL3 renderer. The original TypeScript renderer continues to serve the full level.
+The browser game at 1.1.0 remains playable throughout the port. The C++ test room has its own [playtest instructions](../native/PLAYTEST.md) and [build guide](../native/README.md). The default route reaches the knives on the upper platform. Players can start beside the pickup or return to an earlier room to practise movement and combat. The browser and desktop room use the same SDL3 renderer. The original TypeScript renderer continues to serve the full level.
 
 | Iteration | Evidence or next acceptance check |
 | --- | --- |
@@ -37,8 +37,9 @@ The browser game at 1.1.0 remains playable throughout the port. The C++ test roo
 | Cross the first gap | With seed 1 the bot jumps on tick 409 and lands on the far bank on 444. Omit that jump and the hero dies on 444, respawns on 534 with two lives and keeps the 300 points earned before the fall. Ask a player whether the take-off edge is easy to judge. |
 | Reach the high ledge | The bot jumps on tick 835 and lands 32 pixels higher on 860 with 600 points and three lives. From the practice start, compare a standing jump and throw with a running jump. Verify the spear sticks, a missed jump returns to the lower floor and the next attempt can land on top. |
 | Climb the ladder | The bot starts climbing on tick 919 and stands at the top on 998. Check holding, stopping, reversing, descending and dropping off. Use the same input with recording on and off and compare the resulting state. |
-| Collect the gate key | Extend the map to the next pickup. The original bot collects the key on tick 1,027. Check collection once, inventory and behaviour on respawn before extending to the checkpoint. |
-| Complete the greybox gate | Add the remaining ledges, key, ladder and exit in small iterations. Compare world hashes every 60 ticks and ordered events against the original full recording. The bot must win with all lives. |
+| Equip the gate knives | The original map uses lowercase `k` for throwing knives. The bot equips them on tick 1,027 and keeps the spear in reserve. Check a three-blade throw, swapping, a second pass over the pickup and recovery after death before a checkpoint. |
+| Activate the checkpoint | The next landmark in the recording is the shrine on tick 1,090. Compare activation while carrying the knives, death on each side of the shrine and restoration of the saved weapon slots and pickup state. |
+| Complete the greybox gate | Extend the map to the final gap and exit. Compare world hashes every 60 ticks and ordered events with the original full recording. The bot must win with all lives. |
 | Shrine, Bell Warden and full level | Use the current boss-only and full-run recordings and the [browser replay tests](../prototypes/first-level/tests/bot/) as the reference for the revision being built. Decoding the inputs alone does not demonstrate a win. |
 | First MAM cue | Play the same MAM-rendered WAV on a landing in native and web hosts. Compare the replay with sound enabled and muted. Investigate live synthesis separately in MAM, pin a portable DSP revision and compare its PCM output before integrating. |
 | Android and iOS | Reuse the SDL host, C++ core and level. First add a touch adapter that emits the existing action bits, then test movement with simultaneous jump and throw on a real touchscreen. Package one Android build and one iOS build. Check pause/resume, rotation, safe areas and controller reconnection on physical devices. |
@@ -58,6 +59,8 @@ The browser game at 1.1.0 remains playable throughout the port. The C++ test roo
 **Gate Ladder player handover.** The maintainer ran [61e01ef](https://github.com/pwlart/no-goblins-please/commit/61e01ef) with recording enabled. The complete capture confirmed a ladder ascent. Replaying the applied inputs locally reproduced the recorded hero, Hollows, spears, score, lives and ordered events on every tick. The private recording stays outside the repository. No subjective control verdict was recorded.
 
 On one Apple silicon Release build running the 998-tick ladder route at 60 Hz, the 95th-percentile simulation step took 0.0044 ms with the recorder off and 0.0222 ms with it on. No records were dropped in that run. This measures the simulation thread, excluding rendering and shutdown. Repeat the comparison on the target machine before drawing conclusions about frame pacing.
+
+**Gate Knives verification.** The 38-column excerpt matches the original gate on the recorded approach through tick 1,063. The temporary right wall first changes the run on tick 1,064. Separate practice replays check that the fan spreads, one blade can hit a Hollow while its siblings continue, a swap preserves blades in flight, and the knives return to their shelf after an early death. The player question for this build is in the [playtest instructions](../native/PLAYTEST.md).
 
 Keep platform handles, file access, input devices, presentation clocks and audio outside the core. Render and audio code consume state and events after the fixed 60 Hz simulation step. A replay, a keyboard and a future touch adapter must feed the same step. Optional recording observes completed steps. Keep CLI11, spdlog and the replay JSON reader out of gameplay logic.
 
