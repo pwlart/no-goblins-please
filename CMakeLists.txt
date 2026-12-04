@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(no_goblins_please LANGUAGES CXX)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-include(native/first_hollow.cmake)
+include(native/gate_excerpts.cmake)
 
 add_library(ngp_core STATIC native/src/replay.cpp native/src/room.cpp native/src/hollow.cpp native/src/room_damage.cpp)
 target_compile_features(ngp_core PUBLIC cxx_std_20)
