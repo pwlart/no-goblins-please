@@ -15,9 +15,9 @@ bool targetable(const RoomHollow& enemy) {
 }
 
 template<class Body>
-bool overlaps(const Body& body, const RoomHollow& enemy) {
+bool overlaps(const Body& body, const RoomHollow& enemy, int height = Body::height) {
     return body.x < enemy.x + RoomHollow::width && enemy.x < body.x + Body::width &&
-           body.y < enemy.y + RoomHollow::height && enemy.y < body.y + Body::height;
+           body.y < enemy.y + RoomHollow::height && enemy.y < body.y + height;
 }
 
 } // namespace
@@ -65,8 +65,9 @@ void Room::update_hollows() {
             --h.rise_ticks;
         } else {
             bool grounded;
+            h.vy = fall_speed(h.vy);
             if (move_body(h.x, h.y, RoomHollow::width, RoomHollow::height,
-                          h.direction * speed, h.vy, false, grounded)) h.direction = -h.direction;
+                          h.direction * speed, h.vy, Floor::tiles, grounded)) h.direction = -h.direction;
         }
         if (h.y > rows() * tile_size || std::abs(h.x + RoomHollow::width / 2 - hero_centre) > despawn_range) {
             release_hollow(h);
@@ -98,7 +99,7 @@ void Room::resolve_hollow_hits() {
     // Spears get the first say on a tick when the hero and a Hollow also meet.
     for (const auto& h : hollows_) {
         if (mode() != "play") break;
-        if (targetable(h) && overlaps(hero_, h)) hurt_hero(h.x + RoomHollow::width / 2);
+        if (targetable(h) && overlaps(hero_, h, hero_.body_height)) hurt_hero(h.x + RoomHollow::width / 2);
     }
 }
 

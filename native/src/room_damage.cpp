@@ -16,6 +16,7 @@ void Room::hurt_hero(int source_x) {
     --hero_.armour;
     hero_.invuln = invulnerability_ticks;
     hurt_ = true;
+    climbing_ = false;
     hero_.grounded = false;
     knockback_vx_ = hero_.x + RoomHero::width / 2 < source_x ? -knockback_x : knockback_x;
     vy_ = knockback_y;
@@ -33,6 +34,7 @@ void Room::advance_hurt() {
 }
 
 void Room::kill_hero() {
+    climbing_ = false;
     death_ticks_ = death_delay;
     knockback_vx_ = vy_ = 0;
     events_.push_back("death");
@@ -44,7 +46,7 @@ void Room::reset_hero() {
     hero_ = spawn_hero_;
     facing_ = 1;
     vy_ = jump_vx_ = cooldown_ = knockback_vx_ = 0;
-    hurt_ = false;
+    hurt_ = climbing_ = false;
     airborne_ = !hero_.grounded;
 }
 

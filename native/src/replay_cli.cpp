@@ -47,6 +47,8 @@ void trace_room(const std::filesystem::path& level, const ngp::Replay& replay, s
             {"tick", room.tick()}, {"hero", {{"x", hero.x}, {"y", hero.y}, {"grounded", hero.grounded}}},
             {"spears", std::move(spears)}, {"events", room.events()}
         };
+        if (room.climbing()) frame["hero"]["climbing"] = true;
+        if (hero.body_height != ngp::RoomHero::height) frame["hero"]["height"] = hero.body_height;
         if (room.has_encounter()) {
             auto enemies = nlohmann::json::array();
             for (const auto& hollow : room.hollows()) {

@@ -119,18 +119,21 @@ class ReplayCLI(unittest.TestCase):
                 self.assertRegex(result.stderr, r"^\[ngp-replay\] \[error\] \S")
                 self.assertNotIn("\x1b", result.stderr)
 
-    def test_trace_error_identifies_first_unsupported_tick(self):
-        level = FIXTURES.parent / "levels/test-room.txt"
-        fixture = self.fixtures / "running-jump-throw.json"
-        replay = json.loads(fixture.read_text(encoding="utf-8"))
-        replay["inputs"] = [[0, 1], [4, 1]]  # Stand still, then ask the room to climb.
+    def test_trace_reports_first_tick_after_falling_out_of_empty_room(self):
+        # No encounter means no respawn in the replay-only room. Up and Down are legal in mid-air.
+        replay = {"version": 1, "level": "pit", "seed": 1,
+                  "options": {"jumpMode": "fixed"}, "inputs": [[4, 1], [8, 1], [0, 30]]}
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "climb.json"
+            level = Path(tmp) / "pit.txt"
+            level.write_text("name: Empty pit\n---\n#...#\n#.P.#\n#...#\n", encoding="utf-8")
+            path = Path(tmp) / "fall.json"
             path.write_text(json.dumps(replay), encoding="utf-8")
             result = self.run_cli(path, "--trace", level)
         self.assertEqual(result.returncode, 1)
-        self.assertEqual([json.loads(line)["tick"] for line in result.stdout.splitlines()], [1])
-        self.assertTrue(result.stderr.startswith("[ngp-replay] [error] test-room | tick 2 | "))
+        frames = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual([frame["tick"] for frame in frames], list(range(1, 21)))
+        self.assertEqual(frames[-1]["events"], ["death"])
+        self.assertTrue(result.stderr.startswith("[ngp-replay] [error] pit | tick 21 | "))
 
     def test_numeric_limits_in_summary(self):
         replay = {

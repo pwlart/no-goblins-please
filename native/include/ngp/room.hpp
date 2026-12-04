@@ -6,6 +6,15 @@
 
 namespace ngp {
 
+class Room;
+
+// Called after a completed tick. The room remains owned by the caller.
+class RoomObserver {
+public:
+    virtual ~RoomObserver() = default;
+    virtual void frame(const Room& room, std::uint8_t actions) noexcept = 0;
+};
+
 // Positions are the top-left corner in 1/256-pixel units.
 struct RoomHero {
     static constexpr int width = 12 * 256, height = 32 * 256;
@@ -14,6 +23,7 @@ struct RoomHero {
     bool grounded = false;
     int armour = 1;
     int invuln = 0;
+    int body_height = height;
 };
 
 struct RoomSpear {
@@ -38,10 +48,15 @@ public:
     static constexpr int tile_size = 16 * 256;
     Room(std::string_view level, JumpMode jump_mode, std::optional<ReplayStart> start = {}, std::int64_t seed = 1);
     void step(std::uint8_t actions);
+    void step(std::uint8_t actions, RoomObserver* observer) {
+        step(actions);
+        if (observer) observer->frame(*this, actions);
+    }
 
     std::uint64_t tick() const { return tick_; }
     const RoomHero& hero() const { return hero_; }
     int facing() const { return facing_; }
+    bool climbing() const { return climbing_; }
     const std::vector<RoomSpear>& spears() const { return spears_; }
     const std::vector<std::string_view>& events() const { return events_; }
 
@@ -57,12 +72,20 @@ public:
     char tile(int column, int row) const;
 
 private:
+    enum class Floor { solids_only, tiles, tiles_and_spears };
+    bool ladder(int column, int row) const;
     bool supports_feet(int column, int row) const;
+    static int fall_speed(int vy);
     bool solid_column(int column, int y, int h) const;
     bool overlaps_solid(int x, int y, int w, int h) const;
-    std::optional<int> landing(int x, int w, int bottom, int next_bottom, bool use_spears) const;
-    bool move_body(int& x, int& y, int w, int h, int vx, int& vy, bool use_spears, bool& grounded);
-    bool move_hero(int vx);
+    std::optional<int> landing(int x, int w, int bottom, int next_bottom, Floor floor) const;
+    bool move_body(int& x, int& y, int w, int h, int vx, int& vy, Floor floor, bool& grounded);
+    bool move_hero(int vx, Floor floor = Floor::tiles_and_spears);
+    void set_height(int height);
+    bool stand_up();
+    bool grab_ladder(bool up, bool down);
+    void update_climb(std::uint8_t actions, int pressed, int direction);
+    void update_air(int direction);
     bool advance_spear(RoomSpear& spear);
 
     struct Spawner { int tx, ty, cooldown = 0, spawned = 0; bool alive = false; };
@@ -99,7 +122,7 @@ private:
     int vy_ = 0;
     int jump_vx_ = 0;
     int cooldown_ = 0;
-    bool airborne_ = false;
+    bool airborne_ = false, climbing_ = false;
 };
 
 } // namespace ngp

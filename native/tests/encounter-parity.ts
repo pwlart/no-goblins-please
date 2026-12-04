@@ -28,6 +28,7 @@ function excerpt(id: string, columns: number) {
 const hollow = excerpt('first-hollow', 14);
 const gap = excerpt('first-gap', 25);
 const ledge = excerpt('high-ledge', 31);
+const ladder = excerpt('gate-ladder', 34);
 const temporary = mkdtempSync(join(tmpdir(), 'ngp-encounter-'));
 
 // The same Hollow spawner has a different array index in the full level.
@@ -36,7 +37,8 @@ function view(w: World, acrossMaps = false) {
   const b = w.hero.body;
   return {
     tick: w.tick,
-    hero: { x: b.x, y: b.y, grounded: b.onGround },
+    hero: { x: b.x, y: b.y, grounded: b.onGround,
+      ...(b.onLadder ? { climbing: true } : {}), ...(b.h !== 32 * 256 ? { height: b.h } : {}) },
     spears: w.projectiles.map(p => ({ x: p.body.x, y: p.body.y, stuck: p.state === 'stuck' })),
     events: w.events.map(e => e.type),
     encounter: {
@@ -164,6 +166,41 @@ try {
   assert.deepEqual(practice.at(80).hero, { x: 112640, y: 32768, grounded: true });
   assert.deepEqual(practice.at(2).spears, [{ x: 107520, y: 42408, stuck: true }]);
   assert.deepEqual(practice.at(80).spears, practice.at(2).spears);
+
+  const summit = checkSample(ladder, 998);
+  assert.deepEqual(summit.at(919).hero, { x: 514 * 256, y: 127 * 256, grounded: false, climbing: true });
+  assert.deepEqual(summit.at(998).hero, { x: 514 * 256, y: 48 * 256, grounded: true });
+  assert.deepEqual([summit.world.score, summit.world.lives], [600, 3]);
+  checkBoundary(ladder, 1012);
+
+  const start = { tx: 32, ty: 9, lives: 3 };
+  const climb = (name: string, runs: [number, number][]) =>
+    compare(ladder, name, decodeInputs(runs), bot.seed, true, { start });
+  const reverse = climb('ladder-stop-and-reverse', [
+    [A.Up, 22], [0, 4], [A.Up | A.Down, 4], [A.Down, 12], [A.Right | A.Throw, 6],
+    [A.Up, 70], [0, 2], [A.Down, 90],
+  ]);
+  assert.deepEqual(reverse.at(22).hero, { x: 514 * 256, y: 106 * 256, grounded: false, climbing: true });
+  assert.deepEqual(reverse.at(30).hero, reverse.at(22).hero, 'release and opposed directions hold the rung');
+  assert.equal(reverse.at(42).hero.y - reverse.at(30).hero.y, 12 * 256, 'reverse by exactly twelve pixels');
+  assert.deepEqual(reverse.at(48).hero, reverse.at(42).hero, 'horizontal input cannot move along a rung');
+  assert.equal(reverse.at(48).spears.length, 0, 'throwing while climbing cannot launch a spear');
+  assert.deepEqual(reverse.at(118).hero, summit.at(998).hero);
+  assert.deepEqual(reverse.at(200).hero, { x: 514 * 256, y: 128 * 256, grounded: true });
+  assert.deepEqual(reverse.at(201).hero, { x: 514 * 256, y: 140 * 256, grounded: true, height: 20 * 256 });
+
+  const release = climb('ladder-release-and-throw', [[A.Up, 12], [A.Right | A.Jump | A.Throw, 1], [0, 12]]);
+  assert.deepEqual(release.events, [[13, 'throw'], [14, 'spearStick'], [22, 'land']]);
+  assert.deepEqual(release.at(13).hero, { x: 514 * 256, y: 116 * 256 + 64, grounded: false });
+
+  // Starting on the upper rung, Down + Jump drops through it; holding Down alone would descend.
+  // Crouching on the solid floor lowers the throw and keeps the feet in the same position.
+  const drop = climb('ladder-drop-and-crouch', [[A.Up, 80], [A.Down | A.Jump, 1], [0, 30], [A.Down | A.Right | A.Throw, 1], [0, 1]]);
+  assert.deepEqual(drop.at(81).hero, { x: 514 * 256, y: 48 * 256 + 64, grounded: false });
+  assert.ok(drop.at(111).hero.grounded);
+  assert.deepEqual(drop.at(112).hero, reverse.at(201).hero);
+  assert.deepEqual(drop.at(112).spears, [{ x: 526 * 256, y: 146 * 256, stuck: false }]);
+  assert.deepEqual(drop.at(113).hero, reverse.at(200).hero);
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }
