@@ -17,6 +17,17 @@ endif()
 find_package(Threads REQUIRED)
 target_link_libraries(ngp-replay PRIVATE ngp_core Threads::Threads)
 
+# Desktop games and headless simulation hosts may share the same optional recorder.
+if(NOT EMSCRIPTEN)
+    add_library(ngp_playtest_log STATIC EXCLUDE_FROM_ALL native/src/playtest_log.cpp)
+    target_link_libraries(ngp_playtest_log PUBLIC ngp_core PRIVATE Threads::Threads)
+    target_include_directories(ngp_playtest_log PRIVATE native/vendor)
+    target_include_directories(ngp_playtest_log SYSTEM PRIVATE native/vendor/spdlog/include)
+    if(MSVC)
+        target_compile_options(ngp_playtest_log PRIVATE /utf-8 /Zc:__cplusplus)
+    endif()
+endif()
+
 install(TARGETS ngp-replay RUNTIME DESTINATION bin)
 install(FILES LICENSE native/vendor/nlohmann/LICENSE.MIT DESTINATION licences)
 install(FILES native/vendor/cli11/LICENSE-CLI11.txt native/vendor/spdlog/LICENSE-spdlog.txt

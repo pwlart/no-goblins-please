@@ -148,3 +148,7 @@ id_ed25519_*
 *.keychain
 *.keychain-db
 *.kdbx
+
+# Local playtest evidence
+*.jsonl
+*.playtest-replay.json
