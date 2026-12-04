@@ -2,6 +2,10 @@
 
 These ground rules apply to every human contributor and coding agent, including Claude Code, ChatGPT and Codex. Read this file before changing or staging files. When work crosses into another Git repository, read its instructions and review its changes separately. Use English for community-facing documentation and review notes.
 
+## Playtest handover
+
+Finish every handover with the path to the latest playable executable, relative to the repository root. Check that the file exists and name its platform. If the work produced no new build, give the path to the last verified build. If none is available, say so.
+
 ## Keep sensitive material out of Git
 
 - Keep passwords, tokens, private keys, signing material, session cookies and real environment values outside version control. Use a credential store or local environment variables. Use clearly fake placeholders in examples.
