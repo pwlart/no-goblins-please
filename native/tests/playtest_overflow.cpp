@@ -35,18 +35,18 @@ int main(int argc, char** argv) {
             std::ifstream map(argv[4]);
             if (!map) return 1;
             const std::string level{std::istreambuf_iterator<char>(map), {}};
-            const ngp::ReplayStart start{35, 4, 3};
+            const ngp::ReplayStart start{34, 4, 3};
             ngp::Room practice(level, ngp::JumpMode::fixed, start);
             ngp::PlaytestLog log(argv[3], "synthetic");
             log.run("gate-knives", start);
             log.input(0, "keyboard", "6", 1);
             // Lodge spears in the right wall, then throw two knife volleys to the left.
-            for (int tick = 1; tick <= 164; ++tick) {
+            for (int tick = 1; tick <= 177; ++tick) {
                 std::uint8_t actions = 0;
-                if (tick <= 4) actions = ngp::action::right;
-                else if (tick == 9) actions = ngp::action::swap;
-                else if (tick == 154) actions = ngp::action::left | ngp::action::swap;
-                else if ((tick >= 11 && tick <= 143 && (tick - 11) % 12 == 0) || tick == 155 || tick == 164)
+                if (tick <= 17) actions = ngp::action::right;
+                else if (tick == 22) actions = ngp::action::swap;
+                else if (tick == 167) actions = ngp::action::left | ngp::action::swap;
+                else if ((tick >= 24 && tick <= 156 && (tick - 24) % 12 == 0) || tick == 168 || tick == 177)
                     actions = ngp::action::throw_weapon;
                 practice.step(actions, &log);
             }

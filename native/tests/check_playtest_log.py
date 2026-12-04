@@ -180,8 +180,8 @@ class PlaytestLog(unittest.TestCase):
             frames = [r for r in practice_rows if r["type"] == "frame"]
             pickup, = [r for r in frames if "pickup" in r["events"]]
             self.assertEqual(pickup["inventory"], {"active": "knives", "spare": "spear"})
-            self.assertIn("swap", frames[8]["events"])
-            self.assertEqual(frames[8]["inventory"], {"active": "spear", "spare": "knives"})
+            self.assertIn("swap", frames[21]["events"])
+            self.assertEqual(frames[21]["inventory"], {"active": "spear", "spare": "knives"})
             self.assertEqual(frames[-1]["inventory"], {"active": "knives", "spare": "spear"})
             projectiles = frames[-1]["spears"]
             self.assertEqual(sum(p["stuck"] and "kind" not in p for p in projectiles), 9)
