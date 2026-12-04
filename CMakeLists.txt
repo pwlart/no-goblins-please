@@ -2,7 +2,9 @@ cmake_minimum_required(VERSION 3.20)
 project(no_goblins_please LANGUAGES CXX)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(ngp_core STATIC native/src/replay.cpp native/src/room.cpp)
+include(native/first_hollow.cmake)
+
+add_library(ngp_core STATIC native/src/replay.cpp native/src/room.cpp native/src/hollow.cpp native/src/room_damage.cpp)
 target_compile_features(ngp_core PUBLIC cxx_std_20)
 target_include_directories(ngp_core PUBLIC native/include PRIVATE native/vendor)
 
@@ -36,6 +38,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(ngp-room-contract native/tests/portable_room_contract.cpp)
     target_link_libraries(ngp-room-contract PRIVATE ngp_core)
     add_test(NAME portable-room-contract COMMAND ngp-room-contract)
+    add_executable(ngp-damage-contract native/tests/encounter_damage_contract.cpp)
+    target_link_libraries(ngp-damage-contract PRIVATE ngp_core)
+    add_test(NAME encounter-damage-contract COMMAND ngp-damage-contract)
     find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
     add_test(NAME replay-contract COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/native/tests/check_replays.py" $<TARGET_FILE:ngp-replay>)

@@ -11,20 +11,19 @@ namespace {
 
 // Fixed-point geometry and tuning follow the browser reference in src/sim.
 constexpr int sub = 256;
-constexpr int tile_size = 16 * sub;
-constexpr int hero_w = 12 * sub, hero_h = 32 * sub;
-constexpr int spear_w = 16 * sub, spear_h = 3 * sub;
+constexpr int hero_w = RoomHero::width, hero_h = RoomHero::height;
+constexpr int spear_w = RoomSpear::width, spear_h = RoomSpear::height;
 constexpr int walk = 320, jump_speed = -1176, gravity = 64, max_fall = 1536;
 constexpr int spear_speed = 4 * sub, tip_depth = 4 * sub, chest = 10 * sub;
 constexpr int stuck_ticks = 120, throw_cooldown = 12, max_spears = 2;
 constexpr int throw_range = 192 * sub;
 
 // Leave space for a moving body to extend beyond the map boundary.
-constexpr std::size_t max_map_dimension = std::numeric_limits<int>::max() / tile_size - 4;
+constexpr std::size_t max_map_dimension = std::numeric_limits<int>::max() / Room::tile_size - 4;
 
 int tile_index(int value) {
     // The browser floors towards negative infinity at the top and left edges.
-    return value / tile_size - (value % tile_size < 0);
+    return value / Room::tile_size - (value % Room::tile_size < 0);
 }
 
 std::string_view next_line(std::string_view& text) {
@@ -37,8 +36,9 @@ std::string_view next_line(std::string_view& text) {
 
 } // namespace
 
-Room::Room(std::string_view level, JumpMode jump_mode, std::optional<ReplayStart> start)
-    : jump_mode_(jump_mode) {
+Room::Room(std::string_view level, JumpMode jump_mode, std::optional<ReplayStart> start, std::int64_t seed)
+    : rng_(static_cast<std::uint32_t>(seed)), jump_mode_(jump_mode) {
+    if (!rng_) rng_ = 1;
     while (level.ends_with('\r') || level.ends_with('\n')) level.remove_suffix(1);
     bool grid = false;
     int spawn_col = -1, spawn_row = -1;
@@ -54,17 +54,20 @@ Room::Room(std::string_view level, JumpMode jump_mode, std::optional<ReplayStart
             (!rows_.empty() && row.size() != rows_.front().size())) {
             throw std::invalid_argument("Invalid room grid dimensions");
         }
-        if (row.find_first_not_of(".#=HPiugn") != row.npos)
+        if (row.find_first_not_of(".#=HPiugnh") != row.npos)
             throw std::invalid_argument("Room contains an unsupported entity or tile");
         const auto player = row.find('P');
         if (player != row.npos && spawn_col < 0) {
             spawn_col = static_cast<int>(player);
             spawn_row = static_cast<int>(rows_.size());
         }
+        for (auto col = row.find('h'); col != row.npos; col = row.find('h', col + 1))
+            spawners_.push_back({static_cast<int>(col), static_cast<int>(rows_.size())});
         rows_.emplace_back(row);
     }
     if (spawn_col < 0) throw std::invalid_argument("Room has no player start P");
     if (start) {
+        lives_ = start->lives;
         spawn_col = start->tx;
         spawn_row = start->ty;
     }
@@ -76,8 +79,9 @@ Room::Room(std::string_view level, JumpMode jump_mode, std::optional<ReplayStart
     if (overlaps_solid(hero_.x, hero_.y, hero_w, hero_h))
         throw std::invalid_argument("Player start overlaps a solid tile");
     const int bottom = hero_.y + hero_h;
-    hero_.grounded = landing(bottom, bottom + 1).has_value();
+    hero_.grounded = landing(hero_.x, hero_w, bottom, bottom + 1, true).has_value();
     airborne_ = !hero_.grounded;
+    spawn_hero_ = hero_;
 }
 
 char Room::tile(int column, int row) const {
@@ -100,53 +104,62 @@ bool Room::overlaps_solid(int x, int y, int w, int h) const {
     return false;
 }
 
+bool Room::supports_feet(int column, int row) const {
+    const auto t = tile(column, row);
+    return t == '#' || t == '=' || (t == 'H' && tile(column, row - 1) != 'H');
+}
+
 // The first surface crossed by the feet, including the tops of ladders and stuck spears.
-std::optional<int> Room::landing(int bottom, int next_bottom) const {
+std::optional<int> Room::landing(int x, int w, int bottom, int next_bottom, bool use_spears) const {
     std::optional<int> top;
     for (int row = tile_index(bottom); row <= tile_index(next_bottom - 1); ++row) {
         const int surface = row * tile_size;
         if (surface < bottom) continue;
-        for (int col = tile_index(hero_.x); col <= tile_index(hero_.x + hero_w - 1); ++col) {
-            const auto t = tile(col, row);
-            if (t == '#' || t == '=' || (t == 'H' && tile(col, row - 1) != 'H')) {
+        for (int col = tile_index(x); col <= tile_index(x + w - 1); ++col) {
+            if (supports_feet(col, row)) {
                 top = surface;
                 break;
             }
         }
         if (top) break;
     }
+    if (!use_spears) return top;
     for (const auto& spear : spears_) {
         if (spear.stuck && bottom <= spear.y && spear.y < next_bottom &&
-            hero_.x < spear.x + spear_w && spear.x < hero_.x + hero_w && (!top || spear.y < *top))
+            x < spear.x + spear_w && spear.x < x + w && (!top || spear.y < *top))
             top = spear.y;
     }
     return top;
 }
 
-void Room::move_hero(int vx) {
+bool Room::move_body(int& x, int& y, int w, int h, int vx, int& vy, bool use_spears, bool& grounded) {
     // All supported speeds fit within the browser collision solver's 8-pixel substep.
-    const int nx = hero_.x + vx;
-    if (vx > 0 && overlaps_solid(nx, hero_.y, hero_w, hero_h))
-        hero_.x = tile_index(nx + hero_w - 1) * tile_size - hero_w;
-    else if (vx < 0 && overlaps_solid(nx, hero_.y, hero_w, hero_h))
-        hero_.x = (tile_index(nx) + 1) * tile_size;
+    const int nx = x + vx;
+    const bool hit_wall = vx != 0 && overlaps_solid(nx, y, w, h);
+    if (hit_wall)
+        x = vx > 0 ? tile_index(nx + w - 1) * tile_size - w : (tile_index(nx) + 1) * tile_size;
     else
-        hero_.x = nx;
+        x = nx;
 
-    vy_ = std::min(vy_ + gravity, max_fall);
-    const int ny = hero_.y + vy_;
-    if (vy_ < 0 && overlaps_solid(hero_.x, ny, hero_w, hero_h)) {
-        hero_.y = (tile_index(ny) + 1) * tile_size;
-        vy_ = 0;
-    } else if (vy_ > 0) {
-        const auto surface = landing(hero_.y + hero_h, ny + hero_h);
-        hero_.y = surface ? *surface - hero_h : ny;
-        if (surface) vy_ = 0;
+    vy = std::min(vy + gravity, max_fall);
+    const int ny = y + vy;
+    if (vy < 0 && overlaps_solid(x, ny, w, h)) {
+        y = (tile_index(ny) + 1) * tile_size;
+        vy = 0;
+    } else if (vy > 0) {
+        const auto surface = landing(x, w, y + h, ny + h, use_spears);
+        y = surface ? *surface - h : ny;
+        if (surface) vy = 0;
     } else {
-        hero_.y = ny;
+        y = ny;
     }
-    const int bottom = hero_.y + hero_h;
-    hero_.grounded = vy_ >= 0 && landing(bottom, bottom + 1).has_value();
+    const int bottom = y + h;
+    grounded = vy >= 0 && landing(x, w, bottom, bottom + 1, use_spears).has_value();
+    return hit_wall;
+}
+
+bool Room::move_hero(int vx) {
+    return move_body(hero_.x, hero_.y, hero_w, hero_h, vx, vy_, true, hero_.grounded);
 }
 
 bool Room::advance_spear(RoomSpear& spear) {
@@ -180,38 +193,68 @@ void Room::step(std::uint8_t actions) {
     if (actions & (action::up | action::down))
         throw std::invalid_argument("Room supports horizontal movement, jump and throw");
     const int room_bottom = static_cast<int>(rows_.size()) * tile_size;
-    if (hero_.y >= room_bottom) throw std::logic_error("Respawn is outside the native room slice");
+    if (!has_encounter() && hero_.y >= room_bottom) throw std::logic_error("Respawn is outside the native room slice");
     ++tick_;
     events_.clear();
+    if (hit_stop_ > 0) {
+        --hit_stop_;
+        press_latch_ |= actions & ~previous_input_;
+        previous_input_ = actions;
+        return;
+    }
+    if (advance_death(actions)) return;
     for (auto it = spears_.begin(); it != spears_.end();) {
         if (advance_spear(*it)) ++it;
         else it = spears_.erase(it);
     }
 
-    const int pressed = actions & ~previous_input_;
+    update_hero(actions);
+    if (hero_.y >= room_bottom) {
+        if (has_encounter()) kill_hero();
+        else events_.push_back("death");
+        return;
+    }
+    if (!has_encounter()) return;
+    update_hollows();
+    resolve_hollow_hits();
+    if (mode() == "play") {
+        for (auto event : events_) {
+            if (event == "armourBreak") hit_stop_ = 5;
+            if (event == "enemyDie") hit_stop_ = std::max(hit_stop_, 3);
+        }
+    }
+}
+
+void Room::update_hero(std::uint8_t actions) {
+    const int pressed = (actions & ~previous_input_) | press_latch_;
+    press_latch_ = 0;
     previous_input_ = actions;
     if (cooldown_ > 0) --cooldown_;
-    const int direction = ((actions & action::right) != 0) - ((actions & action::left) != 0);
-    if (direction != 0) facing_ = direction;
-    // A fixed jump keeps its horizontal speed while the hero turns to throw.
-    const int vx = (!airborne_ || jump_mode_ == JumpMode::air) ? direction * walk : jump_vx_;
-    const bool take_off = !airborne_ && (pressed & action::jump);
-    if (!airborne_) jump_vx_ = vx;
-    if (take_off) {
-        vy_ = jump_speed;
-        events_.push_back("jump");
+    if (hero_.invuln > 0) --hero_.invuln;
+    if (hurt_) {
+        advance_hurt();
+    } else {
+        const int direction = ((actions & action::right) != 0) - ((actions & action::left) != 0);
+        if (direction != 0) facing_ = direction;
+        // A fixed jump keeps its horizontal speed while the hero turns to throw.
+        const int vx = (!airborne_ || jump_mode_ == JumpMode::air) ? direction * walk : jump_vx_;
+        const bool take_off = !airborne_ && (pressed & action::jump);
+        if (!airborne_) jump_vx_ = vx;
+        if (take_off) {
+            vy_ = jump_speed;
+            events_.push_back("jump");
+        }
+        move_hero(vx);
+        if (airborne_ && hero_.grounded) events_.push_back("land");
+        airborne_ = take_off || !hero_.grounded;
     }
-    move_hero(vx);
-    if (airborne_ && hero_.grounded) events_.push_back("land");
-    airborne_ = take_off || !hero_.grounded;
-    if ((pressed & action::throw_weapon) && cooldown_ == 0 &&
+    if (!hurt_ && (pressed & action::throw_weapon) && cooldown_ == 0 &&
         std::count_if(spears_.begin(), spears_.end(), [](const RoomSpear& s) { return !s.stuck; }) < max_spears) {
         const int x = facing_ > 0 ? hero_.x + hero_w : hero_.x - spear_w;
         spears_.push_back({x, hero_.y + chest, false, facing_, 0});
         cooldown_ = throw_cooldown;
         events_.push_back("throw");
     }
-    if (hero_.y >= room_bottom) events_.push_back("death");
 }
 
 } // namespace ngp

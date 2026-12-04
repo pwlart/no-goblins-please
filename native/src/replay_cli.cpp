@@ -30,7 +30,7 @@ void trace_room(const std::filesystem::path& level, const ngp::Replay& replay, s
     if (level.stem() != replay.level) {
         throw std::invalid_argument("Level filename does not match replay level " + replay.level);
     }
-    ngp::Room room(read_file(level), replay.jump_mode, replay.start);
+    ngp::Room room(read_file(level), replay.jump_mode, replay.start, replay.seed);
     replay.for_each_frame([&](std::uint8_t actions) {
         const auto next_tick = room.tick() + 1;
         try {
@@ -43,16 +43,25 @@ void trace_room(const std::filesystem::path& level, const ngp::Replay& replay, s
         for (const auto& spear : room.spears()) {
             spears.push_back({{"x", spear.x}, {"y", spear.y}, {"stuck", spear.stuck}});
         }
-        const nlohmann::json frame{
+        nlohmann::json frame{
             {"tick", room.tick()}, {"hero", {{"x", hero.x}, {"y", hero.y}, {"grounded", hero.grounded}}},
             {"spears", std::move(spears)}, {"events", room.events()}
         };
+        if (room.has_encounter()) {
+            auto enemies = nlohmann::json::array();
+            for (const auto& hollow : room.hollows()) {
+                enemies.push_back({{"x", hollow.x}, {"y", hollow.y}, {"dir", hollow.direction},
+                                   {"riseTicks", hollow.rise_ticks}, {"spawner", hollow.spawner}});
+            }
+            frame["encounter"] = {{"enemies", std::move(enemies)}, {"score", room.score()},
+                                  {"lives", room.lives()}, {"armour", hero.armour}, {"hitStop", room.hit_stop()}};
+        }
         result.info("{}", frame.dump());
     });
 }
 
 int run(int argc, char** argv, spdlog::logger& result, spdlog::logger& log) {
-    CLI::App app{"Inspect a recorded game or trace the C++ test room.", "ngp-replay"};
+    CLI::App app{"Inspect a recorded game or trace a C++ playtest room.", "ngp-replay"};
     std::string recording, level;
     bool frames = false, verbose = false;
     app.add_option("REPLAY", recording, "Replay JSON file")->required();

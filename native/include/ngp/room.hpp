@@ -2,16 +2,22 @@
 
 #include "ngp/replay.hpp"
 
+#include <cstddef>
+
 namespace ngp {
 
 // Positions are the top-left corner in 1/256-pixel units.
 struct RoomHero {
+    static constexpr int width = 12 * 256, height = 32 * 256;
     int x = 0;
     int y = 0;
     bool grounded = false;
+    int armour = 1;
+    int invuln = 0;
 };
 
 struct RoomSpear {
+    static constexpr int width = 16 * 256, height = 3 * 256;
     int x;
     int y;
     bool stuck;
@@ -19,10 +25,18 @@ struct RoomSpear {
     int ticks_left;
 };
 
+struct RoomHollow {
+    static constexpr int width = 12 * 256, height = 28 * 256;
+    int x, y, direction, rise_ticks;
+    std::size_t spawner;
+    int vy = 0;
+};
+
 // One 60 Hz walking, jumping and spear-throwing room, shared by replay and player hosts.
 class Room {
 public:
-    Room(std::string_view level, JumpMode jump_mode, std::optional<ReplayStart> start = {});
+    static constexpr int tile_size = 16 * 256;
+    Room(std::string_view level, JumpMode jump_mode, std::optional<ReplayStart> start = {}, std::int64_t seed = 1);
     void step(std::uint8_t actions);
 
     std::uint64_t tick() const { return tick_; }
@@ -31,17 +45,49 @@ public:
     const std::vector<RoomSpear>& spears() const { return spears_; }
     const std::vector<std::string_view>& events() const { return events_; }
 
+    bool has_encounter() const { return !spawners_.empty(); }
+    const std::vector<RoomHollow>& hollows() const { return hollows_; }
+    std::int64_t score() const { return score_; }
+    int hit_stop() const { return hit_stop_; }
+    std::int64_t lives() const { return lives_; }
+    std::string_view mode() const { return game_over_ ? "gameover" : death_ticks_ > 0 ? "dying" : "play"; }
+
     int columns() const { return static_cast<int>(rows_.front().size()); }
     int rows() const { return static_cast<int>(rows_.size()); }
     char tile(int column, int row) const;
 
 private:
+    bool supports_feet(int column, int row) const;
     bool solid_column(int column, int y, int h) const;
     bool overlaps_solid(int x, int y, int w, int h) const;
-    std::optional<int> landing(int bottom, int next_bottom) const;
-    void move_hero(int vx);
+    std::optional<int> landing(int x, int w, int bottom, int next_bottom, bool use_spears) const;
+    bool move_body(int& x, int& y, int w, int h, int vx, int& vy, bool use_spears, bool& grounded);
+    bool move_hero(int vx);
     bool advance_spear(RoomSpear& spear);
 
+    struct Spawner { int tx, ty, cooldown = 0, spawned = 0; bool alive = false; };
+    void update_hollows();
+    void resolve_hollow_hits();
+    void reset_hollows();
+    void release_hollow(const RoomHollow& enemy);
+    std::uint32_t random();
+    void hurt_hero(int source_x);
+    void advance_hurt();
+    void kill_hero();
+    bool advance_death(std::uint8_t actions);
+    void reset_hero();
+    void update_hero(std::uint8_t actions);
+
+    std::vector<Spawner> spawners_;
+    std::vector<RoomHollow> hollows_;
+    std::uint32_t rng_;
+    std::int64_t score_ = 0;
+    int hit_stop_ = 0;
+    std::uint8_t press_latch_ = 0;
+    std::int64_t lives_ = 3;
+    int death_ticks_ = 0, knockback_vx_ = 0;
+    bool hurt_ = false, game_over_ = false;
+    RoomHero spawn_hero_;
     std::vector<std::string> rows_;
     JumpMode jump_mode_;
     RoomHero hero_;
