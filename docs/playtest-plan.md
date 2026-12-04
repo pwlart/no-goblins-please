@@ -55,6 +55,8 @@ The browser game at 1.1.0 remains playable throughout the port. The C++ test roo
 
 **Gate Ladder and recording checks.** Compare all 998 logged action masks, positions and events with the same unobserved replay. The packaged run reaches the top with 600 points and three lives. Also exercise a one-slot queue, a crowded room, an interrupted file and a browser replay exported after changing rooms. A complete capture and a positive player verdict are separate results.
 
+**Gate Ladder player handover.** The maintainer ran [61e01ef](https://github.com/pwlart/no-goblins-please/commit/61e01ef) with recording enabled. The complete capture confirmed a ladder ascent. Replaying the applied inputs locally reproduced the recorded hero, Hollows, spears, score, lives and ordered events on every tick. The private recording stays outside the repository. No subjective control verdict was recorded.
+
 On one Apple silicon Release build running the 998-tick ladder route at 60 Hz, the 95th-percentile simulation step took 0.0044 ms with the recorder off and 0.0222 ms with it on. No records were dropped in that run. This measures the simulation thread, excluding rendering and shutdown. Repeat the comparison on the target machine before drawing conclusions about frame pacing.
 
 Keep platform handles, file access, input devices, presentation clocks and audio outside the core. Render and audio code consume state and events after the fixed 60 Hz simulation step. A replay, a keyboard and a future touch adapter must feed the same step. Optional recording observes completed steps. Keep CLI11, spdlog and the replay JSON reader out of gameplay logic.
