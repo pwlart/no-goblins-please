@@ -26,7 +26,7 @@ def main():
         ext = '.exe' if (base / 'bin/ngp-room.exe').is_file() else ''
         names = ['bin/ngp-room' + ext, 'bin/ngp-replay' + ext, 'levels/test-room.txt',
                  'replays/greybox-gate-bot.json', 'replays/running-jump-throw.json']
-        for excerpt in ('first-hollow', 'first-gap', 'high-ledge', 'gate-ladder'):
+        for excerpt in ('first-hollow', 'first-gap', 'high-ledge', 'gate-ladder', 'gate-knives'):
             names.extend((f'levels/{excerpt}.txt', f'replays/{excerpt}-bot.json'))
         files['tools/playtest_report.py'] = (ROOT / 'tools/playtest_report.py').read_bytes()
         for name in names:

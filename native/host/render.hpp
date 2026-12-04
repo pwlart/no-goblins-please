@@ -55,6 +55,17 @@ inline void draw(SDL_Renderer* r, const Room& room, const char* title, bool paus
             box(x+3,y+1,10,2,0xb69569); box(x+3,y+9,10,2,0xb69569); break;
         }
     }
+    for (const auto& pickup : room.weapon_pickups()) {
+        if (pickup.taken) continue;
+        const int x = left+pickup.x/256, y = hud_height+pickup.y/256;
+        // A fan of steel blades with brass hilts marks the throwing knives.
+        box(x,y,12,12,0x24364d);
+        for (int i = 0; i < 6; ++i) {
+            box(x+1+i,y+2+i,2,2,0xbcdfeb); box(x+10-i,y+2+i,2,2,0xbcdfeb);
+        }
+        box(x+5,y,2,8,0xeafaff); box(x+3,y+8,6,2,0xe1aa5d);
+        box(x+5,y+10,2,2,0xaf7950);
+    }
     for (const auto& hollow : room.hollows()) {
         const int x = left+hollow.x/256, ground = hud_height+hollow.y/256+RoomHollow::height/256;
         // A mound marks a spawn; the eyes appear when the spear can hit.
@@ -92,9 +103,16 @@ inline void draw(SDL_Renderer* r, const Room& room, const char* title, bool paus
         sprite(facing>0?6:1,5,6,2,0x2a3244);
         sprite(1,21,4,11,0xd4cbb2); sprite(8,22,4,10,0xd4cbb2);
     }
-    for (const auto& s : room.spears()) {
+    for (const auto& s : room.projectiles()) {
         const int sx = left+s.x/256, sy = hud_height+s.y/256;
-        box(sx,sy+1,16,2,0xb78a56); box(sx+(s.direction>0?12:0),sy,4,3,s.stuck?0xffc97c:0xe9f3e8);
+        if (s.knife) {
+            const int w = s.body_width()/256;
+            box(sx,sy+1,w,1,0xeafaff);
+            box(sx+(s.direction>0?3:2),sy,w-5,3,0xb3d9ea);
+            box(sx+(s.direction>0?1:w-3),sy,2,3,0xe1aa5d);
+        } else {
+            box(sx,sy+1,16,2,0xb78a56); box(sx+(s.direction>0?12:0),sy,4,3,s.stuck?0xffc97c:0xe9f3e8);
+        }
     }
     box(0,0,view_w,hud_height,0x111726); box(0,floor,view_w,foot_height,0x111726);
     text(10,6,0xffdda2,title);
@@ -104,14 +122,22 @@ inline void draw(SDL_Renderer* r, const Room& room, const char* title, bool paus
         text(view_w-112,6,0xffdda2,status);
         std::snprintf(status,sizeof status,"LIVES %lld   ARMOUR %d",static_cast<long long>(room.lives()),hero.armour);
         text(10,21,0xc0cebf,status);
+        if (!room.weapon_pickups().empty()) {
+            const char* active = room.active_weapon() == "knives" ? "KNIVES" : "SPEAR";
+            const char* spare = room.spare_weapon().empty() ? "--" : room.spare_weapon() == "knives" ? "KNIVES" : "SPEAR";
+            std::snprintf(status,sizeof status,"HAND %s   SPARE %s",active,spare);
+            text(184,21,0xc3e6ee,status);
+        }
         if (room.mode() == "dying") text(view_w-134,21,0xee917b,"FALLEN");
         else if (defeated) text(view_w-134,21,0xffdda2,"HOLLOW DEFEATED");
         else if (hero.invuln) text(view_w-134,21,0xee917b,"ARMOUR LOST");
     } else text(10,21,0xc0cebf,"Try a running jump and throw.");
     text(10,floor+5,0xe4ddca,"Move A/D   Climb W/S   Jump Space   Throw J");
     text(10,floor+19,0xb7c5cf,"1 Hollow  2 Cloister  3 Gap  4 Ledge  5 Ladder");
-    text(10,floor+33,0xb7c5cf,"Practice  T/LB Ladder  L/RB Ledge   R Reset");
-    text(10,floor+47,0xb7c5cf,"C Jump+throw   P Pause   Pad Back changes room");
+    text(10,floor+33,0xb7c5cf,room.weapon_pickups().empty()
+        ? "6 Knives  T/LB Ladder  L/RB Ledge  R Reset"
+        : "6 Knives  T/LB Knives  L/RB Ledge  R Reset");
+    text(10,floor+47,0xb7c5cf,"C Jump+throw  K/Y Swap  P Pause  Back Rooms");
     if (paused || room.mode() == "gameover") {
         const bool over = room.mode() == "gameover";
         box(view_w/2-104,(floor+hud_height)/2-12,208,24,0x111726);

@@ -24,8 +24,36 @@ try {
   assert.equal(await canvas.isVisible(), true);
   await canvas.focus();
   await page.waitForFunction(() => window.Module?._ngp_room_tick?.() > 2);
-  assert.equal(await page.evaluate(() => Module._ngp_scene()), 5);
+  assert.equal(await page.evaluate(() => Module._ngp_scene()), 6);
   const gateStart = await page.evaluate(() => Module._ngp_hero_x());
+  // The pickup equips knives and leaves the spear in reserve.
+  await page.keyboard.press('t');
+  const atKnifePractice = () => Module._ngp_scene() === 6 && Module._ngp_hero_x() === 514 * 256 &&
+    Module._ngp_hero_y() === 48 * 256 && !Module._ngp_knives_equipped() && Module._ngp_score() === 0;
+  await page.waitForFunction(atKnifePractice);
+  await page.keyboard.down('ArrowRight');
+  try {
+    await page.waitForFunction(() => Module._ngp_knives_equipped());
+  } finally { await page.keyboard.up('ArrowRight'); }
+  assert.equal(await page.evaluate(() => Module._ngp_score()), 0);
+  // Face left so the fan has room before the excerpt's right wall.
+  const pickupX = await page.evaluate(() => Module._ngp_hero_x());
+  await page.keyboard.down('ArrowLeft');
+  try {
+    await page.waitForFunction(x => Module._ngp_hero_x() < x, pickupX);
+  } finally { await page.keyboard.up('ArrowLeft'); }
+  await Promise.all([page.waitForFunction(() => Module._ngp_knife_count() === 3 && Module._ngp_spear_count() === 0), page.keyboard.press('j')]);
+  await page.keyboard.press('k');
+  await page.waitForFunction(() => !Module._ngp_knives_equipped());
+  const swapTick = await page.evaluate(() => Module._ngp_room_tick());
+  await page.waitForFunction(t => Module._ngp_room_tick() > t, swapTick);
+  await page.keyboard.press('k');
+  await page.waitForFunction(() => Module._ngp_knives_equipped());
+  await page.keyboard.press('r');
+  await page.waitForFunction(atKnifePractice);
+  await page.keyboard.press('6');
+  await page.waitForFunction(x => Module._ngp_scene() === 6 && Module._ngp_hero_x() === x, gateStart);
+  await page.keyboard.press('5');
   // Test the ladder through actual keyboard events, starting on its lower platform.
   await page.keyboard.press('t');
   const atFoot = () => Module._ngp_scene() === 5 && Module._ngp_hero_x() === 514 * 256 &&
@@ -138,7 +166,7 @@ try {
   await page.waitForFunction(() => Module._ngp_scene() === 1 && Module._ngp_score() === 0);
   await checkReplayCapture(page, canvas);
   assert.deepEqual(errors, []);
-  console.log('The browser climbed, stopped, reversed and descended the gate ladder, reached the high ledge, crossed the first gap, fell and respawned, and passed the Hollow and cloister input checks.');
+  console.log('The browser collected, threw and swapped the knives, then climbed, stopped, reversed and descended the gate ladder, reached the high ledge, crossed the first gap, fell and respawned, and passed the Hollow and cloister input checks.');
 } finally {
   await browser.close();
 }

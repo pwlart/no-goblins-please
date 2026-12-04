@@ -23,15 +23,21 @@
 
 namespace {
 
-enum class Scene { encounter = 1, cloister, gap, ledge, ladder };
+enum class Scene { encounter = 1, cloister, gap, ledge, ladder, knives };
 
-struct RoomInfo { std::string_view map; const char* title; const char* id; };
+struct RoomInfo {
+    std::string_view map;
+    const char* title;
+    const char* id;
+    std::span<const ngp::InputRun> gate_runs{};
+};
 constexpr auto rooms = std::array{
     RoomInfo{encounter_level, "THE FIRST HOLLOW", "first-hollow"},
     RoomInfo{room_level, "THE CLOISTER", "test-room"},
-    RoomInfo{gap_level, "THE FIRST GAP", "first-gap"},
-    RoomInfo{ledge_level, "THE HIGH LEDGE", "high-ledge"},
-    RoomInfo{ladder_level, "THE GATE LADDER", "gate-ladder"}
+    RoomInfo{gap_level, "THE FIRST GAP", "first-gap", gap_replay_runs},
+    RoomInfo{ledge_level, "THE HIGH LEDGE", "high-ledge", ledge_replay_runs},
+    RoomInfo{ladder_level, "THE GATE LADDER", "gate-ladder", ladder_replay_runs},
+    RoomInfo{knives_level, "GATE KNIVES", "gate-knives", knives_replay_runs}
 };
 constexpr const RoomInfo& room_info(Scene scene) { return rooms[static_cast<int>(scene) - 1]; }
 constexpr Scene next_scene(Scene scene) {
@@ -39,9 +45,9 @@ constexpr Scene next_scene(Scene scene) {
 }
 
 struct Player {
-    Scene scene = Scene::ladder;
+    Scene scene = Scene::knives;
     std::optional<ngp::ReplayStart> start;
-    ngp::Room room{ladder_level, ngp::JumpMode::fixed};
+    ngp::Room room{knives_level, ngp::JumpMode::fixed};
     ngp::host::Input input;
     ngp::host::Recording recording;
     SDL_Window* window = nullptr;
@@ -76,9 +82,13 @@ struct Player {
             throw std::runtime_error(SDL_GetError());
     }
     void practise_ledge() { select(Scene::ledge, ngp::ReplayStart{25, 11, 3}); }
-    void practise_ladder() { select(Scene::ladder, ngp::ReplayStart{32, 9, 3}); }
+    void practise_platform() {
+        if (scene == Scene::knives) select(Scene::knives, ngp::ReplayStart{32, 4, 3});
+        else select(Scene::ladder, ngp::ReplayStart{32, 9, 3});
+    }
     const char* title() const {
         if (!start) return room_info(scene).title;
+        if (scene == Scene::knives) return "KNIFE PRACTICE";
         return scene == Scene::ladder ? "LADDER PRACTICE" : "LEDGE PRACTICE";
     }
     bool focused() const { return window_focus && canvas_focus && !background; }
@@ -119,7 +129,8 @@ struct Player {
             else if (down && ev.key.scancode == SDL_SCANCODE_3) select(Scene::gap);
             else if (down && ev.key.scancode == SDL_SCANCODE_4) select(Scene::ledge);
             else if (down && ev.key.scancode == SDL_SCANCODE_5) select(Scene::ladder);
-            else if (down && ev.key.scancode == SDL_SCANCODE_T) practise_ladder();
+            else if (down && ev.key.scancode == SDL_SCANCODE_6) select(Scene::knives);
+            else if (down && ev.key.scancode == SDL_SCANCODE_T) practise_platform();
             else if (down && ev.key.scancode == SDL_SCANCODE_L) practise_ledge();
             else if (down && ev.key.scancode == SDL_SCANCODE_R) restart();
             else if (down && (ev.key.scancode == SDL_SCANCODE_ESCAPE || ev.key.scancode == SDL_SCANCODE_P))
@@ -149,7 +160,7 @@ struct Player {
                 if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_BACK)
                     select(next_scene(scene));
                 else if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)
-                    practise_ladder();
+                    practise_platform();
                 else if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)
                     practise_ledge();
                 else if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
@@ -181,12 +192,9 @@ struct Player {
             SDL_Event e{}; e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
             e.key.scancode = code; event(e);
         };
-        if (scene == Scene::gap || scene == Scene::ledge || scene == Scene::ladder) {
+        if (const auto runs = room_info(scene).gate_runs; !runs.empty()) {
             // Drive the same SDL input path with the bundled gate bot's recorded buttons.
             auto tick = room.tick();
-            const std::span<const ngp::InputRun> runs = scene == Scene::gap ?
-                std::span<const ngp::InputRun>(gap_replay_runs) : scene == Scene::ledge ?
-                std::span<const ngp::InputRun>(ledge_replay_runs) : std::span<const ngp::InputRun>(ladder_replay_runs);
             std::uint8_t previous = 0;
             for (const auto& run : runs) {
                 if (tick >= run.count) { tick -= run.count; previous = run.actions; continue; }
@@ -198,7 +206,7 @@ struct Player {
                     using namespace ngp::action;
                     edge(SDL_SCANCODE_LEFT, left); edge(SDL_SCANCODE_RIGHT, right);
                     edge(SDL_SCANCODE_UP, up); edge(SDL_SCANCODE_DOWN, down);
-                    edge(SDL_SCANCODE_SPACE, jump); edge(SDL_SCANCODE_J, throw_weapon);
+                    edge(SDL_SCANCODE_SPACE, jump); edge(SDL_SCANCODE_J, throw_weapon); edge(SDL_SCANCODE_K, swap);
                 }
                 return;
             }
@@ -263,6 +271,19 @@ bool check_controls(Player& p) {
     if (p.input.sample() != (a::down | a::up)) return false;
     simple(SDL_EVENT_WINDOW_FOCUS_LOST); simple(SDL_EVENT_WINDOW_FOCUS_GAINED);
     if (p.input.sample()) return false;
+    p.select(Scene::knives);
+    button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,true); button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,false);
+    if (!p.start || !p.room.hero().grounded || p.room.hero().x != 514*256 || p.room.hero().y != 48*256 ||
+        p.room.active_weapon() != "spear" || !p.room.spare_weapon().empty()) return false;
+    axis(16384);
+    for (int i = 0; i < 29; ++i) p.tick();
+    if (p.room.active_weapon() != "knives" || p.room.spare_weapon() != "spear" || p.room.score() != 0) return false;
+    axis(0);
+    button(SDL_GAMEPAD_BUTTON_WEST,true); button(SDL_GAMEPAD_BUTTON_WEST,false); p.tick();
+    const auto& fan = p.room.projectiles();
+    if (fan.size() != 3 || !std::all_of(fan.begin(), fan.end(), [](const auto& shot) { return shot.knife; })) return false;
+    button(SDL_GAMEPAD_BUTTON_NORTH,true); button(SDL_GAMEPAD_BUTTON_NORTH,false); p.tick();
+    if (p.room.active_weapon() != "spear" || p.room.spare_weapon() != "knives") return false;
     p.select(initial_scene);
     axis(16383); if (p.input.sample()) return false;
     axis(-16383); if (p.input.sample()) return false;
@@ -337,7 +358,15 @@ EMSCRIPTEN_KEEPALIVE int ngp_hollow_count() { return observed ? static_cast<int>
 EMSCRIPTEN_KEEPALIVE int ngp_climbing() { return observed && observed->room.climbing(); }
 EMSCRIPTEN_KEEPALIVE int ngp_grounded() { return observed && observed->room.hero().grounded; }
 EMSCRIPTEN_KEEPALIVE int ngp_last_stick_tick() { return observed ? observed->last_stick : -1; }
-EMSCRIPTEN_KEEPALIVE int ngp_spear_count() { return observed ? static_cast<int>(observed->room.spears().size()) : -1; }
+EMSCRIPTEN_KEEPALIVE int ngp_knives_equipped() { return observed && observed->room.active_weapon() == "knives"; }
+EMSCRIPTEN_KEEPALIVE int ngp_knife_count() {
+    if (!observed) return 0;
+    const auto& shots = observed->room.projectiles();
+    return static_cast<int>(std::count_if(shots.begin(), shots.end(), [](const auto& shot) { return shot.knife; }));
+}
+EMSCRIPTEN_KEEPALIVE int ngp_spear_count() {
+    return observed ? static_cast<int>(observed->room.projectiles().size()) - ngp_knife_count() : -1;
+}
 EMSCRIPTEN_KEEPALIVE int ngp_room_tick() { return observed ? static_cast<int>(observed->room.tick()) : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_last_jump_tick() { return observed ? observed->last_jump : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_last_throw_tick() { return observed ? observed->last_throw : -1; }
@@ -348,26 +377,28 @@ SDL_AppResult SDLCALL SDL_AppInit(void** state, int argc, char** argv) {
     try {
         SDL_SetAppMetadata("No Goblins Please", room_revision, "art.pwl.nogoblinsplease");
         bool smoke = false;
-        Scene scene = Scene::ladder;
+        Scene scene = Scene::knives;
 #ifndef __EMSCRIPTEN__
         std::string log_path;
         CLI::App app{"Play the portable C++ rooms.", "ngp-room"};
         auto* checks = app.add_option_group("Checks", "Run one deterministic room check and exit");
-        bool cloister = false, hollow = false, gap = false, ledge = false, ladder = false;
+        bool cloister = false, hollow = false, gap = false, ledge = false, ladder = false, knives = false;
         checks->add_flag("--smoke", cloister);
         checks->add_flag("--smoke-encounter", hollow);
         checks->add_flag("--smoke-gap", gap);
         checks->add_flag("--smoke-ledge", ledge);
         checks->add_flag("--smoke-ladder", ladder);
+        checks->add_flag("--smoke-knives", knives);
         checks->require_option(0, 1);
         auto* record_option = app.add_option("--playtest-log", log_path, "Write a new local JSONL playtest recording")->type_name("FILE");
         try { app.parse(argc, argv); }
         catch (const CLI::ParseError& error) { return app.exit(error) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE; }
-        smoke = cloister || hollow || gap || ledge || ladder;
+        smoke = cloister || hollow || gap || ledge || ladder || knives;
         if (cloister) scene = Scene::cloister;
         if (hollow) scene = Scene::encounter;
         if (gap) scene = Scene::gap;
         if (ledge) scene = Scene::ledge;
+        if (ladder) scene = Scene::ladder;
 #endif
 #ifndef __EMSCRIPTEN__
         if (smoke) {
@@ -440,11 +471,11 @@ SDL_AppResult SDLCALL SDL_AppIterate(void* state) {
         if (!SDL_RenderPresent(p.renderer)) return fail("Presenting room");
         if (p.smoke) {
             const auto tick = p.room.tick();
-            if ((p.scene == Scene::gap || p.scene == Scene::ledge || p.scene == Scene::ladder) && tick == 444 &&
+            if (!room_info(p.scene).gate_runs.empty() && tick == 444 &&
                 (p.last_jump != 409 || p.last_land != 444 || !p.room.hero().grounded ||
                  p.room.hero().x + ngp::RoomHero::width <= 16 * ngp::Room::tile_size))
                 throw std::runtime_error("The bot missed the far bank on tick 444");
-            if (p.scene == Scene::ladder) {
+            if (p.scene == Scene::ladder || p.scene == Scene::knives) {
                 if (tick == 919 && (!p.room.climbing() || p.room.hero().x != 514*256 ||
                     p.room.hero().y != 127*256))
                     throw std::runtime_error("Gate Ladder climb diverged on tick 919");
@@ -452,7 +483,25 @@ SDL_AppResult SDLCALL SDL_AppIterate(void* state) {
                     if (p.room.climbing() || !p.room.hero().grounded || p.room.hero().x != 514*256 ||
                         p.room.hero().y != 48*256 || p.room.score() != 600 || p.room.lives() != 3)
                         throw std::runtime_error("Gate Ladder dismount diverged on tick 998");
-                    SDL_Log("Gate Ladder smoke passed: climbed on 919 and stood on top on 998 with 600 points and three lives.");
+                    if (p.scene == Scene::ladder) {
+                        SDL_Log("Gate Ladder smoke passed: climbed on 919 and stood on top on 998 with 600 points and three lives.");
+                        return SDL_APP_SUCCESS;
+                    }
+                }
+            }
+            if (p.scene == Scene::knives && (tick == 1026 || tick == 1027)) {
+                const bool collected = tick == 1027;
+                const auto& pickups = p.room.weapon_pickups();
+                if (pickups.size() != 1 || pickups[0].taken != collected ||
+                    (p.room.active_weapon() == "knives") != collected ||
+                    (p.room.spare_weapon() == "spear") != collected ||
+                    p.room.score() != 600 || p.room.lives() != 3)
+                    throw std::runtime_error("Gate Knives pickup diverged");
+                if (collected) {
+                    const auto& events = p.room.events();
+                    if (std::count(events.begin(), events.end(), "pickup") != 1)
+                        throw std::runtime_error("Expected one pickup on tick 1027");
+                    SDL_Log("Gate Knives smoke passed: knives equipped on tick 1027 with the spear in reserve.");
                     return SDL_APP_SUCCESS;
                 }
             }

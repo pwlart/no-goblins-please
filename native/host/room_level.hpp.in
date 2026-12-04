@@ -11,3 +11,5 @@ inline constexpr std::string_view ledge_level = R"NGPLEVEL(@NGP_LEDGE_LEVEL@)NGP
 inline constexpr ngp::InputRun ledge_replay_runs[] = {@NGP_LEDGE_RUNS@};
 inline constexpr std::string_view ladder_level = R"NGPLEVEL(@NGP_LADDER_LEVEL@)NGPLEVEL";
 inline constexpr ngp::InputRun ladder_replay_runs[] = {@NGP_LADDER_RUNS@};
+inline constexpr std::string_view knives_level = R"NGPLEVEL(@NGP_KNIVES_LEVEL@)NGPLEVEL";
+inline constexpr ngp::InputRun knives_replay_runs[] = {@NGP_KNIVES_RUNS@};

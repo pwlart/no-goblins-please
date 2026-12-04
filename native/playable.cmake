@@ -59,12 +59,13 @@ else()
         add_test(NAME first-gap-smoke COMMAND ngp-room --smoke-gap)
         add_test(NAME high-ledge-smoke COMMAND ngp-room --smoke-ledge)
         add_test(NAME gate-ladder-smoke COMMAND ngp-room --smoke-ladder)
+        add_test(NAME gate-knives-smoke COMMAND ngp-room --smoke-knives)
         add_test(NAME playtest-log-contract COMMAND "${Python3_EXECUTABLE}"
             "${PROJECT_SOURCE_DIR}/native/tests/check_playtest_log.py" $<TARGET_FILE:ngp-room> $<TARGET_FILE:ngp-replay>
             "${generated}" "${generated}" $<TARGET_FILE:ngp-playtest-overflow>)
         add_executable(ngp-playtest-overflow native/tests/playtest_overflow.cpp)
         target_link_libraries(ngp-playtest-overflow PRIVATE ngp_playtest_log)
-        set_tests_properties(playable-room-smoke first-hollow-smoke first-gap-smoke high-ledge-smoke gate-ladder-smoke PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software" TIMEOUT 20)
+        set_tests_properties(playable-room-smoke first-hollow-smoke first-gap-smoke high-ledge-smoke gate-ladder-smoke gate-knives-smoke PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software" TIMEOUT 20)
     endif()
 endif()
 

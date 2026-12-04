@@ -8,7 +8,7 @@
 
 namespace ngp::host {
 
-// Multiple bindings may hold the same action. A quick jump or throw survives
+// Multiple bindings may hold the same action. A quick jump, throw or swap survives
 // key-up until the next tick, even when a frame runs without a simulation step.
 class Input {
     std::array<bool, SDL_SCANCODE_COUNT> keys_{};
@@ -46,13 +46,13 @@ public:
         const auto mask = key_action(code);
         if (!mask || keys_[code] == down) return;
         keys_[code] = down;
-        if (down) key_presses_ |= mask & (action::jump | action::throw_weapon);
+        if (down) key_presses_ |= mask & (action::jump | action::throw_weapon | action::swap);
     }
     void button(int button, bool down) {
         const auto mask = pad_action(button);
         if (!mask || buttons_[button] == down) return;
         buttons_[button] = down;
-        if (down) pad_presses_ |= mask & (action::jump | action::throw_weapon);
+        if (down) pad_presses_ |= mask & (action::jump | action::throw_weapon | action::swap);
     }
     void axis(Uint8 which, int value) {
         if (which == SDL_GAMEPAD_AXIS_LEFTX) stick_x_ = value;
