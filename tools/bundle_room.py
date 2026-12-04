@@ -25,6 +25,7 @@ def main():
     else:
         ext = '.exe' if (base / 'bin/ngp-room.exe').is_file() else ''
         for name in ('bin/ngp-room' + ext, 'bin/ngp-replay' + ext,
+                     'levels/first-gap.txt', 'replays/first-gap-bot.json',
                      'levels/test-room.txt', 'levels/first-hollow.txt', 'replays/first-hollow-bot.json',
                      'replays/greybox-gate-bot.json', 'replays/running-jump-throw.json'):
             files[name] = (base / name).read_bytes()

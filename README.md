@@ -14,7 +14,7 @@ To play the version you have checked out, use Node.js 22. In `prototypes/first-l
 
 ## Play the C++ test room
 
-The C++ playtest opens on the first platform of the greybox gate. Fight the rising Hollow, or press 2 to revisit the cloister movement room. One SDL3 host draws the same C++20 simulation on desktop and in WebAssembly. Open the offline HTML or launch the desktop executable from a [playtest build](https://github.com/pwlart/no-goblins-please/actions/workflows/native.yml). [Controls and feedback](native/PLAYTEST.md) · [Build from source](native/README.md) · [What is still missing](docs/playtest-plan.md#port-one-c20-slice-at-a-time)
+The C++ playtest opens at the greybox gate. Get past the first Hollow, then take a running jump across the gap. Press 1 to practise the Hollow alone or 2 to revisit the cloister. One SDL3 host draws the same C++20 simulation on desktop and in WebAssembly. Open the offline HTML or launch the desktop executable from a [playtest build](https://github.com/pwlart/no-goblins-please/actions/workflows/native.yml). [Controls and feedback](native/PLAYTEST.md) · [Build from source](native/README.md) · [What is still missing](docs/playtest-plan.md#port-one-c20-slice-at-a-time)
 
 ## Look around
 

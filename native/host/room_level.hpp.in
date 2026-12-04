@@ -1,6 +1,9 @@
 #pragma once
+#include "ngp/replay.hpp"
 #include <string_view>
 
 // Both hosts use the same maps as the browser reference. CMake extracts the gate opening.
 inline constexpr std::string_view room_level = R"NGPLEVEL(@NGP_ROOM_LEVEL@)NGPLEVEL";
 inline constexpr std::string_view encounter_level = R"NGPLEVEL(@NGP_ENCOUNTER_LEVEL@)NGPLEVEL";
+inline constexpr std::string_view gap_level = R"NGPLEVEL(@NGP_GAP_LEVEL@)NGPLEVEL";
+inline constexpr ngp::InputRun gap_replay_runs[] = {@NGP_GAP_RUNS@};

@@ -23,17 +23,43 @@ try {
   assert.equal(await canvas.isVisible(), true);
   await canvas.focus();
   await page.waitForFunction(() => window.Module?._ngp_room_tick?.() > 2);
-  // The encounter is live by default. From the spawn point, a standing spear
-  // reaches the rising Hollow well before it can touch the hero.
-  assert.equal(await page.evaluate(() => Module._ngp_encounter()), 1);
-  await page.keyboard.press('1');
-  await page.waitForFunction(() => Module._ngp_hollow_count() === 1 && Module._ngp_room_tick() >= 60);
-  await page.keyboard.press('j');
-  await page.waitForFunction(() => Module._ngp_score() === 100 && Module._ngp_hollow_count() === 0);
+  assert.equal(await page.evaluate(() => Module._ngp_scene()), 3);
+  // Start at the original gate spawn and clear the first Hollow with a standing throw.
+  async function clearHollow(scene) {
+    await page.keyboard.press(String(scene));
+    await page.waitForFunction(n => Module._ngp_scene() === n && Module._ngp_score() === 0 &&
+      Module._ngp_hollow_count() === 1 && Module._ngp_room_tick() >= 60, scene);
+    await page.keyboard.press('j');
+    await page.waitForFunction(() => Module._ngp_score() === 100 && Module._ngp_hollow_count() === 0);
+  }
+  await clearHollow(3);
+  const spawn = await page.evaluate(() => [Module._ngp_hero_x(), Module._ngp_hero_y()]);
+  // The gap spans pixels [224, 256). Positions reported by the core are in 1/256 px.
+  await page.keyboard.down('ArrowRight');
+  try {
+    await page.waitForFunction(() => Module._ngp_hero_x() >= 204 * 256);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(y => Module._ngp_last_jump_tick() > 0 &&
+      Module._ngp_hero_x() >= 256 * 256 && Module._ngp_hero_y() === y, spawn[1]);
+  } finally { await page.keyboard.up('ArrowRight'); }
+  assert.equal(await page.evaluate(() => Module._ngp_lives()), 3);
+
+  await clearHollow(3);
+  await page.keyboard.down('ArrowRight');
+  try {
+    await page.waitForFunction(y => Module._ngp_hero_x() >= 224 * 256 &&
+      Module._ngp_hero_y() > y + 16 * 256, spawn[1]);
+  } finally { await page.keyboard.up('ArrowRight'); }
+  await page.waitForFunction(([x, y]) => Module._ngp_lives() === 2 &&
+    Module._ngp_hero_x() === x && Module._ngp_hero_y() === y, spawn);
+  assert.equal(await page.evaluate(() => Module._ngp_score()), 100);
+
+  await clearHollow(1);
   await page.keyboard.press('r');
-  await page.waitForFunction(() => Module._ngp_score() === 0 && Module._ngp_hollow_count() === 0);
+  await page.waitForFunction(() => Module._ngp_scene() === 1 && Module._ngp_score() === 0 &&
+    Module._ngp_hollow_count() === 0);
   await page.keyboard.press('2');
-  await page.waitForFunction(() => Module._ngp_encounter() === 0 && Module._ngp_room_tick() > 2);
+  await page.waitForFunction(() => Module._ngp_scene() === 2 && Module._ngp_room_tick() > 2);
   const start = await page.evaluate(() => [Module._ngp_hero_x(), Module._ngp_hero_y()]);
   await page.keyboard.down('ArrowRight');
   await page.keyboard.down('c');
@@ -57,9 +83,9 @@ try {
   await page.waitForFunction(t => Module._ngp_room_tick() >= t + 5, atBlur[0]);
   assert.equal(await page.evaluate(() => Module._ngp_hero_x()), atBlur[1], 'A key released outside the room must not remain held.');
   await page.keyboard.press('1');
-  await page.waitForFunction(() => Module._ngp_encounter() === 1 && Module._ngp_score() === 0);
+  await page.waitForFunction(() => Module._ngp_scene() === 1 && Module._ngp_score() === 0);
   assert.deepEqual(errors, []);
-  console.log('The browser defeated a Hollow, reset the encounter and passed the cloister controls and focus checks.');
+  console.log('The browser crossed the first gap, fell and respawned, and passed the Hollow and cloister input checks.');
 } finally {
   await browser.close();
 }

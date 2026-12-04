@@ -37,20 +37,25 @@ The installed runner accepts recorded inputs and writes one JSON object per simu
 ./bin/ngp-replay -v --trace levels/test-room.txt replays/running-jump-throw.json > run.jsonl
 ```
 
-Look for jump and throw on tick 3, spear impact on tick 31 and landing on tick 38. For the first gate encounter use
+Look for jump and throw on tick 3, spear impact on tick 31 and landing on tick 38. For the two gate recordings use
 
 ```sh
 ./bin/ngp-replay --trace levels/first-hollow.txt replays/first-hollow-bot.json
+./bin/ngp-replay --trace levels/first-gap.txt replays/first-gap-bot.json
 ```
 
-The packaged map contains the first 14 columns of the original gate plus a right wall. The packaged replay contains the first 381 ticks of the 1.1 gate bot. With seed 1 the first Hollow spawns on tick 39 and dies on tick 59. On landing after the third defeat, the hero has 300 points and all three lives. Verbose messages go to standard error. Use `--frames` to print the action mask for each tick of any browser replay. Both rooms share the same simulation. The encounter trace adds Hollow positions, armour, lives, score and hit-stop (the short freeze on impact). The full gate, ladder traversal, inventory, boss and audio remain to be ported.
+Both excerpts come from the original greybox gate and bot recording. Each map has a temporary wall on the right. First Hollow covers 14 original columns and its replay ends on tick 381. First Gap covers 25 columns. The bot takes off on tick 409, lands across the gap on tick 444 and ends the packaged replay on tick 537 with 400 points and all three lives.
+
+The gate trace includes Hollow positions, armour, lives, score and hit-stop (the short freeze on impact). Use `--frames` to print the action mask for any browser replay. Verbose messages go to standard error. Ladders, inventory, the rest of the gate, the boss and audio remain to be ported.
 
 From `prototypes/first-level` with Node 22 and `npm ci`, run the comparisons below. On Windows append `.exe` to the native executable path. Substitute `../../build/wasm/ngp-replay.cjs` to check the WebAssembly build against the same reference.
 
 ```sh
 node --import tsx ../../native/tests/browser-parity.ts ../../build/package/bin/ngp-replay replays
 node --import tsx ../../native/tests/room-parity.ts ../../build/package/bin/ngp-replay
-node --import tsx ../../native/tests/encounter-parity.ts ../../build/package/bin/ngp-replay ../../build/package/levels/first-hollow.txt ../../build/package/replays/first-hollow-bot.json
+node --import tsx ../../native/tests/encounter-parity.ts ../../build/package/bin/ngp-replay \
+  ../../build/package/levels/first-hollow.txt ../../build/package/replays/first-hollow-bot.json \
+  ../../build/package/levels/first-gap.txt ../../build/package/replays/first-gap-bot.json
 ```
 
 ## Distribution and dependencies

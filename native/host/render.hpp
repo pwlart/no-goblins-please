@@ -11,7 +11,7 @@ inline constexpr int hud_height = 36, foot_height = 48, tile_size = 16;
 inline int width(const Room& room) { return std::max(384, room.columns() * tile_size); }
 inline int height(const Room& room) { return hud_height + room.rows() * tile_size + foot_height; }
 
-inline void draw(SDL_Renderer* r, const Room& room, bool encounter, bool paused, bool defeated) {
+inline void draw(SDL_Renderer* r, const Room& room, const char* title, bool paused, bool defeated) {
     auto ink = [r](Uint32 rgb) {
         SDL_SetRenderDrawColor(r, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
     };
@@ -42,6 +42,9 @@ inline void draw(SDL_Renderer* r, const Room& room, bool encounter, bool paused,
     }
     for (int row = 0; row < room.rows(); ++row) for (int col = 0; col < room.columns(); ++col) {
         const int x = left+col*tile_size, y = hud_height+row*tile_size;
+        // Darken the open pit beneath the banks so the backdrop cannot read as a platform.
+        if (row >= room.rows()-2 && room.tile(col,room.rows()-1) == '.')
+            box(x,y,tile_size,tile_size,0x0b1020);
         switch (room.tile(col,row)) {
         case '#':
             box(x,y,16,16,0x354158); box(x,y,15,2,0x7e8890);
@@ -80,8 +83,8 @@ inline void draw(SDL_Renderer* r, const Room& room, bool encounter, bool paused,
         box(sx,sy+1,16,2,0xb78a56); box(sx+(s.direction>0?12:0),sy,4,3,s.stuck?0xffc97c:0xe9f3e8);
     }
     box(0,0,view_w,hud_height,0x111726); box(0,floor,view_w,foot_height,0x111726);
-    text(10,6,0xffdda2,encounter?"THE FIRST HOLLOW":"THE CLOISTER");
-    if (encounter) {
+    text(10,6,0xffdda2,title);
+    if (room.has_encounter()) {
         char status[48];
         std::snprintf(status,sizeof status,"SCORE %lld",static_cast<long long>(room.score()));
         text(view_w-112,6,0xffdda2,status);
@@ -92,7 +95,7 @@ inline void draw(SDL_Renderer* r, const Room& room, bool encounter, bool paused,
         else if (hero.invuln) text(view_w-134,21,0xee917b,"ARMOUR LOST");
     } else text(10,21,0xc0cebf,"Try a running jump and throw.");
     text(10,floor+5,0xe4ddca,"Move A/D   Jump Space   Throw J   Both C");
-    text(10,floor+19,0xb7c5cf,"1 Encounter   2 Cloister   R Reset   P Pause");
+    text(10,floor+19,0xb7c5cf,"1 Hollow  2 Cloister  3 Gap  R Reset  P Pause");
     text(10,floor+33,0xb7c5cf,"Pad  stick, A, B/X   Back changes room");
     if (paused || room.mode() == "gameover") {
         const bool over = room.mode() == "gameover";
