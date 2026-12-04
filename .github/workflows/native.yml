@@ -58,7 +58,7 @@ jobs:
         run: |
           node --import tsx ../../native/tests/browser-parity.ts "$NGP_REPLAY" replays
           node --import tsx ../../native/tests/room-parity.ts "$NGP_REPLAY"
-          node --import tsx ../../native/tests/encounter-parity.ts "$NGP_REPLAY" ../../build/package/levels/first-hollow.txt ../../build/package/replays/first-hollow-bot.json ../../build/package/levels/first-gap.txt ../../build/package/replays/first-gap-bot.json
+          node --import tsx ../../native/tests/encounter-parity.ts "$NGP_REPLAY" ../../build/package/levels ../../build/package/replays
       - name: Pack and run the extracted download
         shell: bash
         run: |
@@ -69,6 +69,7 @@ jobs:
           ./bin/ngp-room --smoke
           ./bin/ngp-room --smoke-encounter
           ./bin/ngp-room --smoke-gap
+          ./bin/ngp-room --smoke-ledge
       - name: Exercise the X11 window backend
         if: runner.os == 'Linux'
         run: xvfb-run -a env SDL_VIDEO_DRIVER=x11 SDL_RENDER_DRIVER=software ./build/unpacked/bin/ngp-room --smoke
@@ -103,7 +104,7 @@ jobs:
         run: |
           node --import tsx ../../native/tests/browser-parity.ts ../../build/wasm/ngp-replay.cjs replays
           node --import tsx ../../native/tests/room-parity.ts ../../build/wasm/ngp-replay.cjs
-          node --import tsx ../../native/tests/encounter-parity.ts ../../build/wasm/ngp-replay.cjs ../../build/wasm/generated/first-hollow.txt ../../build/wasm/generated/first-hollow-bot.json ../../build/wasm/generated/first-gap.txt ../../build/wasm/generated/first-gap-bot.json
+          node --import tsx ../../native/tests/encounter-parity.ts ../../build/wasm/ngp-replay.cjs ../../build/wasm/generated ../../build/wasm/generated
           npx playwright install --with-deps chromium
       - name: Play the gate and practice rooms in Chromium
         run: |

@@ -14,17 +14,19 @@
 #include <utility>
 #include <exception>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 
 namespace {
 
-enum class Scene { encounter = 1, cloister, gap };
+enum class Scene { encounter = 1, cloister, gap, ledge };
 
 constexpr auto rooms = std::array{
     std::pair{encounter_level, "THE FIRST HOLLOW"},
     std::pair{room_level, "THE CLOISTER"},
-    std::pair{gap_level, "THE FIRST GAP"}
+    std::pair{gap_level, "THE FIRST GAP"},
+    std::pair{ledge_level, "THE HIGH LEDGE"}
 };
 constexpr auto room_info(Scene scene) { return rooms[static_cast<int>(scene) - 1]; }
 constexpr Scene next_scene(Scene scene) {
@@ -32,8 +34,9 @@ constexpr Scene next_scene(Scene scene) {
 }
 
 struct Player {
-    Scene scene = Scene::gap;
-    ngp::Room room{gap_level, ngp::JumpMode::fixed};
+    Scene scene = Scene::ledge;
+    std::optional<ngp::ReplayStart> start;
+    ngp::Room room{ledge_level, ngp::JumpMode::fixed};
     ngp::host::Input input;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
@@ -41,7 +44,6 @@ struct Player {
     SDL_JoystickID pad_id = 0;
     bool window_focus = true, canvas_focus = true, background = false;
     bool paused = false, neutral = false, smoke = false;
-    unsigned smoke_frames = 0;
     Uint64 last = 0, credit = 0;
     int last_jump = -1, last_throw = -1, last_stick = -1, last_land = -1;
     int last_spawn = -1, last_defeat = -1;
@@ -53,18 +55,20 @@ struct Player {
     }
     void clock_reset() { last = SDL_GetTicksNS(); credit = 0; }
     void restart() {
-        room = ngp::Room(room_info(scene).first, ngp::JumpMode::fixed);
+        room = ngp::Room(room_info(scene).first, ngp::JumpMode::fixed, start);
         input.clear(); paused = false; neutral = false;
         last_jump = last_throw = last_stick = last_land = last_spawn = last_defeat = -1;
         clock_reset();
     }
-    void select(Scene choice) {
+    void select(Scene choice, std::optional<ngp::ReplayStart> spawn = {}) {
         scene = choice;
+        start = spawn;
         restart();
         if (renderer && !SDL_SetRenderLogicalPresentation(renderer, ngp::host::width(room),
                 ngp::host::height(room), SDL_LOGICAL_PRESENTATION_LETTERBOX))
             throw std::runtime_error(SDL_GetError());
     }
+    void practise_ledge() { select(Scene::ledge, ngp::ReplayStart{25, 11, 3}); }
     bool focused() const { return window_focus && canvas_focus && !background; }
     void set_focus_flag(bool& flag, bool value) {
         const bool was_focused = focused();
@@ -96,6 +100,8 @@ struct Player {
             if (down && ev.key.scancode == SDL_SCANCODE_1) select(Scene::encounter);
             else if (down && ev.key.scancode == SDL_SCANCODE_2) select(Scene::cloister);
             else if (down && ev.key.scancode == SDL_SCANCODE_3) select(Scene::gap);
+            else if (down && ev.key.scancode == SDL_SCANCODE_4) select(Scene::ledge);
+            else if (down && ev.key.scancode == SDL_SCANCODE_L) practise_ledge();
             else if (down && ev.key.scancode == SDL_SCANCODE_R) restart();
             else if (down && (ev.key.scancode == SDL_SCANCODE_ESCAPE || ev.key.scancode == SDL_SCANCODE_P))
                 toggle_pause();
@@ -119,6 +125,8 @@ struct Player {
                 const bool down = ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
                 if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_BACK)
                     select(next_scene(scene));
+                else if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)
+                    practise_ledge();
                 else if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
                     if (room.mode() == "gameover") restart();
                     else toggle_pause();
@@ -148,10 +156,12 @@ struct Player {
             SDL_Event e{}; e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
             e.key.scancode = code; event(e);
         };
-        if (scene == Scene::gap) {
+        if (scene == Scene::gap || scene == Scene::ledge) {
             // Drive the same SDL input path with the bundled gate bot's recorded buttons.
             auto tick = room.tick();
-            for (const auto& run : gap_replay_runs) {
+            const std::span<const ngp::InputRun> runs = scene == Scene::gap ?
+                std::span<const ngp::InputRun>(gap_replay_runs) : std::span<const ngp::InputRun>(ledge_replay_runs);
+            for (const auto& run : runs) {
                 if (tick >= run.count) { tick -= run.count; continue; }
                 using namespace ngp::action;
                 key(SDL_SCANCODE_LEFT, run.actions & left);
@@ -160,7 +170,7 @@ struct Player {
                 key(SDL_SCANCODE_J, run.actions & throw_weapon);
                 return;
             }
-            throw std::runtime_error("Gap smoke outlasted the bundled replay");
+            throw std::runtime_error("Gate smoke outlasted the bundled replay");
         }
         if (scene == Scene::encounter) {
             // Opening of greybox-gate-bot: hold right, combine jump and throw at 49,
@@ -199,6 +209,13 @@ bool check_controls(Player& p) {
         if (p.scene != next_scene(previous) || p.room.has_encounter() != (p.scene != Scene::cloister)) return false;
     }
     if (p.scene != initial_scene) return false;
+    axis(16384);
+    button(SDL_GAMEPAD_BUTTON_SOUTH,true);
+    button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,true); button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,false);
+    if (p.scene != Scene::ledge || !p.start || p.room.score() != 0 || p.room.lives() != 3 ||
+        !p.room.hero().grounded || p.room.hero().x != 402*256 || p.room.hero().y != 160*256 ||
+        p.input.sample() || p.room.tick() != 0) return false;
+    p.select(initial_scene);
     axis(16383); if (p.input.sample()) return false;
     axis(-16383); if (p.input.sample()) return false;
     axis(-16384); if (p.input.sample() != a::left) return false;
@@ -260,6 +277,8 @@ EMSCRIPTEN_KEEPALIVE int ngp_scene() { return observed ? static_cast<int>(observ
 EMSCRIPTEN_KEEPALIVE int ngp_lives() { return observed ? static_cast<int>(observed->room.lives()) : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_score() { return observed ? observed->room.score() : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_hollow_count() { return observed ? static_cast<int>(observed->room.hollows().size()) : -1; }
+EMSCRIPTEN_KEEPALIVE int ngp_grounded() { return observed && observed->room.hero().grounded; }
+EMSCRIPTEN_KEEPALIVE int ngp_last_stick_tick() { return observed ? observed->last_stick : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_spear_count() { return observed ? static_cast<int>(observed->room.spears().size()) : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_room_tick() { return observed ? static_cast<int>(observed->room.tick()) : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_last_jump_tick() { return observed ? observed->last_jump : -1; }
@@ -270,15 +289,17 @@ EMSCRIPTEN_KEEPALIVE int ngp_last_throw_tick() { return observed ? observed->las
 SDL_AppResult SDLCALL SDL_AppInit(void** state, int argc, char** argv) {
     try {
         SDL_SetAppMetadata("No Goblins Please", room_revision, "art.pwl.nogoblinsplease");
-        bool smoke = false;
-        Scene scene = Scene::gap;
-        for (int i = 1; i < argc; ++i) {
-            const std::string_view arg = argv[i];
-            if (arg == "--smoke" || arg == "--smoke-encounter" || arg == "--smoke-gap") {
-                smoke = true;
-                scene = arg == "--smoke" ? Scene::cloister : arg == "--smoke-gap" ? Scene::gap : Scene::encounter;
+        bool smoke = argc > 1;
+        Scene scene = Scene::ledge;
+        if (smoke) {
+            const std::string_view arg = argv[1];
+            if (argc == 2 && arg == "--smoke") scene = Scene::cloister;
+            else if (argc == 2 && arg == "--smoke-encounter") scene = Scene::encounter;
+            else if (argc == 2 && arg == "--smoke-gap") scene = Scene::gap;
+            else if (argc != 2 || arg != "--smoke-ledge") {
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Usage: ngp-room [--smoke | --smoke-encounter | --smoke-gap | --smoke-ledge]");
+                return SDL_APP_FAILURE;
             }
-            else { SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Usage: ngp-room [--smoke | --smoke-encounter | --smoke-gap]"); return SDL_APP_FAILURE; }
         }
 #ifndef __EMSCRIPTEN__
         if (smoke) {
@@ -288,7 +309,7 @@ SDL_AppResult SDLCALL SDL_AppInit(void** state, int argc, char** argv) {
 #else
         SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
 #endif
-        SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "60");
+        SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, smoke ? "0" : "60");
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return fail("SDL initialisation");
         auto p = std::make_unique<Player>();
         p->smoke = smoke;
@@ -339,41 +360,42 @@ SDL_AppResult SDLCALL SDL_AppIterate(void* state) {
             p.last = now;
             while (p.credit >= SDL_NS_PER_SECOND) { p.credit -= SDL_NS_PER_SECOND; p.tick(); }
         }
-        ngp::host::draw(p.renderer,p.room,room_info(p.scene).second,p.paused || !p.focused(),
+        ngp::host::draw(p.renderer,p.room,p.start ? "LEDGE PRACTICE" : room_info(p.scene).second,p.paused || !p.focused(),
                         p.last_defeat >= 0 && p.room.tick() - static_cast<unsigned>(p.last_defeat) < 70);
         if (!SDL_RenderPresent(p.renderer)) return fail("Presenting room");
-        if (p.smoke && p.scene == Scene::gap && p.room.tick() == 444) {
-            if (p.last_jump != 409 || p.last_land != 444 || !p.room.hero().grounded ||
-                p.room.hero().x + ngp::RoomHero::width <= 16 * ngp::Room::tile_size) {
-                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "The bot missed the far bank on tick 444");
-                return SDL_APP_FAILURE;
+        if (p.smoke) {
+            const auto tick = p.room.tick();
+            if ((p.scene == Scene::gap || p.scene == Scene::ledge) && tick == 444 &&
+                (p.last_jump != 409 || p.last_land != 444 || !p.room.hero().grounded ||
+                 p.room.hero().x + ngp::RoomHero::width <= 16 * ngp::Room::tile_size))
+                throw std::runtime_error("The bot missed the far bank on tick 444");
+            if (p.scene == Scene::ledge && tick == 860) {
+                if (p.last_jump != 835 || p.last_land != 860 || !p.room.hero().grounded ||
+                    p.room.hero().x != 111104 || p.room.hero().y != 32768 || !p.room.hero().armour ||
+                    p.room.score() != 600 || p.room.lives() != 3)
+                    throw std::runtime_error("High Ledge replay diverged at or before tick 860");
+                SDL_Log("High Ledge smoke passed: jumped on 835 and landed on 860 with 600 points and three lives.");
+                return SDL_APP_SUCCESS;
             }
-        }
-        if (p.smoke && ++p.smoke_frames == (p.scene == Scene::gap ? 537u : p.scene == Scene::encounter ? 87u : 48u)) {
-            if (p.scene == Scene::gap) {
-                if (p.last_defeat != 509 || p.last_land != 537 || p.room.score() != 400 || p.room.lives() != 3) {
-                    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "First Gap replay diverged at or before tick 537");
-                    return SDL_APP_FAILURE;
-                }
+            if (p.scene == Scene::gap && tick == 537) {
+                if (p.last_defeat != 509 || p.last_land != 537 || p.room.score() != 400 || p.room.lives() != 3)
+                    throw std::runtime_error("First Gap replay diverged at or before tick 537");
                 SDL_Log("First Gap smoke passed: crossed on 444 and landed on 537 with 400 points and three lives.");
                 return SDL_APP_SUCCESS;
             }
-            if (p.scene == Scene::encounter) {
-                if (p.room.tick() != 87 || p.last_spawn != 39 || p.last_jump != 49 || p.last_throw != 49 ||
-                    p.last_defeat != 59 || p.last_land != 87 || p.room.score() != 100 || p.room.lives() != 3) {
-                    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "First Hollow replay diverged at or before tick 87");
-                    return SDL_APP_FAILURE;
-                }
+            if (p.scene == Scene::encounter && tick == 87) {
+                if (p.last_spawn != 39 || p.last_jump != 49 || p.last_throw != 49 ||
+                    p.last_defeat != 59 || p.last_land != 87 || p.room.score() != 100 || p.room.lives() != 3)
+                    throw std::runtime_error("First Hollow replay diverged at or before tick 87");
                 SDL_Log("First Hollow smoke passed: spawned on 39, defeated on 59, landed on 87 with 100 points and three lives.");
                 return SDL_APP_SUCCESS;
             }
-            if (p.room.tick() != 48 || p.last_jump != 3 || p.last_throw != 3 || p.last_stick != 31 || p.last_land != 38) {
-                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"Unexpected room events: %d %d %d %d",
-                             p.last_jump,p.last_throw,p.last_stick,p.last_land);
-                return SDL_APP_FAILURE;
+            if (p.scene == Scene::cloister && tick == 48) {
+                if (p.last_jump != 3 || p.last_throw != 3 || p.last_stick != 31 || p.last_land != 38)
+                    throw std::runtime_error("Cloister replay diverged at or before tick 48");
+                SDL_Log("Room smoke passed: 48 ticks, jump and throw at 3, spear stuck at 31, landed at 38.");
+                return SDL_APP_SUCCESS;
             }
-            SDL_Log("Room smoke passed: 48 ticks, jump and throw at 3, spear stuck at 31, landed at 38.");
-            return SDL_APP_SUCCESS;
         }
         return SDL_APP_CONTINUE;
     } catch (const std::exception& e) {

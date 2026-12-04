@@ -23,7 +23,29 @@ try {
   assert.equal(await canvas.isVisible(), true);
   await canvas.focus();
   await page.waitForFunction(() => window.Module?._ngp_room_tick?.() > 2);
-  assert.equal(await page.evaluate(() => Module._ngp_scene()), 3);
+  assert.equal(await page.evaluate(() => Module._ngp_scene()), 4);
+  const gateStart = await page.evaluate(() => Module._ngp_hero_x());
+  // L starts a fresh practice run beside the ledge. A spear sticks to the wall,
+  // walking alone stops at its face and a jump lands on the upper surface.
+  const atPracticeStart = () => Module._ngp_scene() === 4 && Module._ngp_hero_x() === 402 * 256 &&
+    Module._ngp_hero_y() === 160 * 256 && Module._ngp_grounded() && Module._ngp_score() === 0 &&
+    Module._ngp_lives() === 3 && Module._ngp_last_jump_tick() < 0 && Module._ngp_last_stick_tick() < 0;
+  await page.keyboard.press('l');
+  await page.waitForFunction(atPracticeStart);
+  await page.keyboard.press('j');
+  await page.waitForFunction(() => Module._ngp_last_stick_tick() > 0);
+  await page.keyboard.press('r');
+  await page.waitForFunction(atPracticeStart);
+  await page.keyboard.down('ArrowRight');
+  try {
+    await page.waitForFunction(() => Module._ngp_hero_x() === 420 * 256 && Module._ngp_grounded());
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => Module._ngp_last_jump_tick() > 0 && Module._ngp_grounded() &&
+      Module._ngp_hero_x() >= 432 * 256 && Module._ngp_hero_y() === 128 * 256);
+  } finally { await page.keyboard.up('ArrowRight'); }
+  await page.keyboard.press('4');
+  await page.waitForFunction(x => Module._ngp_scene() === 4 && Module._ngp_hero_x() === x &&
+    Module._ngp_last_jump_tick() < 0, gateStart);
   // Start at the original gate spawn and clear the first Hollow with a standing throw.
   async function clearHollow(scene) {
     await page.keyboard.press(String(scene));
@@ -85,7 +107,7 @@ try {
   await page.keyboard.press('1');
   await page.waitForFunction(() => Module._ngp_scene() === 1 && Module._ngp_score() === 0);
   assert.deepEqual(errors, []);
-  console.log('The browser crossed the first gap, fell and respawned, and passed the Hollow and cloister input checks.');
+  console.log('The browser reached the high ledge from practice, crossed the first gap, fell and respawned, and passed the Hollow and cloister input checks.');
 } finally {
   await browser.close();
 }

@@ -24,10 +24,11 @@ def main():
         files['ngp-room.html'] = (base / 'ngp-room.html').read_bytes()
     else:
         ext = '.exe' if (base / 'bin/ngp-room.exe').is_file() else ''
-        for name in ('bin/ngp-room' + ext, 'bin/ngp-replay' + ext,
-                     'levels/first-gap.txt', 'replays/first-gap-bot.json',
-                     'levels/test-room.txt', 'levels/first-hollow.txt', 'replays/first-hollow-bot.json',
-                     'replays/greybox-gate-bot.json', 'replays/running-jump-throw.json'):
+        names = ['bin/ngp-room' + ext, 'bin/ngp-replay' + ext, 'levels/test-room.txt',
+                 'replays/greybox-gate-bot.json', 'replays/running-jump-throw.json']
+        for excerpt in ('first-hollow', 'first-gap', 'high-ledge'):
+            names.extend((f'levels/{excerpt}.txt', f'replays/{excerpt}-bot.json'))
+        for name in names:
             files[name] = (base / name).read_bytes()
     files['REVISION.txt'] = (base / 'REVISION.txt').read_bytes()
     files['SHA256SUMS'] = ''.join(f'{hashlib.sha256(data).hexdigest()}  {name}\n'

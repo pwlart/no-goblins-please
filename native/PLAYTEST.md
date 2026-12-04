@@ -1,6 +1,6 @@
-# First Gap playtest
+# High Ledge playtest
 
-Open `ngp-room.html` in the web download, or run `bin/ngp-room` from the extracted desktop download (`bin/ngp-room.exe` on Windows). The default room includes the first gap in the greybox gate and the landing beyond it. It uses placeholder art and has no sound. The [full browser game](https://www.pwl.art/no-goblins-please/) stays available.
+Open `ngp-room.html` in the web download, or run `bin/ngp-room` from the extracted desktop download (`bin/ngp-room.exe` on Windows). The default route starts at the gate and ends on the raised ledge beyond the first gap. It uses placeholder art and has no sound. The [full browser game](https://www.pwl.art/no-goblins-please/) stays available.
 
 | Action | Keyboard | Standard controller |
 | --- | --- | --- |
@@ -9,9 +9,10 @@ Open `ngp-room.html` in the web download, or run `bin/ngp-room` from the extract
 | Throw | J or X | East or west button (B or X) |
 | Jump and throw | C, or press Jump and Throw together | Press Jump and Throw together |
 | Pause | P or Esc | Start |
-| Restart this room | R | — |
-| Choose First Hollow / Cloister / First Gap | 1 / 2 / 3 | Back / View cycles rooms |
+| Restart at the chosen start | R | Start after game over |
+| Choose First Hollow / Cloister / First Gap / High Ledge | 1 / 2 / 3 / 4 | Back / View cycles rooms |
+| Start a fresh ledge practice run | L | Right shoulder |
 
-**Can you judge where to take off for the first gap?** Move right past the first Hollow. Keep holding right as you jump from the edge and aim for the opposite bank. Try a second run where you deliberately walk off. Falling costs one life and returns you to the start with your score intact. The wall beyond the far bank marks the end of this build.
+**Can you tell why a jump falls short of the ledge?** Press L or the right shoulder button to start at the foot of the wall with three lives and zero points. Try a standing jump and throw, then try holding right as you jump. Look for where the spear sticks and where the hero’s feet land.
 
-If the jump or the retry feels wrong, [report your run](https://github.com/pwlart/no-goblins-please/issues/new) with the revision from `REVISION.txt`, platform, input device and what you expected to happen.
+Press L to repeat the practice run or 4 to play the whole approach. Practice resets your run and score. The ladder and key come in a later build. To [report a run](https://github.com/pwlart/no-goblins-please/issues/new), include the revision from `REVISION.txt`, your platform and input device, and what you expected to happen.

@@ -26,7 +26,7 @@ For frame pacing, run `npm run measure` on hardware. Compare p95 with 16.7 ms at
 
 ## Port one C++20 slice at a time
 
-The browser game at 1.1.0 remains playable throughout the port. The C++ test room has its own [playtest instructions](../native/PLAYTEST.md) and [build guide](../native/README.md). It opens on the first gap at the greybox gate. Both earlier rooms remain available for testing movement and combat. The browser and desktop room use the same SDL3 renderer. The original TypeScript renderer continues to serve the full level.
+The browser game at 1.1.0 remains playable throughout the port. The C++ test room has its own [playtest instructions](../native/PLAYTEST.md) and [build guide](../native/README.md). The default route reaches the raised ledge beyond the first gap. Players can start at the gate or practise at the wall. The earlier rooms remain available for testing movement and combat. The browser and desktop room use the same SDL3 renderer. The original TypeScript renderer continues to serve the full level.
 
 | Iteration | Evidence or next acceptance check |
 | --- | --- |
@@ -35,7 +35,8 @@ The browser game at 1.1.0 remains playable throughout the port. The C++ test roo
 | Put the room in players' hands | Run the exact packaged room on macOS, Linux and Windows, then the offline HTML in a browser. Log a physical keyboard and controller verdict for the take-off question in the [playtest](../native/PLAYTEST.md). The automated frame and input checks run in the [room workflow](../.github/workflows/native.yml). |
 | Fight the first Hollow | The first 412 ticks agree with the original gate on hero, spears, Hollows, damage, lives, score and ordered events. The packaged 381-tick recording ends on the landing after the third defeat, with 300 points and all three lives. Ask a player when it feels fair to throw the first spear. |
 | Cross the first gap | With seed 1 the bot jumps on tick 409 and lands on the far bank on 444. Omit that jump and the hero dies on 444, respawns on 534 with two lives and keeps the 300 points earned before the fall. Ask a player whether the take-off edge is easy to judge. |
-| Reach the high ledge | Extend the map to the foot of the ladder. Match the original ledge jump on tick 835 and its landing on tick 860. Check what happens when the head or spear hits the wall below the ledge. |
+| Reach the high ledge | The bot jumps on tick 835 and lands 32 pixels higher on 860 with 600 points and three lives. From the practice start, compare a standing jump and throw with a running jump. Verify the spear sticks, a missed jump returns to the lower floor and the next attempt can land on top. |
+| Climb the ladder | Extend the route to the ladder. The original bot enters the climb on tick 919 and stands on top on 998. Compare those transitions and a reversal part-way up with the original simulation. Keep the key and gate exit as separate checks. |
 | Complete the greybox gate | Add the remaining ledges, key, ladder and exit in small iterations. Compare world hashes every 60 ticks and ordered events against the original full recording. The bot must win with all lives. |
 | Shrine, Bell Warden and full level | Use the current boss-only and full-run recordings and the [browser replay tests](../prototypes/first-level/tests/bot/) as the reference for the revision being built. Decoding the inputs alone does not demonstrate a win. |
 | First MAM cue | Play the same MAM-rendered WAV on a landing in native and web hosts. Compare the replay with sound enabled and muted. Investigate live synthesis separately in MAM, pin a portable DSP revision and compare its PCM output before integrating. |
@@ -48,6 +49,8 @@ The browser game at 1.1.0 remains playable throughout the port. The C++ test roo
 **First Hollow verification, 4 December 2026.** The Apple silicon and WebAssembly replay runners matched 1,524 encounter ticks across five comparisons, including the packaged recording, damage and an input tapped during hit-stop. These comparisons overlap. The original gate and the enclosed room first differ on tick 413 at the temporary wall. The cloister still passes its six recordings (718 ticks). The maintainer playtested [917c8d6](https://github.com/pwlart/no-goblins-please/commit/917c8d6), reported that the encounter worked very well and approved moving on to the gap. No input device or timing-specific feedback was recorded.
 
 **First Gap verification, 4 December 2026.** The macOS and WebAssembly runners match the original gate on the recorded crossing and the missed jump. The packaged recording stops on tick 537 with 400 points and three lives. The longer comparison agrees through tick 823. On tick 824 the excerpt’s right wall stops the hero. The maintainer tested [86c49b6](https://github.com/pwlart/no-goblins-please/commit/86c49b6) and approved proceeding to the raised ledge. No device or take-off timing was reported.
+
+**High Ledge verification, 4 December 2026.** The 31-column room matches the browser on the recorded approach through tick 900. On 901 the temporary wall changes the run. The practice test starts at tile (25, 11), lodges a spear, misses the ledge, then reaches it on a second jump. A hands-on verdict is pending.
 
 Keep platform handles, file access, input devices, presentation clocks and audio outside the core. Render and audio code consume state and events after the fixed 60 Hz simulation step. A replay, a keyboard and a future touch adapter must feed the same step. Keep CLI11, spdlog and the replay JSON reader out of gameplay logic.
 

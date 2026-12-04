@@ -7,3 +7,5 @@ inline constexpr std::string_view room_level = R"NGPLEVEL(@NGP_ROOM_LEVEL@)NGPLE
 inline constexpr std::string_view encounter_level = R"NGPLEVEL(@NGP_ENCOUNTER_LEVEL@)NGPLEVEL";
 inline constexpr std::string_view gap_level = R"NGPLEVEL(@NGP_GAP_LEVEL@)NGPLEVEL";
 inline constexpr ngp::InputRun gap_replay_runs[] = {@NGP_GAP_RUNS@};
+inline constexpr std::string_view ledge_level = R"NGPLEVEL(@NGP_LEDGE_LEVEL@)NGPLEVEL";
+inline constexpr ngp::InputRun ledge_replay_runs[] = {@NGP_LEDGE_RUNS@};

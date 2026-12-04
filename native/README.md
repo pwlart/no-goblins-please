@@ -37,14 +37,23 @@ The installed runner accepts recorded inputs and writes one JSON object per simu
 ./bin/ngp-replay -v --trace levels/test-room.txt replays/running-jump-throw.json > run.jsonl
 ```
 
-Look for jump and throw on tick 3, spear impact on tick 31 and landing on tick 38. For the two gate recordings use
+Look for jump and throw on tick 3, spear impact on tick 31 and landing on tick 38. For the greybox gate recordings use
 
 ```sh
 ./bin/ngp-replay --trace levels/first-hollow.txt replays/first-hollow-bot.json
 ./bin/ngp-replay --trace levels/first-gap.txt replays/first-gap-bot.json
+./bin/ngp-replay --trace levels/high-ledge.txt replays/high-ledge-bot.json
 ```
 
-Both excerpts come from the original greybox gate and bot recording. Each map has a temporary wall on the right. First Hollow covers 14 original columns and its replay ends on tick 381. First Gap covers 25 columns. The bot takes off on tick 409, lands across the gap on tick 444 and ends the packaged replay on tick 537 with 400 points and all three lives.
+Each map and bundled recording is an excerpt of the original gate. A right wall marks the end of each playable section.
+
+| Excerpt | Original columns | Last recorded landing |
+| --- | ---: | --- |
+| First Hollow | 14 | Tick 381, after the third Hollow |
+| First Gap | 25 | Tick 537, after the first gap and fourth Hollow |
+| High Ledge | 31 | Tick 860, on the raised platform with 600 points and three lives |
+
+The ledge practice shortcut uses replay start tile `(25, 11)` on the same map. It has its own fresh score and starting position. The packaged bot replay always starts at the gate.
 
 The gate trace includes Hollow positions, armour, lives, score and hit-stop (the short freeze on impact). Use `--frames` to print the action mask for any browser replay. Verbose messages go to standard error. Ladders, inventory, the rest of the gate, the boss and audio remain to be ported.
 
@@ -53,9 +62,7 @@ From `prototypes/first-level` with Node 22 and `npm ci`, run the comparisons bel
 ```sh
 node --import tsx ../../native/tests/browser-parity.ts ../../build/package/bin/ngp-replay replays
 node --import tsx ../../native/tests/room-parity.ts ../../build/package/bin/ngp-replay
-node --import tsx ../../native/tests/encounter-parity.ts ../../build/package/bin/ngp-replay \
-  ../../build/package/levels/first-hollow.txt ../../build/package/replays/first-hollow-bot.json \
-  ../../build/package/levels/first-gap.txt ../../build/package/replays/first-gap-bot.json
+node --import tsx ../../native/tests/encounter-parity.ts ../../build/package/bin/ngp-replay ../../build/package/levels ../../build/package/replays
 ```
 
 ## Distribution and dependencies

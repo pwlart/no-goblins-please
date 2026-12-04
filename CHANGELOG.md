@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The C++ playtest now reaches the first gap and the Hollow beyond it. A missed jump costs one life and returns you to the start with your points. Press 1 for the shorter First Hollow encounter or 2 for the cloister.
+- The C++ playtest extends beyond the first gap to a raised stone ledge. Press L or the controller’s right shoulder button to practise the jump at the wall. The earlier rooms remain on keys 1–3.
 - The C++ cloister room is playable on desktop and as a self-contained web page. Both share the room, input and drawing code. [Try the room](native/PLAYTEST.md).
 - C combines jump and throw. Quick keyboard taps now survive until the next game tick in the browser prototype. K still swaps weapons.
 

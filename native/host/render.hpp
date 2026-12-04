@@ -7,7 +7,7 @@
 
 namespace ngp::host {
 
-inline constexpr int hud_height = 36, foot_height = 48, tile_size = 16;
+inline constexpr int hud_height = 36, foot_height = 62, tile_size = 16;
 inline int width(const Room& room) { return std::max(384, room.columns() * tile_size); }
 inline int height(const Room& room) { return hud_height + room.rows() * tile_size + foot_height; }
 
@@ -47,7 +47,7 @@ inline void draw(SDL_Renderer* r, const Room& room, const char* title, bool paus
             box(x,y,tile_size,tile_size,0x0b1020);
         switch (room.tile(col,row)) {
         case '#':
-            box(x,y,16,16,0x354158); box(x,y,15,2,0x7e8890);
+            box(x,y,16,16,0x354158); box(x,y,15,2,room.tile(col,row-1) == '#' ? 0x7e8890 : 0xb9b5a2);
             box(x+((row&1)?3:10),y+9,4,1,0x49556b); break;
         case '=': box(x,y,16,4,0xab9975); box(x+1,y+4,14,2,0x695a4d); break;
         case 'H':
@@ -95,8 +95,9 @@ inline void draw(SDL_Renderer* r, const Room& room, const char* title, bool paus
         else if (hero.invuln) text(view_w-134,21,0xee917b,"ARMOUR LOST");
     } else text(10,21,0xc0cebf,"Try a running jump and throw.");
     text(10,floor+5,0xe4ddca,"Move A/D   Jump Space   Throw J   Both C");
-    text(10,floor+19,0xb7c5cf,"1 Hollow  2 Cloister  3 Gap  R Reset  P Pause");
-    text(10,floor+33,0xb7c5cf,"Pad  stick, A, B/X   Back changes room");
+    text(10,floor+19,0xb7c5cf,"1 Hollow  2 Cloister  3 Gap  4 High Ledge");
+    text(10,floor+33,0xb7c5cf,"L/RB Ledge practice   R Reset   P Pause");
+    text(10,floor+47,0xb7c5cf,"Pad  stick, A, B/X   Back changes room");
     if (paused || room.mode() == "gameover") {
         const bool over = room.mode() == "gameover";
         box(view_w/2-104,(floor+hud_height)/2-12,208,24,0x111726);
