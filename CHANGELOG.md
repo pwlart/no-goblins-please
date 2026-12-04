@@ -4,6 +4,8 @@
 
 - The gate’s upper platform now holds throwing knives in the C++ playtest. Picking them up equips a three-blade spread and keeps the spear in reserve. Swap with K or the controller’s north button. Playtest recordings can show which weapon was equipped, thrown or swapped.
 
+- In the WebAssembly playtest, a movement key works again on the first press after you release it outside the game canvas and return.
+
 - The C++ gate ladder supports climbing, stopping and reversing on a rung. Press T or the left shoulder button for practice. Desktop builds can record inputs, engine state and events in an optional local playtest log. The offline browser build can export a replay. [Recording guide](native/PLAYTEST-LOG.md)
 
 - The C++ playtest extends beyond the first gap to a raised stone ledge. Press L or the controller’s right shoulder button to practise the jump at the wall. The earlier rooms remain on keys 1–3.

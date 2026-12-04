@@ -346,8 +346,15 @@ EMSCRIPTEN_KEEPALIVE void ngp_download_capture() {
     if (observed) observed->recording.capture.download();
 }
 EMSCRIPTEN_KEEPALIVE void ngp_canvas_focus(int focused) {
-    canvas_has_focus = focused != 0;
-    if (observed) observed->set_focus_flag(observed->canvas_focus, canvas_has_focus);
+    const bool next = focused != 0;
+    if (canvas_has_focus == next) return;
+    canvas_has_focus = next;
+    if (observed) {
+        observed->set_focus_flag(observed->canvas_focus, next);
+        // SDL listens for keys on the canvas. A release on another element never
+        // reaches SDL, which would mark the next press of that key as a repeat.
+        if (!next) SDL_ResetKeyboard();
+    }
 }
 EMSCRIPTEN_KEEPALIVE int ngp_hero_x() { return observed ? observed->room.hero().x : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_hero_y() { return observed ? observed->room.hero().y : -1; }

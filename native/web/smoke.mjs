@@ -163,6 +163,10 @@ try {
   await canvas.focus();
   await page.waitForFunction(t => Module._ngp_room_tick() >= t + 5, atBlur[0]);
   assert.equal(await page.evaluate(() => Module._ngp_hero_x()), atBlur[1], 'A key released outside the room must not remain held.');
+  // The next press of the same key must move immediately after canvas focus returns.
+  await page.keyboard.down('ArrowRight');
+  try { await page.waitForFunction(x => Module._ngp_hero_x() > x, atBlur[1]); }
+  finally { await page.keyboard.up('ArrowRight'); }
   await page.keyboard.press('1');
   await page.waitForFunction(() => Module._ngp_scene() === 1 && Module._ngp_score() === 0);
   await checkReplayCapture(page, canvas);
