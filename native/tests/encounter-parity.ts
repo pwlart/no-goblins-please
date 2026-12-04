@@ -29,17 +29,21 @@ const hollow = excerpt('first-hollow', 14);
 const gap = excerpt('first-gap', 25);
 const ledge = excerpt('high-ledge', 31);
 const ladder = excerpt('gate-ladder', 34);
+const knives = excerpt('gate-knives', 38);
 const temporary = mkdtempSync(join(tmpdir(), 'ngp-encounter-'));
 
 // The same Hollow spawner has a different array index in the full level.
 // Its tile identifies it across maps. On the identical map compare raw indices.
-function view(w: World, acrossMaps = false) {
+function view(w: World, acrossMaps = false, inventory = w.pickups.some(p => p.kind === 'knives')) {
   const b = w.hero.body;
   return {
     tick: w.tick,
     hero: { x: b.x, y: b.y, grounded: b.onGround,
       ...(b.onLadder ? { climbing: true } : {}), ...(b.h !== 32 * 256 ? { height: b.h } : {}) },
-    spears: w.projectiles.map(p => ({ x: p.body.x, y: p.body.y, stuck: p.state === 'stuck' })),
+    spears: w.projectiles.map(p => ({ x: p.body.x, y: p.body.y, stuck: p.state === 'stuck',
+      ...(p.kind === 'knives' ? { kind: 'knives' } : {}) })),
+    ...(inventory ? { inventory: { active: w.weapon, spare: w.spare,
+      pickups: w.pickups.filter(p => p.kind === 'knives').map(p => ({ x: p.x, y: p.y, taken: p.taken })) } } : {}),
     events: w.events.map(e => e.type),
     encounter: {
       enemies: w.enemies.map(e => {
@@ -60,6 +64,8 @@ function compare(room: ReturnType<typeof excerpt>, name: string, inputs: number[
   const rows = runCli(runner, ['--trace', room.file, path]).split(/\r?\n/);
   assert.equal(rows.length, inputs.length, name + ' trace length');
   const world = createWorld(room.level, seed, replay.options);
+  // Earlier excerpts end before the weapon shelf; compare only the state they contain.
+  const inventory = world.pickups.some(p => p.kind === 'knives');
   const original = fullGate ? createWorld(gate, seed, replay.options) : undefined;
   if (start) {
     applyStart(world, start);
@@ -70,7 +76,7 @@ function compare(room: ReturnType<typeof excerpt>, name: string, inputs: number[
     step(world, mask);
     if (original) {
       step(original, mask);
-      assert.deepEqual(view(world, true), view(original, true), name + ' original gate, tick ' + world.tick);
+      assert.deepEqual(view(world, true), view(original, true, inventory), name + ' original gate, tick ' + world.tick);
     }
     assert.deepEqual(JSON.parse(rows[i]), view(world), name + ' native trace, tick ' + world.tick);
     for (const e of world.events) events.push([world.tick, e.type]);
@@ -201,6 +207,53 @@ try {
   assert.deepEqual(drop.at(112).hero, reverse.at(201).hero);
   assert.deepEqual(drop.at(112).spears, [{ x: 526 * 256, y: 146 * 256, stuck: false }]);
   assert.deepEqual(drop.at(113).hero, reverse.at(200).hero);
+
+  // The greybox uses lowercase k (knives), not the uppercase K used for a door key.
+  const shelf = checkSample(knives, 1027);
+  const available = { x: 562 * 256, y: 68 * 256, taken: false };
+  const initialKit = { active: 'spear', spare: null, pickups: [available] };
+  const equipped = { active: 'knives', spare: 'spear', pickups: [{ ...available, taken: true }] };
+  assert.deepEqual(shelf.at(1026).inventory, initialKit);
+  assert.deepEqual(shelf.at(1027).inventory, equipped);
+  assert.deepEqual(shelf.events.filter(([, type]) => type === 'pickup'), [[1027, 'pickup']]);
+  assert.deepEqual([shelf.world.key, shelf.world.score, shelf.world.lives], [false, 600, 3]);
+  checkBoundary(knives, 1063);
+
+  const shelfStart = { tx: 32, ty: 4, lives: 3 };
+  const fromShelf = (name: string, runs: [number, number][], useFullGate = true) =>
+    compare(knives, name, decodeInputs(runs), bot.seed, useFullGate, { start: shelfStart });
+
+  // Exercise the new weapon, the existing spear and a second pass over the pickup.
+  // The temporary wall shortens the knife's flight on this route.
+  const swap = fromShelf('knives-fan-and-swap', [
+    [A.Right, 32], [A.Throw, 1], [0, 1], [A.Swap, 2], [0, 13], [A.Throw, 1], [0, 2],
+    [A.Swap, 1], [0, 17], [A.Throw, 1], [0, 17], [A.Left, 30], [A.Right, 30],
+  ], false);
+  assert.deepEqual(swap.events.filter(([, e]) => ['pickup', 'swap', 'throw'].includes(e)),
+    [[29, 'pickup'], [33, 'throw'], [35, 'swap'], [50, 'throw'], [53, 'swap'], [71, 'throw']]);
+  assert.deepEqual(swap.at(34).spears, [58, 57, 59].map(y =>
+    ({ kind: 'knives', x: 572 * 256, y: y * 256, stuck: false })));
+  assert.deepEqual(swap.at(35).inventory, { ...equipped, active: 'spear', spare: 'knives' });
+  assert.equal(swap.at(50).spears.length, 1);
+  assert.equal(swap.world.score, 0, 'revisiting the pickup gives no points');
+
+  const hit = fromShelf('knives-hit-hollow', [
+    [A.Right, 34], [A.Left, 121], [A.Left | A.Throw, 1], [A.Left, 14],
+  ]);
+  assert.deepEqual(hit.at(157).events, ['enemyHit', 'enemyDie']);
+  assert.deepEqual([hit.at(157).spears.length, hit.world.score, hit.world.lives], [2, 100, 3]);
+
+  // Before the first checkpoint, a death restores the spear and restocks the shelf.
+  const restock = fromShelf('knives-respawn-and-collect', [
+    [A.Right, 34], [A.Left, 320], [0, 82], [A.Right, 29],
+  ]);
+  assert.deepEqual(restock.events.filter(([, e]) => e === 'pickup' || e === 'death'),
+    [[29, 'pickup'], [346, 'death'], [465, 'pickup']]);
+  assert.deepEqual(restock.at(1).inventory, initialKit);
+  assert.deepEqual(restock.at(435).inventory, equipped);
+  assert.deepEqual(restock.at(436).inventory, initialKit);
+  assert.deepEqual(restock.at(465).inventory, equipped);
+  assert.deepEqual([restock.world.score, restock.world.lives], [0, 2]);
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }

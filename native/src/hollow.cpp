@@ -15,8 +15,8 @@ bool targetable(const RoomHollow& enemy) {
 }
 
 template<class Body>
-bool overlaps(const Body& body, const RoomHollow& enemy, int height = Body::height) {
-    return body.x < enemy.x + RoomHollow::width && enemy.x < body.x + Body::width &&
+bool overlaps(const Body& body, const RoomHollow& enemy, int width, int height) {
+    return body.x < enemy.x + RoomHollow::width && enemy.x < body.x + width &&
            body.y < enemy.y + RoomHollow::height && enemy.y < body.y + height;
 }
 
@@ -83,7 +83,7 @@ void Room::resolve_hollow_hits() {
     for (auto p = spears_.begin(); p != spears_.end();) {
         auto hit = hollows_.end();
         if (!p->stuck) hit = std::find_if(hollows_.begin(), hollows_.end(), [&](const RoomHollow& h) {
-            return targetable(h) && overlaps(*p, h);
+            return targetable(h) && overlaps(*p, h, p->body_width(), RoomSpear::height);
         });
         if (hit == hollows_.end()) {
             ++p;
@@ -96,10 +96,10 @@ void Room::resolve_hollow_hits() {
         hollows_.erase(hit);
         p = spears_.erase(p);
     }
-    // Spears get the first say on a tick when the hero and a Hollow also meet.
+    // Resolve projectile hits before contact between the hero and a surviving Hollow.
     for (const auto& h : hollows_) {
         if (mode() != "play") break;
-        if (targetable(h) && overlaps(hero_, h, hero_.body_height)) hurt_hero(h.x + RoomHollow::width / 2);
+        if (targetable(h) && overlaps(hero_, h, RoomHero::width, hero_.body_height)) hurt_hero(h.x + RoomHollow::width / 2);
     }
 }
 

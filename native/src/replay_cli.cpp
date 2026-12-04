@@ -41,12 +41,22 @@ void trace_room(const std::filesystem::path& level, const ngp::Replay& replay, s
         const auto& hero = room.hero();
         auto spears = nlohmann::json::array();
         for (const auto& spear : room.spears()) {
-            spears.push_back({{"x", spear.x}, {"y", spear.y}, {"stuck", spear.stuck}});
+            nlohmann::json projectile{{"x", spear.x}, {"y", spear.y}, {"stuck", spear.stuck}};
+            if (spear.knife) projectile["kind"] = "knives";
+            spears.push_back(std::move(projectile));
         }
         nlohmann::json frame{
             {"tick", room.tick()}, {"hero", {{"x", hero.x}, {"y", hero.y}, {"grounded", hero.grounded}}},
             {"spears", std::move(spears)}, {"events", room.events()}
         };
+        if (!room.weapon_pickups().empty()) {
+            auto pickups = nlohmann::json::array();
+            for (const auto& pickup : room.weapon_pickups())
+                pickups.push_back({{"x",pickup.x},{"y",pickup.y},{"taken",pickup.taken}});
+            frame["inventory"] = {{"active",room.active_weapon()},
+                                  {"spare",room.spare_weapon().empty() ? nlohmann::json(nullptr) : nlohmann::json(room.spare_weapon())},
+                                  {"pickups",std::move(pickups)}};
+        }
         if (room.climbing()) frame["hero"]["climbing"] = true;
         if (hero.body_height != ngp::RoomHero::height) frame["hero"]["height"] = hero.body_height;
         if (room.has_encounter()) {

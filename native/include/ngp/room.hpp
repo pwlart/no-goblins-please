@@ -33,6 +33,19 @@ struct RoomSpear {
     bool stuck;
     int direction;
     int ticks_left;
+    // A fan shares the launch tick as its volley id, even after a weapon swap.
+    bool knife = false;
+    int vy = 0;
+    std::uint64_t volley = 0;
+    static constexpr int knife_width = 10 * 256;
+    int body_width() const { return knife ? knife_width : width; }
+};
+
+// A placed knife pickup. Its collision box stands bottom-centred on the tile.
+struct RoomWeaponPickup {
+    static constexpr int size = 12 * 256;
+    int x, y;
+    bool taken = false;
 };
 
 struct RoomHollow {
@@ -60,6 +73,11 @@ public:
     const std::vector<RoomSpear>& spears() const { return spears_; }
     const std::vector<std::string_view>& events() const { return events_; }
 
+    // Nonempty IDs refer to static, null-terminated literals. An empty spare has no ID.
+    std::string_view active_weapon() const { return active_weapon_; }
+    std::string_view spare_weapon() const { return spare_weapon_; }
+    const std::vector<RoomWeaponPickup>& weapon_pickups() const { return weapon_pickups_; }
+
     bool has_encounter() const { return !spawners_.empty(); }
     const std::vector<RoomHollow>& hollows() const { return hollows_; }
     std::int64_t score() const { return score_; }
@@ -86,9 +104,11 @@ private:
     bool grab_ladder(bool up, bool down);
     void update_climb(std::uint8_t actions, int pressed, int direction);
     void update_air(int direction);
-    bool advance_spear(RoomSpear& spear);
+    void throw_weapon(bool crouched);
+    bool advance_projectile(RoomSpear& projectile);
 
     struct Spawner { int tx, ty, cooldown = 0, spawned = 0; bool alive = false; };
+    void collect_weapon_pickups();
     void update_hollows();
     void resolve_hollow_hits();
     void reset_hollows();
@@ -101,6 +121,8 @@ private:
     void reset_hero();
     void update_hero(std::uint8_t actions);
 
+    std::vector<RoomWeaponPickup> weapon_pickups_;
+    std::string_view active_weapon_ = "spear", spare_weapon_{};
     std::vector<Spawner> spawners_;
     std::vector<RoomHollow> hollows_;
     std::uint32_t rng_;

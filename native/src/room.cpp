@@ -14,9 +14,11 @@ constexpr int sub = 256;
 constexpr int hero_w = RoomHero::width, hero_h = RoomHero::height;
 constexpr int spear_w = RoomSpear::width, spear_h = RoomSpear::height;
 constexpr int climb_speed = sub, crouch_height = 20 * sub;
+constexpr int weapon_repeat_score = 100;
 constexpr int walk = 320, jump_speed = -1176, gravity = 64, max_fall = 1536;
 constexpr int spear_speed = 4 * sub, tip_depth = 4 * sub, chest = 10 * sub, crouched_chest = 6 * sub;
-constexpr int stuck_ticks = 120, throw_cooldown = 12, max_spears = 2;
+constexpr int stuck_ticks = 120, spear_cooldown = 12, max_volleys = 2;
+constexpr int knife_speed = 6 * sub, knife_spread = sub, knife_life = 14, knife_cooldown = 8;
 constexpr int throw_range = 192 * sub;
 
 // Leave space for a moving body to extend beyond the map boundary.
@@ -55,7 +57,7 @@ Room::Room(std::string_view level, JumpMode jump_mode, std::optional<ReplayStart
             (!rows_.empty() && row.size() != rows_.front().size())) {
             throw std::invalid_argument("Invalid room grid dimensions");
         }
-        if (row.find_first_not_of(".#=HPiugnh") != row.npos)
+        if (row.find_first_not_of(".#=HPiugnhk") != row.npos)
             throw std::invalid_argument("Room contains an unsupported entity or tile");
         const auto player = row.find('P');
         if (player != row.npos && spawn_col < 0) {
@@ -64,6 +66,11 @@ Room::Room(std::string_view level, JumpMode jump_mode, std::optional<ReplayStart
         }
         for (auto col = row.find('h'); col != row.npos; col = row.find('h', col + 1))
             spawners_.push_back({static_cast<int>(col), static_cast<int>(rows_.size())});
+        for (auto col = row.find('k'); col != row.npos; col = row.find('k', col + 1)) {
+            const int x = static_cast<int>(col) * tile_size + (tile_size - RoomWeaponPickup::size) / 2;
+            const int y = (static_cast<int>(rows_.size()) + 1) * tile_size - RoomWeaponPickup::size;
+            weapon_pickups_.push_back({x, y});
+        }
         rows_.emplace_back(row);
     }
     if (spawn_col < 0) throw std::invalid_argument("Room has no player start P");
@@ -83,6 +90,21 @@ Room::Room(std::string_view level, JumpMode jump_mode, std::optional<ReplayStart
     hero_.grounded = landing(hero_.x, hero_w, bottom, bottom + 1, Floor::tiles_and_spears).has_value();
     airborne_ = !hero_.grounded;
     spawn_hero_ = hero_;
+}
+
+void Room::collect_weapon_pickups() {
+    for (auto& pickup : weapon_pickups_) {
+        if (pickup.taken || hero_.x + hero_w <= pickup.x || pickup.x + pickup.size <= hero_.x ||
+            hero_.y + hero_.body_height <= pickup.y || pickup.y + pickup.size <= hero_.y) continue;
+        pickup.taken = true;
+        if (active_weapon_ == "knives") {
+            score_ += weapon_repeat_score;
+        } else {
+            spare_weapon_ = active_weapon_;
+            active_weapon_ = "knives";
+        }
+        events_.push_back("pickup");
+    }
 }
 
 char Room::tile(int column, int row) const {
@@ -233,36 +255,67 @@ void Room::update_climb(std::uint8_t actions, int pressed, int direction) {
     jump_vx_ = vy_ = 0;
 }
 
-bool Room::advance_spear(RoomSpear& spear) {
-    if (spear.stuck) return --spear.ticks_left > 0;
-    spear.x += spear.direction * spear_speed;
-    const int first = tile_index(spear.x), last = tile_index(spear.x + spear_w - 1);
-    // Check columns from tail to tip, as a throw may originate beside a wall.
-    for (int i = 0; i <= last - first; ++i) {
-        const int col = spear.direction > 0 ? first + i : last - i;
-        if (!solid_column(col, spear.y, spear_h)) continue;
-        spear.x = spear.direction > 0 ? col * tile_size + tip_depth - spear_w
-                                      : (col + 1) * tile_size - tip_depth;
-        spear.stuck = true;
-        spear.ticks_left = stuck_ticks;
-        break;
+void Room::throw_weapon(bool crouched) {
+    if (cooldown_ > 0) return;
+    // Surviving projectiles stay in launch order. Count each airborne volley once.
+    std::uint64_t previous = 0;
+    int count = 0;
+    for (const auto& shot : spears_) {
+        if (shot.stuck || shot.volley == previous) continue;
+        previous = shot.volley;
+        if (++count == max_volleys) return;
     }
-    if (spear.x < 0 || spear.x + spear_w > static_cast<int>(rows_.front().size()) * tile_size ||
-        spear.y < 0 || spear.y + spear_h > static_cast<int>(rows_.size()) * tile_size) return false;
-    if (spear.stuck) {
+    const bool knives = active_weapon() == "knives";
+    const int width = knives ? RoomSpear::knife_width : spear_w;
+    const int x = facing_ > 0 ? hero_.x + hero_w : hero_.x - width;
+    const int y = hero_.y + (crouched ? crouched_chest : chest);
+    if (knives) {
+        for (const int vy : {0, -knife_spread, knife_spread})
+            spears_.push_back({x, y, false, facing_, knife_life, true, vy, tick_});
+    } else {
+        spears_.push_back({x, y, false, facing_, 0, false, 0, tick_});
+    }
+    cooldown_ = knives ? knife_cooldown : spear_cooldown;
+    events_.push_back("throw");
+}
+
+bool Room::advance_projectile(RoomSpear& p) {
+    if (p.stuck) return --p.ticks_left > 0;
+    const int width = p.body_width();
+    p.x += p.direction * (p.knife ? knife_speed : spear_speed);
+    p.y += p.vy;
+    if (p.knife) {
+        if (--p.ticks_left <= 0 || overlaps_solid(p.x, p.y, width, spear_h)) return false;
+    } else {
+        const int first = tile_index(p.x), last = tile_index(p.x + width - 1);
+        // Check columns from tail to tip, as a throw may originate beside a wall.
+        for (int i = 0; i <= last - first; ++i) {
+            const int col = p.direction > 0 ? first + i : last - i;
+            if (!solid_column(col, p.y, spear_h)) continue;
+            p.x = p.direction > 0 ? col * tile_size + tip_depth - width
+                                  : (col + 1) * tile_size - tip_depth;
+            p.stuck = true;
+            p.ticks_left = stuck_ticks;
+            break;
+        }
+    }
+    if (p.x < 0 || p.x + width > columns() * tile_size ||
+        p.y < 0 || p.y + spear_h > rows() * tile_size) return false;
+    if (p.stuck) {
         events_.push_back("spearStick");
     } else {
-        const auto dx = (spear.x + spear_w / 2) - (hero_.x + hero_w / 2);
-        const auto dy = (spear.y + spear_h / 2) - (hero_.y + hero_.body_height / 2);
+        const auto dx = (p.x + width / 2) - (hero_.x + hero_w / 2);
+        const auto dy = (p.y + spear_h / 2) - (hero_.y + hero_.body_height / 2);
         if (std::abs(dx) > throw_range || std::abs(dy) > throw_range) return false;
     }
     return true;
 }
 
 void Room::step(std::uint8_t actions) {
-    // Swap has no effect in a room with no spare weapon. The host owns pause.
+    // The original movement-only cloister has no respawn simulation.
+    const bool uses_lives = has_encounter() || !weapon_pickups_.empty();
     const int room_bottom = static_cast<int>(rows_.size()) * tile_size;
-    if (!has_encounter() && hero_.y >= room_bottom) throw std::logic_error("Respawn is outside the native room slice");
+    if (!uses_lives && hero_.y >= room_bottom) throw std::logic_error("Respawn is outside the native room slice");
     ++tick_;
     events_.clear();
     if (hit_stop_ > 0) {
@@ -273,16 +326,17 @@ void Room::step(std::uint8_t actions) {
     }
     if (advance_death(actions)) return;
     for (auto it = spears_.begin(); it != spears_.end();) {
-        if (advance_spear(*it)) ++it;
+        if (advance_projectile(*it)) ++it;
         else it = spears_.erase(it);
     }
 
     update_hero(actions);
     if (hero_.y >= room_bottom) {
-        if (has_encounter()) kill_hero();
+        if (uses_lives) kill_hero();
         else events_.push_back("death");
         return;
     }
+    collect_weapon_pickups();
     if (!has_encounter()) return;
     update_hollows();
     resolve_hollow_hits();
@@ -341,13 +395,11 @@ void Room::update_hero(std::uint8_t actions) {
             }
         }
     }
-    if (!hurt_ && !climbing_ && (pressed & action::throw_weapon) && cooldown_ == 0 &&
-        std::count_if(spears_.begin(), spears_.end(), [](const RoomSpear& s) { return !s.stuck; }) < max_spears) {
-        const int x = facing_ > 0 ? hero_.x + hero_w : hero_.x - spear_w;
-        spears_.push_back({x, hero_.y + (crouch ? crouched_chest : chest), false, facing_, 0});
-        cooldown_ = throw_cooldown;
-        events_.push_back("throw");
+    if (!hurt_ && (pressed & action::swap) && !spare_weapon_.empty()) {
+        std::swap(active_weapon_, spare_weapon_);
+        events_.push_back("swap");
     }
+    if (!hurt_ && !climbing_ && (pressed & action::throw_weapon)) throw_weapon(crouch);
 }
 
 } // namespace ngp
