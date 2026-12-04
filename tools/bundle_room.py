@@ -14,7 +14,7 @@ def main():
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
     base = args.directory
-    files = {'PLAYTEST.md': (ROOT / 'native/PLAYTEST.md').read_bytes()}
+    files = {name: (ROOT / 'native' / name).read_bytes() for name in ('PLAYTEST.md', 'PLAYTEST-LOG.md')}
     for path in sorted((base / 'licences').glob('*')):
         if path.is_file():
             files['licences/' + path.name] = path.read_bytes()
@@ -26,8 +26,9 @@ def main():
         ext = '.exe' if (base / 'bin/ngp-room.exe').is_file() else ''
         names = ['bin/ngp-room' + ext, 'bin/ngp-replay' + ext, 'levels/test-room.txt',
                  'replays/greybox-gate-bot.json', 'replays/running-jump-throw.json']
-        for excerpt in ('first-hollow', 'first-gap', 'high-ledge'):
+        for excerpt in ('first-hollow', 'first-gap', 'high-ledge', 'gate-ladder'):
             names.extend((f'levels/{excerpt}.txt', f'replays/{excerpt}-bot.json'))
+        files['tools/playtest_report.py'] = (ROOT / 'tools/playtest_report.py').read_bytes()
         for name in names:
             files[name] = (base / name).read_bytes()
     files['REVISION.txt'] = (base / 'REVISION.txt').read_bytes()

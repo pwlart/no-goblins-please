@@ -1,5 +1,6 @@
 // Run from any directory after npm ci in prototypes/first-level.
 import assert from 'node:assert/strict';
+import { checkReplayCapture } from './capture-smoke.mjs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(new URL('../../prototypes/first-level/package.json', import.meta.url));
@@ -23,8 +24,37 @@ try {
   assert.equal(await canvas.isVisible(), true);
   await canvas.focus();
   await page.waitForFunction(() => window.Module?._ngp_room_tick?.() > 2);
-  assert.equal(await page.evaluate(() => Module._ngp_scene()), 4);
+  assert.equal(await page.evaluate(() => Module._ngp_scene()), 5);
   const gateStart = await page.evaluate(() => Module._ngp_hero_x());
+  // Test the ladder through actual keyboard events, starting on its lower platform.
+  await page.keyboard.press('t');
+  const atFoot = () => Module._ngp_scene() === 5 && Module._ngp_hero_x() === 514 * 256 &&
+    Module._ngp_hero_y() === 128 * 256 && Module._ngp_grounded() && !Module._ngp_climbing();
+  await page.waitForFunction(atFoot);
+  await page.keyboard.down('w');
+  try {
+    await page.waitForFunction(() => Module._ngp_climbing() && Module._ngp_hero_y() <= 105 * 256);
+  } finally { await page.keyboard.up('w'); }
+  const [restY, restTick] = await page.evaluate(() => [Module._ngp_hero_y(), Module._ngp_room_tick()]);
+  await page.waitForFunction(t => Module._ngp_room_tick() >= t + 5, restTick);
+  assert.deepEqual(await page.evaluate(() => [Module._ngp_hero_y(), Module._ngp_climbing()]), [restY, 1]);
+  await page.keyboard.down('s');
+  try {
+    await page.waitForFunction(y => Module._ngp_hero_y() > y && Module._ngp_climbing(), restY);
+  } finally { await page.keyboard.up('s'); }
+  await page.keyboard.down('ArrowUp');
+  try {
+    await page.waitForFunction(() => Module._ngp_grounded() && !Module._ngp_climbing() &&
+      Module._ngp_hero_y() === 48 * 256);
+  } finally { await page.keyboard.up('ArrowUp'); }
+  await page.keyboard.down('ArrowDown');
+  try {
+    await page.waitForFunction(() => Module._ngp_climbing() && Module._ngp_hero_y() > 48 * 256);
+  } finally { await page.keyboard.up('ArrowDown'); }
+  await page.keyboard.press('r');
+  await page.waitForFunction(atFoot);
+  await page.keyboard.press('5');
+  await page.waitForFunction(x => Module._ngp_scene() === 5 && Module._ngp_hero_x() === x, gateStart);
   // L starts a fresh practice run beside the ledge. A spear sticks to the wall,
   // walking alone stops at its face and a jump lands on the upper surface.
   const atPracticeStart = () => Module._ngp_scene() === 4 && Module._ngp_hero_x() === 402 * 256 &&
@@ -106,8 +136,9 @@ try {
   assert.equal(await page.evaluate(() => Module._ngp_hero_x()), atBlur[1], 'A key released outside the room must not remain held.');
   await page.keyboard.press('1');
   await page.waitForFunction(() => Module._ngp_scene() === 1 && Module._ngp_score() === 0);
+  await checkReplayCapture(page, canvas);
   assert.deepEqual(errors, []);
-  console.log('The browser reached the high ledge from practice, crossed the first gap, fell and respawned, and passed the Hollow and cloister input checks.');
+  console.log('The browser climbed, stopped, reversed and descended the gate ladder, reached the high ledge, crossed the first gap, fell and respawned, and passed the Hollow and cloister input checks.');
 } finally {
   await browser.close();
 }

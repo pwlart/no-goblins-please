@@ -3,9 +3,12 @@
 #include <SDL3/SDL_main.h>
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
+#else
+#include <CLI/CLI.hpp>
 #endif
 
 #include "input.hpp"
+#include "recording.hpp"
 #include "render.hpp"
 #include "room_level.hpp"
 #include "room_build.hpp"
@@ -20,24 +23,27 @@
 
 namespace {
 
-enum class Scene { encounter = 1, cloister, gap, ledge };
+enum class Scene { encounter = 1, cloister, gap, ledge, ladder };
 
+struct RoomInfo { std::string_view map; const char* title; const char* id; };
 constexpr auto rooms = std::array{
-    std::pair{encounter_level, "THE FIRST HOLLOW"},
-    std::pair{room_level, "THE CLOISTER"},
-    std::pair{gap_level, "THE FIRST GAP"},
-    std::pair{ledge_level, "THE HIGH LEDGE"}
+    RoomInfo{encounter_level, "THE FIRST HOLLOW", "first-hollow"},
+    RoomInfo{room_level, "THE CLOISTER", "test-room"},
+    RoomInfo{gap_level, "THE FIRST GAP", "first-gap"},
+    RoomInfo{ledge_level, "THE HIGH LEDGE", "high-ledge"},
+    RoomInfo{ladder_level, "THE GATE LADDER", "gate-ladder"}
 };
-constexpr auto room_info(Scene scene) { return rooms[static_cast<int>(scene) - 1]; }
+constexpr const RoomInfo& room_info(Scene scene) { return rooms[static_cast<int>(scene) - 1]; }
 constexpr Scene next_scene(Scene scene) {
     return static_cast<Scene>(static_cast<int>(scene) % rooms.size() + 1);
 }
 
 struct Player {
-    Scene scene = Scene::ledge;
+    Scene scene = Scene::ladder;
     std::optional<ngp::ReplayStart> start;
-    ngp::Room room{ledge_level, ngp::JumpMode::fixed};
+    ngp::Room room{ladder_level, ngp::JumpMode::fixed};
     ngp::host::Input input;
+    ngp::host::Recording recording;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     SDL_Gamepad* pad = nullptr;
@@ -55,7 +61,8 @@ struct Player {
     }
     void clock_reset() { last = SDL_GetTicksNS(); credit = 0; }
     void restart() {
-        room = ngp::Room(room_info(scene).first, ngp::JumpMode::fixed, start);
+        recording.run(room_info(scene).id, start);
+        room = ngp::Room(room_info(scene).map, ngp::JumpMode::fixed, start);
         input.clear(); paused = false; neutral = false;
         last_jump = last_throw = last_stick = last_land = last_spawn = last_defeat = -1;
         clock_reset();
@@ -69,14 +76,22 @@ struct Player {
             throw std::runtime_error(SDL_GetError());
     }
     void practise_ledge() { select(Scene::ledge, ngp::ReplayStart{25, 11, 3}); }
+    void practise_ladder() { select(Scene::ladder, ngp::ReplayStart{32, 9, 3}); }
+    const char* title() const {
+        if (!start) return room_info(scene).title;
+        return scene == Scene::ladder ? "LADDER PRACTICE" : "LEDGE PRACTICE";
+    }
     bool focused() const { return window_focus && canvas_focus && !background; }
     void set_focus_flag(bool& flag, bool value) {
         const bool was_focused = focused();
         flag = value;
-        if (was_focused != focused()) { input.clear(); neutral = true; clock_reset(); }
+        if (was_focused != focused()) {
+            recording.control(room.tick(), focused() ? "focus-gained" : "focus-lost");
+            input.clear(); neutral = true; clock_reset();
+        }
     }
     void toggle_pause() {
-        paused = !paused; input.clear(); neutral = true; clock_reset();
+        paused = !paused; recording.control(room.tick(), paused ? "pause" : "resume"); input.clear(); neutral = true; clock_reset();
     }
     void find_pad() {
         if (pad) return;
@@ -84,7 +99,7 @@ struct Player {
         auto* ids = SDL_GetGamepads(&n);
         for (int i = 0; i < n && !pad; ++i) {
             pad = SDL_OpenGamepad(ids[i]);
-            if (pad) pad_id = ids[i];
+            if (pad) { pad_id = ids[i]; recording.control(room.tick(), "controller-connected"); }
         }
         SDL_free(ids);
     }
@@ -93,14 +108,18 @@ struct Player {
         case SDL_EVENT_WINDOW_FOCUS_LOST: case SDL_EVENT_WINDOW_FOCUS_GAINED:
             set_focus_flag(window_focus, ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED); break;
         case SDL_EVENT_WILL_ENTER_BACKGROUND: case SDL_EVENT_DID_ENTER_FOREGROUND:
+            recording.control(room.tick(), ev.type == SDL_EVENT_WILL_ENTER_BACKGROUND ? "background" : "foreground");
             set_focus_flag(background, ev.type == SDL_EVENT_WILL_ENTER_BACKGROUND); break;
         case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: {
             if (!focused() || ev.key.repeat) break;
             const bool down = ev.type == SDL_EVENT_KEY_DOWN;
+            recording.key(room.tick(), ev.key.scancode, down);
             if (down && ev.key.scancode == SDL_SCANCODE_1) select(Scene::encounter);
             else if (down && ev.key.scancode == SDL_SCANCODE_2) select(Scene::cloister);
             else if (down && ev.key.scancode == SDL_SCANCODE_3) select(Scene::gap);
             else if (down && ev.key.scancode == SDL_SCANCODE_4) select(Scene::ledge);
+            else if (down && ev.key.scancode == SDL_SCANCODE_5) select(Scene::ladder);
+            else if (down && ev.key.scancode == SDL_SCANCODE_T) practise_ladder();
             else if (down && ev.key.scancode == SDL_SCANCODE_L) practise_ledge();
             else if (down && ev.key.scancode == SDL_SCANCODE_R) restart();
             else if (down && (ev.key.scancode == SDL_SCANCODE_ESCAPE || ev.key.scancode == SDL_SCANCODE_P))
@@ -111,20 +130,26 @@ struct Player {
         case SDL_EVENT_GAMEPAD_ADDED: find_pad(); break;
         case SDL_EVENT_GAMEPAD_REMOVED:
             if (ev.gdevice.which == pad_id && pad_id != 0) {
+                recording.control(room.tick(), "controller-disconnected");
                 if (pad) SDL_CloseGamepad(pad);
                 pad = nullptr; pad_id = 0; input.clear_pad();
                 if (!smoke) find_pad();
             }
             break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-            if (focused() && !paused && pad_id != 0 && ev.gaxis.which == pad_id && ev.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX)
-                input.axis(ev.gaxis.value);
+            if (focused() && !paused && pad_id != 0 && ev.gaxis.which == pad_id) {
+                recording.axis(room.tick(), ev.gaxis.axis, ev.gaxis.value);
+                input.axis(ev.gaxis.axis, ev.gaxis.value);
+            }
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN: case SDL_EVENT_GAMEPAD_BUTTON_UP:
             if (focused() && pad_id != 0 && ev.gbutton.which == pad_id) {
                 const bool down = ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+                recording.button(room.tick(), ev.gbutton.button, down);
                 if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_BACK)
                     select(next_scene(scene));
+                else if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)
+                    practise_ladder();
                 else if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)
                     practise_ledge();
                 else if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
@@ -139,7 +164,7 @@ struct Player {
     void tick() {
         const auto actions = neutral ? 0 : input.sample();
         neutral = false;
-        room.step(actions);
+        room.step(actions, recording.observer());
         for (auto e : room.events()) {
             const auto tick = static_cast<int>(room.tick());
             if (e == "jump") last_jump = tick;
@@ -156,18 +181,25 @@ struct Player {
             SDL_Event e{}; e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
             e.key.scancode = code; event(e);
         };
-        if (scene == Scene::gap || scene == Scene::ledge) {
+        if (scene == Scene::gap || scene == Scene::ledge || scene == Scene::ladder) {
             // Drive the same SDL input path with the bundled gate bot's recorded buttons.
             auto tick = room.tick();
             const std::span<const ngp::InputRun> runs = scene == Scene::gap ?
-                std::span<const ngp::InputRun>(gap_replay_runs) : std::span<const ngp::InputRun>(ledge_replay_runs);
+                std::span<const ngp::InputRun>(gap_replay_runs) : scene == Scene::ledge ?
+                std::span<const ngp::InputRun>(ledge_replay_runs) : std::span<const ngp::InputRun>(ladder_replay_runs);
+            std::uint8_t previous = 0;
             for (const auto& run : runs) {
-                if (tick >= run.count) { tick -= run.count; continue; }
-                using namespace ngp::action;
-                key(SDL_SCANCODE_LEFT, run.actions & left);
-                key(SDL_SCANCODE_RIGHT, run.actions & right);
-                key(SDL_SCANCODE_SPACE, run.actions & jump);
-                key(SDL_SCANCODE_J, run.actions & throw_weapon);
+                if (tick >= run.count) { tick -= run.count; previous = run.actions; continue; }
+                if (tick == 0) {
+                    // A held button produces one press and one release in a physical playtest.
+                    auto edge = [&](SDL_Scancode code, std::uint8_t bit) {
+                        if ((previous ^ run.actions) & bit) key(code, run.actions & bit);
+                    };
+                    using namespace ngp::action;
+                    edge(SDL_SCANCODE_LEFT, left); edge(SDL_SCANCODE_RIGHT, right);
+                    edge(SDL_SCANCODE_UP, up); edge(SDL_SCANCODE_DOWN, down);
+                    edge(SDL_SCANCODE_SPACE, jump); edge(SDL_SCANCODE_J, throw_weapon);
+                }
                 return;
             }
             throw std::runtime_error("Gate smoke outlasted the bundled replay");
@@ -193,9 +225,9 @@ struct Player {
 bool check_controls(Player& p) {
     namespace a = ngp::action;
     p.pad_id = 1;
-    auto axis = [&](Sint16 x) {
+    auto axis = [&](Sint16 x, Uint8 which = SDL_GAMEPAD_AXIS_LEFTX) {
         SDL_Event e{}; e.type = SDL_EVENT_GAMEPAD_AXIS_MOTION; e.gaxis.which = 1;
-        e.gaxis.axis = SDL_GAMEPAD_AXIS_LEFTX; e.gaxis.value = x; p.event(e);
+        e.gaxis.axis = which; e.gaxis.value = x; p.event(e);
     };
     auto button = [&](SDL_GamepadButton b, bool down) {
         SDL_Event e{}; e.type = down ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
@@ -215,6 +247,22 @@ bool check_controls(Player& p) {
     if (p.scene != Scene::ledge || !p.start || p.room.score() != 0 || p.room.lives() != 3 ||
         !p.room.hero().grounded || p.room.hero().x != 402*256 || p.room.hero().y != 160*256 ||
         p.input.sample() || p.room.tick() != 0) return false;
+    button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,true); button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,false);
+    if (p.scene != Scene::ladder || !p.start || !p.room.hero().grounded || p.room.hero().x != 514*256 ||
+        p.room.hero().y != 128*256 || p.room.lives() != 3 || p.room.score() != 0 || p.input.sample()) return false;
+    axis(-16383, SDL_GAMEPAD_AXIS_LEFTY); if (p.input.sample()) return false;
+    axis(-16384, SDL_GAMEPAD_AXIS_LEFTY); p.tick();
+    if (!p.room.climbing() || p.room.hero().y != 127*256) return false;
+    axis(0, SDL_GAMEPAD_AXIS_LEFTY); p.tick();
+    if (!p.room.climbing() || p.room.hero().y != 127*256) return false;
+    button(SDL_GAMEPAD_BUTTON_DPAD_DOWN,true); p.tick(); button(SDL_GAMEPAD_BUTTON_DPAD_DOWN,false);
+    if (p.room.hero().y != 128*256) return false;
+    // Unrelated axes, opposite directions and focus changes must not introduce a ghost climb.
+    axis(-32768, SDL_GAMEPAD_AXIS_RIGHTY); if (p.input.sample()) return false;
+    axis(16384, SDL_GAMEPAD_AXIS_LEFTY); button(SDL_GAMEPAD_BUTTON_DPAD_UP,true);
+    if (p.input.sample() != (a::down | a::up)) return false;
+    simple(SDL_EVENT_WINDOW_FOCUS_LOST); simple(SDL_EVENT_WINDOW_FOCUS_GAINED);
+    if (p.input.sample()) return false;
     p.select(initial_scene);
     axis(16383); if (p.input.sample()) return false;
     axis(-16383); if (p.input.sample()) return false;
@@ -267,6 +315,15 @@ SDL_AppResult fail(const char* message) {
 
 #ifdef __EMSCRIPTEN__
 extern "C" {
+EMSCRIPTEN_KEEPALIVE int ngp_start_capture() {
+    if (!observed) return 0;
+    observed->restart();
+    observed->recording.capture.begin(room_info(observed->scene).id, observed->start, room_revision);
+    return 1;
+}
+EMSCRIPTEN_KEEPALIVE void ngp_download_capture() {
+    if (observed) observed->recording.capture.download();
+}
 EMSCRIPTEN_KEEPALIVE void ngp_canvas_focus(int focused) {
     canvas_has_focus = focused != 0;
     if (observed) observed->set_focus_flag(observed->canvas_focus, canvas_has_focus);
@@ -277,6 +334,7 @@ EMSCRIPTEN_KEEPALIVE int ngp_scene() { return observed ? static_cast<int>(observ
 EMSCRIPTEN_KEEPALIVE int ngp_lives() { return observed ? static_cast<int>(observed->room.lives()) : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_score() { return observed ? observed->room.score() : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_hollow_count() { return observed ? static_cast<int>(observed->room.hollows().size()) : -1; }
+EMSCRIPTEN_KEEPALIVE int ngp_climbing() { return observed && observed->room.climbing(); }
 EMSCRIPTEN_KEEPALIVE int ngp_grounded() { return observed && observed->room.hero().grounded; }
 EMSCRIPTEN_KEEPALIVE int ngp_last_stick_tick() { return observed ? observed->last_stick : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_spear_count() { return observed ? static_cast<int>(observed->room.spears().size()) : -1; }
@@ -289,18 +347,28 @@ EMSCRIPTEN_KEEPALIVE int ngp_last_throw_tick() { return observed ? observed->las
 SDL_AppResult SDLCALL SDL_AppInit(void** state, int argc, char** argv) {
     try {
         SDL_SetAppMetadata("No Goblins Please", room_revision, "art.pwl.nogoblinsplease");
-        bool smoke = argc > 1;
-        Scene scene = Scene::ledge;
-        if (smoke) {
-            const std::string_view arg = argv[1];
-            if (argc == 2 && arg == "--smoke") scene = Scene::cloister;
-            else if (argc == 2 && arg == "--smoke-encounter") scene = Scene::encounter;
-            else if (argc == 2 && arg == "--smoke-gap") scene = Scene::gap;
-            else if (argc != 2 || arg != "--smoke-ledge") {
-                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Usage: ngp-room [--smoke | --smoke-encounter | --smoke-gap | --smoke-ledge]");
-                return SDL_APP_FAILURE;
-            }
-        }
+        bool smoke = false;
+        Scene scene = Scene::ladder;
+#ifndef __EMSCRIPTEN__
+        std::string log_path;
+        CLI::App app{"Play the portable C++ rooms.", "ngp-room"};
+        auto* checks = app.add_option_group("Checks", "Run one deterministic room check and exit");
+        bool cloister = false, hollow = false, gap = false, ledge = false, ladder = false;
+        checks->add_flag("--smoke", cloister);
+        checks->add_flag("--smoke-encounter", hollow);
+        checks->add_flag("--smoke-gap", gap);
+        checks->add_flag("--smoke-ledge", ledge);
+        checks->add_flag("--smoke-ladder", ladder);
+        checks->require_option(0, 1);
+        auto* record_option = app.add_option("--playtest-log", log_path, "Write a new local JSONL playtest recording")->type_name("FILE");
+        try { app.parse(argc, argv); }
+        catch (const CLI::ParseError& error) { return app.exit(error) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE; }
+        smoke = cloister || hollow || gap || ledge || ladder;
+        if (cloister) scene = Scene::cloister;
+        if (hollow) scene = Scene::encounter;
+        if (gap) scene = Scene::gap;
+        if (ledge) scene = Scene::ledge;
+#endif
 #ifndef __EMSCRIPTEN__
         if (smoke) {
             SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
@@ -325,7 +393,14 @@ SDL_AppResult SDLCALL SDL_AppInit(void** state, int argc, char** argv) {
                 SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Controller or focus input smoke failed");
                 return SDL_APP_FAILURE;
             }
-        } else p->find_pad();
+        }
+#ifndef __EMSCRIPTEN__
+        if (record_option->count()) {
+            p->recording.log = std::make_unique<ngp::PlaytestLog>(std::filesystem::path(std::u8string(log_path.begin(), log_path.end())), room_revision);
+            p->recording.run(room_info(scene).id, p->start);
+        }
+#endif
+        if (!smoke) p->find_pad();
         p->clock_reset();
 #ifdef __EMSCRIPTEN__
         p->set_focus_flag(p->canvas_focus, canvas_has_focus);
@@ -360,15 +435,27 @@ SDL_AppResult SDLCALL SDL_AppIterate(void* state) {
             p.last = now;
             while (p.credit >= SDL_NS_PER_SECOND) { p.credit -= SDL_NS_PER_SECOND; p.tick(); }
         }
-        ngp::host::draw(p.renderer,p.room,p.start ? "LEDGE PRACTICE" : room_info(p.scene).second,p.paused || !p.focused(),
+        ngp::host::draw(p.renderer,p.room,p.title(),p.paused || !p.focused(),
                         p.last_defeat >= 0 && p.room.tick() - static_cast<unsigned>(p.last_defeat) < 70);
         if (!SDL_RenderPresent(p.renderer)) return fail("Presenting room");
         if (p.smoke) {
             const auto tick = p.room.tick();
-            if ((p.scene == Scene::gap || p.scene == Scene::ledge) && tick == 444 &&
+            if ((p.scene == Scene::gap || p.scene == Scene::ledge || p.scene == Scene::ladder) && tick == 444 &&
                 (p.last_jump != 409 || p.last_land != 444 || !p.room.hero().grounded ||
                  p.room.hero().x + ngp::RoomHero::width <= 16 * ngp::Room::tile_size))
                 throw std::runtime_error("The bot missed the far bank on tick 444");
+            if (p.scene == Scene::ladder) {
+                if (tick == 919 && (!p.room.climbing() || p.room.hero().x != 514*256 ||
+                    p.room.hero().y != 127*256))
+                    throw std::runtime_error("Gate Ladder climb diverged on tick 919");
+                if (tick == 998) {
+                    if (p.room.climbing() || !p.room.hero().grounded || p.room.hero().x != 514*256 ||
+                        p.room.hero().y != 48*256 || p.room.score() != 600 || p.room.lives() != 3)
+                        throw std::runtime_error("Gate Ladder dismount diverged on tick 998");
+                    SDL_Log("Gate Ladder smoke passed: climbed on 919 and stood on top on 998 with 600 points and three lives.");
+                    return SDL_APP_SUCCESS;
+                }
+            }
             if (p.scene == Scene::ledge && tick == 860) {
                 if (p.last_jump != 835 || p.last_land != 860 || !p.room.hero().grounded ||
                     p.room.hero().x != 111104 || p.room.hero().y != 32768 || !p.room.hero().armour ||
@@ -407,5 +494,10 @@ void SDLCALL SDL_AppQuit(void* state, SDL_AppResult) {
 #ifdef __EMSCRIPTEN__
     observed = nullptr;
 #endif
-    delete static_cast<Player*>(state);
+    auto* player = static_cast<Player*>(state);
+#ifndef __EMSCRIPTEN__
+    if (player && player->recording.log && !player->recording.log->finish())
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Could not finish the playtest log; treat it as incomplete.");
+#endif
+    delete player;
 }

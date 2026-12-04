@@ -74,10 +74,24 @@ inline void draw(SDL_Renderer* r, const Room& room, const char* title, bool paus
     const auto& hero = room.hero();
     const int facing = room.facing(), x = left+hero.x/256, y = hud_height+hero.y/256;
     const bool flash = hero.invuln > 0 && (hero.invuln / 5) % 2;
-    box(x+(facing>0?-3:5),y+7,10,20,flash?0xeedabc:0xa5444b);
-    box(x+2,y,9,10,hero.armour?0xddd2b0:0xc68973);
-    box(x+(facing>0?6:1),y+5,6,2,0x2a3244); box(x+2,y+10,8,12,hero.armour?0xc0a270:0x9b655c);
-    box(x+1,y+21,4,11,0xd4cbb2); box(x+8,y+22,4,10,0xd4cbb2);
+    // Scale the placeholder to the current hitbox so its feet always meet the floor or rung.
+    const int hero_height = hero.body_height / 256;
+    auto sprite = [&](int dx, int dy, int w, int h, Uint32 colour) {
+        const int top = dy * hero_height / 32, bottom = (dy + h) * hero_height / 32;
+        box(x+dx,y+top,w,bottom-top,colour);
+    };
+    sprite(facing>0?-3:5,7,10,20,flash?0xeedabc:0xa5444b);
+    sprite(2,0,9,10,hero.armour?0xddd2b0:0xc68973);
+    sprite(2,10,8,12,hero.armour?0xc0a270:0x9b655c);
+    if (room.climbing()) {
+        // Hands and boots alternate with distance climbed and stay still when resting.
+        const bool right_high = ((hero.y / (6*256)) & 1) != 0;
+        sprite(-1,right_high?12:5,4,5,0xd4cbb2); sprite(9,right_high?5:12,4,5,0xd4cbb2);
+        sprite(1,21,4,right_high?11:7,0xd4cbb2); sprite(8,21,4,right_high?7:11,0xd4cbb2);
+    } else {
+        sprite(facing>0?6:1,5,6,2,0x2a3244);
+        sprite(1,21,4,11,0xd4cbb2); sprite(8,22,4,10,0xd4cbb2);
+    }
     for (const auto& s : room.spears()) {
         const int sx = left+s.x/256, sy = hud_height+s.y/256;
         box(sx,sy+1,16,2,0xb78a56); box(sx+(s.direction>0?12:0),sy,4,3,s.stuck?0xffc97c:0xe9f3e8);
@@ -94,10 +108,10 @@ inline void draw(SDL_Renderer* r, const Room& room, const char* title, bool paus
         else if (defeated) text(view_w-134,21,0xffdda2,"HOLLOW DEFEATED");
         else if (hero.invuln) text(view_w-134,21,0xee917b,"ARMOUR LOST");
     } else text(10,21,0xc0cebf,"Try a running jump and throw.");
-    text(10,floor+5,0xe4ddca,"Move A/D   Jump Space   Throw J   Both C");
-    text(10,floor+19,0xb7c5cf,"1 Hollow  2 Cloister  3 Gap  4 High Ledge");
-    text(10,floor+33,0xb7c5cf,"L/RB Ledge practice   R Reset   P Pause");
-    text(10,floor+47,0xb7c5cf,"Pad  stick, A, B/X   Back changes room");
+    text(10,floor+5,0xe4ddca,"Move A/D   Climb W/S   Jump Space   Throw J");
+    text(10,floor+19,0xb7c5cf,"1 Hollow  2 Cloister  3 Gap  4 Ledge  5 Ladder");
+    text(10,floor+33,0xb7c5cf,"Practice  T/LB Ladder  L/RB Ledge   R Reset");
+    text(10,floor+47,0xb7c5cf,"C Jump+throw   P Pause   Pad Back changes room");
     if (paused || room.mode() == "gameover") {
         const bool over = room.mode() == "gameover";
         box(view_w/2-104,(floor+hud_height)/2-12,208,24,0x111726);

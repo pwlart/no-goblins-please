@@ -6,6 +6,7 @@ on:
       - 'CMakeLists.txt'
       - 'native/**'
       - 'tools/bundle_room.py'
+      - 'tools/playtest_report.py'
       - 'prototypes/first-level/replays/**'
       - 'prototypes/first-level/src/replay/**'
       - 'prototypes/first-level/src/sim/**'
@@ -70,6 +71,8 @@ jobs:
           ./bin/ngp-room --smoke-encounter
           ./bin/ngp-room --smoke-gap
           ./bin/ngp-room --smoke-ledge
+          ./bin/ngp-room --smoke-ladder --playtest-log ladder.playtest.jsonl
+          python tools/playtest_report.py ladder.playtest.jsonl
       - name: Exercise the X11 window backend
         if: runner.os == 'Linux'
         run: xvfb-run -a env SDL_VIDEO_DRIVER=x11 SDL_RENDER_DRIVER=software ./build/unpacked/bin/ngp-room --smoke

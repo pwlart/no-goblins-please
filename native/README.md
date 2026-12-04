@@ -43,19 +43,21 @@ Look for jump and throw on tick 3, spear impact on tick 31 and landing on tick 3
 ./bin/ngp-replay --trace levels/first-hollow.txt replays/first-hollow-bot.json
 ./bin/ngp-replay --trace levels/first-gap.txt replays/first-gap-bot.json
 ./bin/ngp-replay --trace levels/high-ledge.txt replays/high-ledge-bot.json
+./bin/ngp-replay --trace levels/gate-ladder.txt replays/gate-ladder-bot.json
 ```
 
 Each map and bundled recording is an excerpt of the original gate. A right wall marks the end of each playable section.
 
-| Excerpt | Original columns | Last recorded landing |
+| Excerpt | Original columns | End of the recording |
 | --- | ---: | --- |
 | First Hollow | 14 | Tick 381, after the third Hollow |
 | First Gap | 25 | Tick 537, after the first gap and fourth Hollow |
 | High Ledge | 31 | Tick 860, on the raised platform with 600 points and three lives |
+| Gate Ladder | 34 | Tick 998, standing at the ladder top with 600 points and three lives |
 
 The ledge practice shortcut uses replay start tile `(25, 11)` on the same map. It has its own fresh score and starting position. The packaged bot replay always starts at the gate.
 
-The gate trace includes Hollow positions, armour, lives, score and hit-stop (the short freeze on impact). Use `--frames` to print the action mask for any browser replay. Verbose messages go to standard error. Ladders, inventory, the rest of the gate, the boss and audio remain to be ported.
+The gate trace includes Hollow positions, armour, lives, score and hit-stop (the short freeze on impact). Use `--frames` to print the action mask for any browser replay. Verbose messages go to standard error. Inventory, the rest of the gate, the boss and audio remain to be ported.
 
 From `prototypes/first-level` with Node 22 and `npm ci`, run the comparisons below. On Windows append `.exe` to the native executable path. Substitute `../../build/wasm/ngp-replay.cjs` to check the WebAssembly build against the same reference.
 
@@ -64,6 +66,10 @@ node --import tsx ../../native/tests/browser-parity.ts ../../build/package/bin/n
 node --import tsx ../../native/tests/room-parity.ts ../../build/package/bin/ngp-replay
 node --import tsx ../../native/tests/encounter-parity.ts ../../build/package/bin/ngp-replay ../../build/package/levels ../../build/package/replays
 ```
+
+## Optional recording
+
+[Record and inspect a playtest](PLAYTEST-LOG.md). The shared simulation calls a read-only `RoomObserver` after a successful fixed step. Desktop uses an asynchronous spdlog sink and the offline browser stores compact replay inputs in memory. A headless CMake consumer can link `ngp_playtest_log` without SDL. Running without an observer has no recording side effects.
 
 ## Distribution and dependencies
 

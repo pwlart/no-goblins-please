@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The C++ gate ladder supports climbing, stopping and reversing on a rung. Press T or the left shoulder button for practice. Desktop builds can record inputs, engine state and events in an optional local playtest log. The offline browser build can export a replay. [Recording guide](native/PLAYTEST-LOG.md)
+
 - The C++ playtest extends beyond the first gap to a raised stone ledge. Press L or the controller’s right shoulder button to practise the jump at the wall. The earlier rooms remain on keys 1–3.
 - The C++ cloister room is playable on desktop and as a self-contained web page. Both share the room, input and drawing code. [Try the room](native/PLAYTEST.md).
 - C combines jump and throw. Quick keyboard taps now survive until the next game tick in the browser prototype. K still swaps weapons.
