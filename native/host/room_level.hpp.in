@@ -1,5 +1,6 @@
 #pragma once
 #include <string_view>
 
-// Generated from the browser's room. Keep one level file for every host.
+// Both hosts use the same maps as the browser reference. CMake extracts the gate opening.
 inline constexpr std::string_view room_level = R"NGPLEVEL(@NGP_ROOM_LEVEL@)NGPLEVEL";
+inline constexpr std::string_view encounter_level = R"NGPLEVEL(@NGP_ENCOUNTER_LEVEL@)NGPLEVEL";

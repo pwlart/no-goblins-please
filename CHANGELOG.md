@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The portable playtest opens with the first Hollow from the greybox gate. Jump and throw to earn 100 points, or let it reach you to test armour loss and respawning. Press 2 for the earlier cloister room.
+
 - The C++ cloister room is playable on desktop and as a self-contained web page. Both share the room, input and drawing code. [Try the room](native/PLAYTEST.md).
 - C combines jump and throw. Quick keyboard taps now survive until the next game tick in the browser prototype. K still swaps weapons.
 

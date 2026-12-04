@@ -10,6 +10,7 @@ on:
       - 'prototypes/first-level/src/replay/**'
       - 'prototypes/first-level/src/sim/**'
       - 'prototypes/first-level/levels/test-room.txt'
+      - 'prototypes/first-level/levels/greybox-gate.txt'
       - '.github/workflows/native.yml'
   pull_request:
     paths: *native_paths
@@ -57,6 +58,7 @@ jobs:
         run: |
           node --import tsx ../../native/tests/browser-parity.ts "$NGP_REPLAY" replays
           node --import tsx ../../native/tests/room-parity.ts "$NGP_REPLAY"
+          node --import tsx ../../native/tests/encounter-parity.ts "$NGP_REPLAY" ../../build/package/levels/first-hollow.txt ../../build/package/replays/first-hollow-bot.json
       - name: Pack and run the extracted download
         shell: bash
         run: |
@@ -65,6 +67,7 @@ jobs:
           cd build/unpacked
           cmake -E tar xf ../ngp-room-${{ runner.os }}-${{ runner.arch }}.zip
           ./bin/ngp-room --smoke
+          ./bin/ngp-room --smoke-encounter
       - name: Exercise the X11 window backend
         if: runner.os == 'Linux'
         run: xvfb-run -a env SDL_VIDEO_DRIVER=x11 SDL_RENDER_DRIVER=software ./build/unpacked/bin/ngp-room --smoke
@@ -99,8 +102,9 @@ jobs:
         run: |
           node --import tsx ../../native/tests/browser-parity.ts ../../build/wasm/ngp-replay.cjs replays
           node --import tsx ../../native/tests/room-parity.ts ../../build/wasm/ngp-replay.cjs
+          node --import tsx ../../native/tests/encounter-parity.ts ../../build/wasm/ngp-replay.cjs ../../build/wasm/generated/first-hollow.txt ../../build/wasm/generated/first-hollow-bot.json
           npx playwright install --with-deps chromium
-      - name: Play a jump in Chromium
+      - name: Play both rooms in Chromium
         run: |
           python3 -m http.server 8123 --bind 127.0.0.1 --directory build/wasm/web &
           server=$!

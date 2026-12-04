@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>No Goblins Please · C++ room playtest</title>
+  <title>The First Hollow · No Goblins Please</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101523; color: #f3eddf; }
     body { max-width: 62rem; margin: auto; padding: 1rem; }
@@ -16,10 +16,11 @@
 </head>
 <body>
   <main>
-    <h1>No Goblins Please</h1>
-    <p id="status" role="status">Loading the C++ test room…</p>
-    <canvas id="canvas" tabindex="0" aria-label="Playable test room" aria-describedby="controls">Your browser needs canvas and WebAssembly to play this room.</canvas>
-    <p id="controls">Click the room or tab to it. Move with the left and right arrows, jump with <kbd>Space</kbd> and throw with <kbd>J</kbd>. Hold a direction and press <kbd>C</kbd> to jump and throw together. Press <kbd>R</kbd> to restart.</p>
+    <h1>No Goblins Please · The First Hollow</h1>
+    <p>A Hollow is stirring beneath the gate. Face it and throw as it rises. Each defeat earns 100 points.</p>
+    <p id="status" role="status">Loading the C++ encounter…</p>
+    <canvas id="canvas" tabindex="0" aria-label="Playable C++ room" aria-describedby="controls">Your browser needs canvas and WebAssembly to play this room.</canvas>
+    <p id="controls">Click the room or tab to it. Move with the left and right arrows, jump with <kbd>Space</kbd> and throw with <kbd>J</kbd>. Hold a direction and press <kbd>C</kbd> to jump and throw together. Press <kbd>R</kbd> to restart or <kbd>P</kbd> to pause. <kbd>1</kbd> opens the encounter and <kbd>2</kbd> opens the cloister for practice. On a controller, use the stick or D-pad with A to jump and B or X to throw. Back switches rooms.</p>
     <noscript>Enable JavaScript to load the WebAssembly playtest.</noscript>
   </main>
   <script>
@@ -27,7 +28,7 @@
       canvas: document.getElementById('canvas'),
       onRuntimeInitialized: () => {
         Module._ngp_canvas_focus(document.activeElement === Module.canvas ? 1 : 0);
-        document.getElementById('status').textContent = 'C++ room playtest';
+        document.getElementById('status').textContent = 'Ready to play';
       },
       onAbort: () => { document.getElementById('status').textContent = 'The room could not start. Reload the page to try again.'; }
     };

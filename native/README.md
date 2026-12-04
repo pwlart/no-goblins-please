@@ -37,13 +37,20 @@ The installed runner accepts recorded inputs and writes one JSON object per simu
 ./bin/ngp-replay -v --trace levels/test-room.txt replays/running-jump-throw.json > run.jsonl
 ```
 
-Look for jump and throw on tick 3, spear impact on tick 31 and landing on tick 38. Verbose messages go to standard error. Use `--frames` to print the action mask for each tick of any browser replay. The full level, ladders, respawning, enemies, inventory and audio are outside the playable room.
+Look for jump and throw on tick 3, spear impact on tick 31 and landing on tick 38. For the first gate encounter use
+
+```sh
+./bin/ngp-replay --trace levels/first-hollow.txt replays/first-hollow-bot.json
+```
+
+The packaged map contains the first 14 columns of the original gate plus a right wall. The packaged replay contains the first 381 ticks of the 1.1 gate bot. With seed 1 the first Hollow spawns on tick 39 and dies on tick 59. On landing after the third defeat, the hero has 300 points and all three lives. Verbose messages go to standard error. Use `--frames` to print the action mask for each tick of any browser replay. Both rooms share the same simulation. The encounter trace adds Hollow positions, armour, lives, score and hit-stop (the short freeze on impact). The full gate, ladder traversal, inventory, boss and audio remain to be ported.
 
 From `prototypes/first-level` with Node 22 and `npm ci`, run the comparisons below. On Windows append `.exe` to the native executable path. Substitute `../../build/wasm/ngp-replay.cjs` to check the WebAssembly build against the same reference.
 
 ```sh
 node --import tsx ../../native/tests/browser-parity.ts ../../build/package/bin/ngp-replay replays
 node --import tsx ../../native/tests/room-parity.ts ../../build/package/bin/ngp-replay
+node --import tsx ../../native/tests/encounter-parity.ts ../../build/package/bin/ngp-replay ../../build/package/levels/first-hollow.txt ../../build/package/replays/first-hollow-bot.json
 ```
 
 ## Distribution and dependencies

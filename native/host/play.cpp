@@ -12,12 +12,16 @@
 #include <algorithm>
 #include <exception>
 #include <memory>
+#include <stdexcept>
 #include <string_view>
 
 namespace {
 
+enum class Scene { encounter, cloister };
+
 struct Player {
-    ngp::Room room{room_level, ngp::JumpMode::fixed};
+    Scene scene = Scene::encounter;
+    ngp::Room room{encounter_level, ngp::JumpMode::fixed};
     ngp::host::Input input;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
@@ -28,6 +32,7 @@ struct Player {
     unsigned smoke_frames = 0;
     Uint64 last = 0, credit = 0;
     int last_jump = -1, last_throw = -1, last_stick = -1, last_land = -1;
+    int last_spawn = -1, last_defeat = -1;
 
     ~Player() {
         if (pad) SDL_CloseGamepad(pad);
@@ -36,10 +41,17 @@ struct Player {
     }
     void clock_reset() { last = SDL_GetTicksNS(); credit = 0; }
     void restart() {
-        room = ngp::Room(room_level, ngp::JumpMode::fixed);
+        room = ngp::Room(scene == Scene::encounter ? encounter_level : room_level, ngp::JumpMode::fixed);
         input.clear(); paused = false; neutral = false;
-        last_jump = last_throw = last_stick = last_land = -1;
+        last_jump = last_throw = last_stick = last_land = last_spawn = last_defeat = -1;
         clock_reset();
+    }
+    void select(Scene choice) {
+        scene = choice;
+        restart();
+        if (renderer && !SDL_SetRenderLogicalPresentation(renderer, ngp::host::width(room),
+                ngp::host::height(room), SDL_LOGICAL_PRESENTATION_LETTERBOX))
+            throw std::runtime_error(SDL_GetError());
     }
     bool focused() const { return window_focus && canvas_focus && !background; }
     void set_focus_flag(bool& flag, bool value) {
@@ -69,7 +81,9 @@ struct Player {
         case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: {
             if (!focused() || ev.key.repeat) break;
             const bool down = ev.type == SDL_EVENT_KEY_DOWN;
-            if (down && ev.key.scancode == SDL_SCANCODE_R) restart();
+            if (down && ev.key.scancode == SDL_SCANCODE_1) select(Scene::encounter);
+            else if (down && ev.key.scancode == SDL_SCANCODE_2) select(Scene::cloister);
+            else if (down && ev.key.scancode == SDL_SCANCODE_R) restart();
             else if (down && (ev.key.scancode == SDL_SCANCODE_ESCAPE || ev.key.scancode == SDL_SCANCODE_P))
                 toggle_pause();
             else if (!paused) input.key(ev.key.scancode, down);
@@ -90,7 +104,12 @@ struct Player {
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN: case SDL_EVENT_GAMEPAD_BUTTON_UP:
             if (focused() && pad_id != 0 && ev.gbutton.which == pad_id) {
                 const bool down = ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
-                if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_START) toggle_pause();
+                if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_BACK)
+                    select(scene == Scene::encounter ? Scene::cloister : Scene::encounter);
+                else if (down && ev.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
+                    if (room.mode() == "gameover") restart();
+                    else toggle_pause();
+                }
                 else if (!paused) input.button(ev.gbutton.button, down);
             }
             break;
@@ -106,7 +125,9 @@ struct Player {
             else if (e == "throw") last_throw = tick;
             else if (e == "land") last_land = tick;
             else if (e == "spearStick") last_stick = tick;
-            else if (e == "death") { restart(); break; }
+            else if (e == "enemySpawn") last_spawn = tick;
+            else if (e == "enemyDie") last_defeat = tick;
+            else if (e == "death" && scene == Scene::cloister) { restart(); break; }
         }
     }
     void smoke_input() {
@@ -114,6 +135,14 @@ struct Player {
             SDL_Event e{}; e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
             e.key.scancode = code; event(e);
         };
+        if (scene == Scene::encounter) {
+            // Opening of greybox-gate-bot: hold right, combine jump and throw at 49,
+            // then turn on tick 85. Send SDL events through the player input path.
+            if (room.tick() == 0) key(SDL_SCANCODE_RIGHT,true);
+            if (room.tick() == 48) { key(SDL_SCANCODE_C,true); key(SDL_SCANCODE_C,false); }
+            if (room.tick() == 84) { key(SDL_SCANCODE_RIGHT,false); key(SDL_SCANCODE_LEFT,true); }
+            return;
+        }
         // Same player inputs as running-jump-throw.json. Release C before its
         // tick is sampled to exercise the short-tap latch as well.
         if (room.tick() == 0) key(SDL_SCANCODE_RIGHT,true);
@@ -123,7 +152,7 @@ struct Player {
 };
 
 // Run synthetic events through the production adapter without requiring a
-// connected pad. The scripted 48-tick keyboard run follows on a fresh room.
+// connected pad. Each keyboard smoke then starts in its original room.
 bool check_controls(Player& p) {
     namespace a = ngp::action;
     p.pad_id = 1;
@@ -136,6 +165,11 @@ bool check_controls(Player& p) {
         e.gbutton.which = 1; e.gbutton.button = static_cast<Uint8>(b); p.event(e);
     };
     auto simple = [&](SDL_EventType type) { SDL_Event e{}; e.type = type; p.event(e); };
+    const auto initial_scene = p.scene;
+    button(SDL_GAMEPAD_BUTTON_BACK,true); button(SDL_GAMEPAD_BUTTON_BACK,false);
+    if (p.scene == initial_scene || p.room.has_encounter() != (p.scene == Scene::encounter)) return false;
+    button(SDL_GAMEPAD_BUTTON_BACK,true); button(SDL_GAMEPAD_BUTTON_BACK,false);
+    if (p.scene != initial_scene || p.room.has_encounter() != (p.scene == Scene::encounter)) return false;
     axis(16383); if (p.input.sample()) return false;
     axis(-16383); if (p.input.sample()) return false;
     axis(-16384); if (p.input.sample() != a::left) return false;
@@ -193,6 +227,9 @@ EMSCRIPTEN_KEEPALIVE void ngp_canvas_focus(int focused) {
 }
 EMSCRIPTEN_KEEPALIVE int ngp_hero_x() { return observed ? observed->room.hero().x : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_hero_y() { return observed ? observed->room.hero().y : -1; }
+EMSCRIPTEN_KEEPALIVE int ngp_encounter() { return observed && observed->scene == Scene::encounter; }
+EMSCRIPTEN_KEEPALIVE int ngp_score() { return observed ? observed->room.score() : -1; }
+EMSCRIPTEN_KEEPALIVE int ngp_hollow_count() { return observed ? static_cast<int>(observed->room.hollows().size()) : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_spear_count() { return observed ? static_cast<int>(observed->room.spears().size()) : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_room_tick() { return observed ? static_cast<int>(observed->room.tick()) : -1; }
 EMSCRIPTEN_KEEPALIVE int ngp_last_jump_tick() { return observed ? observed->last_jump : -1; }
@@ -204,9 +241,14 @@ SDL_AppResult SDLCALL SDL_AppInit(void** state, int argc, char** argv) {
     try {
         SDL_SetAppMetadata("No Goblins Please", room_revision, "art.pwl.nogoblinsplease");
         bool smoke = false;
+        Scene scene = Scene::encounter;
         for (int i = 1; i < argc; ++i) {
-            if (std::string_view(argv[i]) == "--smoke") smoke = true;
-            else { SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Usage: ngp-room [--smoke]"); return SDL_APP_FAILURE; }
+            const std::string_view arg = argv[i];
+            if (arg == "--smoke" || arg == "--smoke-encounter") {
+                smoke = true;
+                scene = arg == "--smoke" ? Scene::cloister : Scene::encounter;
+            }
+            else { SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Usage: ngp-room [--smoke | --smoke-encounter]"); return SDL_APP_FAILURE; }
         }
 #ifndef __EMSCRIPTEN__
         if (smoke) {
@@ -220,10 +262,10 @@ SDL_AppResult SDLCALL SDL_AppInit(void** state, int argc, char** argv) {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return fail("SDL initialisation");
         auto p = std::make_unique<Player>();
         p->smoke = smoke;
-        const int w = p->room.columns() * ngp::host::tile_size;
-        const int h = p->room.rows() * ngp::host::tile_size + ngp::host::hud_height + ngp::host::foot_height;
+        p->select(scene);
+        const int w = ngp::host::width(p->room), h = ngp::host::height(p->room);
         const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (smoke ? SDL_WINDOW_HIDDEN : 0);
-        if (!SDL_CreateWindowAndRenderer("No Goblins Please | The Cloister", w*3/2, h*3/2,
+        if (!SDL_CreateWindowAndRenderer("No Goblins Please | C++ Playtest", 800, 540,
                                          flags, &p->window, &p->renderer)) return fail("Room window");
         if (!SDL_SetRenderLogicalPresentation(p->renderer,w,h,SDL_LOGICAL_PRESENTATION_LETTERBOX))
             return fail("Logical resolution");
@@ -248,8 +290,12 @@ SDL_AppResult SDLCALL SDL_AppInit(void** state, int argc, char** argv) {
 SDL_AppResult SDLCALL SDL_AppEvent(void* state, SDL_Event* e) {
     if (e->type == SDL_EVENT_QUIT || e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) return SDL_APP_SUCCESS;
     auto& p = *static_cast<Player*>(state);
-    if (!p.smoke) p.event(*e);
-    return SDL_APP_CONTINUE;
+    try {
+        if (!p.smoke) p.event(*e);
+        return SDL_APP_CONTINUE;
+    } catch (const std::exception& error) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", error.what()); return SDL_APP_FAILURE;
+    }
 }
 
 SDL_AppResult SDLCALL SDL_AppIterate(void* state) {
@@ -263,9 +309,19 @@ SDL_AppResult SDLCALL SDL_AppIterate(void* state) {
             p.last = now;
             while (p.credit >= SDL_NS_PER_SECOND) { p.credit -= SDL_NS_PER_SECOND; p.tick(); }
         }
-        ngp::host::draw(p.renderer,p.room,p.paused || !p.focused());
+        ngp::host::draw(p.renderer,p.room,p.scene == Scene::encounter,p.paused || !p.focused(),
+                        p.last_defeat >= 0 && p.room.tick() - static_cast<unsigned>(p.last_defeat) < 70);
         if (!SDL_RenderPresent(p.renderer)) return fail("Presenting room");
-        if (p.smoke && ++p.smoke_frames == 48) {
+        if (p.smoke && ++p.smoke_frames == (p.scene == Scene::encounter ? 87u : 48u)) {
+            if (p.scene == Scene::encounter) {
+                if (p.room.tick() != 87 || p.last_spawn != 39 || p.last_jump != 49 || p.last_throw != 49 ||
+                    p.last_defeat != 59 || p.last_land != 87 || p.room.score() != 100 || p.room.lives() != 3) {
+                    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "First Hollow replay diverged at or before tick 87");
+                    return SDL_APP_FAILURE;
+                }
+                SDL_Log("First Hollow smoke passed: spawned on 39, defeated on 59, landed on 87 with 100 points and three lives.");
+                return SDL_APP_SUCCESS;
+            }
             if (p.room.tick() != 48 || p.last_jump != 3 || p.last_throw != 3 || p.last_stick != 31 || p.last_land != 38) {
                 SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"Unexpected room events: %d %d %d %d",
                              p.last_jump,p.last_throw,p.last_stick,p.last_land);
