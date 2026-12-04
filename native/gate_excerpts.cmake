@@ -62,3 +62,4 @@ endfunction()
 
 gate_excerpt(NGP_ENCOUNTER_LEVEL first-hollow "First Hollow" 14 381)
 gate_excerpt(NGP_GAP_LEVEL first-gap "First Gap" 25 537 NGP_GAP_RUNS)
+gate_excerpt(NGP_LEDGE_LEVEL high-ledge "High Ledge" 31 860 NGP_LEDGE_RUNS)

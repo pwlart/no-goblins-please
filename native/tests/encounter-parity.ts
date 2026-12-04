@@ -1,18 +1,17 @@
-// Compare both packaged gate excerpts with the browser, including the first tick
+// Compare the packaged gate excerpts with the browser, including the first tick
 // where each temporary wall changes the original run.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { decodeInputs, encodeInputs, type Replay } from '../../prototypes/first-level/src/replay/replay';
+import { applyStart, decodeInputs, encodeInputs, type Replay } from '../../prototypes/first-level/src/replay/replay';
 import { A } from '../../prototypes/first-level/src/sim/input';
 import { parseLevel } from '../../prototypes/first-level/src/sim/level';
 import { createWorld, step, type World } from '../../prototypes/first-level/src/sim/world';
 import { runCli } from './run-cli';
 
-const [runner, hollowMap, hollowBot, gapMap, gapBot] = process.argv.slice(2);
-assert.ok(runner && hollowMap && hollowBot && gapMap && gapBot,
-  'Pass the replay executable, then the map and replay for First Hollow and First Gap');
+const [runner, levels, replays] = process.argv.slice(2);
+assert.ok(runner && levels && replays, 'Pass the replay executable, levels directory and replays directory');
 const reference = new URL('../../prototypes/first-level/', import.meta.url);
 const gateText = readFileSync(new URL('levels/greybox-gate.txt', reference), 'utf8');
 const grid = (text: string) => text.trimEnd().split(/\r?\n---\r?\n/)[1].split(/\r?\n/);
@@ -20,13 +19,15 @@ const gate = parseLevel(gateText);
 const bot: Replay = JSON.parse(readFileSync(new URL('replays/greybox-gate-bot.json', reference), 'utf8'));
 const frames = decodeInputs(bot.inputs);
 
-function excerpt(id: string, file: string, columns: number) {
+function excerpt(id: string, columns: number) {
+  const file = join(levels, id + '.txt');
   const text = readFileSync(file, 'utf8');
   assert.deepEqual(grid(text), grid(gateText).map(row => row.slice(0, columns) + '#'), id + ' packaged map');
-  return { id, file, level: parseLevel(text) };
+  return { id, file, sample: join(replays, id + '-bot.json'), level: parseLevel(text) };
 }
-const hollow = excerpt('first-hollow', hollowMap, 14);
-const gap = excerpt('first-gap', gapMap, 25);
+const hollow = excerpt('first-hollow', 14);
+const gap = excerpt('first-gap', 25);
+const ledge = excerpt('high-ledge', 31);
 const temporary = mkdtempSync(join(tmpdir(), 'ngp-encounter-'));
 
 // The same Hollow spawner has a different array index in the full level.
@@ -49,14 +50,19 @@ function view(w: World, acrossMaps = false) {
   };
 }
 
-function compare(room: ReturnType<typeof excerpt>, name: string, inputs: number[], seed: number, fullGate = false, suppliedFile?: string) {
+function compare(room: ReturnType<typeof excerpt>, name: string, inputs: number[], seed: number, fullGate = false, options: { file?: string; start?: Replay['start'] } = {}) {
+  const { file: suppliedFile, start } = options;
   const path = suppliedFile ?? join(temporary, name + '.json');
-  const replay: Replay = { ...bot, level: room.id, seed, inputs: encodeInputs(inputs) };
+  const replay: Replay = { ...bot, level: room.id, seed, start, inputs: encodeInputs(inputs) };
   if (!suppliedFile) writeFileSync(path, JSON.stringify(replay));
   const rows = runCli(runner, ['--trace', room.file, path]).split(/\r?\n/);
   assert.equal(rows.length, inputs.length, name + ' trace length');
   const world = createWorld(room.level, seed, replay.options);
   const original = fullGate ? createWorld(gate, seed, replay.options) : undefined;
+  if (start) {
+    applyStart(world, start);
+    if (original) applyStart(original, start);
+  }
   const events: [number, string][] = [];
   for (const [i, mask] of inputs.entries()) {
     step(world, mask);
@@ -73,13 +79,13 @@ function compare(room: ReturnType<typeof excerpt>, name: string, inputs: number[
 }
 
 // A different RLE grouping is fine. All metadata and decoded actions must agree.
-function checkSample(room: ReturnType<typeof excerpt>, path: string, ticks: number) {
-  const sample: Replay = JSON.parse(readFileSync(path, 'utf8'));
+function checkSample(room: ReturnType<typeof excerpt>, ticks: number) {
+  const sample: Replay = JSON.parse(readFileSync(room.sample, 'utf8'));
   const { inputs: sampleRuns, ...sampleMetadata } = sample;
   const { inputs: _originalRuns, ...botMetadata } = bot;
   assert.deepEqual(sampleMetadata, { ...botMetadata, level: room.id });
   assert.deepEqual(decodeInputs(sampleRuns), frames.slice(0, ticks));
-  return compare(room, room.id + '-sample', frames.slice(0, ticks), bot.seed, true, path);
+  return compare(room, room.id + '-sample', frames.slice(0, ticks), bot.seed, true, { file: room.sample });
 }
 
 function checkBoundary(room: ReturnType<typeof excerpt>, lastMatchingTick: number) {
@@ -93,7 +99,7 @@ function checkBoundary(room: ReturnType<typeof excerpt>, lastMatchingTick: numbe
 }
 
 try {
-  const bundled = checkSample(hollow, hollowBot, 381);
+  const bundled = checkSample(hollow, 381);
   assert.deepEqual([bundled.world.score, bundled.world.lives, bundled.world.hero.body.onGround], [300, 3, true]);
   const opening = checkBoundary(hollow, 412);
   assert.deepEqual(opening.events.filter(([, type]) => type === 'enemyDie'), [[59, 'enemyDie'], [202, 'enemyDie'], [345, 'enemyDie']]);
@@ -116,7 +122,7 @@ try {
   assert.deepEqual(frozen.events.filter(([t]) => t >= 62 && t <= 66),
     [[62, 'enemyHit'], [62, 'enemyDie'], [66, 'jump'], [66, 'throw']]);
 
-  const crossing = checkSample(gap, gapBot, 537);
+  const crossing = checkSample(gap, 537);
   assert.deepEqual(crossing.events.filter(([tick]) => tick >= 409),
     [[409, 'jump'], [444, 'land'], [489, 'enemySpawn'], [499, 'jump'], [499, 'throw'],
       [509, 'enemyHit'], [509, 'enemyDie'], [537, 'land']]);
@@ -135,6 +141,29 @@ try {
   assert.deepEqual(respawn.hero, view(createWorld(gate, bot.seed, bot.options)).hero);
   assert.deepEqual([respawn.encounter.lives, respawn.encounter.armour, respawn.encounter.score], [2, 1, 300]);
   assert.ok(retry.hero.x > respawn.hero.x && retry.hero.y < respawn.hero.y && retry.spears.length === 1);
+
+  const ascent = checkSample(ledge, 860);
+  assert.deepEqual(ascent.events.filter(([tick]) => tick >= 831), [[831, 'land'], [835, 'jump'], [860, 'land']]);
+  assert.deepEqual(ascent.at(860).hero, { x: 111104, y: 32768, grounded: true });
+  assert.equal(ascent.at(831).hero.y - ascent.at(860).hero.y, 32 * 256);
+  assert.deepEqual([ascent.world.score, ascent.world.lives], [600, 3]);
+  checkBoundary(ledge, 900);
+
+  // The standing jump misses. Holding right afterwards reaches the face of the ledge.
+  // A second jump from there clears it, with the original spear still in the wall.
+  const approach = Array(80).fill(A.Right);
+  approach[0] = A.Jump | A.Throw;
+  approach[54] |= A.Jump;
+  const practice = compare(ledge, 'ledge-wall-and-retry', approach, 1, true,
+    { start: { tx: 25, ty: 11, lives: 3 } });
+  assert.deepEqual(practice.events, [[1, 'jump'], [1, 'throw'], [2, 'spearStick'], [36, 'land'],
+    [39, 'enemySpawn'], [55, 'jump'], [80, 'land']]);
+  assert.deepEqual(practice.at(36).hero, { x: 102912, y: 40960, grounded: true });
+  assert.deepEqual(practice.at(51).hero, { x: 107520, y: 40960, grounded: true });
+  assert.deepEqual(practice.at(54).hero, practice.at(51).hero);
+  assert.deepEqual(practice.at(80).hero, { x: 112640, y: 32768, grounded: true });
+  assert.deepEqual(practice.at(2).spears, [{ x: 107520, y: 42408, stuck: true }]);
+  assert.deepEqual(practice.at(80).spears, practice.at(2).spears);
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }
