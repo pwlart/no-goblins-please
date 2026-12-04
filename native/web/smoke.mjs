@@ -12,9 +12,10 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader'],
 });
+let page;
 try {
   const offline = new URL(url).protocol === 'file:';
-  const page = await browser.newPage({ viewport: { width: 900, height: 560 }, offline });
+  page = await browser.newPage({ viewport: { width: 900, height: 560 }, offline });
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
   page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()); });
@@ -167,6 +168,21 @@ try {
   await checkReplayCapture(page, canvas);
   assert.deepEqual(errors, []);
   console.log('The browser collected, threw and swapped the knives, then climbed, stopped, reversed and descended the gate ladder, reached the high ledge, crossed the first gap, fell and respawned, and passed the Hollow and cloister input checks.');
+} catch (error) {
+  // Keep the failing step and synthetic game state visible on the public workflow check.
+  const state = await page?.evaluate(() => {
+    const m = window.Module;
+    return {
+      scene: m?._ngp_scene?.(), tick: m?._ngp_room_tick?.(), x: m?._ngp_hero_x?.(),
+      y: m?._ngp_hero_y?.(), knives: m?._ngp_knives_equipped?.(), focussed: document.activeElement?.id,
+    };
+  }).catch(() => undefined);
+  const detail = `${error.stack ?? error}\nGame state ${JSON.stringify(state)}`;
+  if (process.env.GITHUB_ACTIONS) {
+    const escaped = detail.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    console.error('::error title=Playable browser check::' + escaped);
+  } else console.error(detail);
+  throw error;
 } finally {
   await browser.close();
 }
