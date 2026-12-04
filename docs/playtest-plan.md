@@ -50,7 +50,7 @@ The browser game at 1.1.0 remains playable throughout the port. The C++ test roo
 
 **First Gap verification, 4 December 2026.** The macOS and WebAssembly runners match the original gate on the recorded crossing and the missed jump. The packaged recording stops on tick 537 with 400 points and three lives. The longer comparison agrees through tick 823. On tick 824 the excerpt’s right wall stops the hero. The maintainer tested [86c49b6](https://github.com/pwlart/no-goblins-please/commit/86c49b6) and approved proceeding to the raised ledge. No device or take-off timing was reported.
 
-**High Ledge verification, 4 December 2026.** The 31-column room matches the browser on the recorded approach through tick 900. On 901 the temporary wall changes the run. The practice test starts at tile (25, 11), lodges a spear, misses the ledge, then reaches it on a second jump. A hands-on verdict is pending.
+**High Ledge verification, 4 December 2026.** The 31-column room matches the browser on the recorded approach through tick 900. On 901 the temporary wall changes the run. The practice test starts at tile (25, 11), lodges a spear, misses the ledge, then reaches it on a second jump. The maintainer tested [3f7a167](https://github.com/pwlart/no-goblins-please/commit/3f7a167) and approved proceeding to the ladder. No device or jump-specific verdict was reported.
 
 Keep platform handles, file access, input devices, presentation clocks and audio outside the core. Render and audio code consume state and events after the fixed 60 Hz simulation step. A replay, a keyboard and a future touch adapter must feed the same step. Keep CLI11, spdlog and the replay JSON reader out of gameplay logic.
 
