@@ -63,7 +63,7 @@ bool Room::advance_death(std::uint8_t actions) {
         for (auto& pickup : weapon_pickups_) pickup.taken = false;
         active_weapon_ = "spear";
         spare_weapon_ = {};
-        spears_.clear();
+        projectiles_.clear();
         hit_stop_ = press_latch_ = 0;
     }
     return true;

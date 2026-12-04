@@ -26,7 +26,7 @@ struct RoomHero {
     int body_height = height;
 };
 
-struct RoomSpear {
+struct RoomProjectile {
     static constexpr int width = 16 * 256, height = 3 * 256;
     int x;
     int y;
@@ -40,6 +40,9 @@ struct RoomSpear {
     static constexpr int knife_width = 10 * 256;
     int body_width() const { return knife ? knife_width : width; }
 };
+
+// Kept for C++ callers of the original spear-only room.
+using RoomSpear = RoomProjectile;
 
 // A placed knife pickup. Its collision box stands bottom-centred on the tile.
 struct RoomWeaponPickup {
@@ -70,7 +73,8 @@ public:
     const RoomHero& hero() const { return hero_; }
     int facing() const { return facing_; }
     bool climbing() const { return climbing_; }
-    const std::vector<RoomSpear>& spears() const { return spears_; }
+    const std::vector<RoomProjectile>& projectiles() const { return projectiles_; }
+    const std::vector<RoomProjectile>& spears() const { return projectiles(); }
     const std::vector<std::string_view>& events() const { return events_; }
 
     // Nonempty IDs refer to static, null-terminated literals. An empty spare has no ID.
@@ -105,7 +109,7 @@ private:
     void update_climb(std::uint8_t actions, int pressed, int direction);
     void update_air(int direction);
     void throw_weapon(bool crouched);
-    bool advance_projectile(RoomSpear& projectile);
+    bool advance_projectile(RoomProjectile& projectile);
 
     struct Spawner { int tx, ty, cooldown = 0, spawned = 0; bool alive = false; };
     void collect_weapon_pickups();
@@ -136,7 +140,7 @@ private:
     std::vector<std::string> rows_;
     JumpMode jump_mode_;
     RoomHero hero_;
-    std::vector<RoomSpear> spears_;
+    std::vector<RoomProjectile> projectiles_;
     std::vector<std::string_view> events_;
     std::uint64_t tick_ = 0;
     std::uint8_t previous_input_ = 0;

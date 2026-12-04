@@ -80,10 +80,10 @@ void Room::update_hollows() {
 }
 
 void Room::resolve_hollow_hits() {
-    for (auto p = spears_.begin(); p != spears_.end();) {
+    for (auto p = projectiles_.begin(); p != projectiles_.end();) {
         auto hit = hollows_.end();
         if (!p->stuck) hit = std::find_if(hollows_.begin(), hollows_.end(), [&](const RoomHollow& h) {
-            return targetable(h) && overlaps(*p, h, p->body_width(), RoomSpear::height);
+            return targetable(h) && overlaps(*p, h, p->body_width(), RoomProjectile::height);
         });
         if (hit == hollows_.end()) {
             ++p;
@@ -94,7 +94,7 @@ void Room::resolve_hollow_hits() {
         score_ += points;
         release_hollow(*hit);
         hollows_.erase(hit);
-        p = spears_.erase(p);
+        p = projectiles_.erase(p);
     }
     // Resolve projectile hits before contact between the hero and a surviving Hollow.
     for (const auto& h : hollows_) {

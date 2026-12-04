@@ -40,9 +40,9 @@ void trace_room(const std::filesystem::path& level, const ngp::Replay& replay, s
         }
         const auto& hero = room.hero();
         auto spears = nlohmann::json::array();
-        for (const auto& spear : room.spears()) {
-            nlohmann::json projectile{{"x", spear.x}, {"y", spear.y}, {"stuck", spear.stuck}};
-            if (spear.knife) projectile["kind"] = "knives";
+        for (const auto& shot : room.projectiles()) {
+            nlohmann::json projectile{{"x", shot.x}, {"y", shot.y}, {"stuck", shot.stuck}};
+            if (shot.knife) projectile["kind"] = "knives";
             spears.push_back(std::move(projectile));
         }
         nlohmann::json frame{

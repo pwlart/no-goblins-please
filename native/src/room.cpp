@@ -12,7 +12,7 @@ namespace {
 // Fixed-point geometry and tuning follow the browser reference in src/sim.
 constexpr int sub = 256;
 constexpr int hero_w = RoomHero::width, hero_h = RoomHero::height;
-constexpr int spear_w = RoomSpear::width, spear_h = RoomSpear::height;
+constexpr int spear_w = RoomProjectile::width, spear_h = RoomProjectile::height;
 constexpr int climb_speed = sub, crouch_height = 20 * sub;
 constexpr int weapon_repeat_score = 100;
 constexpr int walk = 320, jump_speed = -1176, gravity = 64, max_fall = 1536;
@@ -151,7 +151,7 @@ std::optional<int> Room::landing(int x, int w, int bottom, int next_bottom, Floo
         if (top) break;
     }
     if (floor != Floor::tiles_and_spears) return top;
-    for (const auto& spear : spears_) {
+    for (const auto& spear : projectiles_) {
         if (spear.stuck && bottom <= spear.y && spear.y < next_bottom &&
             x < spear.x + spear_w && spear.x < x + w && (!top || spear.y < *top))
             top = spear.y;
@@ -260,26 +260,26 @@ void Room::throw_weapon(bool crouched) {
     // Surviving projectiles stay in launch order. Count each airborne volley once.
     std::uint64_t previous = 0;
     int count = 0;
-    for (const auto& shot : spears_) {
+    for (const auto& shot : projectiles_) {
         if (shot.stuck || shot.volley == previous) continue;
         previous = shot.volley;
         if (++count == max_volleys) return;
     }
     const bool knives = active_weapon() == "knives";
-    const int width = knives ? RoomSpear::knife_width : spear_w;
+    const int width = knives ? RoomProjectile::knife_width : spear_w;
     const int x = facing_ > 0 ? hero_.x + hero_w : hero_.x - width;
     const int y = hero_.y + (crouched ? crouched_chest : chest);
     if (knives) {
         for (const int vy : {0, -knife_spread, knife_spread})
-            spears_.push_back({x, y, false, facing_, knife_life, true, vy, tick_});
+            projectiles_.push_back({x, y, false, facing_, knife_life, true, vy, tick_});
     } else {
-        spears_.push_back({x, y, false, facing_, 0, false, 0, tick_});
+        projectiles_.push_back({x, y, false, facing_, 0, false, 0, tick_});
     }
     cooldown_ = knives ? knife_cooldown : spear_cooldown;
     events_.push_back("throw");
 }
 
-bool Room::advance_projectile(RoomSpear& p) {
+bool Room::advance_projectile(RoomProjectile& p) {
     if (p.stuck) return --p.ticks_left > 0;
     const int width = p.body_width();
     p.x += p.direction * (p.knife ? knife_speed : spear_speed);
@@ -325,9 +325,9 @@ void Room::step(std::uint8_t actions) {
         return;
     }
     if (advance_death(actions)) return;
-    for (auto it = spears_.begin(); it != spears_.end();) {
+    for (auto it = projectiles_.begin(); it != projectiles_.end();) {
         if (advance_projectile(*it)) ++it;
-        else it = spears_.erase(it);
+        else it = projectiles_.erase(it);
     }
 
     update_hero(actions);
