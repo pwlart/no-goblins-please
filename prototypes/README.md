@@ -16,3 +16,4 @@ This folder holds the prototypes from the concept phase. They let us test ideas 
 | Folder | What it tests | Technology |
 |---|---|---|
 | [first-level](first-level/README.md) | The first level of the game as a browser prototype: one level with a boss, art, light, sound and music, a deterministic simulation and a bot that beats it. | TypeScript and WebGL2 |
+| [godot-2_5d](godot-2_5d/README.md) | Whether AI-generated layers of the concept art, placed in a 3D scene, keep its look while adding parallax, fog and light: the monastery and the storm bridge as one playable area with a hero, two enemies, weather, music and sound. | Godot 4.7 (GDScript, Forward+) and Python tools |
