@@ -1,0 +1,314 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A fire bowl lights: a warm whoomf with a faint metal ring.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1400,
+  "nodes": [
+    {
+      "id": "whoomf",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "whoomfF",
+      "type": "ngp-filter",
+      "input": "whoomf",
+      "params": {
+        "mode": "bp",
+        "cutoff": 350,
+        "q": 0.9,
+        "cutoffEnd": 2800,
+        "sweepMs": 300
+      }
+    },
+    {
+      "id": "whoomfE",
+      "type": "ngp-env",
+      "input": "whoomfF",
+      "params": {
+        "attackMs": 40,
+        "holdMs": 30,
+        "decayMs": 500
+      }
+    },
+    {
+      "id": "whoomfR",
+      "type": "ngp-reverb",
+      "input": "whoomfE",
+      "params": {
+        "size": 0.5,
+        "damp": 0.5,
+        "mix": 0.25
+      }
+    },
+    {
+      "id": "low",
+      "type": "kick",
+      "params": {
+        "f0": 75,
+        "fend": 40,
+        "pitchDecayMs": 30,
+        "ampDecayMs": 250,
+        "gain": 0.6
+      }
+    },
+    {
+      "id": "lowF",
+      "type": "ngp-filter",
+      "input": "low",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "ring0",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "sine",
+        "freq": 330,
+        "gain": 1
+      }
+    },
+    {
+      "id": "ring0E",
+      "type": "ngp-env",
+      "input": "ring0",
+      "params": {
+        "attackMs": 2,
+        "holdMs": 0,
+        "decayMs": 800
+      }
+    },
+    {
+      "id": "ring0R",
+      "type": "ngp-reverb",
+      "input": "ring0E",
+      "params": {
+        "size": 0.6,
+        "damp": 0.5,
+        "mix": 0.25
+      }
+    },
+    {
+      "id": "ring1",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "sine",
+        "freq": 527,
+        "gain": 1
+      }
+    },
+    {
+      "id": "ring1E",
+      "type": "ngp-env",
+      "input": "ring1",
+      "params": {
+        "attackMs": 2,
+        "holdMs": 0,
+        "decayMs": 600
+      }
+    },
+    {
+      "id": "ring1R",
+      "type": "ngp-reverb",
+      "input": "ring1E",
+      "params": {
+        "size": 0.6,
+        "damp": 0.5,
+        "mix": 0.25
+      }
+    },
+    {
+      "id": "ring2",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "sine",
+        "freq": 811,
+        "gain": 1
+      }
+    },
+    {
+      "id": "ring2E",
+      "type": "ngp-env",
+      "input": "ring2",
+      "params": {
+        "attackMs": 2,
+        "holdMs": 0,
+        "decayMs": 380
+      }
+    },
+    {
+      "id": "ring2R",
+      "type": "ngp-reverb",
+      "input": "ring2E",
+      "params": {
+        "size": 0.6,
+        "damp": 0.5,
+        "mix": 0.25
+      }
+    },
+    {
+      "id": "snap",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "snapF",
+      "type": "ngp-filter",
+      "input": "snap",
+      "params": {
+        "mode": "hp",
+        "cutoff": 3000,
+        "q": 0.8
+      }
+    },
+    {
+      "id": "snapE",
+      "type": "ngp-env",
+      "input": "snapF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 0,
+        "decayMs": 10
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 30.9,
+    "inputs": [
+      {
+        "id": "whoomfR",
+        "gainPercent": 130
+      },
+      {
+        "id": "lowF",
+        "gainPercent": 100
+      },
+      {
+        "id": "ring0R",
+        "gainPercent": 14
+      },
+      {
+        "id": "ring1R",
+        "gainPercent": 8
+      },
+      {
+        "id": "ring2R",
+        "gainPercent": 5
+      },
+      {
+        "id": "snapE",
+        "gainPercent": 35
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "whoomf",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "whoomfF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "whoomfE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "low",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "lowF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2880,
+      "nodeId": "ring0",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2880,
+      "nodeId": "ring0E",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2880,
+      "nodeId": "ring1",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2880,
+      "nodeId": "ring1E",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2880,
+      "nodeId": "ring2",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2880,
+      "nodeId": "ring2E",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 9600,
+      "nodeId": "snap",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 9600,
+      "nodeId": "snapF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 9600,
+      "nodeId": "snapE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 16320,
+      "nodeId": "snap",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 16320,
+      "nodeId": "snapF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 16320,
+      "nodeId": "snapE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 24960,
+      "nodeId": "snap",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 24960,
+      "nodeId": "snapF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 24960,
+      "nodeId": "snapE",
+      "type": "Trigger"
+    }
+  ]
+}

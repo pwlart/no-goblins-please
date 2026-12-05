@@ -1,0 +1,219 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The hero falls: a grunt that sinks, a heavy fall and a long dark echo.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1700,
+  "nodes": [
+    {
+      "id": "sink",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 210,
+        "gain": 1,
+        "freqEnd": 55,
+        "sweepMs": 800
+      }
+    },
+    {
+      "id": "sinkF",
+      "type": "ngp-filter",
+      "input": "sink",
+      "params": {
+        "mode": "lp",
+        "cutoff": 700,
+        "q": 0.9,
+        "cutoffEnd": 160,
+        "sweepMs": 800
+      }
+    },
+    {
+      "id": "sinkE",
+      "type": "ngp-env",
+      "input": "sinkF",
+      "params": {
+        "attackMs": 10,
+        "holdMs": 80,
+        "decayMs": 700
+      }
+    },
+    {
+      "id": "sinkR",
+      "type": "ngp-reverb",
+      "input": "sinkE",
+      "params": {
+        "size": 0.7,
+        "damp": 0.5,
+        "mix": 0.3
+      }
+    },
+    {
+      "id": "breath",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "breathF",
+      "type": "ngp-filter",
+      "input": "breath",
+      "params": {
+        "mode": "bp",
+        "cutoff": 900,
+        "q": 0.8,
+        "cutoffEnd": 250,
+        "sweepMs": 700
+      }
+    },
+    {
+      "id": "breathE",
+      "type": "ngp-env",
+      "input": "breathF",
+      "params": {
+        "attackMs": 30,
+        "holdMs": 40,
+        "decayMs": 600
+      }
+    },
+    {
+      "id": "fall",
+      "type": "kick",
+      "params": {
+        "f0": 100,
+        "fend": 38,
+        "pitchDecayMs": 30,
+        "ampDecayMs": 350,
+        "gain": 0.9
+      }
+    },
+    {
+      "id": "fallF",
+      "type": "ngp-filter",
+      "input": "fall",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "fallR",
+      "type": "ngp-reverb",
+      "input": "fallF",
+      "params": {
+        "size": 0.7,
+        "damp": 0.5,
+        "mix": 0.3
+      }
+    },
+    {
+      "id": "scuff",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "scuffF",
+      "type": "ngp-filter",
+      "input": "scuff",
+      "params": {
+        "mode": "lp",
+        "cutoff": 600,
+        "q": 0.8,
+        "cutoffEnd": 200,
+        "sweepMs": 300
+      }
+    },
+    {
+      "id": "scuffE",
+      "type": "ngp-env",
+      "input": "scuffF",
+      "params": {
+        "attackMs": 5,
+        "holdMs": 0,
+        "decayMs": 300
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 34.6,
+    "inputs": [
+      {
+        "id": "sinkR",
+        "gainPercent": 60
+      },
+      {
+        "id": "breathE",
+        "gainPercent": 60
+      },
+      {
+        "id": "fallR",
+        "gainPercent": 100
+      },
+      {
+        "id": "scuffE",
+        "gainPercent": 70
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "sink",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "sinkF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "sinkE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "breath",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "breathF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "breathE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 24960,
+      "nodeId": "fall",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 24960,
+      "nodeId": "fallF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 24960,
+      "nodeId": "scuff",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 24960,
+      "nodeId": "scuffF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 24960,
+      "nodeId": "scuffE",
+      "type": "Trigger"
+    }
+  ]
+}

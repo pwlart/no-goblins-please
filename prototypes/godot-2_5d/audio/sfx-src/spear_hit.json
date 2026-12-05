@@ -1,0 +1,155 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A spear into flesh and hide: a wet thud and a splinter of wood.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 420,
+  "nodes": [
+    {
+      "id": "th",
+      "type": "kick",
+      "params": {
+        "f0": 170,
+        "fend": 65,
+        "pitchDecayMs": 25,
+        "ampDecayMs": 90,
+        "gain": 0.9
+      }
+    },
+    {
+      "id": "thF",
+      "type": "ngp-filter",
+      "input": "th",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "thR",
+      "type": "ngp-reverb",
+      "input": "thF",
+      "params": {
+        "size": 0.3,
+        "damp": 0.7,
+        "mix": 0.1
+      }
+    },
+    {
+      "id": "wet",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "wetF",
+      "type": "ngp-filter",
+      "input": "wet",
+      "params": {
+        "mode": "bp",
+        "cutoff": 600,
+        "q": 0.9,
+        "cutoffEnd": 250,
+        "sweepMs": 60
+      }
+    },
+    {
+      "id": "wetE",
+      "type": "ngp-env",
+      "input": "wetF",
+      "params": {
+        "attackMs": 2,
+        "holdMs": 0,
+        "decayMs": 80
+      }
+    },
+    {
+      "id": "crack",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "crackF",
+      "type": "ngp-filter",
+      "input": "crack",
+      "params": {
+        "mode": "bp",
+        "cutoff": 1800,
+        "q": 1.4
+      }
+    },
+    {
+      "id": "crackE",
+      "type": "ngp-env",
+      "input": "crackF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 0,
+        "decayMs": 18
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 36.9,
+    "inputs": [
+      {
+        "id": "thR",
+        "gainPercent": 100
+      },
+      {
+        "id": "wetE",
+        "gainPercent": 60
+      },
+      {
+        "id": "crackE",
+        "gainPercent": 40
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "th",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "thF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "wet",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "wetF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "wetE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 288,
+      "nodeId": "crack",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 288,
+      "nodeId": "crackF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 288,
+      "nodeId": "crackE",
+      "type": "Trigger"
+    }
+  ]
+}

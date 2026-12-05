@@ -1,0 +1,165 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Distant rolling thunder: a deep rumble that swells and drifts away.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 3200,
+  "nodes": [
+    {
+      "id": "roll",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "rollF",
+      "type": "ngp-filter",
+      "input": "roll",
+      "params": {
+        "mode": "lp",
+        "cutoff": 400,
+        "q": 0.8,
+        "cutoffEnd": 70,
+        "sweepMs": 2200
+      }
+    },
+    {
+      "id": "rollE",
+      "type": "ngp-env",
+      "input": "rollF",
+      "params": {
+        "attackMs": 500,
+        "holdMs": 300,
+        "decayMs": 2200
+      }
+    },
+    {
+      "id": "rollD",
+      "type": "ngp-dist",
+      "input": "rollE",
+      "params": {
+        "drive": 1.0
+      }
+    },
+    {
+      "id": "rollR",
+      "type": "ngp-reverb",
+      "input": "rollD",
+      "params": {
+        "size": 0.9,
+        "damp": 0.4,
+        "mix": 0.4
+      }
+    },
+    {
+      "id": "mid",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "midF",
+      "type": "ngp-filter",
+      "input": "mid",
+      "params": {
+        "mode": "bp",
+        "cutoff": 160,
+        "q": 0.9,
+        "cutoffEnd": 90,
+        "sweepMs": 1800
+      }
+    },
+    {
+      "id": "midE",
+      "type": "ngp-env",
+      "input": "midF",
+      "params": {
+        "attackMs": 300,
+        "holdMs": 100,
+        "decayMs": 1900
+      }
+    },
+    {
+      "id": "sub",
+      "type": "kick",
+      "params": {
+        "f0": 50,
+        "fend": 32,
+        "pitchDecayMs": 100,
+        "ampDecayMs": 1400,
+        "gain": 0.7
+      }
+    },
+    {
+      "id": "subF",
+      "type": "ngp-filter",
+      "input": "sub",
+      "params": {
+        "mode": "hp",
+        "cutoff": 20
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 35.2,
+    "inputs": [
+      {
+        "id": "rollR",
+        "gainPercent": 150
+      },
+      {
+        "id": "midE",
+        "gainPercent": 60
+      },
+      {
+        "id": "subF",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "roll",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "rollF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "rollE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 7200,
+      "nodeId": "mid",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 7200,
+      "nodeId": "midF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 7200,
+      "nodeId": "midE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4800,
+      "nodeId": "sub",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4800,
+      "nodeId": "subF",
+      "type": "Trigger"
+    }
+  ]
+}

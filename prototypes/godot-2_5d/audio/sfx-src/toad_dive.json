@@ -1,0 +1,187 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The toad stoops on the hero: a falling guttural croak under rushing air.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 900,
+  "nodes": [
+    {
+      "id": "cry",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 420,
+        "gain": 1,
+        "freqEnd": 130,
+        "sweepMs": 550
+      }
+    },
+    {
+      "id": "cryF",
+      "type": "ngp-filter",
+      "input": "cry",
+      "params": {
+        "mode": "lp",
+        "cutoff": 1500,
+        "q": 0.9,
+        "cutoffEnd": 350,
+        "sweepMs": 550
+      }
+    },
+    {
+      "id": "cryE",
+      "type": "ngp-env",
+      "input": "cryF",
+      "params": {
+        "attackMs": 15,
+        "holdMs": 60,
+        "decayMs": 450
+      }
+    },
+    {
+      "id": "cryD",
+      "type": "ngp-dist",
+      "input": "cryE",
+      "params": {
+        "drive": 2
+      }
+    },
+    {
+      "id": "cryR",
+      "type": "ngp-reverb",
+      "input": "cryD",
+      "params": {
+        "size": 0.5,
+        "damp": 0.6,
+        "mix": 0.2
+      }
+    },
+    {
+      "id": "cry2",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 428,
+        "gain": 1,
+        "freqEnd": 134,
+        "sweepMs": 550
+      }
+    },
+    {
+      "id": "cry2F",
+      "type": "ngp-filter",
+      "input": "cry2",
+      "params": {
+        "mode": "lp",
+        "cutoff": 1500,
+        "q": 0.9,
+        "cutoffEnd": 350,
+        "sweepMs": 550
+      }
+    },
+    {
+      "id": "cry2E",
+      "type": "ngp-env",
+      "input": "cry2F",
+      "params": {
+        "attackMs": 15,
+        "holdMs": 60,
+        "decayMs": 450
+      }
+    },
+    {
+      "id": "rush",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "rushF",
+      "type": "ngp-filter",
+      "input": "rush",
+      "params": {
+        "mode": "bp",
+        "cutoff": 900,
+        "q": 0.9,
+        "cutoffEnd": 300,
+        "sweepMs": 500
+      }
+    },
+    {
+      "id": "rushE",
+      "type": "ngp-env",
+      "input": "rushF",
+      "params": {
+        "attackMs": 60,
+        "holdMs": 100,
+        "decayMs": 400
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 25.6,
+    "inputs": [
+      {
+        "id": "cryR",
+        "gainPercent": 70
+      },
+      {
+        "id": "cry2E",
+        "gainPercent": 50
+      },
+      {
+        "id": "rushE",
+        "gainPercent": 90
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "cry",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "cryF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "cryE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "cry2",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "cry2F",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "cry2E",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "rush",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "rushF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "rushE",
+      "type": "Trigger"
+    }
+  ]
+}

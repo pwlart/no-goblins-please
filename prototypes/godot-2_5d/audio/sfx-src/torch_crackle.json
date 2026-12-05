@@ -1,0 +1,381 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Loop: a small steady fire, a low flame bed with irregular pops.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 2000,
+  "nodes": [
+    {
+      "id": "bed",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "bedF",
+      "type": "ngp-filter",
+      "input": "bed",
+      "params": {
+        "mode": "lp",
+        "cutoff": 700,
+        "q": 0.7
+      }
+    },
+    {
+      "id": "bedE",
+      "type": "ngp-env",
+      "input": "bedF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 1990,
+        "decayMs": 5
+      }
+    },
+    {
+      "id": "bedhi",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "bedhiF",
+      "type": "ngp-filter",
+      "input": "bedhi",
+      "params": {
+        "mode": "bp",
+        "cutoff": 2400,
+        "q": 0.8
+      }
+    },
+    {
+      "id": "bedhiE",
+      "type": "ngp-env",
+      "input": "bedhiF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 1990,
+        "decayMs": 5
+      }
+    },
+    {
+      "id": "pop",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "popF",
+      "type": "ngp-filter",
+      "input": "pop",
+      "params": {
+        "mode": "hp",
+        "cutoff": 3200,
+        "q": 1.0
+      }
+    },
+    {
+      "id": "popE",
+      "type": "ngp-env",
+      "input": "popF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 0,
+        "decayMs": 8
+      }
+    },
+    {
+      "id": "pop2",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "pop2F",
+      "type": "ngp-filter",
+      "input": "pop2",
+      "params": {
+        "mode": "bp",
+        "cutoff": 1400,
+        "q": 1.2
+      }
+    },
+    {
+      "id": "pop2E",
+      "type": "ngp-env",
+      "input": "pop2F",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 0,
+        "decayMs": 14
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 29.4,
+    "inputs": [
+      {
+        "id": "bedE",
+        "gainPercent": 60
+      },
+      {
+        "id": "bedhiE",
+        "gainPercent": 12
+      },
+      {
+        "id": "popE",
+        "gainPercent": 45
+      },
+      {
+        "id": "pop2E",
+        "gainPercent": 40
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "bed",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "bedF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "bedE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "bedhi",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "bedhiF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "bedhiE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4320,
+      "nodeId": "pop",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4320,
+      "nodeId": "popF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4320,
+      "nodeId": "popE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 12480,
+      "nodeId": "pop",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 12480,
+      "nodeId": "popF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 12480,
+      "nodeId": "popE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 14880,
+      "nodeId": "pop",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 14880,
+      "nodeId": "popF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 14880,
+      "nodeId": "popE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 29760,
+      "nodeId": "pop",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 29760,
+      "nodeId": "popF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 29760,
+      "nodeId": "popE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 45120,
+      "nodeId": "pop",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 45120,
+      "nodeId": "popF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 45120,
+      "nodeId": "popE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 48480,
+      "nodeId": "pop",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 48480,
+      "nodeId": "popF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 48480,
+      "nodeId": "popE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 63840,
+      "nodeId": "pop",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 63840,
+      "nodeId": "popF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 63840,
+      "nodeId": "popE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 74880,
+      "nodeId": "pop",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 74880,
+      "nodeId": "popF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 74880,
+      "nodeId": "popE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 85920,
+      "nodeId": "pop",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 85920,
+      "nodeId": "popF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 85920,
+      "nodeId": "popE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 89280,
+      "nodeId": "pop",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 89280,
+      "nodeId": "popF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 89280,
+      "nodeId": "popE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 8640,
+      "nodeId": "pop2",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 8640,
+      "nodeId": "pop2F",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 8640,
+      "nodeId": "pop2E",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 33600,
+      "nodeId": "pop2",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 33600,
+      "nodeId": "pop2F",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 33600,
+      "nodeId": "pop2E",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 56640,
+      "nodeId": "pop2",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 56640,
+      "nodeId": "pop2F",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 56640,
+      "nodeId": "pop2E",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 79200,
+      "nodeId": "pop2",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 79200,
+      "nodeId": "pop2F",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 79200,
+      "nodeId": "pop2E",
+      "type": "Trigger"
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A hit on the toad: a wet slap and a short pained croak.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 520,
+  "nodes": [
+    {
+      "id": "slap",
+      "type": "kick",
+      "params": {
+        "f0": 170,
+        "fend": 70,
+        "pitchDecayMs": 20,
+        "ampDecayMs": 80,
+        "gain": 0.8
+      }
+    },
+    {
+      "id": "slapF",
+      "type": "ngp-filter",
+      "input": "slap",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "wet",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "wetF",
+      "type": "ngp-filter",
+      "input": "wet",
+      "params": {
+        "mode": "bp",
+        "cutoff": 700,
+        "q": 1.0,
+        "cutoffEnd": 300,
+        "sweepMs": 60
+      }
+    },
+    {
+      "id": "wetE",
+      "type": "ngp-env",
+      "input": "wetF",
+      "params": {
+        "attackMs": 2,
+        "holdMs": 0,
+        "decayMs": 90
+      }
+    },
+    {
+      "id": "ribbit",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 200,
+        "gain": 1,
+        "freqEnd": 105,
+        "sweepMs": 220
+      }
+    },
+    {
+      "id": "ribbitF",
+      "type": "ngp-filter",
+      "input": "ribbit",
+      "params": {
+        "mode": "lp",
+        "cutoff": 700,
+        "q": 0.9,
+        "cutoffEnd": 350,
+        "sweepMs": 220
+      }
+    },
+    {
+      "id": "ribbitE",
+      "type": "ngp-env",
+      "input": "ribbitF",
+      "params": {
+        "attackMs": 6,
+        "holdMs": 40,
+        "decayMs": 220
+      }
+    },
+    {
+      "id": "ribbitD",
+      "type": "ngp-dist",
+      "input": "ribbitE",
+      "params": {
+        "drive": 1.5
+      }
+    },
+    {
+      "id": "ribbitR",
+      "type": "ngp-reverb",
+      "input": "ribbitD",
+      "params": {
+        "size": 0.4,
+        "damp": 0.6,
+        "mix": 0.15
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 31.5,
+    "inputs": [
+      {
+        "id": "slapF",
+        "gainPercent": 100
+      },
+      {
+        "id": "wetE",
+        "gainPercent": 70
+      },
+      {
+        "id": "ribbitR",
+        "gainPercent": 60
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "slap",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "slapF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "wet",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "wetF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "wetE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1200,
+      "nodeId": "ribbit",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1200,
+      "nodeId": "ribbitF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1200,
+      "nodeId": "ribbitE",
+      "type": "Trigger"
+    }
+  ]
+}

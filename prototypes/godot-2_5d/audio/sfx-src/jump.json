@@ -1,0 +1,109 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A breath and a push off the stones: a low airy rise.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 300,
+  "nodes": [
+    {
+      "id": "air",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "airF",
+      "type": "ngp-filter",
+      "input": "air",
+      "params": {
+        "mode": "bp",
+        "cutoff": 280,
+        "q": 0.9,
+        "cutoffEnd": 900,
+        "sweepMs": 180
+      }
+    },
+    {
+      "id": "airE",
+      "type": "ngp-env",
+      "input": "airF",
+      "params": {
+        "attackMs": 50,
+        "holdMs": 20,
+        "decayMs": 150
+      }
+    },
+    {
+      "id": "airR",
+      "type": "ngp-reverb",
+      "input": "airE",
+      "params": {
+        "size": 0.3,
+        "damp": 0.6,
+        "mix": 0.15
+      }
+    },
+    {
+      "id": "push",
+      "type": "kick",
+      "params": {
+        "f0": 130,
+        "fend": 80,
+        "pitchDecayMs": 25,
+        "ampDecayMs": 60,
+        "gain": 0.5
+      }
+    },
+    {
+      "id": "pushF",
+      "type": "ngp-filter",
+      "input": "push",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 48.6,
+    "inputs": [
+      {
+        "id": "airR",
+        "gainPercent": 100
+      },
+      {
+        "id": "pushF",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "air",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "airF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "airE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "push",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "pushF",
+      "type": "Trigger"
+    }
+  ]
+}

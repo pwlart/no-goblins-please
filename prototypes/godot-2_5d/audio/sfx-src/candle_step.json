@@ -1,0 +1,99 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A heavy wax foot on stone: a damp, soft squelch.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 200,
+  "nodes": [
+    {
+      "id": "th",
+      "type": "kick",
+      "params": {
+        "f0": 85,
+        "fend": 55,
+        "pitchDecayMs": 20,
+        "ampDecayMs": 45,
+        "gain": 0.6
+      }
+    },
+    {
+      "id": "thF",
+      "type": "ngp-filter",
+      "input": "th",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "squelch",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "squelchF",
+      "type": "ngp-filter",
+      "input": "squelch",
+      "params": {
+        "mode": "bp",
+        "cutoff": 300,
+        "q": 2.5,
+        "cutoffEnd": 160,
+        "sweepMs": 70
+      }
+    },
+    {
+      "id": "squelchE",
+      "type": "ngp-env",
+      "input": "squelchF",
+      "params": {
+        "attackMs": 8,
+        "holdMs": 0,
+        "decayMs": 70
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 32.8,
+    "inputs": [
+      {
+        "id": "thF",
+        "gainPercent": 100
+      },
+      {
+        "id": "squelchE",
+        "gainPercent": 70
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "th",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "thF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 288,
+      "nodeId": "squelch",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 288,
+      "nodeId": "squelchF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 288,
+      "nodeId": "squelchE",
+      "type": "Trigger"
+    }
+  ]
+}

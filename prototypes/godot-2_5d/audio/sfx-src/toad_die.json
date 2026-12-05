@@ -1,0 +1,231 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The toad dies: a long sinking croak, gurgle, and a heavy fall.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1800,
+  "nodes": [
+    {
+      "id": "sink",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 170,
+        "gain": 1,
+        "freqEnd": 42,
+        "sweepMs": 1000
+      }
+    },
+    {
+      "id": "sinkF",
+      "type": "ngp-filter",
+      "input": "sink",
+      "params": {
+        "mode": "lp",
+        "cutoff": 900,
+        "q": 0.9,
+        "cutoffEnd": 120,
+        "sweepMs": 1000
+      }
+    },
+    {
+      "id": "sinkE",
+      "type": "ngp-env",
+      "input": "sinkF",
+      "params": {
+        "attackMs": 10,
+        "holdMs": 100,
+        "decayMs": 900
+      }
+    },
+    {
+      "id": "sinkD",
+      "type": "ngp-dist",
+      "input": "sinkE",
+      "params": {
+        "drive": 1.5
+      }
+    },
+    {
+      "id": "sinkR",
+      "type": "ngp-reverb",
+      "input": "sinkD",
+      "params": {
+        "size": 0.7,
+        "damp": 0.5,
+        "mix": 0.3
+      }
+    },
+    {
+      "id": "sink2",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 175,
+        "gain": 1,
+        "freqEnd": 44,
+        "sweepMs": 1000
+      }
+    },
+    {
+      "id": "sink2F",
+      "type": "ngp-filter",
+      "input": "sink2",
+      "params": {
+        "mode": "lp",
+        "cutoff": 900,
+        "q": 0.9,
+        "cutoffEnd": 120,
+        "sweepMs": 1000
+      }
+    },
+    {
+      "id": "sink2E",
+      "type": "ngp-env",
+      "input": "sink2F",
+      "params": {
+        "attackMs": 10,
+        "holdMs": 100,
+        "decayMs": 900
+      }
+    },
+    {
+      "id": "gurgle",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "gurgleF",
+      "type": "ngp-filter",
+      "input": "gurgle",
+      "params": {
+        "mode": "bp",
+        "cutoff": 500,
+        "q": 2.5,
+        "cutoffEnd": 200,
+        "sweepMs": 800
+      }
+    },
+    {
+      "id": "gurgleE",
+      "type": "ngp-env",
+      "input": "gurgleF",
+      "params": {
+        "attackMs": 50,
+        "holdMs": 100,
+        "decayMs": 700
+      }
+    },
+    {
+      "id": "fall",
+      "type": "kick",
+      "params": {
+        "f0": 90,
+        "fend": 35,
+        "pitchDecayMs": 30,
+        "ampDecayMs": 400,
+        "gain": 0.9
+      }
+    },
+    {
+      "id": "fallF",
+      "type": "ngp-filter",
+      "input": "fall",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "fallR",
+      "type": "ngp-reverb",
+      "input": "fallF",
+      "params": {
+        "size": 0.7,
+        "damp": 0.5,
+        "mix": 0.3
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 26.1,
+    "inputs": [
+      {
+        "id": "sinkR",
+        "gainPercent": 70
+      },
+      {
+        "id": "sink2E",
+        "gainPercent": 50
+      },
+      {
+        "id": "gurgleE",
+        "gainPercent": 60
+      },
+      {
+        "id": "fallR",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "sink",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "sinkF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "sinkE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "sink2",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "sink2F",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "sink2E",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4800,
+      "nodeId": "gurgle",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4800,
+      "nodeId": "gurgleF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4800,
+      "nodeId": "gurgleE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 50400,
+      "nodeId": "fall",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 50400,
+      "nodeId": "fallF",
+      "type": "Trigger"
+    }
+  ]
+}

@@ -1,0 +1,288 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Stone cracks and a toad wakes: grinding grit, then a low croak.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1100,
+  "nodes": [
+    {
+      "id": "grind",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "grindF",
+      "type": "ngp-filter",
+      "input": "grind",
+      "params": {
+        "mode": "bp",
+        "cutoff": 250,
+        "q": 1.6,
+        "cutoffEnd": 600,
+        "sweepMs": 500
+      }
+    },
+    {
+      "id": "grindE",
+      "type": "ngp-env",
+      "input": "grindF",
+      "params": {
+        "attackMs": 100,
+        "holdMs": 200,
+        "decayMs": 450
+      }
+    },
+    {
+      "id": "grindR",
+      "type": "ngp-reverb",
+      "input": "grindE",
+      "params": {
+        "size": 0.5,
+        "damp": 0.5,
+        "mix": 0.2
+      }
+    },
+    {
+      "id": "crack",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "crackF",
+      "type": "ngp-filter",
+      "input": "crack",
+      "params": {
+        "mode": "bp",
+        "cutoff": 1500,
+        "q": 1.5
+      }
+    },
+    {
+      "id": "crackE",
+      "type": "ngp-env",
+      "input": "crackF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 0,
+        "decayMs": 20
+      }
+    },
+    {
+      "id": "croak1",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 85,
+        "gain": 1,
+        "freqEnd": 70,
+        "sweepMs": 350
+      }
+    },
+    {
+      "id": "croak1F",
+      "type": "ngp-filter",
+      "input": "croak1",
+      "params": {
+        "mode": "lp",
+        "cutoff": 420,
+        "q": 0.9,
+        "cutoffEnd": 300,
+        "sweepMs": 350
+      }
+    },
+    {
+      "id": "croak1E",
+      "type": "ngp-env",
+      "input": "croak1F",
+      "params": {
+        "attackMs": 60,
+        "holdMs": 50,
+        "decayMs": 500
+      }
+    },
+    {
+      "id": "croak1D",
+      "type": "ngp-dist",
+      "input": "croak1E",
+      "params": {
+        "drive": 1.5
+      }
+    },
+    {
+      "id": "croak1R",
+      "type": "ngp-reverb",
+      "input": "croak1D",
+      "params": {
+        "size": 0.5,
+        "damp": 0.6,
+        "mix": 0.2
+      }
+    },
+    {
+      "id": "croak2",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 88,
+        "gain": 1,
+        "freqEnd": 72,
+        "sweepMs": 350
+      }
+    },
+    {
+      "id": "croak2F",
+      "type": "ngp-filter",
+      "input": "croak2",
+      "params": {
+        "mode": "lp",
+        "cutoff": 420,
+        "q": 0.9,
+        "cutoffEnd": 300,
+        "sweepMs": 350
+      }
+    },
+    {
+      "id": "croak2E",
+      "type": "ngp-env",
+      "input": "croak2F",
+      "params": {
+        "attackMs": 60,
+        "holdMs": 50,
+        "decayMs": 500
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 30.4,
+    "inputs": [
+      {
+        "id": "grindR",
+        "gainPercent": 100
+      },
+      {
+        "id": "crackE",
+        "gainPercent": 50
+      },
+      {
+        "id": "croak1R",
+        "gainPercent": 70
+      },
+      {
+        "id": "croak2E",
+        "gainPercent": 60
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "grind",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "grindF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "grindE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2880,
+      "nodeId": "crack",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2880,
+      "nodeId": "crackF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 2880,
+      "nodeId": "crackE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 9120,
+      "nodeId": "crack",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 9120,
+      "nodeId": "crackF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 9120,
+      "nodeId": "crackE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 16320,
+      "nodeId": "crack",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 16320,
+      "nodeId": "crackF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 16320,
+      "nodeId": "crackE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 19680,
+      "nodeId": "crack",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 19680,
+      "nodeId": "crackF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 19680,
+      "nodeId": "crackE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 21600,
+      "nodeId": "croak1",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 21600,
+      "nodeId": "croak1F",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 21600,
+      "nodeId": "croak1E",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 21600,
+      "nodeId": "croak2",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 21600,
+      "nodeId": "croak2F",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 21600,
+      "nodeId": "croak2E",
+      "type": "Trigger"
+    }
+  ]
+}
