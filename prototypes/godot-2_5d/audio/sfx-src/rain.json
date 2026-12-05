@@ -1,0 +1,155 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Loop: steady rain on stone and water, a soft hiss with a low patter.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 3000,
+  "nodes": [
+    {
+      "id": "hiss",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "hissF",
+      "type": "ngp-filter",
+      "input": "hiss",
+      "params": {
+        "mode": "bp",
+        "cutoff": 4200,
+        "q": 0.4
+      }
+    },
+    {
+      "id": "hissE",
+      "type": "ngp-env",
+      "input": "hissF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 2990,
+        "decayMs": 5
+      }
+    },
+    {
+      "id": "patter",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "patterF",
+      "type": "ngp-filter",
+      "input": "patter",
+      "params": {
+        "mode": "bp",
+        "cutoff": 1500,
+        "q": 0.6
+      }
+    },
+    {
+      "id": "patterE",
+      "type": "ngp-env",
+      "input": "patterF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 2990,
+        "decayMs": 5
+      }
+    },
+    {
+      "id": "body",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "bodyF",
+      "type": "ngp-filter",
+      "input": "body",
+      "params": {
+        "mode": "lp",
+        "cutoff": 500,
+        "q": 0.6
+      }
+    },
+    {
+      "id": "bodyE",
+      "type": "ngp-env",
+      "input": "bodyF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 2990,
+        "decayMs": 5
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 19.7,
+    "inputs": [
+      {
+        "id": "hissE",
+        "gainPercent": 60
+      },
+      {
+        "id": "patterE",
+        "gainPercent": 60
+      },
+      {
+        "id": "bodyE",
+        "gainPercent": 35
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "hiss",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "hissF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "hissE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "patter",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "patterF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "patterE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "body",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "bodyF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "bodyE",
+      "type": "Trigger"
+    }
+  ]
+}

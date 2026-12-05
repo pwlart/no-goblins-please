@@ -1,0 +1,123 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A leathery wingbeat: a soft low flap of air.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 300,
+  "nodes": [
+    {
+      "id": "flap",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "flapF",
+      "type": "ngp-filter",
+      "input": "flap",
+      "params": {
+        "mode": "lp",
+        "cutoff": 800,
+        "q": 0.8,
+        "cutoffEnd": 250,
+        "sweepMs": 170
+      }
+    },
+    {
+      "id": "flapE",
+      "type": "ngp-env",
+      "input": "flapF",
+      "params": {
+        "attackMs": 20,
+        "holdMs": 10,
+        "decayMs": 170
+      }
+    },
+    {
+      "id": "flapR",
+      "type": "ngp-reverb",
+      "input": "flapE",
+      "params": {
+        "size": 0.3,
+        "damp": 0.6,
+        "mix": 0.1
+      }
+    },
+    {
+      "id": "skin",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "skinF",
+      "type": "ngp-filter",
+      "input": "skin",
+      "params": {
+        "mode": "bp",
+        "cutoff": 1500,
+        "q": 1.0,
+        "cutoffEnd": 700,
+        "sweepMs": 120
+      }
+    },
+    {
+      "id": "skinE",
+      "type": "ngp-env",
+      "input": "skinF",
+      "params": {
+        "attackMs": 10,
+        "holdMs": 0,
+        "decayMs": 100
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 31.9,
+    "inputs": [
+      {
+        "id": "flapR",
+        "gainPercent": 100
+      },
+      {
+        "id": "skinE",
+        "gainPercent": 30
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "flap",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "flapF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "flapE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "skin",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "skinF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "skinE",
+      "type": "Trigger"
+    }
+  ]
+}

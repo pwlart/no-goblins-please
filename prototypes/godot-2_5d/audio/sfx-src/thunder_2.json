@@ -1,0 +1,221 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Close thunder: a sharp crack that breaks into a long heavy roll.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 3800,
+  "nodes": [
+    {
+      "id": "crack",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "crackF",
+      "type": "ngp-filter",
+      "input": "crack",
+      "params": {
+        "mode": "bp",
+        "cutoff": 2200,
+        "q": 0.8,
+        "cutoffEnd": 600,
+        "sweepMs": 120
+      }
+    },
+    {
+      "id": "crackE",
+      "type": "ngp-env",
+      "input": "crackF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 0,
+        "decayMs": 90
+      }
+    },
+    {
+      "id": "crackD",
+      "type": "ngp-dist",
+      "input": "crackE",
+      "params": {
+        "drive": 2
+      }
+    },
+    {
+      "id": "roll",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "rollF",
+      "type": "ngp-filter",
+      "input": "roll",
+      "params": {
+        "mode": "lp",
+        "cutoff": 600,
+        "q": 0.9,
+        "cutoffEnd": 80,
+        "sweepMs": 2500
+      }
+    },
+    {
+      "id": "rollE",
+      "type": "ngp-env",
+      "input": "rollF",
+      "params": {
+        "attackMs": 30,
+        "holdMs": 150,
+        "decayMs": 3200
+      }
+    },
+    {
+      "id": "rollD",
+      "type": "ngp-dist",
+      "input": "rollE",
+      "params": {
+        "drive": 1.5
+      }
+    },
+    {
+      "id": "rollR",
+      "type": "ngp-reverb",
+      "input": "rollD",
+      "params": {
+        "size": 0.9,
+        "damp": 0.35,
+        "mix": 0.45
+      }
+    },
+    {
+      "id": "mid",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "midF",
+      "type": "ngp-filter",
+      "input": "mid",
+      "params": {
+        "mode": "bp",
+        "cutoff": 200,
+        "q": 1.0,
+        "cutoffEnd": 100,
+        "sweepMs": 2200
+      }
+    },
+    {
+      "id": "midE",
+      "type": "ngp-env",
+      "input": "midF",
+      "params": {
+        "attackMs": 100,
+        "holdMs": 200,
+        "decayMs": 2000
+      }
+    },
+    {
+      "id": "sub",
+      "type": "kick",
+      "params": {
+        "f0": 55,
+        "fend": 30,
+        "pitchDecayMs": 120,
+        "ampDecayMs": 1800,
+        "gain": 0.8
+      }
+    },
+    {
+      "id": "subF",
+      "type": "ngp-filter",
+      "input": "sub",
+      "params": {
+        "mode": "hp",
+        "cutoff": 20
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 21.7,
+    "inputs": [
+      {
+        "id": "crackD",
+        "gainPercent": 60
+      },
+      {
+        "id": "rollR",
+        "gainPercent": 150
+      },
+      {
+        "id": "midE",
+        "gainPercent": 70
+      },
+      {
+        "id": "subF",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "crack",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "crackF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "crackE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 3840,
+      "nodeId": "roll",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 3840,
+      "nodeId": "rollF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 3840,
+      "nodeId": "rollE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 12000,
+      "nodeId": "mid",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 12000,
+      "nodeId": "midF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 12000,
+      "nodeId": "midE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4320,
+      "nodeId": "sub",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 4320,
+      "nodeId": "subF",
+      "type": "Trigger"
+    }
+  ]
+}

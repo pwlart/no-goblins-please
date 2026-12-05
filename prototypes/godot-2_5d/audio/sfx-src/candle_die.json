@@ -1,0 +1,258 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The candle monster burns down: a slump of wax, a hiss and a sigh.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1300,
+  "nodes": [
+    {
+      "id": "slump",
+      "type": "kick",
+      "params": {
+        "f0": 100,
+        "fend": 40,
+        "pitchDecayMs": 30,
+        "ampDecayMs": 200,
+        "gain": 0.8
+      }
+    },
+    {
+      "id": "slumpF",
+      "type": "ngp-filter",
+      "input": "slump",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "slumpR",
+      "type": "ngp-reverb",
+      "input": "slumpF",
+      "params": {
+        "size": 0.5,
+        "damp": 0.6,
+        "mix": 0.15
+      }
+    },
+    {
+      "id": "hiss",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "hissF",
+      "type": "ngp-filter",
+      "input": "hiss",
+      "params": {
+        "mode": "hp",
+        "cutoff": 2500,
+        "q": 0.8,
+        "cutoffEnd": 1200,
+        "sweepMs": 600
+      }
+    },
+    {
+      "id": "hissE",
+      "type": "ngp-env",
+      "input": "hissF",
+      "params": {
+        "attackMs": 30,
+        "holdMs": 80,
+        "decayMs": 700
+      }
+    },
+    {
+      "id": "sigh",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "sighF",
+      "type": "ngp-filter",
+      "input": "sigh",
+      "params": {
+        "mode": "bp",
+        "cutoff": 700,
+        "q": 0.9,
+        "cutoffEnd": 220,
+        "sweepMs": 800
+      }
+    },
+    {
+      "id": "sighE",
+      "type": "ngp-env",
+      "input": "sighF",
+      "params": {
+        "attackMs": 80,
+        "holdMs": 100,
+        "decayMs": 600
+      }
+    },
+    {
+      "id": "sighR",
+      "type": "ngp-reverb",
+      "input": "sighE",
+      "params": {
+        "size": 0.5,
+        "damp": 0.6,
+        "mix": 0.2
+      }
+    },
+    {
+      "id": "drip",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "dripF",
+      "type": "ngp-filter",
+      "input": "drip",
+      "params": {
+        "mode": "hp",
+        "cutoff": 3000,
+        "q": 0.8
+      }
+    },
+    {
+      "id": "dripE",
+      "type": "ngp-env",
+      "input": "dripF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 0,
+        "decayMs": 10
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 26.0,
+    "inputs": [
+      {
+        "id": "slumpR",
+        "gainPercent": 100
+      },
+      {
+        "id": "hissE",
+        "gainPercent": 50
+      },
+      {
+        "id": "sighR",
+        "gainPercent": 70
+      },
+      {
+        "id": "dripE",
+        "gainPercent": 35
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "slump",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "slumpF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1920,
+      "nodeId": "hiss",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1920,
+      "nodeId": "hissF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1920,
+      "nodeId": "hissE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "sigh",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "sighF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "sighE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 5760,
+      "nodeId": "drip",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 5760,
+      "nodeId": "dripF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 5760,
+      "nodeId": "dripE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 14400,
+      "nodeId": "drip",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 14400,
+      "nodeId": "dripF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 14400,
+      "nodeId": "dripE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 24960,
+      "nodeId": "drip",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 24960,
+      "nodeId": "dripF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 24960,
+      "nodeId": "dripE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 37920,
+      "nodeId": "drip",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 37920,
+      "nodeId": "dripF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 37920,
+      "nodeId": "dripE",
+      "type": "Trigger"
+    }
+  ]
+}

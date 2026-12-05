@@ -1,0 +1,109 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A spear leaves the hand: a rising whoosh over a short shoulder grunt of air.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 380,
+  "nodes": [
+    {
+      "id": "wind",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "windF",
+      "type": "ngp-filter",
+      "input": "wind",
+      "params": {
+        "mode": "bp",
+        "cutoff": 400,
+        "q": 2.0,
+        "cutoffEnd": 2200,
+        "sweepMs": 240
+      }
+    },
+    {
+      "id": "windE",
+      "type": "ngp-env",
+      "input": "windF",
+      "params": {
+        "attackMs": 80,
+        "holdMs": 20,
+        "decayMs": 230
+      }
+    },
+    {
+      "id": "windR",
+      "type": "ngp-reverb",
+      "input": "windE",
+      "params": {
+        "size": 0.4,
+        "damp": 0.5,
+        "mix": 0.15
+      }
+    },
+    {
+      "id": "heft",
+      "type": "kick",
+      "params": {
+        "f0": 150,
+        "fend": 90,
+        "pitchDecayMs": 25,
+        "ampDecayMs": 50,
+        "gain": 0.4
+      }
+    },
+    {
+      "id": "heftF",
+      "type": "ngp-filter",
+      "input": "heft",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 49.1,
+    "inputs": [
+      {
+        "id": "windR",
+        "gainPercent": 180
+      },
+      {
+        "id": "heftF",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "wind",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "windF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "windE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "heft",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "heftF",
+      "type": "Trigger"
+    }
+  ]
+}

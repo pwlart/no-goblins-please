@@ -1,0 +1,99 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A soft footfall on worn stone: a dull thump with a grain of grit.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 170,
+  "nodes": [
+    {
+      "id": "th",
+      "type": "kick",
+      "params": {
+        "f0": 120,
+        "fend": 60,
+        "pitchDecayMs": 18,
+        "ampDecayMs": 45,
+        "gain": 0.7
+      }
+    },
+    {
+      "id": "thF",
+      "type": "ngp-filter",
+      "input": "th",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "grit",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "gritF",
+      "type": "ngp-filter",
+      "input": "grit",
+      "params": {
+        "mode": "bp",
+        "cutoff": 900,
+        "q": 0.9,
+        "cutoffEnd": 350,
+        "sweepMs": 40
+      }
+    },
+    {
+      "id": "gritE",
+      "type": "ngp-env",
+      "input": "gritF",
+      "params": {
+        "attackMs": 2,
+        "holdMs": 0,
+        "decayMs": 35
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 27.1,
+    "inputs": [
+      {
+        "id": "thF",
+        "gainPercent": 100
+      },
+      {
+        "id": "gritE",
+        "gainPercent": 40
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "th",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "thF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "grit",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "gritF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "gritE",
+      "type": "Trigger"
+    }
+  ]
+}

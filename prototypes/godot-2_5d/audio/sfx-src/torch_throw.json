@@ -1,0 +1,248 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A burning torch thrown: a whoosh of air and flame with a few sparks.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 520,
+  "nodes": [
+    {
+      "id": "wind",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "windF",
+      "type": "ngp-filter",
+      "input": "wind",
+      "params": {
+        "mode": "bp",
+        "cutoff": 300,
+        "q": 1.3,
+        "cutoffEnd": 1100,
+        "sweepMs": 300
+      }
+    },
+    {
+      "id": "windE",
+      "type": "ngp-env",
+      "input": "windF",
+      "params": {
+        "attackMs": 90,
+        "holdMs": 30,
+        "decayMs": 300
+      }
+    },
+    {
+      "id": "windR",
+      "type": "ngp-reverb",
+      "input": "windE",
+      "params": {
+        "size": 0.4,
+        "damp": 0.5,
+        "mix": 0.15
+      }
+    },
+    {
+      "id": "flame",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "flameF",
+      "type": "ngp-filter",
+      "input": "flame",
+      "params": {
+        "mode": "lp",
+        "cutoff": 900,
+        "q": 0.7,
+        "cutoffEnd": 400,
+        "sweepMs": 350
+      }
+    },
+    {
+      "id": "flameE",
+      "type": "ngp-env",
+      "input": "flameF",
+      "params": {
+        "attackMs": 40,
+        "holdMs": 80,
+        "decayMs": 300
+      }
+    },
+    {
+      "id": "spark",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "sparkF",
+      "type": "ngp-filter",
+      "input": "spark",
+      "params": {
+        "mode": "hp",
+        "cutoff": 3500,
+        "q": 0.9
+      }
+    },
+    {
+      "id": "sparkE",
+      "type": "ngp-env",
+      "input": "sparkF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 0,
+        "decayMs": 9
+      }
+    },
+    {
+      "id": "heft",
+      "type": "kick",
+      "params": {
+        "f0": 140,
+        "fend": 80,
+        "pitchDecayMs": 25,
+        "ampDecayMs": 50,
+        "gain": 0.3
+      }
+    },
+    {
+      "id": "heftF",
+      "type": "ngp-filter",
+      "input": "heft",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 42.6,
+    "inputs": [
+      {
+        "id": "windR",
+        "gainPercent": 150
+      },
+      {
+        "id": "flameE",
+        "gainPercent": 70
+      },
+      {
+        "id": "sparkE",
+        "gainPercent": 35
+      },
+      {
+        "id": "heftF",
+        "gainPercent": 100
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "wind",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "windF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "windE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "flame",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "flameF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "flameE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1920,
+      "nodeId": "spark",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1920,
+      "nodeId": "sparkF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1920,
+      "nodeId": "sparkE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 5760,
+      "nodeId": "spark",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 5760,
+      "nodeId": "sparkF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 5760,
+      "nodeId": "sparkE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 9120,
+      "nodeId": "spark",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 9120,
+      "nodeId": "sparkF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 9120,
+      "nodeId": "sparkE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 15840,
+      "nodeId": "spark",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 15840,
+      "nodeId": "sparkF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 15840,
+      "nodeId": "sparkE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "heft",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "heftF",
+      "type": "Trigger"
+    }
+  ]
+}

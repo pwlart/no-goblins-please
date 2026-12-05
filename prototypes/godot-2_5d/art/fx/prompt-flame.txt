@@ -1,0 +1,8 @@
+Using the attached crop as the style reference (the hooded hero's torch flame), paint a sprite sheet of ONE looping torch flame.
+
+- 8 frames in a 4 columns x 2 rows grid, equal cells, one flame per cell, reading order left to right, top to bottom.
+- Flame animation: the tongues sway and flicker so that frame 8 leads smoothly back into frame 1.
+- Pure flat black (#000000) background everywhere, no gradients, no vignette, no glow outside the flame, no frame lines, no text.
+- The base of the flame sits at exactly the same spot in every cell (bottom centre of the cell, about 15% above the cell edge). Tongues point upward.
+- Painted pixel-art style as in the reference: warm orange outer tongues, bright yellow core, a few small sparks. NO white: the brightest pixel must stay a saturated light yellow.
+- No torch stick, no hand, no hood, only the flame.

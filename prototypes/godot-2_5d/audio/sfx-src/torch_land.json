@@ -1,0 +1,170 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A torch hits stone: a thud and a hungry flare as the pitch catches.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 650,
+  "nodes": [
+    {
+      "id": "th",
+      "type": "kick",
+      "params": {
+        "f0": 105,
+        "fend": 50,
+        "pitchDecayMs": 25,
+        "ampDecayMs": 120,
+        "gain": 0.8
+      }
+    },
+    {
+      "id": "thF",
+      "type": "ngp-filter",
+      "input": "th",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "flare",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "flareF",
+      "type": "ngp-filter",
+      "input": "flare",
+      "params": {
+        "mode": "bp",
+        "cutoff": 350,
+        "q": 0.9,
+        "cutoffEnd": 1800,
+        "sweepMs": 300
+      }
+    },
+    {
+      "id": "flareE",
+      "type": "ngp-env",
+      "input": "flareF",
+      "params": {
+        "attackMs": 40,
+        "holdMs": 30,
+        "decayMs": 380
+      }
+    },
+    {
+      "id": "flareR",
+      "type": "ngp-reverb",
+      "input": "flareE",
+      "params": {
+        "size": 0.5,
+        "damp": 0.5,
+        "mix": 0.2
+      }
+    },
+    {
+      "id": "snap",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "snapF",
+      "type": "ngp-filter",
+      "input": "snap",
+      "params": {
+        "mode": "hp",
+        "cutoff": 3000,
+        "q": 0.8
+      }
+    },
+    {
+      "id": "snapE",
+      "type": "ngp-env",
+      "input": "snapF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 0,
+        "decayMs": 10
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 33.7,
+    "inputs": [
+      {
+        "id": "thF",
+        "gainPercent": 100
+      },
+      {
+        "id": "flareR",
+        "gainPercent": 120
+      },
+      {
+        "id": "snapE",
+        "gainPercent": 35
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "th",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "thF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1440,
+      "nodeId": "flare",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1440,
+      "nodeId": "flareF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1440,
+      "nodeId": "flareE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 480,
+      "nodeId": "snap",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 480,
+      "nodeId": "snapF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 480,
+      "nodeId": "snapE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 3360,
+      "nodeId": "snap",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 3360,
+      "nodeId": "snapF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 3360,
+      "nodeId": "snapE",
+      "type": "Trigger"
+    }
+  ]
+}

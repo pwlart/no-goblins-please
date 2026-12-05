@@ -1,0 +1,99 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "Landing on stone: a heavier thump, a puff of dust.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 260,
+  "nodes": [
+    {
+      "id": "th",
+      "type": "kick",
+      "params": {
+        "f0": 95,
+        "fend": 45,
+        "pitchDecayMs": 22,
+        "ampDecayMs": 110,
+        "gain": 0.9
+      }
+    },
+    {
+      "id": "thF",
+      "type": "ngp-filter",
+      "input": "th",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "dust",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "dustF",
+      "type": "ngp-filter",
+      "input": "dust",
+      "params": {
+        "mode": "lp",
+        "cutoff": 700,
+        "q": 0.8,
+        "cutoffEnd": 250,
+        "sweepMs": 90
+      }
+    },
+    {
+      "id": "dustE",
+      "type": "ngp-env",
+      "input": "dustF",
+      "params": {
+        "attackMs": 2,
+        "holdMs": 0,
+        "decayMs": 90
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 40.5,
+    "inputs": [
+      {
+        "id": "thF",
+        "gainPercent": 100
+      },
+      {
+        "id": "dustE",
+        "gainPercent": 70
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "th",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "thF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "dust",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "dustF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "dustE",
+      "type": "Trigger"
+    }
+  ]
+}

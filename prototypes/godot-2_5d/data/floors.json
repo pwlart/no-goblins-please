@@ -1,0 +1,11 @@
+[
+  {"id": "1", "a": [0, 810], "b": [1040, 810], "one_way": true, "kind": "floor"},
+  {"id": "3", "a": [1050, 885], "b": [1260, 885], "one_way": true, "kind": "floor"},
+  {"id": "4", "a": [1275, 809], "b": [1470, 809], "one_way": true, "kind": "floor"},
+  {"id": "5", "a": [1410, 644], "b": [3065, 644], "one_way": true, "kind": "floor"},
+  {"id": "6", "a": [3100, 645], "b": [3270, 645], "one_way": true, "kind": "floor"},
+  {"id": "7", "a": [3270, 507], "b": [3840, 507], "one_way": false, "kind": "floor"},
+  {"id": "tower_wall", "a": [3270, 507], "b": [3270, 645], "one_way": false, "kind": "wall"},
+  {"id": "left_edge", "a": [0, -600], "b": [0, 1400], "one_way": false, "kind": "wall"},
+  {"id": "right_edge", "a": [3840, -600], "b": [3840, 1400], "one_way": false, "kind": "wall"}
+]

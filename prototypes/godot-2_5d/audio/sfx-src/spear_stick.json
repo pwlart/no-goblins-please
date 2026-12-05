@@ -1,0 +1,159 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "A spear shaft biting stone and wood: a dry knock and a short wooden twang.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 700,
+  "nodes": [
+    {
+      "id": "knock",
+      "type": "kick",
+      "params": {
+        "f0": 200,
+        "fend": 100,
+        "pitchDecayMs": 15,
+        "ampDecayMs": 40,
+        "gain": 0.8
+      }
+    },
+    {
+      "id": "knockF",
+      "type": "ngp-filter",
+      "input": "knock",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "tick",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "tickF",
+      "type": "ngp-filter",
+      "input": "tick",
+      "params": {
+        "mode": "bp",
+        "cutoff": 2200,
+        "q": 1.5
+      }
+    },
+    {
+      "id": "tickE",
+      "type": "ngp-env",
+      "input": "tickF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 0,
+        "decayMs": 14
+      }
+    },
+    {
+      "id": "twang",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 196,
+        "gain": 1,
+        "freqEnd": 190,
+        "sweepMs": 400
+      }
+    },
+    {
+      "id": "twangF",
+      "type": "ngp-filter",
+      "input": "twang",
+      "params": {
+        "mode": "lp",
+        "cutoff": 850,
+        "q": 0.9,
+        "cutoffEnd": 400,
+        "sweepMs": 400
+      }
+    },
+    {
+      "id": "twangE",
+      "type": "ngp-env",
+      "input": "twangF",
+      "params": {
+        "attackMs": 2,
+        "holdMs": 0,
+        "decayMs": 480
+      }
+    },
+    {
+      "id": "twangR",
+      "type": "ngp-reverb",
+      "input": "twangE",
+      "params": {
+        "size": 0.35,
+        "damp": 0.6,
+        "mix": 0.2
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 34.9,
+    "inputs": [
+      {
+        "id": "knockF",
+        "gainPercent": 100
+      },
+      {
+        "id": "tickE",
+        "gainPercent": 40
+      },
+      {
+        "id": "twangR",
+        "gainPercent": 25
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "knock",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "knockF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "tick",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "tickF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "tickE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 384,
+      "nodeId": "twang",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 384,
+      "nodeId": "twangF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 384,
+      "nodeId": "twangE",
+      "type": "Trigger"
+    }
+  ]
+}

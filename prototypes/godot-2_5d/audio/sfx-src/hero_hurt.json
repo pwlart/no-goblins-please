@@ -1,0 +1,161 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The hero takes a hit: a body thud, a gasp and a short grunt.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 480,
+  "nodes": [
+    {
+      "id": "th",
+      "type": "kick",
+      "params": {
+        "f0": 140,
+        "fend": 60,
+        "pitchDecayMs": 20,
+        "ampDecayMs": 90,
+        "gain": 0.8
+      }
+    },
+    {
+      "id": "thF",
+      "type": "ngp-filter",
+      "input": "th",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "gasp",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "gaspF",
+      "type": "ngp-filter",
+      "input": "gasp",
+      "params": {
+        "mode": "bp",
+        "cutoff": 1100,
+        "q": 0.9,
+        "cutoffEnd": 600,
+        "sweepMs": 200
+      }
+    },
+    {
+      "id": "gaspE",
+      "type": "ngp-env",
+      "input": "gaspF",
+      "params": {
+        "attackMs": 20,
+        "holdMs": 30,
+        "decayMs": 200
+      }
+    },
+    {
+      "id": "grunt",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "saw",
+        "freq": 230,
+        "gain": 1,
+        "freqEnd": 150,
+        "sweepMs": 160
+      }
+    },
+    {
+      "id": "gruntF",
+      "type": "ngp-filter",
+      "input": "grunt",
+      "params": {
+        "mode": "lp",
+        "cutoff": 650,
+        "q": 0.9,
+        "cutoffEnd": 400,
+        "sweepMs": 160
+      }
+    },
+    {
+      "id": "gruntE",
+      "type": "ngp-env",
+      "input": "gruntF",
+      "params": {
+        "attackMs": 8,
+        "holdMs": 40,
+        "decayMs": 180
+      }
+    },
+    {
+      "id": "gruntR",
+      "type": "ngp-reverb",
+      "input": "gruntE",
+      "params": {
+        "size": 0.3,
+        "damp": 0.6,
+        "mix": 0.1
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 31.3,
+    "inputs": [
+      {
+        "id": "thF",
+        "gainPercent": 100
+      },
+      {
+        "id": "gaspE",
+        "gainPercent": 60
+      },
+      {
+        "id": "gruntR",
+        "gainPercent": 55
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "th",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "thF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1440,
+      "nodeId": "gasp",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1440,
+      "nodeId": "gaspF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 1440,
+      "nodeId": "gaspE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 960,
+      "nodeId": "grunt",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 960,
+      "nodeId": "gruntF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 960,
+      "nodeId": "gruntE",
+      "type": "Trigger"
+    }
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "kind": "rack",
+  "version": 1,
+  "description": "The candle monster catches fire: a soft whoomf, then fizzing wax.",
+  "sampleRate": 48000,
+  "channels": 2,
+  "durationMs": 1000,
+  "nodes": [
+    {
+      "id": "whoomf",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "whoomfF",
+      "type": "ngp-filter",
+      "input": "whoomf",
+      "params": {
+        "mode": "bp",
+        "cutoff": 300,
+        "q": 0.9,
+        "cutoffEnd": 2600,
+        "sweepMs": 250
+      }
+    },
+    {
+      "id": "whoomfE",
+      "type": "ngp-env",
+      "input": "whoomfF",
+      "params": {
+        "attackMs": 30,
+        "holdMs": 30,
+        "decayMs": 450
+      }
+    },
+    {
+      "id": "whoomfR",
+      "type": "ngp-reverb",
+      "input": "whoomfE",
+      "params": {
+        "size": 0.5,
+        "damp": 0.5,
+        "mix": 0.2
+      }
+    },
+    {
+      "id": "low",
+      "type": "kick",
+      "params": {
+        "f0": 80,
+        "fend": 40,
+        "pitchDecayMs": 30,
+        "ampDecayMs": 200,
+        "gain": 0.6
+      }
+    },
+    {
+      "id": "lowF",
+      "type": "ngp-filter",
+      "input": "low",
+      "params": {
+        "mode": "hp",
+        "cutoff": 30
+      }
+    },
+    {
+      "id": "fizz",
+      "type": "ngp-osc",
+      "params": {
+        "wave": "noise"
+      }
+    },
+    {
+      "id": "fizzF",
+      "type": "ngp-filter",
+      "input": "fizz",
+      "params": {
+        "mode": "hp",
+        "cutoff": 3000,
+        "q": 0.9
+      }
+    },
+    {
+      "id": "fizzE",
+      "type": "ngp-env",
+      "input": "fizzF",
+      "params": {
+        "attackMs": 1,
+        "holdMs": 0,
+        "decayMs": 10
+      }
+    }
+  ],
+  "mixer": {
+    "masterPercent": 43.2,
+    "inputs": [
+      {
+        "id": "whoomfR",
+        "gainPercent": 130
+      },
+      {
+        "id": "lowF",
+        "gainPercent": 100
+      },
+      {
+        "id": "fizzE",
+        "gainPercent": 35
+      }
+    ]
+  },
+  "commands": [
+    {
+      "sampleTime": 0,
+      "nodeId": "whoomf",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "whoomfF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "whoomfE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "low",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 0,
+      "nodeId": "lowF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 3840,
+      "nodeId": "fizz",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 3840,
+      "nodeId": "fizzF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 3840,
+      "nodeId": "fizzE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 7200,
+      "nodeId": "fizz",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 7200,
+      "nodeId": "fizzF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 7200,
+      "nodeId": "fizzE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 12480,
+      "nodeId": "fizz",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 12480,
+      "nodeId": "fizzF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 12480,
+      "nodeId": "fizzE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 15840,
+      "nodeId": "fizz",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 15840,
+      "nodeId": "fizzF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 15840,
+      "nodeId": "fizzE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 22560,
+      "nodeId": "fizz",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 22560,
+      "nodeId": "fizzF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 22560,
+      "nodeId": "fizzE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 26880,
+      "nodeId": "fizz",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 26880,
+      "nodeId": "fizzF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 26880,
+      "nodeId": "fizzE",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 33600,
+      "nodeId": "fizz",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 33600,
+      "nodeId": "fizzF",
+      "type": "Trigger"
+    },
+    {
+      "sampleTime": 33600,
+      "nodeId": "fizzE",
+      "type": "Trigger"
+    }
+  ]
+}
