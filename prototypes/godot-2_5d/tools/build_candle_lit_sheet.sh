@@ -6,6 +6,6 @@
 set -e
 R=art/enemies/raw
 rm -f art/enemies/candle_lit_sheet.png art/enemies/candle_lit_glow.png art/enemies/candle_lit_frames.json
-python tools/prep_sheet.py $R/candle_lit_a_try1.png --grid 3x2 --frames 6 --anim walk --height 170 --fps 8 \
+python tools/prep_sheet.py $R/candle_lit_a_try2.png --grid 3x2 --frames 6 --anim walk --height 170 --fps 8 \
   --out-png art/enemies/candle_lit_sheet.png --out-json art/enemies/candle_lit_frames.json \
-  --glow $R/candle_lit_a_glow_try2.png --out-glow art/enemies/candle_lit_glow.png
+  --glow $R/candle_lit_a2_glow_try1.png --out-glow art/enemies/candle_lit_glow.png
