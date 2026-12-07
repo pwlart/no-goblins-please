@@ -1,0 +1,6 @@
+Art style: detailed painterly pixel art for a dark-fantasy 2D side-scrolling platformer, matching the attached sprite sheet.
+
+Use the attached sprite sheet only as the position and timing reference. Paint ONLY the light effects of this animation on the SAME grid: 3 columns x 2 rows, same cell size, same positions, so that each effect sits exactly where it belongs on the figure in that frame: (1) the flame on the tip of the wick on top of the wax in every one of the 6 frames, a bright teardrop flame with a saturated light yellow-orange core and a soft warm orange glow around it that fades smoothly into the black, with a few single sparks; (2) a faint, small, warm gold glow right around each of the gold crosses on the box body, much weaker than the flame.
+Do NOT paint the figure itself: no body, no outline, no silhouette, no wax, no legs, no wick. Background pure flat black (#000000) everywhere, no gradients, no vignette, no frame lines, no text.
+Painted pixel-art style matching the reference: soft glow that fades smoothly into the black, bright core, a few single sparks. NO white: the brightest pixel stays a saturated light colour (light yellow for fire).
+Keep every glow fully inside its own cell and fading to pure black before the cell border, so nothing is cut off.
