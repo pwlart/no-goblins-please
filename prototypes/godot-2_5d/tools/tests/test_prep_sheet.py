@@ -200,6 +200,62 @@ class GlowTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.gpng))
 
 
+class KeepYTest(unittest.TestCase):
+    """--keep-y (floating figures): frames keep their vertical offset, the lowest frame stands on the foot line."""
+    FEET = (150, 170, 160, 180)   # raw bottom row of each synthetic figure, all 100 px tall (scale 1 at --height 100)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        self.raw, self.gl = os.path.join(d, 'raw.png'), os.path.join(d, 'glow_raw.png')
+        self.png, self.js, self.gpng = (os.path.join(d, n) for n in ('sheet.png', 'frames.json', 'glow.png'))
+        synthetic_sheet(self.raw, feet=self.FEET)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def bottoms(self, path, row=0, n=4):
+        w, h = prep_sheet.CELL
+        a = load(path)[row * h:(row + 1) * h]
+        return [int(np.where(a[:, i * w:(i + 1) * w, 3] > 127)[0].max()) for i in range(n)]
+
+    def test_frames_keep_their_relative_vertical_offset(self):
+        prep_sheet.run(self.raw, (4, 1), 4, 'float', 100, self.png, self.js, False, keep_y=True)
+        # expected from the geometry: bottom = FOOT_Y - (lowest raw bottom - raw bottom of the frame)
+        expected = [prep_sheet.FOOT_Y - (max(self.FEET) - f) for f in self.FEET]
+        for got, want in zip(self.bottoms(self.png), expected):
+            self.assertAlmostEqual(got, want, delta=1)
+        self.assertEqual(len(set(self.bottoms(self.png))), 4)
+
+    def test_default_puts_every_bottom_on_the_foot_line(self):
+        prep_sheet.run(self.raw, (4, 1), 4, 'float', 100, self.png, self.js, False)
+        for got in self.bottoms(self.png):
+            self.assertAlmostEqual(got, prep_sheet.FOOT_Y, delta=1)
+
+    def test_glow_keeps_its_spot_on_the_body_and_moves_with_it(self):
+        glow_sheet(self.gl, feet=self.FEET)   # dot 50 px above each figure's bottom
+        prep_sheet.run(self.raw, (4, 1), 4, 'float', 100, self.png, self.js, False, glow=self.gl, out_glow=self.gpng, keep_y=True)
+        w, h = prep_sheet.CELL
+        glow = load(self.gpng)
+        for i, foot in enumerate(self.FEET):
+            gy = np.where(glow[:, i * w:(i + 1) * w, 3] > 127)[0].mean()
+            want = prep_sheet.FOOT_Y - (max(self.FEET) - foot) - 50
+            self.assertAlmostEqual(gy, want, delta=1.5, msg=f'frame {i}')
+
+    def test_append_with_keep_y_keeps_earlier_rows(self):
+        prep_sheet.run(self.raw, (4, 1), 4, 'walk', 100, self.png, self.js, False)
+        before = load(self.png).copy()
+        synthetic_sheet(self.raw, cols=2, rows=1, feet=(150, 170))
+        data = prep_sheet.run(self.raw, (2, 1), 2, 'float', 100, self.png, self.js, True, keep_y=True)
+        self.assertEqual(data['float']['row'], 1)
+        after = load(self.png)
+        self.assertTrue((after[:prep_sheet.CELL[1]] == before).all())
+        w, h = prep_sheet.CELL
+        b = self.bottoms(self.png, row=1, n=2)
+        self.assertAlmostEqual(b[0], prep_sheet.FOOT_Y - 20, delta=1)
+        self.assertAlmostEqual(b[1], prep_sheet.FOOT_Y, delta=1)
+
+
 class SpeckTest(unittest.TestCase):
     def test_small_islands_removed_big_kept(self):
         a = np.zeros((40, 40), np.float32)
