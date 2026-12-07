@@ -45,6 +45,13 @@ Clean edges: every part of the figure ends in its crisp dark outline directly ag
 Exactly <N> frames: <frame by frame, e.g. "1 contact, 2 down, 3 passing, 4 up, ..."; for a loop: "frame N leads smoothly back into frame 1">.
 ```
 
+Lessons from the candle (lit wick) and wisp lantern tests, add them to the prompt where they apply:
+- **A part that will glow** (a lit wick, a ghost flame) is painted in pass A as a small solid flame core inside its own outline, "with NO glow and NO halo around it". Pass B then puts the glow exactly on that core, so pass A is the position reference.
+- **A bob has to be asked for in numbers.** "A smooth walk" gave a body that hardly moved. "The whole body rises and drops by about 8 % of its own height, frames 1 and 4 lowest, 3 and 6 highest, 2 and 5 in between, and the flame moves up and down with it" gave a clear bob (the tool measured 5 to 14 %).
+- **Floating figures** (wisp, bat): say "no ground line, the cell centre stays the same, the figure moves up and down", and process with `--keep-y` (see Processing).
+- **Facing left:** "nearly a front view" is what comes back if you only say "facing left". Write "a clear three-quarter view turned to the left, the face looking clearly to the left, the far wing partly hidden behind the body".
+- **Keep parts away from the key colour.** Wings, flowers, cloth in violet or pink-violet end up close to magenta. Name another colour: "muted dark grey-blue slate, no pink, no purple-pink, no lilac, with a thick dark outline".
+
 ### Pass B: glow and effects (only if the animation has any)
 
 Attach the pass-A sheet as the position reference.
@@ -53,7 +60,10 @@ Attach the pass-A sheet as the position reference.
 Use the attached sprite sheet only as the position and timing reference. Paint ONLY the light effects of this animation on the SAME grid: <C> columns x <R> rows, same cell size, same positions, so that each effect sits exactly where it belongs on the figure in that frame: <list the effects, e.g. "the glow around the eyes", "the torch flame and its sparks", "a purple magic swirl around the hands in frames 3-5">.
 Do NOT paint the figure itself: no body, no outline, no silhouette. Background pure flat black (#000000) everywhere, no gradients, no vignette, no frame lines, no text.
 Painted pixel-art style matching the reference: soft glow that fades smoothly into the black, bright core, a few single sparks. NO white: the brightest pixel stays a saturated light colour (light yellow for fire, light violet for magic, light cyan for lightning).
+PLACEMENT IS CRITICAL: the glow must sit pixel for pixel on <the flame / the eyes / ...> of the reference in each cell (same x and y, covering it); never paint a second flame beside the first. The figure bobs, so in each cell paint it where the reference has it in that cell.
 ```
+
+Placement matters: without the last paragraph the first candle glow sat about 28 px beside the solid flame and showed as two flames. The processing cannot fix that. Also give sizes in pixels, not adjectives: "soft halo, radius about 60-70 px at this size, fading to pure black well inside the cell", and for a glow on a small object "a round soft halo about 25-30 px in radius, not a four-point star". Plain "faint glow" came out as barely visible sparkles.
 
 ### Size in the game
 
@@ -71,7 +81,7 @@ The game screen is 1920 x 1080 play pixels. The size of a figure in the game is 
 Rules:
 - Within one figure, give every animation a height that keeps the **body** the same size (a crouching or lying pose gets a smaller `--height`, a pose with spread wings a larger one). Use `--ref-frame` to scale on a neutral frame.
 - Write the height into the prompt as a relation too ("about as tall as the hero", "half the hero's height"), and attach the hero next to a new monster, so the model draws matching detail and outline thickness for that size.
-- Check every new figure next to the hero at game size before keeping it.
+- Check every new figure next to the hero at game size before keeping it (`preview_sheet.py` writes this picture, see Processing). Measured so far: candle monster 170 px, wisp lantern 110 px, as listed above.
 
 ### Frames and sizes the game expects
 
@@ -89,7 +99,25 @@ python tools/prep_sheet.py art/enemies/raw/<raw>.png --grid 3x2 --frames 6 --ani
   --out-png art/enemies/<name>_sheet.png --out-json art/enemies/<name>_frames.json [--append]
 ```
 
-Glow pass: `python tools/prep_flame.py <raw-glow>.png <out>.png <cols> <rows>`. Note: `prep_flame.py` aligns every frame on the base of the flame, not on the figure, so it only fits effects that sit in one place (like a torch flame). An effect that has to follow the body frame by frame needs the same scaling and alignment as the body pass. `prep_sheet.py` cannot do that yet.
+Body with glow in one run (use this for any glow that has to follow the body frame by frame, see `tools/build_candle_lit_sheet.sh` and `tools/build_wisp_sheet.sh`). Pass B is cut with the same scaling and placement as pass A, so the glow stays where it belongs on the figure:
+
+```sh
+python tools/prep_sheet.py art/enemies/raw/<raw-a>.png --grid 3x2 --frames 6 --anim walk --height 170 --fps 8   --out-png art/enemies/<name>_sheet.png --out-json art/enemies/<name>_frames.json   --glow art/enemies/raw/<raw-b>.png --out-glow art/enemies/<name>_glow.png [--append]
+```
+
+The glow raw sheet needs the same grid, frame count and frame order as the body sheet. The game draws the glow sheet additively over the body sheet. For a floating figure add `--keep-y`: it keeps the vertical bob of the raw frames (the lowest frame sits on the foot line) instead of putting every frame's bottom on the foot line, which flattens the bob. The glow follows through the same placements.
+
+A glow that stays in one place (a torch flame) can still go through `python tools/prep_flame.py <raw-glow>.png <out>.png <cols> <rows>`, which aligns every frame on the base of the flame.
+
+Preview before keeping it:
+
+```sh
+python tools/preview_sheet.py art/enemies/<name>_sheet.png art/enemies/<name>_frames.json --anim walk   [--glow art/enemies/<name>_glow.png] --out out/art-test/<name>
+```
+
+It writes `<anim>-contact.png` (dark, light and game-background rows at 100 % and 200 %), `<anim>-size.png` (frame 0 next to the hero, with a line at the hero's head) and `<anim>.gif`, and prints the number of pink edge pixels, stray islands and the figure height. Pink edge pixels should be 0. The count also includes pixels at alpha 0.99 inside the figure, so a few flagged pixels (the wisp had 7) can be false positives: zoom in on the dark row before regenerating.
+
+Generating with Codex CLI: `codex exec --enable image_generation --skip-git-repo-check -i <ref-a> -i <ref-b> - < prompt.txt`. `-i` takes several files, so a prompt given as the last argument is swallowed as another image; pass the prompt on stdin with `-`.
 
 ### Check before keeping it
 
