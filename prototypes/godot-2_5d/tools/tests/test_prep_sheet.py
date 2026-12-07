@@ -160,7 +160,7 @@ class GlowTest(unittest.TestCase):
         # body x position and height differ per frame, scale is 0.7: the dot must sit at the scaled offset from the body
         xoff, heights = (0, 15, -10, 25), (100, 90, 110, 100)
         synthetic_sheet(self.raw, xoff=xoff, heights=heights)
-        glow_sheet(self.gl, xoff=xoff, dot=(120, -50))   # dot 20 raw px right of the body centre (x 100)
+        glow_sheet(self.gl, xoff=xoff, dot=(120, -50))   # dot 50 raw px right of the body's left edge (x 70)
         prep_sheet.run(self.raw, (4, 1), 4, 'walk', 70, self.png, self.js, False, glow=self.gl, out_glow=self.gpng)
         body, glow = load(self.png), load(self.gpng)
         w = prep_sheet.CELL[0]
@@ -168,7 +168,9 @@ class GlowTest(unittest.TestCase):
             b, g = body[:, i * w:(i + 1) * w], glow[:, i * w:(i + 1) * w]
             ys, xs = np.where(b[..., 3] > 127)
             gy, gx = np.where(g[..., 3] > 127)
-            self.assertAlmostEqual(gx.mean() - (xs.min() + xs.max()) / 2, 20 * 0.7, delta=1.5, msg=f'frame {i} x')
+            # raw geometry: body left edge at x = 70 + xoff, dot centre at x = 120 + xoff, so the dot is 50 raw px right of
+            # the left edge (the fist on the right is not used: it may be dropped as a speck at this scale)
+            self.assertAlmostEqual(gx.mean() - xs.min(), 50 * 0.7, delta=1.5, msg=f'frame {i} x')
             self.assertAlmostEqual(gy.mean() - ys.max(), -50 * 0.7, delta=1.5, msg=f'frame {i} y')
 
     def test_glow_poking_out_of_the_cell_is_clipped_with_a_warning(self):
