@@ -115,12 +115,15 @@ def find_fist(canvas, top, bottom):
     return [xmax - HAND_INSET, int(y0 + round(ys.mean()))]
 
 
-def process(cells, height, ref_frame=None, anchor_box=False, placements=None):
-    """placements: optional list that receives (scale, dx, dy) of every frame (the glow pass reuses them)."""
+def process(cells, height, ref_frame=None, anchor_box=False, placements=None, keep_y=False):
+    """placements: optional list that receives (scale, dx, dy) of every frame (the glow pass reuses them).
+    keep_y: floating figures: keep each frame's vertical position from the raw cell (the lowest frame sits on the foot line)
+    instead of putting every frame's bottom on it."""
     cleaned = [prep_layers.clean(c) for c in cells]
     heights = [bbox(al)[3] - bbox(al)[2] + 1 for _, al in cleaned]
     ref = float(np.median(heights)) if ref_frame is None else float(heights[ref_frame])
     scale = height / ref
+    low_y = max(bbox(resize(rgb, al, scale)[1])[3] for rgb, al in cleaned) if keep_y else None
     out, hands, heads, foot_x = [], [], [], []
     for rgb, al in cleaned:
         r, a = resize(rgb, al, scale)
@@ -129,7 +132,7 @@ def process(cells, height, ref_frame=None, anchor_box=False, placements=None):
         head = a[y0:y0 + max(1, int((y1 - y0 + 1) * 0.25))] > 0.5
         hx = np.where(head.any(0))[0]
         anchor = int(round((hx.min() + hx.max()) / 2)) if not anchor_box else int(round((x0 + x1) / 2))
-        dx, dy = CELL[0] // 2 - anchor, FOOT_Y - y1
+        dx, dy = CELL[0] // 2 - anchor, FOOT_Y - (y1 if low_y is None else low_y)
         if placements is not None:
             placements.append((scale, dx, dy))
         canvas = np.zeros((CELL[1], CELL[0], 4), np.float32)
@@ -201,9 +204,9 @@ def read_sheet(path):
 
 
 def run(raw, grid, n, anim, height, out_png, out_json, append, fps=8.0, auto_fps=None, ref_frame=None, anchor_box=False, skip=0,
-        glow=None, out_glow=None):
+        glow=None, out_glow=None, keep_y=False):
     placements = []
-    frames, hands, heads, foot_x = process(load_cells(raw, grid, n, skip), height, ref_frame, anchor_box, placements)
+    frames, hands, heads, foot_x = process(load_cells(raw, grid, n, skip), height, ref_frame, anchor_box, placements, keep_y)
     if glow and not out_glow:
         raise ValueError('--glow needs --out-glow')
     glow_frames = place_glow(load_glow_cells(glow, grid, n, skip), placements) if glow else None
@@ -250,6 +253,7 @@ if __name__ == '__main__':
     p.add_argument('--skip', type=int, default=0, help='first frame of the animation in the grid (several animations on one raw sheet)')
     p.add_argument('--glow', default=None, help='raw glow sheet on pure black, same grid and frame order as the body sheet')
     p.add_argument('--out-glow', default=None, help='glow sheet to write (same rows and columns as the body sheet)')
+    p.add_argument('--keep-y', action='store_true', help='floating figure: keep the vertical bob of the raw frames (lowest frame on the foot line)')
     a = p.parse_args()
     c, r = (int(v) for v in a.grid.lower().split('x'))
-    run(a.raw, (c, r), a.frames, a.anim, a.height, a.out_png, a.out_json, a.append, a.fps, a.auto_fps, a.ref_frame, a.anchor_box, a.skip, a.glow, a.out_glow)
+    run(a.raw, (c, r), a.frames, a.anim, a.height, a.out_png, a.out_json, a.append, a.fps, a.auto_fps, a.ref_frame, a.anchor_box, a.skip, a.glow, a.out_glow, a.keep_y)
