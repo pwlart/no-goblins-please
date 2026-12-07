@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, tempfile, unittest
+import contextlib, io, json, os, subprocess, sys, tempfile, unittest
 import numpy as np
 from PIL import Image
 
@@ -106,6 +106,79 @@ class PrepSheetTest(unittest.TestCase):
         self.assertEqual(data['walk']['row'], 0)
         self.assertEqual(data['walk']['frames'], 4)
 
+
+
+def glow_sheet(path, cols=4, rows=1, feet=(150, 170, 160, 180), dot=(100, -50), size=6, extra=None):
+    """Pure black sheet, same grid as synthetic_sheet; a white dot sits at (dot x in cell, foot + dot y) of every figure."""
+    img = np.zeros((rows * CELL, cols * CELL, 3), np.uint8)
+    for i, foot in enumerate(feet):
+        cx, cy = i % cols, i // cols
+        x, y = cx * CELL + dot[0], cy * CELL + foot + dot[1]
+        img[y - size // 2:y + size // 2, x - size // 2:x + size // 2] = 255
+        if extra:
+            extra(img, cx * CELL, cy * CELL)
+    Image.fromarray(img, 'RGB').save(path)
+
+
+def load(path):
+    with Image.open(path) as im:
+        return np.asarray(im.convert('RGBA'))
+
+
+class GlowTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        self.raw, self.gl = os.path.join(d, 'raw.png'), os.path.join(d, 'glow_raw.png')
+        self.png, self.js, self.gpng = (os.path.join(d, n) for n in ('sheet.png', 'frames.json', 'glow.png'))
+        synthetic_sheet(self.raw)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_dot_keeps_its_place_on_the_body_in_every_frame(self):
+        glow_sheet(self.gl)
+        data = prep_sheet.run(self.raw, (4, 1), 4, 'walk', 100, self.png, self.js, False, glow=self.gl, out_glow=self.gpng)
+        self.assertTrue(data['walk']['glow'])
+        body, glow = load(self.png), load(self.gpng)
+        self.assertEqual(body.shape, glow.shape)
+        w, h = prep_sheet.CELL
+        rel = []
+        for i in range(4):
+            b, g = body[:, i * w:(i + 1) * w], glow[:, i * w:(i + 1) * w]
+            ys, xs = np.where(b[..., 3] > 127)
+            gy, gx = np.where(g[..., 3] > 127)
+            rel.append((gx.mean() - xs.min(), gy.mean() - ys.max()))
+        for r in rel:
+            self.assertAlmostEqual(r[0], rel[0][0], delta=1)
+            self.assertAlmostEqual(r[1], rel[0][1], delta=1)
+        self.assertAlmostEqual(rel[0][1], -50, delta=1.5)
+
+    def test_glow_poking_out_of_the_cell_is_clipped_with_a_warning(self):
+        def poke(img, x0, y0):
+            img[y0:y0 + CELL, x0 + 60:x0 + 140] = 255   # a bright bar from the top edge of every cell
+        glow_sheet(self.gl, extra=poke)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            prep_sheet.run(self.raw, (4, 1), 4, 'walk', 100, self.png, self.js, False, glow=self.gl, out_glow=self.gpng)
+        self.assertIn('warning', buf.getvalue())
+        self.assertEqual(load(self.gpng).shape, load(self.png).shape)
+
+    def test_append_adds_a_glow_row(self):
+        glow_sheet(self.gl)
+        prep_sheet.run(self.raw, (4, 1), 4, 'walk', 100, self.png, self.js, False, glow=self.gl, out_glow=self.gpng)
+        synthetic_sheet(self.raw, cols=2, rows=1, feet=(150, 160))
+        glow_sheet(self.gl, cols=2, feet=(150, 160))
+        data = prep_sheet.run(self.raw, (2, 1), 2, 'hop', 100, self.png, self.js, True, glow=self.gl, out_glow=self.gpng)
+        self.assertEqual(data['hop']['row'], 1)
+        self.assertEqual(load(self.gpng).shape, load(self.png).shape)
+        self.assertEqual(load(self.gpng).shape[0], 2 * prep_sheet.CELL[1])
+
+    def test_without_glow_nothing_changes(self):
+        prep_sheet.run(self.raw, (4, 1), 4, 'walk', 100, self.png, self.js, False)
+        data = json.load(open(self.js))
+        self.assertNotIn('glow', data['walk'])
+        self.assertFalse(os.path.exists(self.gpng))
 
 
 class SpeckTest(unittest.TestCase):
