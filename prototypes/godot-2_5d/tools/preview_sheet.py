@@ -3,14 +3,15 @@
 Usage: python tools/preview_sheet.py <sheet.png> <frames.json> --anim <name> [--glow <glow_sheet.png>] --out <dir>
 
 Writes into --out:
-  <anim>-contact.png  every frame side by side on flat dark (#14161f), flat light (#d8d8d8) and a crop of the game
-                      background (art/monastery/L3.png), first at 100 %, then at 200 % (nearest neighbour)
+  <anim>-contact.png  every frame side by side on flat dark (#14161f), flat light (#d8d8d8) and a crop of the composited
+                      monastery layers L0-L3 (game background), first at 100 %, then at 200 % (nearest neighbour)
   <anim>-size.png     frame 0 next to hero 'stand' frame 0 on one foot line (game scale, dark), line at the hero's head height
   <anim>.gif          the animation looping at its fps on the game background
 The glow sheet (optional, same grid as the sheet) is added additively on top of the body.
 Prints: max magenta tint left in edge pixels (0 < alpha < 1, min(R, B) - G > 0.08), stray opaque islands, figure height.
 """
 import argparse
+import functools
 import json
 import os
 import sys
@@ -21,12 +22,12 @@ from PIL import Image
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 HERO_SHEET = os.path.join(ROOT, 'art', 'hero', 'hero_sheet.png')
 HERO_JSON = os.path.join(ROOT, 'art', 'hero', 'hero_frames.json')
-GAME_BG = os.path.join(ROOT, 'art', 'monastery', 'L3.png')
+BG_LAYERS = [os.path.join(ROOT, 'art', 'monastery', f'L{i}.png') for i in range(4)]   # L0 (opaque sky) under L1..L3
 DARK = (0x14, 0x16, 0x1f)
 LIGHT = (0xd8, 0xd8, 0xd8)
 PINK_LIMIT = 0.08
 SPECK_PX = 60   # islands below this size are stray (prep_sheet drops them)
-BG_ORIGIN = (600, 700)   # x, y of the background crop in L3.png
+BG_ORIGIN = (0, 505)   # x, y of the background crop in the composited layers: the 250 px band with the fewest soft layer edges
 
 
 def read_rgba(path):
@@ -85,12 +86,24 @@ def measure(frames):
     return {'max_tint': max(tint, 0.0), 'pink_pixels': bad, 'stray_islands': stray, 'heights': heights}
 
 
+@functools.lru_cache(maxsize=1)
+def background_rgba():
+    """L0..L3 of the monastery composited in order (L0 is fully opaque, so the result is too); loaded once."""
+    out = read_rgba(BG_LAYERS[0])
+    for path in BG_LAYERS[1:]:
+        layer = read_rgba(path)
+        a = layer[..., 3:4]
+        out[..., :3] = out[..., :3] * (1 - a) + layer[..., :3] * a
+        out[..., 3:4] = 1 - (1 - out[..., 3:4]) * (1 - a)
+    return out
+
+
 def background(w, h):
-    """w x h crop of the game background (wraps around if the crop is wider than the image)."""
-    bg = read_rgba(GAME_BG)[..., :3]
+    """w x h crop of the composited game background (wraps around if the crop is wider than the image)."""
+    bg = background_rgba()
     ys = (BG_ORIGIN[1] + np.arange(h)) % bg.shape[0]
     xs = (BG_ORIGIN[0] + np.arange(w)) % bg.shape[1]
-    return bg[np.ix_(ys, xs)]
+    return bg[np.ix_(ys, xs)][..., :3]
 
 
 def flat(w, h, colour):

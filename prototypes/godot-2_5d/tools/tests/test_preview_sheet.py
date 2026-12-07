@@ -120,5 +120,18 @@ class SizePictureTest(unittest.TestCase):
         self.check((320, 220, 120), (280, 250, 230))
 
 
+class BackgroundTest(unittest.TestCase):
+    def test_crop_is_fully_opaque_with_real_art(self):
+        bg = preview_sheet.background_rgba()
+        for w in (280, 8 * 280):   # the widest contact strip wraps around the image
+            ys = (preview_sheet.BG_ORIGIN[1] + np.arange(250)) % bg.shape[0]
+            xs = (preview_sheet.BG_ORIGIN[0] + np.arange(w)) % bg.shape[1]
+            self.assertTrue((bg[np.ix_(ys, xs)][..., 3] >= 1.0 - 1e-6).all())
+        self.assertEqual(preview_sheet.background(280, 250).shape, (250, 280, 3))
+
+    def test_background_is_loaded_once(self):
+        self.assertIs(preview_sheet.background_rgba(), preview_sheet.background_rgba())
+
+
 if __name__ == '__main__':
     unittest.main()
