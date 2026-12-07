@@ -8,7 +8,7 @@ import prep_sheet
 CELL = 200
 
 
-def synthetic_sheet(path, cols=4, rows=1, feet=(150, 170, 160, 180)):
+def synthetic_sheet(path, cols=4, rows=1, feet=(150, 170, 160, 180), xoff=None, heights=None):
     """Antialiased red figures on magenta; every figure ends on a different row."""
     s = 4
     w, h = cols * CELL, rows * CELL
@@ -16,10 +16,11 @@ def synthetic_sheet(path, cols=4, rows=1, feet=(150, 170, 160, 180)):
     img[...] = [255, 0, 255]
     for i, foot in enumerate(feet):
         cx, c0 = i % cols, i // cols
-        x0 = (cx * CELL + 70) * s
-        x1 = (cx * CELL + 130) * s
+        o = xoff[i] if xoff else 0
+        x0 = (cx * CELL + 70 + o) * s
+        x1 = (cx * CELL + 130 + o) * s
         y1 = (c0 * CELL + foot) * s
-        y0 = y1 - 100 * s
+        y0 = y1 - (heights[i] if heights else 100) * s
         img[y0:y1, x0:x1] = [200, 30, 30]
         # a soft, half-covered rim column on the right
         img[y0:y1, x1:x1 + 2] = [(200 + 255) / 2, 15, (30 + 255) / 2]
@@ -108,12 +109,12 @@ class PrepSheetTest(unittest.TestCase):
 
 
 
-def glow_sheet(path, cols=4, rows=1, feet=(150, 170, 160, 180), dot=(100, -50), size=6, extra=None):
+def glow_sheet(path, cols=4, rows=1, feet=(150, 170, 160, 180), dot=(100, -50), size=6, extra=None, xoff=None):
     """Pure black sheet, same grid as synthetic_sheet; a white dot sits at (dot x in cell, foot + dot y) of every figure."""
     img = np.zeros((rows * CELL, cols * CELL, 3), np.uint8)
     for i, foot in enumerate(feet):
         cx, cy = i % cols, i // cols
-        x, y = cx * CELL + dot[0], cy * CELL + foot + dot[1]
+        x, y = cx * CELL + dot[0] + (xoff[i] if xoff else 0), cy * CELL + foot + dot[1]
         img[y - size // 2:y + size // 2, x - size // 2:x + size // 2] = 255
         if extra:
             extra(img, cx * CELL, cy * CELL)
@@ -153,6 +154,22 @@ class GlowTest(unittest.TestCase):
             self.assertAlmostEqual(r[0], rel[0][0], delta=1)
             self.assertAlmostEqual(r[1], rel[0][1], delta=1)
         self.assertAlmostEqual(rel[0][1], -50, delta=1.5)
+        self.assertAlmostEqual(rel[0][0], 30, delta=1.5)   # raw: dot x 100, body left edge x 70
+
+    def test_dot_follows_each_frames_own_scale_and_shift(self):
+        # body x position and height differ per frame, scale is 0.7: the dot must sit at the scaled offset from the body
+        xoff, heights = (0, 15, -10, 25), (100, 90, 110, 100)
+        synthetic_sheet(self.raw, xoff=xoff, heights=heights)
+        glow_sheet(self.gl, xoff=xoff, dot=(120, -50))   # dot 20 raw px right of the body centre (x 100)
+        prep_sheet.run(self.raw, (4, 1), 4, 'walk', 70, self.png, self.js, False, glow=self.gl, out_glow=self.gpng)
+        body, glow = load(self.png), load(self.gpng)
+        w = prep_sheet.CELL[0]
+        for i in range(4):
+            b, g = body[:, i * w:(i + 1) * w], glow[:, i * w:(i + 1) * w]
+            ys, xs = np.where(b[..., 3] > 127)
+            gy, gx = np.where(g[..., 3] > 127)
+            self.assertAlmostEqual(gx.mean() - (xs.min() + xs.max()) / 2, 20 * 0.7, delta=1.5, msg=f'frame {i} x')
+            self.assertAlmostEqual(gy.mean() - ys.max(), -50 * 0.7, delta=1.5, msg=f'frame {i} y')
 
     def test_glow_poking_out_of_the_cell_is_clipped_with_a_warning(self):
         def poke(img, x0, y0):
