@@ -154,6 +154,14 @@ def process(cells, height, ref_frame=None, anchor_box=False, placements=None, ke
     return out, hands, heads, foot_x
 
 
+def check_same_size(raw, glow):
+    """The glow raw must have the same pixel size as the body raw, or the cells (and the placement) drift apart."""
+    with Image.open(raw) as a, Image.open(glow) as b:
+        if a.size != b.size:
+            raise ValueError(f'glow raw is {b.size[0]} x {b.size[1]} px but body raw is {a.size[0]} x {a.size[1]} px; '
+                             'they must have the same pixel size')
+
+
 def load_glow_cells(path, grid, n, skip=0):
     """Glow raw sheet (pure black background) -> straight RGBA float cells in [0, 1], same grid order as load_cells."""
     cols, rows = grid
@@ -205,6 +213,8 @@ def read_sheet(path):
 
 def run(raw, grid, n, anim, height, out_png, out_json, append, fps=8.0, auto_fps=None, ref_frame=None, anchor_box=False, skip=0,
         glow=None, out_glow=None, keep_y=False):
+    if glow:
+        check_same_size(raw, glow)
     placements = []
     frames, hands, heads, foot_x = process(load_cells(raw, grid, n, skip), height, ref_frame, anchor_box, placements, keep_y)
     if glow and not out_glow:

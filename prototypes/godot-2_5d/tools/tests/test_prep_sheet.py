@@ -193,6 +193,16 @@ class GlowTest(unittest.TestCase):
         self.assertEqual(load(self.gpng).shape, load(self.png).shape)
         self.assertEqual(load(self.gpng).shape[0], 2 * prep_sheet.CELL[1])
 
+    def test_glow_raw_of_a_different_pixel_size_is_refused_before_writing(self):
+        for size in ((CELL * 4, CELL + 1), (CELL * 4 + 1, CELL), (CELL * 2, CELL * 2)):
+            Image.fromarray(np.zeros((size[1], size[0], 3), np.uint8), 'RGB').save(self.gl)
+            with self.assertRaisesRegex(ValueError, 'same pixel size'):
+                prep_sheet.run(self.raw, (4, 1), 4, 'walk', 100, self.png, self.js, False, glow=self.gl, out_glow=self.gpng)
+            self.assertFalse(os.path.exists(self.png) or os.path.exists(self.js) or os.path.exists(self.gpng))
+        glow_sheet(self.gl)   # same size as the body raw passes
+        prep_sheet.run(self.raw, (4, 1), 4, 'walk', 100, self.png, self.js, False, glow=self.gl, out_glow=self.gpng)
+        self.assertTrue(os.path.exists(self.gpng))
+
     def test_without_glow_nothing_changes(self):
         prep_sheet.run(self.raw, (4, 1), 4, 'walk', 100, self.png, self.js, False)
         data = json.load(open(self.js))

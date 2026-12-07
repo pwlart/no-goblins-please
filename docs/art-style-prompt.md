@@ -102,17 +102,17 @@ python tools/prep_sheet.py art/enemies/raw/<raw>.png --grid 3x2 --frames 6 --ani
 Body with glow in one run (use this for any glow that has to follow the body frame by frame, see `tools/build_candle_lit_sheet.sh` and `tools/build_wisp_sheet.sh`). Pass B is cut with the same scaling and placement as pass A, so the glow stays where it belongs on the figure:
 
 ```sh
-python tools/prep_sheet.py art/enemies/raw/<raw-a>.png --grid 3x2 --frames 6 --anim walk --height 170 --fps 8   --out-png art/enemies/<name>_sheet.png --out-json art/enemies/<name>_frames.json   --glow art/enemies/raw/<raw-b>.png --out-glow art/enemies/<name>_glow.png [--append]
+python tools/prep_sheet.py art/enemies/raw/<raw-a>.png --grid 3x2 --frames 6 --anim walk --height 170 --fps 8 \n  --out-png art/enemies/<name>_sheet.png --out-json art/enemies/<name>_frames.json \n  --glow art/enemies/raw/<raw-b>.png --out-glow art/enemies/<name>_glow.png [--append]
 ```
 
-The glow raw sheet needs the same grid, frame count and frame order as the body sheet. The game draws the glow sheet additively over the body sheet. For a floating figure add `--keep-y`: it keeps the vertical bob of the raw frames (the lowest frame sits on the foot line) instead of putting every frame's bottom on the foot line, which flattens the bob. The glow follows through the same placements.
+The glow raw sheet needs the same pixel size, grid, frame count and frame order as the body sheet (a different pixel size is refused with an error). The glow sheet is meant to be drawn additively over the body sheet (`preview_sheet.py` does this); it is not wired into the game yet. For a floating figure add `--keep-y`: it keeps the vertical bob of the raw frames (the lowest frame sits on the foot line) instead of putting every frame's bottom on the foot line, which flattens the bob. The glow follows through the same placements.
 
 A glow that stays in one place (a torch flame) can still go through `python tools/prep_flame.py <raw-glow>.png <out>.png <cols> <rows>`, which aligns every frame on the base of the flame.
 
 Preview before keeping it:
 
 ```sh
-python tools/preview_sheet.py art/enemies/<name>_sheet.png art/enemies/<name>_frames.json --anim walk   [--glow art/enemies/<name>_glow.png] --out out/art-test/<name>
+python tools/preview_sheet.py art/enemies/<name>_sheet.png art/enemies/<name>_frames.json --anim walk \n  [--glow art/enemies/<name>_glow.png] --out out/art-test/<name>
 ```
 
 It writes `<anim>-contact.png` (dark, light and game-background rows at 100 % and 200 %), `<anim>-size.png` (frame 0 next to the hero, with a line at the hero's head) and `<anim>.gif`, and prints the number of pink edge pixels, stray islands and the figure height. Pink edge pixels should be 0. The count also includes pixels at alpha 0.99 inside the figure, so a few flagged pixels (the wisp had 7) can be false positives: zoom in on the dark row before regenerating.
