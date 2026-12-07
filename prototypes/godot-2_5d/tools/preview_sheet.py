@@ -127,13 +127,22 @@ def contact_sheet(body_frames, glow_frames):
     return out
 
 
-def size_image(frame, glow, hero, hero_head_y):
-    """Both frames on one foot line (same cell geometry, the foot line is shared by the sheets), dark background."""
-    h, w = frame.shape[:2]
-    out = np.concatenate([composite(flat(w, h, DARK), hero), composite(flat(w, h, DARK), frame, glow)], axis=1)
-    im = to_image(out)
-    px = np.asarray(im).copy()
-    px[hero_head_y, :] = (255, 255, 0)
+def size_image(frame, foot_y, glow, hero, hero_foot_y, hero_head_y):
+    """Hero and figure side by side on one shared foot line (each cell is placed by its own foot_y, so cells of
+    different size still line up), dark background, yellow line at the hero's head height."""
+    line = max(foot_y, hero_foot_y)
+    below = max(frame.shape[0] - foot_y, hero.shape[0] - hero_foot_y)
+    h = line + below
+    width = hero.shape[1] + frame.shape[1]
+    canvas = flat(width, h, DARK)
+    x = 0
+    for cell, fy, g in ((hero, hero_foot_y, None), (frame, foot_y, glow)):
+        y = line - fy
+        ch, cw = cell.shape[:2]
+        canvas[y:y + ch, x:x + cw] = composite(canvas[y:y + ch, x:x + cw], cell, g)
+        x += cw
+    px = np.asarray(to_image(canvas)).copy()
+    px[line - hero_foot_y + hero_head_y, :] = (255, 255, 0)
     return Image.fromarray(px)
 
 
@@ -156,7 +165,7 @@ def run(sheet_path, json_path, anim, out_dir, glow_path=None):
     with open(HERO_JSON) as fh:
         hero_data = json.load(fh)['stand']
     hero = cells(read_rgba(HERO_SHEET), hero_data)[0]
-    size_image(body[0], glow[0] if glow else None, hero, int(hero_data['head'][0][1])).save(os.path.join(out_dir, f'{anim}-size.png'))
+    size_image(body[0], int(entry['foot_y']), glow[0] if glow else None, hero, int(hero_data['foot_y']), int(hero_data['head'][0][1])).save(os.path.join(out_dir, f'{anim}-size.png'))
     make_gif(os.path.join(out_dir, f'{anim}.gif'), body, glow, entry['fps'])
     m = measure(body)
     m['hero_height'] = figure_height(hero)

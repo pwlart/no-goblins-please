@@ -22,7 +22,7 @@ def make_sheet(d, pink=False, island=False, glow=False):
     Image.fromarray((sheet * 255 + 0.5).astype(np.uint8), 'RGBA').save(path)
     js = os.path.join(d, 'frames.json')
     with open(js, 'w') as fh:
-        json.dump({'idle': {'row': 0, 'frames': 2, 'fps': 4, 'size': [W, H], 'foot_y': 229}}, fh)
+        json.dump({'idle': {'row': 0, 'frames': 2, 'fps': 4, 'size': [W, H], 'foot_y': 230}}, fh)
     gpath = None
     if glow:
         g = np.zeros_like(sheet)
@@ -75,6 +75,49 @@ class PreviewTest(unittest.TestCase):
         out = preview_sheet.composite(np.full((4, 4, 3), 0.2, np.float32), body, glow)
         self.assertAlmostEqual(float(out[1, 1, 0]), 0.7, places=5)
         self.assertAlmostEqual(float(out[0, 0, 0]), 0.2, places=5)
+
+
+class SizePictureTest(unittest.TestCase):
+    YELLOW = (255, 255, 0)
+
+    def lowest_figure_row(self, px, x0, x1):
+        cols = px[:, x0:x1]
+        mask = (np.abs(cols.astype(int) - np.array(preview_sheet.DARK)).sum(-1) > 30) & ~(cols == self.YELLOW).all(-1)
+        return int(np.where(mask.any(1))[0].max())
+
+    def hero(self, w, h, foot_y):
+        cell = np.zeros((h, w, 4), np.float32)
+        cell[foot_y - 99:foot_y + 1, w // 2 - 10:w // 2 + 10] = [0, 1, 0, 1]
+        return cell
+
+    def figure(self, w, h, foot_y):
+        cell = np.zeros((h, w, 4), np.float32)
+        cell[foot_y - 49:foot_y + 1, w // 2 - 10:w // 2 + 10] = [1, 0, 0, 1]
+        return cell
+
+    def check(self, hero_dims, fig_dims):
+        hw, hh, hf = hero_dims
+        fw, fh, ff = fig_dims
+        head = hf - 99
+        im = preview_sheet.size_image(self.figure(fw, fh, ff), ff, None, self.hero(hw, hh, hf), hf, head)
+        px = np.asarray(im)
+        self.assertEqual(self.lowest_figure_row(px, 0, hw), self.lowest_figure_row(px, hw, hw + fw))
+        yellow = np.where((px == self.YELLOW).all(-1).all(1))[0]
+        # the hero's top row (hf - 99 in its cell) lands at max(hf, ff) - 99 on the shared canvas
+        self.assertEqual(list(yellow), [max(hf, ff) - 99])
+        self.assertTrue((px[max(hf, ff) - 98, :hw][hw // 2] == (0, 255, 0)).all())
+        return px
+
+    def test_same_cell_size_shares_foot_line_and_head_line(self):
+        px = self.check((280, 250, 230), (280, 250, 230))
+        self.assertEqual(px.shape, (250, 560, 3))
+
+    def test_different_cell_size_and_foot_y_still_aligns(self):
+        px = self.check((280, 250, 230), (200, 300, 150))
+        self.assertEqual(px.shape[1], 480)
+
+    def test_hero_with_other_cell_and_foot_y(self):
+        self.check((320, 220, 120), (280, 250, 230))
 
 
 if __name__ == '__main__':
