@@ -1,0 +1,81 @@
+import json, os, sys, tempfile, unittest
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+import preview_sheet
+
+W, H = 280, 250
+
+
+def make_sheet(d, pink=False, island=False, glow=False):
+    sheet = np.zeros((H, 2 * W, 4), np.float32)
+    for i in range(2):
+        sheet[60:230, i * W + 100:i * W + 160] = [0.8, 0.2, 0.2, 1]
+        if pink:
+            sheet[100, i * W + 99] = [1.0, 0.2, 1.0, 0.5]   # half-covered magenta rim pixel
+        else:
+            sheet[100, i * W + 99] = [0.8, 0.2, 0.2, 0.5]
+    if island:
+        sheet[20:23, 20:23] = [0.8, 0.2, 0.2, 1]
+    path = os.path.join(d, 'sheet.png')
+    Image.fromarray((sheet * 255 + 0.5).astype(np.uint8), 'RGBA').save(path)
+    js = os.path.join(d, 'frames.json')
+    with open(js, 'w') as fh:
+        json.dump({'idle': {'row': 0, 'frames': 2, 'fps': 4, 'size': [W, H], 'foot_y': 229}}, fh)
+    gpath = None
+    if glow:
+        g = np.zeros_like(sheet)
+        g[50:70, 100:130] = [1, 0.6, 0.1, 0.7]
+        gpath = os.path.join(d, 'glow.png')
+        Image.fromarray((g * 255 + 0.5).astype(np.uint8), 'RGBA').save(gpath)
+    return path, js, gpath
+
+
+class PreviewTest(unittest.TestCase):
+    def test_pink_edge_pixel_is_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            path, js, _ = make_sheet(d, pink=True)
+            m = preview_sheet.run(path, js, 'idle', os.path.join(d, 'out'))
+            self.assertEqual(m['pink_pixels'], 2)
+            self.assertGreater(m['max_tint'], 0.5)
+
+    def test_clean_sheet_reports_zero(self):
+        with tempfile.TemporaryDirectory() as d:
+            path, js, _ = make_sheet(d)
+            m = preview_sheet.run(path, js, 'idle', os.path.join(d, 'out'))
+            self.assertEqual(m['pink_pixels'], 0)
+            self.assertEqual(m['stray_islands'], 0)
+            self.assertEqual(m['heights'], [170, 170])
+
+    def test_stray_island_is_counted(self):
+        with tempfile.TemporaryDirectory() as d:
+            path, js, _ = make_sheet(d, island=True)
+            m = preview_sheet.run(path, js, 'idle', os.path.join(d, 'out'))
+            self.assertEqual(m['stray_islands'], 1)
+
+    def test_outputs_and_glow(self):
+        with tempfile.TemporaryDirectory() as d:
+            path, js, g = make_sheet(d, glow=True)
+            out = os.path.join(d, 'out')
+            preview_sheet.run(path, js, 'idle', out, g)
+            self.assertEqual(sorted(os.listdir(out)), ['idle-contact.png', 'idle-size.png', 'idle.gif'])
+            with Image.open(os.path.join(out, 'idle-contact.png')) as im:
+                self.assertEqual(im.size, (2 * W * 2, 3 * H + 3 * H * 2))
+            with Image.open(os.path.join(out, 'idle-size.png')) as im:
+                self.assertEqual(im.size, (2 * W, H))
+            with Image.open(os.path.join(out, 'idle.gif')) as im:
+                self.assertEqual(im.n_frames, 2)
+                self.assertEqual(im.info['duration'], 250)
+
+    def test_glow_adds_light(self):
+        body = np.zeros((4, 4, 4), np.float32)
+        glow = np.zeros((4, 4, 4), np.float32)
+        glow[1, 1] = [1, 0.5, 0, 0.5]
+        out = preview_sheet.composite(np.full((4, 4, 3), 0.2, np.float32), body, glow)
+        self.assertAlmostEqual(float(out[1, 1, 0]), 0.7, places=5)
+        self.assertAlmostEqual(float(out[0, 0, 0]), 0.2, places=5)
+
+
+if __name__ == '__main__':
+    unittest.main()
