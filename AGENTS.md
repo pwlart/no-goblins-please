@@ -2,6 +2,10 @@
 
 These ground rules apply to every human contributor and coding agent, including Claude Code, ChatGPT and Codex. Read this file before changing or staging files. When work crosses into another Git repository, read its instructions and review its changes separately. Use English for community-facing documentation and review notes.
 
+## Artwork
+
+When generating or reviewing game art, follow the [art style and animation guide](docs/art-style-prompt.md). The [art study](https://github.com/pwlart/no-goblins-please/tree/8b42da74b7b53a79352e4506856ec191b3c0ac31/prototypes/godot-2_5d) contains the guide’s candle and wisp examples and the matching processing and preview tools.
+
 ## Playtest handover
 
 Finish every handover with the path to the latest playable executable, relative to the repository root. Check that the file exists and name its platform. If the work produced no new build, give the path to the last verified build. If none is available, say so.
