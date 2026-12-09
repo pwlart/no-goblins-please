@@ -30,7 +30,8 @@ function frame(paint, view) {
     if (kind === 'line' || kind === 'beam') assert.ok((args[2] ?? 1) > 0, 'stroke width');
     const alpha = args[circle ? 4 : kind === 'poly' ? 2 : 3] ?? 1;
     assert.ok(Number.isFinite(alpha) && alpha >= 0 && alpha <= 1, `${kind} alpha ${alpha}`);
-    ops.push([kind, ...args]);
+    // The painter reuses its point buffers on the next frame. Keep the submitted values.
+    ops.push(circle ? [kind, ...args] : [kind, Array.from(points, xy => Array.from(xy)), ...args.slice(1)]);
   }]));
   paint(draw, view);
   return ops;

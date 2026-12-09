@@ -133,6 +133,17 @@
     }
   });
 
+  // The crescent's reflection breaks across the water under the arcade.
+  layers.push((draw, v) => {
+    const cam=v.offset(.43), a=v.phase*TAU;
+    for(let i=0;i<17;i++) {
+      const wave=Math.sin(a*2+i*1.6);
+      const x=314+(i*47)%110-50+wave*3-cam, y=434+i*7;
+      const half=2+(1+wave)*(i%5+1);
+      draw.line([[x-half,y],[x+half,y]],'#9ba5a4',1,.30+.09*wave);
+    }
+  });
+
   // The bell gate is an open structure. The sky and mountains remain visible
   // between both sets of columns. Its rear corners shift as the camera travels.
   layer(.62,g=>{
@@ -151,7 +162,6 @@
     edge([[18,38,1],[119,38,1]],'#5a5463',4);
     edge([[bx,37],[bx,by-9]],'#ad7b66',2);
     f([[bx-16,by-9],[bx+16,by-9],[bx+15,by-4],[bx-15,by-4]],'#b2856f');
-    const profile=[[-9,-4],[9,-4],[14,2],[18,26],[28,38],[31,43],[-31,43],[-28,38],[-18,26],[-14,2]];
     // Draw the bell in horizontal sections to preserve its flared silhouette.
     const widths=[[0,8],[6,14],[25,17],[34,21],[41,29],[46,32]];
     for(let i=1;i<widths.length;i++) {
@@ -166,8 +176,14 @@
     f([[19,52],[19,141],[25,137],[25,52]],'#343348');
     f([[w-18,16],[w,16],[w,154],[w-18,143]],'#494456');
     f([[w,16],[w,16,1],[w,156,1],[w,154]],'#36374d');
-    f([[9,18],[w/2,-1],[w/2,18],[45,27],[24,54],[18,77],[9,77]],'#575267');
-    f([[w/2,-1],[w-9,18],[w-9,77],[w-18,77],[w-24,54],[w-45,27],[w/2,18]],'#4e495e');
+    const rim=[[9,77],[18,77],[24,54],[45,27],[w/2,18]];
+    const cap=u=>18-(u-9)*19/(w/2-9);
+    for(let i=1;i<rim.length;i++) {
+      const a=rim[i-1], b=rim[i];
+      const strip=[[a[0],cap(a[0])],[b[0],cap(b[0])],b,a];
+      f(strip,'#575267');
+      f(strip.map(([u,v])=>[w-u,v]),'#4e495e');
+    }
     edge([[18,78],[24,54],[45,27],[w/2,18],[w-45,27],[w-24,54]],'#a195a1',1.45,.82);
     edge([[1,32],[1,141]],'#aaa3ab',1.05,.65);
     // Roof planes and spine. Narrow gilded cap is the tallest landmark.
