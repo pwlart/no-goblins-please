@@ -34,6 +34,12 @@ The C++ playtest reaches the throwing knives on the platform above the gate ladd
 
 This early [playable art test](docs/concept/demos/test-scene.html) lets you switch the lighting and swap the hero sprite. Open the HTML from a local checkout. For new artwork, use the [art style and animation guide](docs/art-style-prompt.md).
 
+### The Vesper Crossing
+
+[![A cyan courier with a forked staff approaches the amber bell-keeper on a stone viaduct.](docs/screenshots/vesper-crossing.png)](docs/concept/demos/vesper-lines/README.md)
+
+Open the [WebGL study](docs/concept/demos/vesper-lines/index.html) from a checkout to watch the meeting. Toggle the parallax as the belfry passes or pause to see what the figures look like with the glow off. [Drawing rules and offline export instructions](docs/concept/demos/vesper-lines/README.md)
+
 ## Look around
 
 | What | Where |
