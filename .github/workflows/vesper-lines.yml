@@ -1,0 +1,46 @@
+name: Vesper Crossing art study
+on:
+  push:
+    paths:
+      - 'docs/concept/demos/vesper-lines/**'
+      - 'docs/concept/tools/*vesper*.cjs'
+      - 'docs/concept/tools/tests/vesper-lines.test.cjs'
+      - '.github/workflows/vesper-lines.yml'
+  pull_request:
+    paths:
+      - 'docs/concept/demos/vesper-lines/**'
+      - 'docs/concept/tools/*vesper*.cjs'
+      - 'docs/concept/tools/tests/vesper-lines.test.cjs'
+      - '.github/workflows/vesper-lines.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the scene and build the portable HTML
+        run: |
+          node --test docs/concept/tools/tests/vesper-lines.test.cjs
+          node docs/concept/tools/pack-vesper.cjs build/vesper-lines/the-vesper-crossing.html
+      - name: Install Chromium
+        working-directory: prototypes/first-level
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Exercise the gallery and portable page offline
+        run: |
+          node docs/concept/tools/vesper-web-smoke.cjs
+          node docs/concept/tools/vesper-web-smoke.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-crossing.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-vesper-crossing
+          path: build/vesper-lines/
+          if-no-files-found: error

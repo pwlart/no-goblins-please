@@ -1,0 +1,13 @@
+// Bundle the same classic scripts used by file:// and the concept gallery into one offline page.
+const fs = require('node:fs');
+const path = require('node:path');
+const source = path.resolve(__dirname, '../demos/vesper-lines');
+const output = process.argv[2];
+if (!output) throw new Error('Usage: node docs/concept/tools/pack-vesper.cjs OUTPUT.html');
+const page = fs.readFileSync(path.join(source, 'index.html'), 'utf8');
+const inlined = page.replace(/<script src="([a-z]+\.js)"><\/script>/g, (_, file) =>
+  '<script>\n' + fs.readFileSync(path.join(source, file), 'utf8').replace(/<\/script/gi, '<\\/script') + '\n</script>');
+if (inlined === page || /<script\s+src=/i.test(inlined)) throw new Error('An external script was left in the page');
+fs.mkdirSync(path.dirname(path.resolve(output)), {recursive:true});
+fs.writeFileSync(output, inlined);
+console.log(output);
