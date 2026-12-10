@@ -1,10 +1,8 @@
 # Concept
 
-Status: concept phase, 30 November 2026. Everything in this folder is a draft for discussion. None of it is game code.
+This sketchbook holds the original pixel-art studies, playable experiments and MAM scores. [Choose a playable prototype](../../README.md#choose-your-first-playtest) to see how those ideas developed.
 
-To browse the images and try the demos, open the [concept gallery](../index.html). Once GitHub Pages is enabled for this repository, the gallery is also available online.
-
-For a first visit, [choose a playable prototype](../../README.md#choose-your-first-playtest) or open the [vector gargoyle practice](demos/vesper-lines/index.html#toad) from your checkout.
+From a checkout, open the [concept gallery](../index.html) to browse the artwork, or start straight at the [vector gargoyle encounter](demos/vesper-lines/index.html#toad).
 
 ## Documents
 
@@ -19,7 +17,7 @@ For a first visit, [choose a playable prototype](../../README.md#choose-your-fir
 
 ## Concept art
 
-Six AI-generated design proposals. All of them use the style we decided on: pixel art with modern lighting. The monastery and the storm bridge are the team's favourites. The images are mood references, not game assets, because they don't sit on a real pixel grid.
+These six early proposals explored pixel art with modern lighting. The team chose the monastery and storm bridge as mood references. Later prototypes explore [painted layers and luminous vector lines](../art-style-prompt.md).
 
 | | |
 |---|---|
