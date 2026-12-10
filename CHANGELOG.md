@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- One [toad gargoyle](docs/concept/demos/vesper-lines/README.md#read-the-gargoyles-dive) guards the last span. Its wings and a fixed mark on the stone give 0.9 seconds’ warning, with an original MAM croak when sound is enabled. Choose **Practise the dive** to try the same encounter from nearby.
+
 - A [wall-stuck spear](docs/concept/demos/vesper-lines/README.md#try-the-optional-spear-niche) opens an optional niche beside the checkpoint. Swap weapons with **K**, throw into stone and jump from the shaft to the pilgrim’s badge. The playable crossing also has a [frame meter](docs/concept/demos/vesper-lines/README.md#read-the-frame-meter) and optional CPU pressure readings on browsers that provide them.
 
 - [The Vesper Crossing is playable](docs/concept/demos/vesper-lines/README.md#play-the-crossing). Run, jump and throw together, drop through the shelf, light the checkpoint and pass the candle patrol. A Dear ImGui slider sets the number of rats on the recessed ledge. They have no effect on hits or landings.

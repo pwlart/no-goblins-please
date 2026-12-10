@@ -1,6 +1,6 @@
 # Game audio with MAM
 
-The [Vesper sound library](vesper/README.md) contains twelve reusable MAM effects, their C++ recipes and instructions for extracting the WAV masters. Play them individually in [The Vesper Crossing](../docs/concept/demos/vesper-lines/README.md#listen-to-the-crossing).
+The [Vesper sound library](vesper/README.md) contains reusable MAM effects, their C++ recipes and instructions for extracting the WAV masters. Play them individually in [The Vesper Crossing](../docs/concept/demos/vesper-lines/README.md#listen-to-the-crossing).
 
 For the background score, listen to the [two concept loops and see how to render them](../docs/concept/music/README.md).
 

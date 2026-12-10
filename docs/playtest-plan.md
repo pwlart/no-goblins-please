@@ -2,6 +2,10 @@
 
 The TypeScript first level at 1.1.0 supplies the reference behaviour for the C++ room. Record each native iteration against its commit and the browser replay it reproduces. [Development cycle](../CONTRIBUTING.md)
 
+## Current vector playtest
+
+Open [The Vesper Crossing](concept/demos/vesper-lines/README.md#read-the-gargoyles-dive) and choose **Practise the dive**. With sound and afterglow off, try standing still, then stepping clear when the wings spread. Ask the player **“What told you where the gargoyle would land?”** Record the revision and their answer before changing the timing. The [prototype directory](../prototypes/README.md) has the launch commands and the painted Godot reference.
+
 ## Frame performance across playable prototypes
 
 The [Vesper Crossing meter](concept/demos/vesper-lines/README.md#read-the-frame-meter) is the first live readout. For each later port, show delivered frame rate and frame interval separately from the fixed simulation rate. During a playtest record the display refresh rate, resolution and the same scene before comparing builds. Headless CI measures correctness. Use real hardware for performance results.

@@ -4,13 +4,18 @@
   'use strict';
   const span = (x1, x2, y) => Object.freeze({x1, x2, y});
   const castingStep = Object.freeze({x1:803,x2:838,y:344,oneWay:true});
+  const finalSpan=span(1793,2690,389);
+  const perch=Object.freeze({x1:2168,x2:2232,y:284,oneWay:true});
+  const roost=Object.freeze({x:(perch.x1+perch.x2)/2,y:perch.y-18,triggerX:1840,practiceX:1814,
+    wakeTicks:24,windupTicks:54,diveTicks:54,recoverTicks:24,riseTicks:32});
+  const practiceStart=Object.freeze({x:roost.practiceX,y:finalSpan.y});
   const level = Object.freeze({
-    width:2220, capDepth:26, bodyHeight:69, bodyHalfWidth:10, rearFloorY:304, start:Object.freeze({x:132,y:409}),
+    width:finalSpan.x2, capDepth:26, bodyHeight:69, bodyHalfWidth:10, rearFloorY:304, start:Object.freeze({x:132,y:409}),
     platforms:Object.freeze([span(0,520,409), span(614,1040,379),
-      span(1140,1700,409), span(1793,2220,389)]),
-    shelves:Object.freeze([Object.freeze({x1:235,x2:399,y:341,oneWay:true}), castingStep]),
+      span(1140,1700,409), finalSpan]),
+    shelves:Object.freeze([Object.freeze({x1:235,x2:399,y:341,oneWay:true}), castingStep, perch]),
     castingStep, niche:Object.freeze({x1:867,x2:943,y:224,bottom:302,relicX:905}),
-    checkpoint:Object.freeze({x:795,y:379}), finish:Object.freeze({x:2120,y:389})
+    checkpoint:Object.freeze({x:795,y:379}), finish:Object.freeze({x:finalSpan.x2-50,y:finalSpan.y}), toad:roost
   });
   const solids = [...level.platforms,level.niche];
   const bottomOf = f => f.bottom ?? f.y+level.capDepth;
@@ -32,18 +37,22 @@
   function guard() {
     return {x:1570,y:level.platforms[2].y,face:-1,hp:2,hurtTicks:0,deadTicks:0,chasing:false};
   }
-  function create() {
-    return {player:runner(level.start),candle:guard(),shots:[],stuck:[],weapon:'knife',nicheFound:false,ticks:0,checkpoint:0,retries:0,
+  function gargoyle(){
+    return {phase:'statue',ticks:0,hp:3,x:roost.x,y:roost.y,face:-1,hurtTicks:0,
+      fromX:roost.x,fromY:roost.y,targetX:null,targetY:null};
+  }
+  function create({practiceToad=false}={}) {
+    return {player:runner(practiceToad?practiceStart:level.start),practiceToad,candle:guard(),toad:gargoyle(),shots:[],stuck:[],weapon:'knife',nicheFound:false,ticks:0,checkpoint:0,retries:0,
       finished:false,events:[],previous:{jump:false,throw:false,down:false,swap:false},cooldown:0};
   }
   const cue = (s,id,x,y,velocity=1,rate=1) => s.events.push({id,x,y,velocity,rate});
 
   function respawn(s) {
-    const at = s.checkpoint ? level.checkpoint : level.start;
+    const at = s.practiceToad ? practiceStart : s.checkpoint ? level.checkpoint : level.start;
     s.retries++;
     s.player = runner(at);
     s.player.returnTicks = 26;
-    s.candle = guard();
+    s.candle = guard(); s.toad = gargoyle();
     s.shots = []; s.stuck = [];
     s.cooldown = 0;
     cue(s,'lantern-lift',at.x,at.y,.70,.84);
@@ -150,8 +159,79 @@
     c.x=clamp(c.x+c.face*62/hz,1490,1655);
     if(!chasing && (c.x===1490 || c.x===1655)) c.face=c.x===1490?1:-1;
   }
+  // The Godot toad's quadratic swoop, three hit points and short low glide. This
+  // encounter adds a motionless wind-up and ends after the first attack.
+  function enter(b,phase){
+    b.phase=phase;b.ticks=0;b.fromX=b.x;b.fromY=b.y;
+  }
+  const lerp=(a,b,u)=>a+(b-a)*u;
+  const ease=u=>u*u*(3-2*u);
+  function advanceGargoyle(s){
+    const b=s.toad,p=s.player;
+    if(b.hurtTicks)b.hurtTicks--;
+    if(b.phase==='statue'){
+      if(p.grounded && p.y===finalSpan.y && p.x>=roost.triggerX){
+        enter(b,'wake');cue(s,'enemy-wake',b.x,b.y,.95,.75);
+      }
+      return false;
+    }
+    if(b.phase==='spent')return false;
+    ++b.ticks;
+    switch(b.phase){
+      case 'wake':{
+        // Spring upwards and hover near the target before committing. A single
+        // sidestep should put a grounded courier clear of the marked strike.
+        const u=b.ticks/roost.wakeTicks,t=ease(u), side=p.x>roost.x?-1:1;
+        b.x=lerp(b.fromX,p.x+side*78,t);
+        b.y=lerp(b.fromY,p.y-level.bodyHeight/2-140,t)-18*Math.sin(Math.PI*u);
+        b.face=b.x>p.x?-1:1;
+        if(b.ticks===roost.wakeTicks){
+          b.targetX=p.x;b.targetY=p.y-level.bodyHeight/2;
+          enter(b,'windup');cue(s,'toad-windup',b.x,b.y);
+        }
+        break;
+      }
+      case 'windup':
+        if(b.ticks===roost.windupTicks){
+          enter(b,'dive');cue(s,'enemy-wake',b.x,b.y,1.05,1.55);
+        }
+        break;
+      case 'dive':{
+        // Quadratic Bezier with the same control point (25% across, 80% down)
+        // as Godot's ToadBrain. No player coordinates enter the committed arc.
+        const u=b.ticks/roost.diveTicks;
+        b.x=lerp(b.fromX,b.targetX,u*(.5+.5*u));
+        b.y=lerp(b.fromY,b.targetY,u*(1.6-.6*u));
+        if(b.ticks===roost.diveTicks){
+          enter(b,'recover');cue(s,'debris-stone',b.x,b.y,.82,.83);
+        }
+        return true;
+      }
+      case 'recover':{
+        const u=b.ticks/roost.recoverTicks;
+        b.x=b.fromX+b.face*24*(1-(1-u)*(1-u));b.y=b.fromY-7*u;
+        if(b.ticks===roost.recoverTicks){enter(b,'rise');b.face=roost.x>=b.x?1:-1;}
+        break;
+      }
+      case 'rise':{
+        const u=b.ticks/roost.riseTicks;
+        b.x=lerp(b.fromX,roost.x,ease(u));b.y=lerp(b.fromY,roost.y,ease(u))-24*Math.sin(Math.PI*u);
+        if(b.ticks===roost.riseTicks){enter(b,'spent');cue(s,'step-stone',b.x,b.y+18,.65,.78);}
+        break;
+      }
+      case 'dead':break; // The view lets the stone fragments settle.
+    }
+    return false;
+  }
+
+  // First distance along the shot to a target; compare with the stone face too.
+  function enemyDistance(from,to,face,shotY,x,top,bottom,halfWidth){
+    if(shotY<top || shotY>bottom)return Infinity;
+    const near=(x-from)*face-halfWidth;
+    return near<=(to-from)*face+6 && near+2*halfWidth>=-6 ? Math.max(0,near) : Infinity;
+  }
   function missiles(s) {
-    const c=s.candle;
+    const c=s.candle,b=s.toad;
     s.shots=s.shots.filter(k=>{
       const spear=k.kind==='spear', first=k.age++===0;
       // Sweep from the courier on the release tick too. The tip may already touch a nearby wall.
@@ -165,11 +245,19 @@
         if((edge-from)*k.face>=0 && (to-edge)*k.face>=0 && k.y>=f.y && k.y<=bottomOf(f) &&
           (nearest===null || (edge-nearest)*k.face<0)) nearest=edge;
       }
-      const enemyEdge=c.x-k.face*19;
-      if(c.hp>0 && Math.max(to,from)+6>=c.x-19 && Math.min(to,from)-6<=c.x+19 &&
-        k.y>=c.y-58 && k.y<=c.y && (nearest===null || (enemyEdge-nearest)*k.face<0)) {
+      const stoneAt=nearest===null?Infinity:Math.abs(nearest-from);
+      const candleAt=c.hp>0?enemyDistance(from,to,k.face,k.y,c.x,c.y-58,c.y,19):Infinity;
+      const toadAt=b.hp>0?enemyDistance(from,to,k.face,k.y,b.x,b.y-17,b.y+17,22):Infinity;
+      if(candleAt<=toadAt && candleAt<stoneAt){
         c.hp--; c.hurtTicks=c.hp?18:0; c.deadTicks=c.hp?0:35;
         cue(s,c.hp?'hit-censer':'break-scarab',c.x,k.y);
+        return false;
+      }
+      if(toadAt<stoneAt){
+        b.hp--;b.hurtTicks=b.hp?15:0;
+        if(!b.hp)enter(b,'dead');
+        else if(b.phase==='dive')enter(b,'recover');
+        cue(s,b.hp?'hit-censer':'break-scarab',b.x,k.y,.94,b.hp ? .76 : .85);
         return false;
       }
       if(nearest!==null) {
@@ -193,11 +281,15 @@
     if(s.stuck.length) s.stuck=s.stuck.filter(f=>--f.life>0);
     move(s,input);
     s.previous.jump=!!input.jump; s.previous.down=!!input.down; s.previous.throw=!!input.throw; s.previous.swap=!!input.swap;
-    patrol(s); missiles(s);
-    const p=s.player,c=s.candle;
+    patrol(s); const diving=advanceGargoyle(s); missiles(s);
+    const p=s.player,c=s.candle,b=s.toad;
     if(p.y>630) {respawn(s);return s;}
     if(c.hp>0 && Math.abs(c.x-p.x)<24 && p.y>c.y-54 && p.y-level.bodyHeight<c.y-3) {
       cue(s,'hit-censer',p.x,p.y,.85,.82);respawn(s);return s;
+    }
+    if(diving && b.hp>0 && !b.hurtTicks && Math.abs(p.x-b.x)<level.bodyHalfWidth+20 &&
+      p.y>b.y-15 && p.y-level.bodyHeight<b.y+15){
+      cue(s,'hit-censer',p.x,b.y,.95,.72);respawn(s);return s;
     }
     if(!s.checkpoint && p.grounded && p.y===level.checkpoint.y && p.x>=level.checkpoint.x && inside(p.x,level.platforms[1])) {
       s.checkpoint=1;cue(s,'lantern-lift',level.checkpoint.x,p.y,1.05,1.1);

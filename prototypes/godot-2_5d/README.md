@@ -1,5 +1,7 @@
 # No Goblins Please: 2.5D Godot prototype
 
+**Play first.** From the repository root, run `godot --path prototypes/godot-2_5d` with Godot 4.7.2. Move with A/D, jump with Space, throw a spear with J and a torch with K. For a first code comparison, read the [winged toad’s state machine](scripts/play/toad_brain.gd) and try the [vector gargoyle encounter](../../docs/concept/demos/vesper-lines/README.md#read-the-gargoyles-dive). [All playable prototypes](../README.md)
+
 Tests whether painted layers placed as quads in a 3D scene (Godot 4.7, Forward+) can look like the 2D concept art while giving parallax, moonlight and fog.
 
 The background layers, character and enemy sprite sheets, the spear and the flame frames are AI-generated: ChatGPT image generation through the Codex CLI made them from the concept art, and the scripts in `tools/` processed them. "Painted" below refers to this generated art.

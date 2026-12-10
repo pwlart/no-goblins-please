@@ -1,6 +1,6 @@
 # The Vesper Crossing sound effects
 
-Twelve original one-shots for footsteps, thrown weapons, creatures and stone. The blade is short and bright, the spear rushes past more slowly, and the grenade has a loose latch before its low, broad impact. Each sound has a different tail so the next action can still be heard.
+Thirteen original one-shots for footsteps, thrown weapons, creatures and stone. The blade is short and bright, the spear rushes past more slowly, and the grenade has a loose latch before its low, broad impact. Each sound has a different tail so the next action can still be heard.
 
 | Cue ID | Duration | Sound and intended use |
 |---|---:|---|
@@ -16,6 +16,7 @@ Twelve original one-shots for footsteps, thrown weapons, creatures and stone. Th
 | `bell-greeting` | 1,630 ms | A D bell with a beating pair of partials, tuned to the monastery score. |
 | `lantern-lift` | 333 ms | Three loose chain links of different sizes strike as the keeper raises the lantern. |
 | `enemy-wake` | 408 ms | A rising metallic breath as an airborne creature enters. |
+| `toad-windup` | 432 ms | A double croak, with a lower second call, when the gargoyle draws back its wings. Trigger once at the start of the wind-up. |
 
 ## Reuse in another game
 

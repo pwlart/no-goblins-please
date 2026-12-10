@@ -96,6 +96,9 @@ test('every audible action has a distinct lossless cue with a quiet ending and m
   const {sampleRate,pcm,clips}=box.VesperBank, bytes=Buffer.from(pcm,'base64');
   assert.equal(sampleRate,48000);
   const cues=new Set(['action','greeting'].flatMap(mode=>Array.from(box.VesperSoundEvents.forMode(mode),e=>e.cue)));
+  const warning=box.VesperSoundEvents.spatial('toad-windup',640);
+  assert.ok(warning && warning.priority >= 2 && warning.pan === 0,'the warning has a foreground mixer voice');
+  cues.add(warning.cue);
   const hashes=new Set(), digest=bytes=>createHash('sha256').update(bytes).digest('hex');
   let end=0;
   for(const [name,{start,frames}] of Object.entries(clips).sort((a,b)=>a[1].start-b[1].start)){
@@ -110,6 +113,15 @@ test('every audible action has a distinct lossless cue with a quiet ending and m
       // Air starts before the first tuned partial. An idle MAM noise voice used to leave this interval silent.
       let energy=0;for(let i=0;i<480;i++)energy+=wave.readInt16LE(2*i)**2;
       assert.ok(Math.sqrt(energy/480)>60,name+' has an audible air attack in the first 10 ms');
+    }
+    if(name==='toad-windup'){
+      const rms=(from,to)=>{
+        let total=0;for(let i=from*48;i<to*48;i++)total+=wave.readInt16LE(2*i)**2;
+        return Math.sqrt(total/((to-from)*48));
+      };
+      const dip=rms(130,152);
+      assert.ok(frames<=sampleRate*.5,'the croak ends while the target marker is still visible');
+      assert.ok(rms(10,55)>2*dip && rms(173,216)>2*dip,'two audible calls separated by a breath');
     }
     const signature=digest(wave);assert.ok(!hashes.has(signature),'distinct sound design for '+name);hashes.add(signature);
     cues.delete(name);

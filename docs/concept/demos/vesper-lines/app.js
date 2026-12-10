@@ -6,9 +6,11 @@
   const keys=VesperInput.create();
   let world=null, fraction=0, throws=0;
   const isPlaying=()=>mode==='play';
+  const activeChoice=()=>world?.practiceToad?'toad':mode;
   const focusStage=()=>canvas.focus({preventScroll:true});
   const scenes={
-    play:{intro:'Reach the evening bell across four broken spans. The candle on the causeway has other ideas.',stage:'Playable vector platformer. The courier, the candle and the pale stone edges share the walkable plane. Small creatures scurry along a recessed ledge.',opponent:'Candle patrol'},
+    play:{intro:'Reach the evening bell across four broken spans. A stone guardian watches the last span.',stage:'Playable vector platformer. The courier, the candle and the pale stone edges share the walkable plane. Small creatures scurry along a recessed ledge.',opponent:'Candle patrol and toad gargoyle'},
+    toad:{intro:'On the last span, a winged stone toad guards the bell. Watch its wings and the mark on the paving.',stage:'Practise one toad gargoyle dive on the last span. Move right to wake it. A mark on the paving shows where it will strike.',opponent:'Toad gargoyle'},
     action:{intro:'A courier races along the viaduct as the night watch breaks into sparks.',stage:'A cyan courier runs and throws knives, a spear and a grenade at airborne enemies.',opponent:'Night watch'},
     greeting:{intro:'At the evening bell, a courier crosses the viaduct to greet its keeper.',stage:'A cyan courier and an amber bell-keeper greet each other on a stone viaduct.',opponent:'Bell-keeper'}
   };
@@ -45,7 +47,7 @@
     'step-stone':'Footstep on stone','throw-knife':'Knife throw','throw-spear':'Spear throw',
     'throw-grenade':'Grenade throw','blast-grenade':'Grenade blast','hit-moth':'Glass moth breaking',
     'hit-censer':'Censer impact','break-scarab':'Scarab shell cracking','debris-stone':'Fragment on paving',
-    'enemy-wake':'Enemy stirring','lantern-lift':'Lantern chain','bell-greeting':'Greeting bell'
+    'enemy-wake':'Enemy stirring','toad-windup':'Toad warning croak','lantern-lift':'Lantern chain','bell-greeting':'Greeting bell'
   };
   for(const [key,label] of Object.entries(cueLabels)){
     const opt=document.createElement('option');opt.value=key;opt.textContent=label;soundChoice.append(opt);
@@ -128,16 +130,18 @@
   showSettings();
   function selectScene(name){
     const previous=mode;
-    mode=name;const scene=scenes[name], action=name==='action', field=isPlaying();
+    mode=name==='toad'?'play':name;const scene=scenes[name], action=name==='action', field=isPlaying();
     if(field||previous==='play')running=!reduce.matches;
     keys.clear();fraction=0;
-    world=field?VesperPlay.create():null;throws=0;
+    world=field?VesperPlay.create({practiceToad:name==='toad'}):null;throws=0;
+    id('restart-crossing').textContent=name==='toad'?'Retry the dive':'Restart crossing';
+    id('dive-warning').hidden=true;
     id('field-controls').hidden=id('restart-crossing').hidden=id('course-status').hidden=!field;
     canvas.setAttribute('aria-describedby',field?'field-controls hint':'hint');
     id('film-clock').hidden=slow.hidden=field;
     id('hint').textContent=field?'Focus the scene to use the keyboard or a standard gamepad. Reach the bell to finish.':'Focus the scene and press Space to pause or resume. Drag the timeline to study a pose.';
     if(field)focusStage();
-    else for(const key of ['playerX','playerY','grounded','checkpoint','throws','finished','retries','weapon','stuck','nicheFound'])delete canvas.dataset[key];
+    else for(const key of ['playerX','playerY','grounded','checkpoint','throws','finished','retries','weapon','stuck','nicheFound','practiceToad','toadState','toadX','toadY','toadTargetX','toadTargetY'])delete canvas.dataset[key];
     t=field?0:action?VesperAction.cues.find(c=>c.kind===(reduce.matches?'knife':'run')).time:6;
     id('score-title').textContent=tracks[field?'action':name].dataset.title;status.textContent='';
     id('synopsis').textContent=scene.intro;canvas.setAttribute('aria-label',scene.stage);
@@ -146,25 +150,44 @@
     for(const m of modes)id('mode-'+m).setAttribute('aria-pressed',String(m===name));
     showState();redraw();schedule(true);
   }
-  function route(){const hash=location.hash.slice(1), desired=modes.includes(hash)?hash:'play';if(mode!==desired)selectScene(desired);}
+  function route(){const hash=location.hash.slice(1), desired=modes.includes(hash)?hash:'play';if(activeChoice()!==desired)selectScene(desired);}
   window.addEventListener('hashchange',route);
   for(const m of modes)id('mode-'+m).addEventListener('click',()=>{
-    if(mode!==m){selectScene(m);location.hash=m;}else if(isPlaying())focusStage();
+    if(activeChoice()!==m){selectScene(m);location.hash=m;}else if(isPlaying())focusStage();
   });
   const verb=play.querySelector('.verb'), symbol=play.querySelector('.symbol'), courseStatus=id('course-status');
   function textIfChanged(node,text){if(node.textContent!==text)node.textContent=text;}
+  function courseGoal(s){
+    if(s.finished)return s.nicheFound?'Bell rung with the pilgrim’s badge.':'Evening bell rung. Crossing complete.';
+    switch(s.toad.phase){
+      case 'wake': return 'The stone toad is waking.';
+      case 'windup': return 'Dive incoming. Move off the marked stone.';
+      case 'dive': return 'The toad has launched.';
+      case 'recover': return 'The toad is low. Throw now or run past.';
+      case 'rise': case 'spent': case 'dead': return 'The way to the bell is clear.';
+    }
+    if(s.practiceToad)return 'Walk right to wake the toad.';
+    if(s.nicheFound)return 'Badge found · reach the bell.';
+    if(s.checkpoint)return 'Lantern lit · try the spear niche, or carry on to the bell.';
+    return 'Reach the checkpoint lantern.';
+  }
   function showState(){
-    textIfChanged(verb,world?.finished?'Cross again':running?'Pause':'Play');
+    textIfChanged(verb,world?.finished?(world.practiceToad?'Try again':'Cross again'):running?'Pause':'Play');
     textIfChanged(symbol,running?'Ⅱ':'▶');
     if(isPlaying()){
-      const p=world.player;
+      const p=world.player, toad=world.toad;
       const facts={playerX:p.x,playerY:p.y,grounded:p.grounded,checkpoint:world.checkpoint,
-        throws,finished:world.finished,retries:world.retries,weapon:world.weapon,stuck:world.stuck.length,nicheFound:world.nicheFound};
+        throws,finished:world.finished,retries:world.retries,weapon:world.weapon,stuck:world.stuck.length,nicheFound:world.nicheFound,
+        practiceToad:world.practiceToad,toadState:toad.phase,toadX:toad.x,toadY:toad.y};
+      const locked=toad.phase==='windup'||toad.phase==='dive'||toad.phase==='recover';
+      if(locked){facts.toadTargetX=toad.targetX;facts.toadTargetY=toad.targetY;}
+      else if('toadTargetX' in canvas.dataset){delete canvas.dataset.toadTargetX;delete canvas.dataset.toadTargetY;}
+      const warning=id('dive-warning'), hide=toad.phase!=='windup';
+      if(warning.hidden!==hide)warning.hidden=hide;
       for(const key in facts){
         const value=String(facts[key]);if(canvas.dataset[key]!==value)canvas.dataset[key]=value;
       }
-      const goal=world.finished?(world.nicheFound?'Bell rung with the pilgrim’s badge.':'Evening bell rung. Crossing complete.'):world.nicheFound?'Badge found · reach the bell.':world.checkpoint?'Lantern lit · hop onto the small step and throw a spear at the stone, or carry on to the bell.':'Reach the checkpoint lantern.';
-      const note=(world.weapon==='spear'?'Spear':'Knife')+' · '+goal+(world.retries?' · Retries '+world.retries:'');
+      const note=(world.weapon==='spear'?'Spear':'Knife')+' · '+courseGoal(world)+(world.retries?' · Retries '+world.retries:'');
       textIfChanged(courseStatus,note);
       return;
     }
@@ -262,7 +285,7 @@
   }
   function restartCrossing(){
     if(!isPlaying()||!paint)return;
-    world=VesperPlay.create();throws=0;t=0;keys.clear();running=true;focusStage();
+    world=VesperPlay.create({practiceToad:world.practiceToad});throws=0;t=0;keys.clear();running=true;focusStage();
     redraw();schedule(true);
   }
   id('restart-crossing').addEventListener('click',restartCrossing);

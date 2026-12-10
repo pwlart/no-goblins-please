@@ -2,9 +2,11 @@
 
 A short playable WebGL platformer and two 24-second films share the same luminous courier, faceted stonework and MAM sound library. [Open the crossing](index.html#play) from a checkout in a WebGL-capable browser. No installation or server is needed.
 
+[Download the latest tested offline ZIP](https://nightly.link/pwlart/no-goblins-please/workflows/vesper-lines/art%2Fvesper-lines/the-vesper-crossing.zip) · [Compare the other playable prototypes](../../../../prototypes/README.md)
+
 ## Play the crossing
 
-Reach the bell beyond three gaps. Try a short hop, then hold Jump to land on the narrow shelf. Press Down to drop through the boards. The lantern on the second span is your checkpoint. On the following span, jump the candle or hit it with two knives. Falling or touching the candle returns you to the last lantern, with unlimited retries.
+Reach the bell beyond three gaps. Try a short hop, then hold Jump to land on the narrow shelf. Press Down to drop through the boards. The lantern on the second span is your checkpoint. On the following span, jump the candle or hit it with two knives. A winged toad guards the final span. Falling or taking a hit returns you to the last lantern, with unlimited retries.
 
 | Action | Keyboard | Standard gamepad |
 |---|---|---|
@@ -31,7 +33,15 @@ The [Godot prototype](../../../../prototypes/godot-2_5d/README.md) supplies the 
 
 ![The courier stands on a spear embedded in the niche wall, with the gold badge one jump above.](../../../screenshots/vesper-spear.png)
 
-The spear holds for **two seconds from impact** and dims before it falls. A missed throw costs no ammunition. Try again from the step, or walk underneath and continue to the bell. The badge survives a checkpoint retry. The course resets with **Restart crossing**. The first-level prototype also uses embedded spears as temporary platforms. The toad gargoyle is being held for a later playtest.
+The spear holds for **two seconds from impact** and dims before it falls. A missed throw costs no ammunition. Try again from the step, or walk underneath and continue to the bell. The badge survives a checkpoint retry. The course resets with **Restart crossing**. The first-level prototype also uses embedded spears as temporary platforms. Player feedback on `607b7de` confirmed the two-second foothold felt right. Its timing is unchanged.
+
+### Read the gargoyle’s dive
+
+[Practise the dive](index.html#toad) starts on safe stone just before the encounter. Walk right until the statue wakes. When its wings spread and hold, look for the mark on the paving. You have **0.9 seconds** before it launches. Move off the mark once it appears. The toad has already chosen where it will strike. On a near miss it skims low enough for a counterthrow. You can also carry on to the bell.
+
+There is one gargoyle and at most one dive per attempt. **Retry the dive** resets the encounter. If hit in practice, you restart nearby. In the full crossing, the checkpoint lantern still handles retries. With sound enabled, a short MAM croak marks the start of the wind-up. Try the warning once with sound and **Afterglow** off. Can you tell where the dive will land before the wings fold?
+
+![The gargoyle spreads its wings above a marked landing spot on the final span.](../../../screenshots/vesper-toad.png)
 
 ## Read the frame meter
 
@@ -58,7 +68,7 @@ The browser plays lossless renders from the MAM C++20 core. [Sound recipes and r
 
 ## Tune the sky and the paving
 
-Open **Scene settings** beneath the timeline. All three modes share the same settings until the page is reloaded. You can make a change on a paused frame or use **Reset settings** to return to the original values.
+Open **Scene settings** beneath the timeline. Practice, the full crossing and both films share the same settings until the page is reloaded. You can make a change on a paused frame or use **Reset settings** to return to the original values.
 
 | Dear ImGui slider | What to look for |
 |---|---|
@@ -71,10 +81,10 @@ On the settings canvas, use ↑ and ↓ to choose a slider, ← and → for fine
 
 ## Share an offline copy
 
-To send the study as one offline file, run this from the repository root.
+To rebuild the single-file copy used for local playtests, run this from the repository root. Git ignores this generated HTML only. The editable sources are in this directory.
 
 ```sh
-node docs/concept/tools/pack-vesper.cjs build/vesper-lines/the-vesper-crossing.html
+node docs/concept/tools/pack-vesper.cjs prototypes/vector/the-vesper-crossing.html
 ```
 
 The [study build](https://github.com/pwlart/no-goblins-please/actions/workflows/vesper-lines.yml) also contains the action film with stereo sound and **vesper-sfx.zip**, a standalone WAV library for other games.

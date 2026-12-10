@@ -5,13 +5,15 @@
   const tau=Math.PI*2, stone='#494858', shadow='#182735', chalk='#c2c0a9';
   const visible=(x,extent=60)=>x+extent>=0 && x-extent<=1280;
   const closed=points=>[...points,points[0]];
-  function local(d,x,y,face=1,s=1) {
-    const at=p=>[x+face*s*p[0], y+s*p[1]], path=p=>p.map(at);
+  function local(d,x,y,face=1,s=1,tilt=0) {
+    const cs=Math.cos(tilt), sn=Math.sin(tilt);
+    const at=tilt?([u,v])=>[x+face*s*(u*cs-v*sn),y+s*(u*sn+v*cs)]
+                 :([u,v])=>[x+face*s*u,y+s*v], path=p=>p.map(at);
     return {
       poly:(p,c,a)=>d.poly(path(p),c,a),
       line:(p,c,w=1,a)=>d.line(path(p),c,w*s,a),
       beam:(p,c,w=1,a)=>d.beam(path(p),c,w*s,a),
-      disc:(u,v,r,c,a)=>d.disc(x+face*s*u,y+s*v,r*s,c,a)
+      disc:(u,v,r,c,a)=>d.disc(...at([u,v]),r*s,c,a)
     };
   }
   function rat(d,r,x) {
@@ -240,6 +242,99 @@
         g.line([[dx,y],[dx+4,y+(1-i)]],'#ffe5a2',1.6,1-u);}
     }
   }
+  // The split brackets sit at the locked world position. They close steadily, with no flash.
+  function diveMark(d,b,cam) {
+    if(b.phase!=='windup' && b.phase!=='dive')return;
+    const scene=VesperPlay.level, x=b.targetX-cam;
+    const floor=[...scene.platforms,...scene.shelves].filter(p=>p.x1<=b.targetX&&b.targetX<=p.x2&&p.y>=b.targetY)
+      .sort((a,b)=>a.y-b.y)[0];
+    const u=b.phase==='windup'?Math.min(1,b.ticks/scene.toad.windupTicks):1;
+    const r=31-9*u,gold='#ffbc86';
+    if(floor) {
+      // If the player locked the dive over a gap, there is no paving to mark.
+      const g=local(d,x,floor.y), l=Math.max(-26,floor.x1-b.targetX), h=Math.min(26,floor.x2-b.targetX);
+      g.poly([[l,0],[l*.55,-3],[h*.55,-3],[h,0],[h*.55,2],[l*.55,2]],'#382e38',.84);
+      for(const k of [-1,1]){
+        const end=b.targetX+k*(r+8);
+        if(end<floor.x1||end>floor.x2)continue;
+        const bracket=[[k*(r+8),-5],[k*r,-1],[k*(r+8),3]];
+        g.line(bracket,'#432c38',4.4);g.beam(bracket,gold,2.1);
+        g.line([[k*(r-5),-1],[k*(r-11),-1]],'#ed9573',1.45);
+      }
+    }
+    const sight=local(d,x,b.targetY);
+    for(const k of [-1,1])sight.line([[k*12,-5],[k*6,0],[k*12,5]],'#ffc99e',1.75,.95);
+  }
+
+  function gargoyle(d,b,cam,t) {
+    if(!visible(b.x-cam,86))return;
+    const st=b.phase, tilt=st==='dive'?.7-.45*Math.min(1,b.ticks/VesperPlay.level.toad.diveTicks):0;
+    const g=local(d,b.x-cam,b.y,b.face,1,tilt);
+    if(st==='dead'){
+      const u=Math.min(1,b.ticks/30);
+      if(u<1)for(let i=0;i<9;i++){
+        const a=i*2.39,dx=Math.cos(a)*(10+26*u),dy=Math.sin(a)*(8+22*u)+24*u*u;
+        g.poly([[dx-2,dy],[dx+1,dy-3],[dx+4,dy+2]],i%2?'#ccb7be':'#827888',1-u);
+      }
+      return;
+    }
+    const still=st==='statue'||st==='spent', wind=st==='windup', dive=st==='dive';
+    const wake=st==='wake'?Math.min(1,b.ticks/VesperPlay.level.toad.wakeTicks):1;
+    const crank=wind?Math.min(1,b.ticks/10):0;
+    const recover=st==='recover', flap=st==='rise'||st==='wake'?Math.sin(t*13):0;
+    const rim=b.hurtTicks>0?'#ffe9c2':still?'#a09aa8':'#ddbec7';
+    const rock=still?'#4c4a59':'#554659', bright='#ffbf78', dark='#252b3b';
+    // Three graven wing fingers open like a fan. At full draw they hold still until release.
+    const flight=.48+.18*flap;
+    const spread=still?.1:wind?.62+.38*crank:dive?.16:recover?.22:.1+wake*(flight-.1);
+    function wing(far) {
+      const w=far?.72:1;
+      const root=far?[4,-6]:[-6,-7];
+      const joint=[root[0]-(5+14*spread)*w,root[1]-(9+18*spread)*w];
+      const outer=[root[0]-(18+29*spread)*w,root[1]-(12+23*spread)*w];
+      const tip=[outer[0]-7*w,outer[1]+(4+10*spread)*w];
+      const inner=[root[0]-(11+12*spread)*w,root[1]-(4+6*spread)*w];
+      const bend=[outer[0]+5*w,outer[1]+(1+5*spread)*w];
+      const scallop=[root[0]-(14+20*spread)*w,root[1]-(5+9*spread)*w];
+      // The far wing is seen above the head in three-quarter view.
+      const place=([x,y])=>far?[4-(x-4)*.68,y-2]:[x,y];
+      const pts=[root,joint,outer,tip,bend,scallop,[scallop[0]+5*w,scallop[1]-4*w],inner,[inner[0]+5*w,inner[1]-3*w],root].map(place);
+      g.poly(pts,far?'#494758':still?'#585463':'#6b4c69');
+      g.line(pts,far?'#898392':rim,far?1.35:1.75);
+      g.line([outer,joint,scallop].map(place),still?'#88818e':'#c495ad',1.15);
+    }
+    wing(true);
+    // A broad warty skull over a pendulous throat and two folded jumping legs.
+    const dip=dive?7:wind?2:recover?4:0, heel=still||recover?18:dive?-4:12;
+    const rear=[[-11,1],[-20,4],[-22,10],[-17,13],[-22,heel],[-29,heel]];
+    g.line(rear,dark,5.4);g.line(rear,'#928593',2.45);
+    const back=[[-20,5],[-19,-2],[-15,-8],[-15,-14],[-10,-11],[-8,-17],[-4,-13],
+      [0,-17],[4,-12],[10,-12],[13,-6],[13,7],[6,13],[-7,13],[-15,10]];
+    g.poly(back,rock);g.line(closed(back),rim,1.6);
+    wing(false);
+    const throat=[[0,-2+dip],[14,-4+dip],[21,1+dip],[18,10+dip],[11,14+dip],[3,12+dip],[-2,7+dip]];
+    g.poly(throat,still?'#585461':'#715667');g.line(closed(throat),still?'#8b8492':'#c9a8b2',1.35);
+    if(!still)for(const [x,y] of [[5,5],[10,8],[14,4]])g.disc(x,y+dip,1,'#d59b79');
+    const head=[[-4,-6+dip],[0,-13+dip],[4,-18+dip],[9,-14+dip],[14,-17+dip],[18,-11+dip],
+      [23,-9+dip],[25,-4+dip],[22,0+dip],[13,-1+dip],[5,1+dip],[-1,-1+dip]];
+    g.poly(head,rock);g.line(closed(head),rim,1.75);
+    g.line([[5,-10+dip],[10,-12+dip],[16,-11+dip]],dark,3.8);
+    if(still)g.line([[8,-10+dip],[13,-11+dip]],'#827b85',1.35);
+    else g.beam([[8,-10+dip],[13,-11+dip]],bright,2.4,.65+.35*wake);
+    g.line([[8,-3+dip],[15,-4+dip],[23,-3+dip]],dark,1.3);
+    const toe=dive?24:still||recover?18:13;
+    const fore=[[0,3],[6,6],[9,toe-3],[16,toe-2],[19,toe]];
+    g.line(fore,dark,5.2);g.line(fore,rim,2.05);
+    g.line([[10,toe-3],[13,toe+1],[18,toe+2]],rim,1.3);
+    const thigh=[[-15,0],[-9,-1],[-5,4],[-8,10],[-13,11],[-10,heel-2],[-4,heel-1]];
+    g.line(thigh,dark,5.2);g.line(thigh,rim,2.2);
+    if(b.hp<3)g.line([[-10,-4],[-5,-1],[-7,2],[-4,4]],'#e3bbc0',1.15);
+    if(dive){
+      // Streaks point back along the sloping entry; stay clear of both the head and the target.
+      g.line([[-20,-13],[-34,-24]],'#b39eae',1.45,.75);
+      g.line([[-29,-15],[-43,-26]],'#9c899d',1.05,.55);
+    }
+  }
   function courier(d,s,cam,t){
     // Each half-stride is one of the simulation's 40 px footfalls.
     const p=s.player,g=local(d,p.x-cam,p.y,p.face), stride=80, phase=(p.distance/stride)%1;
@@ -265,6 +360,7 @@
     beacon(d,scene.checkpoint,cam,s.checkpoint>0,false,t);
     beacon(d,scene.finish,cam,s.finished,true,t);
     candle(d,s.candle,cam,t);
+    diveMark(d,s.toad,cam);gargoyle(d,s.toad,cam,t);
     if(!s.player.grounded){
       const p=[...scene.platforms,...scene.shelves, scene.niche,...s.stuck].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
         .sort((a,b)=>a.y-b.y)[0];

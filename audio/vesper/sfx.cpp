@@ -10,6 +10,7 @@
 #include <iostream>
 #include <numbers>
 #include <string_view>
+#include <utility>
 #include <vector>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -146,6 +147,25 @@ void wake(Cue& c) {
     c.air(93,1870,640,113,6,40,1.2,.33);
 }
 
+void croak(Cue& c) {
+    // Two pulses of a resonant throat sac. The upper partials carry its pitch on small speakers.
+    auto throat=[&](double at,float pitch,float gain) {
+        for(const auto [harmonic,weight]:std::array<std::pair<int,float>,5>{{
+            {1,.42f},{2,.25f},{3,.39f},{5,.18f},{8,.08f}}}) {
+            c.ring(at,pitch*harmonic,pitch*.68f*harmonic,44,43,gain*weight);
+        }
+        c.air(at,1280,490,93,7,30,1.3,gain*.88,33);
+    };
+    throat(0,177,.79); throat(160,160,1);
+    // Flutter slows as the second call trails off.
+    for(size_t i=0;i<c.samples.size();++i) {
+        const double t=double(i)/rate, since=t<.16?t:t-.16;
+        const double pulse=.67+.33*std::cos(2*pi*(27*since+1.6*(1-std::exp(-since*10))));
+        c.samples[i]*=pulse*std::min(1.,since/.006);
+    }
+    c.reflect(32,.075);
+}
+
 struct Recipe { std::string_view id; int ms; double peak; void (*paint)(Cue&); };
 constexpr std::array recipes {
     Recipe{"step-stone",174,.32,step}, Recipe{"throw-knife",182,.50,knife},
@@ -153,7 +173,8 @@ constexpr std::array recipes {
     Recipe{"hit-moth",302,.50,moth}, Recipe{"hit-censer",684,.59,censer},
     Recipe{"blast-grenade",1130,.76,blast}, Recipe{"break-scarab",425,.55,scarab},
     Recipe{"debris-stone",123,.34,chip}, Recipe{"bell-greeting",1630,.48,bell},
-    Recipe{"lantern-lift",333,.37,lantern}, Recipe{"enemy-wake",408,.33,wake}
+    Recipe{"lantern-lift",333,.37,lantern}, Recipe{"enemy-wake",408,.33,wake},
+    Recipe{"toad-windup",432,.53,croak}
 };
 }
 
