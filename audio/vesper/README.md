@@ -1,6 +1,6 @@
 # The Vesper Crossing sound effects
 
-Thirteen original one-shots for footsteps, thrown weapons, creatures and stone. The blade is short and bright, the spear rushes past more slowly, and the grenade has a loose latch before its low, broad impact. Each sound has a different tail so the next action can still be heard.
+Original one-shots for footsteps, thrown weapons, creatures and stone. The blade is short and bright, the spear rushes past more slowly, and the grenade has a loose latch before its low, broad impact. Each sound has a different tail so the next action can still be heard.
 
 | Cue ID | Duration | Sound and intended use |
 |---|---:|---|
@@ -17,6 +17,9 @@ Thirteen original one-shots for footsteps, thrown weapons, creatures and stone. 
 | `lantern-lift` | 333 ms | Three loose chain links of different sizes strike as the keeper raises the lantern. |
 | `enemy-wake` | 408 ms | A rising metallic breath as an airborne creature enters. |
 | `toad-windup` | 432 ms | A double croak, with a lower second call, when the gargoyle draws back its wings. Trigger once at the start of the wind-up. |
+| `torch-crackle` | 228 ms | A soft fire bed under two dry snaps and a smaller ember. Reuse at irregular intervals while the grounded torch burns. Give louder warnings priority. |
+
+The [Godot torch’s sound recipe](../../prototypes/godot-2_5d/audio/sfx-src/torch_crackle.json) supplies the fire bed and ember idea. This short variation uses the MAM voices below.
 
 ## Reuse in another game
 
@@ -40,7 +43,7 @@ Use Python 3, Git, a C++20 compiler and a checkout of [MAM at the reference revi
 python3 audio/vesper/render.py ../mam build/vesper-audio/sfx
 ```
 
-Set `CXX` to choose another GCC-compatible compiler driver. To retune an effect, edit its layers in `sfx.cpp`, render into a new directory and compare the old and new WAVs at the same playback gain. Two fresh builds of the reference recipes produced byte-identical WAVs on Apple silicon. The reference SFX sample peaks span −9.9 to −2.4 dBFS.
+Set `CXX` to choose another GCC-compatible compiler driver. To retune an effect, edit its layers in `sfx.cpp`, render into a new directory and compare the old and new WAVs at the same playback gain. Two fresh builds of the reference recipes produced byte-identical WAVs on Apple silicon. The loudest reference effect peaks at −2.4 dBFS.
 
 To publish a retuned set, pack the freshly rendered WAVs into the browser bank and rebuild the [portable HTML](../../docs/concept/demos/vesper-lines/README.md#share-an-offline-copy). To render a 24-second stereo mix for comparison, run the second command with FFmpeg on the path.
 

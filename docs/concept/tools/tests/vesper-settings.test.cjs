@@ -28,16 +28,15 @@ test('headless callers and the controls share the same bounded scene settings', 
   assert.deepEqual(settings({ decalLimit: 12.6 }), [.65, .55, 13]);
 });
 
-test('rear critter density in the playable scene has a bounded, shared default', () => {
-  const density = critterDensity => scene.viewAt(0, { mode: 'play', playState: box.VesperPlay.create(), settings: { critterDensity } }).settings.critterDensity;
-  assert.equal(density(undefined), .5);
-  assert.equal(density(NaN), .5);
-  assert.equal(density(Infinity), .5);
-  assert.equal(density(-2), 0);
-  assert.equal(density(0), 0);
-  assert.equal(density(.34), .34);
-  assert.equal(density(2), 1);
-});
+for (const [key,initial] of [['critterDensity',.5],['torchParticles',.7]]) {
+  test(key+' in the playable scene has a bounded, shared default', () => {
+    const s=box.VesperPlay.create(), before=structuredClone(s);
+    const density=value=>scene.viewAt(0,{mode:'play',playState:s,settings:{[key]:value}}).settings[key];
+    for(const [input,want] of [[undefined,initial],[NaN,initial],[Infinity,initial],[-2,0],[0,0],[.34,.34],[2,1]])
+      assert.equal(density(input),want);
+    assert.deepEqual(structuredClone(s),before,'display settings leave the game state unchanged');
+  });
+}
 
 test('the impact cue keeps the newest visible marks on the paving, up to the chosen budget', () => {
   const t = action.cues.find(c => c.kind === 'burst').time;

@@ -536,10 +536,58 @@
       }
     }
   }
+  // Every particle is reconstructed from a fixed-tick emission point. Smoke
+  // already shed in flight keeps drifting when the torch lands or hits a wall.
+  const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
+  function torchArt(d,s,cam,density){
+    const t=s.torch;if(!t)return;
+    const light=VesperPlay.torchLight(s);if(!light || !visible(light.x-cam,260))return;
+    const fx=light.x-cam,fy=light.y,a=t.angle,hx=Math.sin(a),hy=-Math.cos(a);
+    const q=s.ticks,fade=light.power,trail=t.trail, age=t.age;
+    function stream(period,life,paint){
+      for(let ticks=age%period;ticks<Math.min(life,trail.length);ticks+=period){
+        const id=Math.floor((age-ticks)/period);
+        if(hash(id+period*19)>=density)continue;
+        const origin=trail[trail.length-1-ticks];
+        paint(origin.x-cam,origin.y,ticks/life,id);
+      }
+    }
+    if(density>0){
+      stream(4,36,(x,y,u,i)=>{
+        const drift=hash(i+33),curl=Math.sin(u*4.5+i*1.7);
+        const cx=x+(6+16*drift)*u+u*curl*9, cy=y-8-u*(36+14*hash(i+91));
+        const r=(2.7+u*7.7)*(.68+.55*drift),alpha=(1-u)*fade;
+        const puff=[[cx-r,cy+1],[cx-r*.76,cy-r*.62],[cx-r*.2,cy-r],
+          [cx+r*.62,cy-r*.72],[cx+r,cy-r*.06],[cx+r*.79,cy+r*.56],[cx-r*.29,cy+r*.76]];
+        d.poly(puff,'#839098',.40*alpha);
+        d.line(puff.slice(1,4),'#a6aaa2',1.2,.36*alpha);
+      });
+    }
+    const bx=t.x-cam,by=t.y;
+    d.line([[bx-hx*15,by-hy*15],[bx+hx*9,by+hy*9]],'#212834',5);
+    d.line([[bx-hx*14,by-hy*14],[bx+hx*8,by+hy*8]],'#bd976e',2.4);
+    for(const k of [3,6,9])d.line([[bx+hx*k-hy*2,by+hy*k+hx*2],
+      [bx+hx*k+hy*2,by+hy*k-hx*2]],'#f5bc78',1.6);
+    if(density>0){
+      stream(2,27,(x,y,u,i)=>{
+        const sign=2*hash(i+280)-1,px=x+u*(8+sign*20),py=y-5-u*(16+25*hash(i+317))+9*u*u;
+        d.line([[px,py],[px+sign*1.6,py-2.7*(1-u)]],i%4?'#ff9b48':'#ffe0a4',1.55-u*.65,fade*(1-u));
+      });
+    }
+    const flick=Math.sin(q*.41),flick2=Math.sin(q*.19+2),lean=-.46*t.vx+flick*2.35;
+    const size=.42+.58*fade;
+    const ember=local(d,fx,fy,1,size);
+    const outer=[[-4,3],[-7,-1],[-5+lean*.2,-10],[lean-3,-15-flick*2],[lean+2,-25-2.1*flick2],
+      [lean+4,-13],[6+lean*.3,-17+flick],[5+lean*.3,-8],[7,-4],[4,2],[0,4]];
+    ember.poly(outer,'#fa803a',fade);ember.beam(outer.slice(1,5),'#ffae55',1.5,fade*.9);
+    ember.poly([[-3,1],[-4,-3],[lean*.4-1,-9],[lean*.45+1,-16+flick],[3,-7],[4,-2],[2,2]],'#ffd072',fade);
+    ember.poly([[-2,1],[-1,-3],[lean*.12+.5,-7],[2,-1],[1,2]],'#fff0ba',fade);
+  }
   function draw(d,view) {
     const s=view.playState, scene=VesperPlay.level, cam=view.offset(1),t=s.ticks/60;
     VesperScenery(d,view);
     gutter(d,view,s);
+    d.receiveTorch?.(true); // The near stone, timber and figures receive the lamp.
     for(const [i,p] of scene.platforms.entries()){
       const a=scene.platforms[i-1],b=scene.platforms[i+1];
       if(s.practiceToad&&p.x1>=scene.toadSpan.x2)break;
@@ -575,6 +623,8 @@
       d.line([[x-f*(spear?51:28),shot.y+1],[x-f*(spear?29:7),shot.y]],'#92c4c6',1,.65);
       VesperAction.weapon(d,shot.kind,x,shot.y,turn+(spear?0:f*shot.age*.23));
     }
+    d.receiveTorch?.(false);
+    torchArt(d,s,cam,view.settings.torchParticles);
     return 0;
   }
   globalThis.VesperPlayArt={draw};

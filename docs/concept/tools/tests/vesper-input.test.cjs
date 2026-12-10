@@ -45,3 +45,13 @@ test('standard pad shoulder and aim combine with throwing on D-pad and stick',()
   pad.axes[1]=0;pad.buttons[13].pressed=true;assert.ok(keys.sample(pad).down);
   keys.clear();assert.ok(!keys.sample().sneak,'disconnecting releases the shoulder');
 });
+
+test('a quick F, the spare shoulder button and a touch throw can release a torch independently of the weapon',()=>{
+  const keys=fresh();keys.press('KeyF');keys.release('KeyF');
+  let i=keys.sample();assert.ok(i.torch&&!i.throw&&!i.swap);assert.equal(keys.sample().torch,false);
+  const buttons=Array.from({length:16},(_,n)=>({pressed:n===5||n===4}));
+  i=keys.sample({mapping:'standard',axes:[0,0],buttons});
+  assert.ok(i.torch&&i.sneak&&!i.throw&&!i.swap);
+  keys.press('touch:7','torch');keys.release('touch:7');assert.ok(keys.sample().torch);
+  keys.clear();assert.equal(keys.sample().torch,false);
+});

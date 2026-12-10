@@ -2,7 +2,7 @@
 
 This sketchbook holds the original pixel-art studies, playable experiments and MAM scores. [Choose a playable prototype](../../README.md#choose-your-first-playtest) to see how those ideas developed.
 
-From a checkout, open the [concept gallery](../index.html) to browse the artwork, or [practise the candle watch](demos/vesper-lines/index.html#watch) to try quiet movement and aimed throws.
+From a checkout, open the [concept gallery](../index.html) to browse the artwork, or [try the torchlight](demos/vesper-lines/index.html#torch) to see how a moving flame lights the watch gallery.
 
 ## Documents
 

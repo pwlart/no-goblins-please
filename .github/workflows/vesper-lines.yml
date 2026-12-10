@@ -65,6 +65,10 @@ jobs:
         run: |
           node docs/concept/tools/vesper-watch-check.cjs
           node docs/concept/tools/vesper-watch-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-watch.png
+      - name: Check the torch light and candle distraction offline
+        run: |
+          node docs/concept/tools/vesper-torch-check.cjs
+          node docs/concept/tools/vesper-torch-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-torch.png
       - name: Extract the reusable lossless sound library
         run: |
           node audio/vesper/pack-bank.cjs extract docs/concept/demos/vesper-lines/soundbank.js build/vesper-sfx

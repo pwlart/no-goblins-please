@@ -112,11 +112,16 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     assert.equal(await numberFrom(critters),100,'keyboard reaches the wildlife row');
     await moveSlider('critterDensity',0);
     assert.equal(await numberFrom(critters),0,'pointer can remove every decorative critter');
+    const torch=page.locator('#torch-particles');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('End');
+    assert.equal(await numberFrom(torch),100,'keyboard reaches the torch particles row');
+    await moveSlider('torchParticles',0);
+    assert.equal(await numberFrom(torch),0,'pointer can turn the extra torch particles off');
     const holdTime=await time();await page.keyboard.press('Space');await page.waitForTimeout(100);
     assert.equal(await time(), holdTime,'panel keys leave playback paused');
     await drawer.click(); await drawer.click(); assert.equal(await numberFrom(cap),1);
     await page.locator('#reset-settings').click();await paint();
-    assert.deepEqual(await Promise.all([density,orbit,cap,critters].map(numberFrom)),[65,55,24,50]);
+    assert.deepEqual(await Promise.all([density,orbit,cap,critters,torch].map(numberFrom)),[65,55,24,50,70]);
     assert.ok((await marks()).startsWith('24 / 24'));
     if(values.screenshot)await page.locator('#tuning').screenshot({path:path.join(path.dirname(values.screenshot),'scene-settings.png')});
     await drawer.click();

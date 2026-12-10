@@ -4,7 +4,7 @@ The TypeScript first level at 1.1.0 supplies the reference behaviour for the C++
 
 ## Current vector playtest
 
-Open the [candle watch](concept/demos/vesper-lines/README.md#pass-the-candle-watch) with sound off. Cross the gallery at a run, retry and take the same route holding Shift. Ask **“When could you tell that the guard had noticed you?”** Record the revision, input device and the player’s words. On a fresh attempt, throw each weapon at the overhead ring, then crouch and throw along the boards. Check that the release direction feels predictable while moving. The maintainer approved the preceding Belfry Reach build. [All prototype start commands](../prototypes/README.md)
+Open [Practise torchlight](concept/demos/vesper-lines/README.md#try-the-torchlight). From the gallery entrance, face right and throw. Wait for the torch to hit the boards, then hold **Shift + Right** to cross. Retry from the same spot and move immediately after throwing. Compare the guard’s response at the exit. Ask **“What told you the guard was following the torch or had seen you?”** Record the revision, input device and the player’s words. Repeat with sound muted and torch particles at zero. The guard should make the same choices. For the unlit comparison, use [the candle watch](concept/demos/vesper-lines/README.md#pass-the-candle-watch).
 
 ## Frame performance across playable prototypes
 

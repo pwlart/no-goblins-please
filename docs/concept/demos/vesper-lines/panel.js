@@ -1,7 +1,7 @@
 // The WebGL study never waits for the optional Dear ImGui context or its font atlas.
 (() => {
   'use strict';
-  const keys=['starDensity','orbit','decalLimit','critterDensity'];
+  const keys=['starDensity','orbit','decalLimit','critterDensity','torchParticles'];
   const nav=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'];
   globalThis.mountVesperPanel=async function(canvas,settings,onChange) {
     if(canvas.hasAttribute('data-vesper-imgui')) throw new Error('The panel is already mounted.');

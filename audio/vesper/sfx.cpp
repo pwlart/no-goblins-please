@@ -166,6 +166,16 @@ void croak(Cue& c) {
     c.reflect(32,.075);
 }
 
+void crackle(Cue& c) {
+    // The Godot torch has a low fire bed and dry pops. Leave space around the
+    // individual snaps so a single ember reads quietly beneath the score.
+    c.air(0,840,510,135,6,74,.86,.095);
+    c.air(13,3700,1340,9,.6,3.8,.72,1.35);
+    c.air(89,2590,1060,13,.7,5.4,.82,1.04);
+    c.air(105,4610,2430,9,.65,2.7,.74,.36);
+    c.air(159,1800,720,19,1.7,9,.97,.15);
+}
+
 struct Recipe { std::string_view id; int ms; double peak; void (*paint)(Cue&); };
 constexpr std::array recipes {
     Recipe{"step-stone",174,.32,step}, Recipe{"throw-knife",182,.50,knife},
@@ -174,7 +184,7 @@ constexpr std::array recipes {
     Recipe{"blast-grenade",1130,.76,blast}, Recipe{"break-scarab",425,.55,scarab},
     Recipe{"debris-stone",123,.34,chip}, Recipe{"bell-greeting",1630,.48,bell},
     Recipe{"lantern-lift",333,.37,lantern}, Recipe{"enemy-wake",408,.33,wake},
-    Recipe{"toad-windup",432,.53,croak}
+    Recipe{"toad-windup",432,.53,croak}, Recipe{"torch-crackle",228,.30,crackle}
 };
 }
 

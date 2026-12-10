@@ -99,6 +99,12 @@ test('every audible action has a distinct lossless cue with a quiet ending and m
   const warning=box.VesperSoundEvents.spatial('toad-windup',640);
   assert.ok(warning && warning.priority >= 2 && warning.pan === 0,'the warning has a foreground mixer voice');
   cues.add(warning.cue);
+  const crackle=box.VesperSoundEvents.spatial('torch-crackle',640);
+  assert.ok(crackle && crackle.gain>0 && crackle.gain<warning.gain && crackle.priority===0,
+    'faint fire sounds leave space for the sentry and footsteps');
+  assert.ok(['action','greeting'].every(mode=>box.VesperSoundEvents.forMode(mode).every(e=>e.cue!==crackle.cue)),
+    'live fire stays out of the original films');
+  cues.add(crackle.cue);
   const hashes=new Set(), digest=bytes=>createHash('sha256').update(bytes).digest('hex');
   let end=0;
   for(const [name,{start,frames}] of Object.entries(clips).sort((a,b)=>a[1].start-b[1].start)){
@@ -113,6 +119,15 @@ test('every audible action has a distinct lossless cue with a quiet ending and m
       // Air starts before the first tuned partial. An idle MAM noise voice used to leave this interval silent.
       let energy=0;for(let i=0;i<480;i++)energy+=wave.readInt16LE(2*i)**2;
       assert.ok(Math.sqrt(energy/480)>60,name+' has an audible air attack in the first 10 ms');
+    }
+    if(name==='torch-crackle'){
+      assert.ok(frames<=sampleRate*.4 && peak<12000,'a short one-shot with headroom before the quieter game mix');
+      const rms=(ms,n)=>{
+        let energy=0;for(let i=ms*48;i<(ms+n)*48;i++)energy+=wave.readInt16LE(2*i)**2;
+        return Math.sqrt(energy/(n*48));
+      };
+      assert.ok(rms(15,9)>2*rms(50,9) && rms(91,9)>2*rms(50,9),
+        'two separated snaps stand clear of the soft bed');
     }
     if(name==='toad-windup'){
       const rms=(from,to)=>{

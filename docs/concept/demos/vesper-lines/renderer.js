@@ -88,9 +88,51 @@
       }
       gl_FragColor=vec4(col,1.);
     }`;
-  const geomVS = `attribute vec2 pos; attribute vec4 colour; varying vec4 tint;
-    void main(){gl_Position=vec4(pos*vec2(2./1280.,-2./560.)+vec2(-1.,1.),0.,1.);tint=colour;}`;
-  const geomFS = 'precision mediump float; varying vec4 tint; void main(){gl_FragColor=tint;}';
+  const surfaceVaryings=`varying mediump vec4 tint;
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    varying highp vec2 stage;
+    #else
+    varying mediump vec2 stage;
+    #endif`;
+  const geomVS=`attribute vec2 pos; attribute vec4 colour; ${surfaceVaryings}
+    void main(){gl_Position=vec4(pos*vec2(2./1280.,-2./560.)+vec2(-1.,1.),0.,1.);stage=pos;tint=colour;}`;
+  // Intersect a finite ray with the same opaque caps the simulation uses. The near
+  // face catches a little grazing light. A ray that exits the far face casts a shadow.
+  const geomFS=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    ${surfaceVaryings}
+    uniform vec4 lamp; // stage x/y, radius and power
+    uniform vec4 caps[9];
+    uniform int capCount;
+    bool slab(float d,float lo,float hi,inout float entry,inout float exitAt){
+      // All slab units are normalised by the lamp radius for mediump hardware.
+      if(abs(d)<.001)return lo<0. && hi>0.;
+      float a=lo/d,b=hi/d;entry=max(entry,min(a,b));exitAt=min(exitAt,max(a,b));
+      return entry<exitAt;
+    }
+    void main(){
+      gl_FragColor=tint;
+      if(lamp.w<=0.)return;
+      vec2 ray=(stage-lamp.xy)/lamp.z;
+      float r=length(ray);if(r>=1.)return;
+      float light=(1.-r)*(1.-r)*lamp.w;
+      for(int i=0;i<9;i++){
+        if(i>=capCount)break;
+        vec4 cap=caps[i];float enter=0.,leave=1.;
+        if(slab(ray.x,cap.x,cap.z,enter,leave)&&slab(ray.y,cap.y,cap.w,enter,leave)){
+          // A painted cap has a front face. Model a shallow bevel at the lit edge
+          // then let the thick masonry go dark. Nothing behind the cap receives light.
+          if(leave<.999){light=0.;break;}
+          float depth=(1.-enter)*r*lamp.z;
+          light*=1.-smoothstep(2.,21.,depth);
+        }
+      }
+      vec3 reflected=(.24+.90*tint.rgb)*vec3(1.,.51,.19);
+      gl_FragColor.rgb=tint.rgb+(1.-tint.rgb)*reflected*min(light*1.65,1.35);
+    }`;
   function program(gl, vsSource, fsSource) {
     const p = gl.createProgram();
     function attach(type, text) {
@@ -123,6 +165,9 @@
     const skyPos=gl.getAttribLocation(sky,'pos'), orbitOffset=gl.getUniformLocation(sky,'orbitOffset');
     const skySettings=gl.getUniformLocation(sky,'skySettings');
     const pos=gl.getAttribLocation(geom,'pos'), tint=gl.getAttribLocation(geom,'colour');
+    const lampLoc=gl.getUniformLocation(geom,'lamp'), capCount=gl.getUniformLocation(geom,'capCount');
+    const capData=gl.getUniformLocation(geom,'caps[0]'), caps=new Float32Array(9*4);
+    let firstReceiver=-1,endReceiver=-1;
     let vertices=new Float32Array(6*16384), used=0, glow=true, gpuBytes=0;
     function put(x,y,c,a) {
       if(used+6>vertices.length){const next=new Float32Array(vertices.length*2);next.set(vertices);vertices=next;}
@@ -171,6 +216,7 @@
       }
     }
     const draw={poly,
+      receiveTorch(on){if(on)firstReceiver=used/6;else endReceiver=used/6;},
       line:(p,c,w=1,a=1)=>ribbon(p,rgb(c),w,a),
       beam(p,hex,w=1,a=1){
         const c=rgb(hex);
@@ -197,14 +243,33 @@
       gl.uniform3f(skySettings,starDensity,(320-view.offset(.045))/560,1/gl.drawingBufferHeight);
       gl.drawArrays(gl.TRIANGLES,0,3);
       gl.disableVertexAttribArray(skyPos);
-      used=0;glow=view.glow;const decalCount=globalThis.VesperScene.render(draw,view);
+      firstReceiver=endReceiver=-1;used=0;glow=view.glow;const decalCount=globalThis.VesperScene.render(draw,view);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(geom);gl.bindBuffer(gl.ARRAY_BUFFER,mesh);
       if(vertices.byteLength>gpuBytes){gpuBytes=vertices.byteLength;gl.bufferData(gl.ARRAY_BUFFER,gpuBytes,gl.DYNAMIC_DRAW);}
       gl.bufferSubData(gl.ARRAY_BUFFER,0,vertices.subarray(0,used));
       gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,24,0);
       gl.enableVertexAttribArray(tint);gl.vertexAttribPointer(tint,4,gl.FLOAT,false,24,8);
-      gl.drawArrays(gl.TRIANGLES,0,used/6);gl.disableVertexAttribArray(pos);gl.disableVertexAttribArray(tint);
+      const count=used/6, light=view.mode==='play'&&VesperPlay.torchLight(view.playState);
+      gl.uniform4f(lampLoc,0,0,1,0);
+      if(light && firstReceiver>=0 && endReceiver>firstReceiver){
+        const {x,y,radius,power}=light, lx=x-view.offset(1);
+        gl.drawArrays(gl.TRIANGLES,0,firstReceiver);
+        let n=0;
+        for(const box of VesperPlay.opaqueStone){
+          if(box.x2<x-radius || box.x1>x+radius || box.y2<y-radius || box.y1>y+radius)continue;
+          // Clip to the light footprint so even mediump slabs stay close to the origin.
+          caps[n++]=Math.max(-1,(box.x1-x)/radius);caps[n++]=Math.max(-1,(box.y1-y)/radius);
+          caps[n++]=Math.min(1,(box.x2-x)/radius);caps[n++]=Math.min(1,(box.y2-y)/radius);
+        }
+        if(n)gl.uniform4fv(capData,caps.subarray(0,n));
+        gl.uniform1i(capCount,n/4);
+        gl.uniform4f(lampLoc,lx,y,radius,power);
+        gl.drawArrays(gl.TRIANGLES,firstReceiver,endReceiver-firstReceiver);
+        gl.uniform4f(lampLoc,0,0,1,0);
+        if(endReceiver<count)gl.drawArrays(gl.TRIANGLES,endReceiver,count-endReceiver);
+      }else gl.drawArrays(gl.TRIANGLES,0,count);
+      gl.disableVertexAttribArray(pos);gl.disableVertexAttribArray(tint);
       return decalCount;
     };
   }

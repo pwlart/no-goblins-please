@@ -2,7 +2,7 @@
 
 A short playable WebGL platformer and two 24-second films share the same luminous courier, faceted stonework and MAM sound library. [Open the crossing](index.html#play) from a checkout in a WebGL-capable browser. No installation or server is needed.
 
-[Download the latest tested offline ZIP](https://nightly.link/pwlart/no-goblins-please/workflows/vesper-lines/main/the-vesper-crossing.zip) · [Compare the other playable prototypes](../../../../prototypes/README.md)
+[Download the stable offline ZIP](https://nightly.link/pwlart/no-goblins-please/workflows/vesper-lines/main/the-vesper-crossing.zip) · [Compare the other playable prototypes](../../../../prototypes/README.md)
 
 ## Play the crossing
 
@@ -13,6 +13,7 @@ Cross two districts to ring the last bell. On the causeway, try a short hop, the
 | Move | ← → or A D | D-pad or left stick |
 | Jump | Space or Z, hold for height | Bottom face button |
 | Throw the equipped weapon | X or J | Right or left face button |
+| Toss a burning torch | F, or tap **Torch** | Right shoulder button |
 | Throw low | Hold ↓ or S on the ground, then J or X | Hold down and throw |
 | Aim straight up | Hold ↑ or W, then J or X | Hold up and throw |
 | Sneak | Hold either Shift while moving | Hold the left shoulder button while moving |
@@ -27,6 +28,16 @@ Click the scene for keyboard or gamepad control. **P** or **Escape** pauses. The
 ### Where these ideas come from
 
 The [Godot prototype](../../../../prototypes/godot-2_5d/README.md) supplies the jump feel, the short grace period for a late take-off or an early landing press, the drop-through shelf and the candle patrol. The [first-level prototype](../../../../prototypes/first-level/README.md) supplies the checkpoint retry, the one-key jump-and-throw alternative and the [shorter crouched body and low throw](../../../../prototypes/first-level/src/sim/projectiles.ts). The vector course is a small JavaScript adaptation with a fixed 60 Hz simulation. It does not yet run the shared C++20 core.
+
+### Try the torchlight
+
+Choose [Practise torchlight](index.html#torch) in a checkout, or extract the [torchlight playtest ZIP](https://nightly.link/pwlart/no-goblins-please/workflows/vesper-lines/feature%2Fvesper-torchlight/the-vesper-crossing.zip) and open the HTML file. Face right and tap **F**. Follow the glow along the boards as the torch turns in flight. Wait until it hits the boards, then hold **Shift + Right** and sneak past while the guard investigates the landing. Retry from the same spot and hold **Shift + Right** immediately after throwing. Watch where the guard first sees you. The course status distinguishes being lit from being spotted.
+
+The torch burns for six seconds after landing and fades in its final half-second. You can throw another once it goes out. F leaves the knife or spear in your hand. The flame also works on the full crossing. It draws attention and illuminates the courier. It does not spread fire through the level.
+
+![A thrown torch lights the timber of the watch gallery.](../../../screenshots/vesper-torch.png)
+
+**How the light works.** The flame tip carries one warm point light. Nearby foreground surfaces brighten according to their distance from it. Solid stone interrupts the light path. The sky and distant scenery keep their moonlight. The same source, falloff and stone silhouettes determine the courier’s exposure for the guard. Embers and smoke trail the moving flame. Switch off **Afterglow**, or turn **Torch particles** down to zero, to see the light on the boards without the extra effects. The arc and burn time follow the [Godot torch](../../../../prototypes/godot-2_5d/scripts/play/thrown_torch.gd).
 
 ### Pass the candle watch
 
@@ -94,6 +105,7 @@ Open **Scene settings** beneath the timeline. Practice, the full crossing and bo
 | Star density · 0–100%, initially 65% | Look above the crescent. At zero, the points of light disappear and the galactic dust lane remains. |
 | Orbital drift · 0–100%, initially 55% | During playback, nearby stars describe wider arcs than the distant star clouds. Zero holds the starfield still while the courier runs. The orbit follows the 24-second scene clock. |
 | Impact decal limit · 0–96, initially 24 | Choose **Impact**. At 18.40 seconds, 53 fragments have left marks on the paving. A limit of 8 keeps the eight newest marks. Zero clears the stone and leaves the airborne sparks intact. |
+| Torch particles · 0–100%, initially 70% | Adjust the extra fire particles and smoke. Zero keeps the flame core, surface lighting and guard behaviour. |
 | Rear critter density · 0–100%, initially 50% | Sets the number of rats on the recessed arcades in both districts. At zero, the galleries are quiet. Existing rats keep their positions as their neighbours appear or disappear. |
 
 On the settings canvas, use ↑ and ↓ to choose a slider, ← and → for fine adjustments, and Home or End to reach either limit. The **Numeric controls** work with a keyboard or screen reader. The scene and its settings panel work offline.

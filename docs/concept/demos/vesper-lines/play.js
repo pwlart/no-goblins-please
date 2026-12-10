@@ -10,6 +10,8 @@
     gallery:shelf(1320,1688,322),start:point(1326,322),exit:point(1665,322),
     chime:Object.freeze({x:1326,y:176,halfWidth:14,halfHeight:13})
   });
+  // Scaled directly from Godot Throws: 300 px in 1.2 s, apex 113 px above the hand.
+  const torchSpec=Object.freeze({range:300,flightTicks:72,apex:113,burnTicks:360,fadeTicks:30,radius:180,litThreshold:.12});
   const toadSpan=span(1793,2690,389);
   const perch=shelf(2168,2232,284);
   const roost=Object.freeze({x:(perch.x1+perch.x2)/2,y:perch.y-18,triggerX:1840,practiceX:1814,
@@ -29,7 +31,7 @@
       span(toadSpan.x2,belfry.bridge.x1,389),span(belfry.bridge.x2,3835,389),span(3935,4220,366),lastBank]),
     shelves:Object.freeze([shelf(235,399,341),castingStep,perch,watch.gallery,...belfry.gallery]),
     castingStep, niche:Object.freeze({x1:867,x2:943,y:224,bottom:302,relicX:905}),
-    checkpoint:point(795,379),finish:point(4790,lastBank.y),toad:roost,toadSpan,belfry,watch
+    checkpoint:point(795,379),finish:point(4790,lastBank.y),toad:roost,toadSpan,belfry,watch,torch:torchSpec
   });
   // Rendering and collision read the same deck edge. There is no support beyond its leading board.
   const decks=Array.from({length:belfry.openTicks+1},(_,i)=>i?shelf(belfry.bridge.x1,
@@ -37,6 +39,7 @@
   const bridgeSurface=s=>decks[s.bridgeTicks];
   const solids = [...level.platforms,level.niche];
   const bottomOf = f => f.bottom ?? f.y+level.capDepth;
+  const opaqueStone=Object.freeze(solids.map(f=>Object.freeze({x1:f.x1,x2:f.x2,y1:f.y,y2:bottomOf(f)})));
   const surfaces = [...level.shelves,...solids];
   const walkable=decks.map(deck=>deck?[...surfaces,deck]:surfaces);
   // The study draws a 74 px spear centred on the grip. Bury its tip four pixels into stone.
@@ -56,31 +59,33 @@
   }
   function guard() {
     return {x:1570,y:level.platforms[2].y,face:-1,hp:2,hurtTicks:0,deadTicks:0,chasing:false,
-      alert:'unaware',awareness:0,sense:null,listenTicks:0,lastKnownX:null};
+      alert:'unaware',awareness:0,sense:null,listenTicks:0,lastKnownX:null,investigateTicks:0};
   }
   function gargoyle(spent=false){
     return {phase:spent?'spent':'statue',ticks:0,hp:3,x:roost.x,y:roost.y,face:-1,hurtTicks:0,
       fromX:roost.x,fromY:roost.y,targetX:null,targetY:null};
   }
-  function create({practiceToad=false,practiceBelfry=false,practiceWatch=false}={}) {
+  function create({practiceToad=false,practiceBelfry=false,practiceWatch=false,practiceTorch=false}={}) {
+    practiceTorch=practiceTorch&&!practiceToad&&!practiceBelfry&&!practiceWatch;
     practiceWatch=practiceWatch&&!practiceToad&&!practiceBelfry;
     practiceBelfry=practiceBelfry&&!practiceToad;
-    const at=practiceToad?practiceStart:practiceBelfry?belfry.checkpoint:practiceWatch?watch.start:level.start;
-    return {player:runner(at),practiceToad,practiceBelfry,practiceWatch,watchChimeTick:null,watchSpotted:false,candle:guard(),toad:gargoyle(practiceBelfry),
+    const at=practiceToad?practiceStart:practiceBelfry?belfry.checkpoint:(practiceWatch||practiceTorch)?watch.start:level.start;
+    return {player:runner(at),practiceToad,practiceBelfry,practiceWatch,practiceTorch,torch:null,torchLured:false,exposure:0,watchChimeTick:null,watchSpotted:false,candle:guard(),toad:gargoyle(practiceBelfry),
       shots:[],stuck:[],weapon:'knife',nicheFound:false,tokenFound:false,bridgeTicks:0,
       ticks:0,checkpoint:practiceBelfry?2:0,retries:0,
-      finished:false,events:[],previous:{jump:false,throw:false,drop:false,swap:false},cooldown:0};
+      finished:false,events:[],previous:{jump:false,throw:false,drop:false,swap:false,torch:false},cooldown:0};
   }
   const cue = (s,id,x,y,velocity=1,rate=1) => s.events.push({id,x,y,velocity,rate});
 
   function respawn(s) {
-    const at = s.practiceWatch ? watch.start : s.practiceToad ? practiceStart : s.checkpoint===2 ? belfry.checkpoint : s.checkpoint ? level.checkpoint : level.start;
+    const at = s.practiceWatch || s.practiceTorch ? watch.start : s.practiceToad ? practiceStart : s.checkpoint===2 ? belfry.checkpoint : s.checkpoint ? level.checkpoint : level.start;
     s.retries++;
     s.player = runner(at);
     s.player.returnTicks = 26;
     s.candle = guard(); s.toad = gargoyle(s.checkpoint===2);
     s.shots = []; s.stuck = [];
     s.cooldown = 0; s.watchSpotted=false; s.watchChimeTick=null;
+    s.torch=null;s.torchLured=false;s.exposure=0;
     cue(s,'lantern-lift',at.x,at.y,.70,.84);
   }
 
@@ -197,27 +202,125 @@
     }
   }
 
+  // Intersect a finite line segment with solid stone. A ray ending on an exposed
+  // face lights that face. Slatted platforms and the open space below a cap admit light.
+  function clearSight(x1,y1,x2,y2){
+    const dx=x2-x1,dy=y2-y1,eps=.01;
+    for(const box of opaqueStone){
+      const xlo=box.x1+eps,xhi=box.x2-eps,ylo=box.y1+eps,yhi=box.y2-eps;
+      let a=0,b=1;
+      if(dx===0){if(x1<=xlo||x1>=xhi)continue;}
+      else {const v=(xlo-x1)/dx,w=(xhi-x1)/dx;a=Math.max(a,Math.min(v,w));b=Math.min(b,Math.max(v,w));}
+      if(dy===0){if(y1<=ylo||y1>=yhi)continue;}
+      else {const v=(ylo-y1)/dy,w=(yhi-y1)/dy;a=Math.max(a,Math.min(v,w));b=Math.min(b,Math.max(v,w));}
+      if(a<b)return false;
+    }
+    return true;
+  }
+  function emitter(t){return {x:t.x+11*Math.sin(t.angle),y:t.y-11*Math.cos(t.angle)};}
+  function torchLight(s){
+    const t=s.torch;
+    return t?{...emitter(t),radius:torchSpec.radius,power:Math.min(1,t.remaining/torchSpec.fadeTicks)}:null;
+  }
+  function lightAt(s,x,y){
+    const l=torchLight(s);if(!l)return 0;
+    const d=Math.hypot(x-l.x,y-l.y)/l.radius;
+    return d<1-1e-12 && clearSight(l.x,l.y,x,y)?l.power*(1-d)*(1-d):0;
+  }
+  const torchGravity=8*torchSpec.apex/(torchSpec.flightTicks**2);
+  function castTorch(s){
+    const p=s.player;
+    const t=s.torch={x:p.x+p.face*18,y:p.y-(p.crouched?22:47),face:p.face,angle:.5*p.face,
+      vx:p.face*torchSpec.range/torchSpec.flightTicks,vy:-4*torchSpec.apex/torchSpec.flightTicks,
+      phase:'flight',age:0,remaining:torchSpec.burnTicks,landedTick:null,trail:[]};
+    // A hand can approach closer to a wall than the stem can. Keep the release
+    // and its flame on the player's side, including a crouched throw under a ledge.
+    for(const f of solids){
+      if(t.y+11<=f.y || t.y-11>=bottomOf(f))continue;
+      if(p.face>0 && p.x<=f.x1 && t.x+11>f.x1){t.x=f.x1-11;t.vx*=-.1;}
+      if(p.face<0 && p.x>=f.x2 && t.x-11<f.x2){t.x=f.x2+11;t.vx*=-.1;}
+    }
+    // Keep F independent of the knife/spear cooldown and of the armed hand.
+    p.noise=Math.max(p.noise,140);
+    cue(s,'throw-grenade',t.x,t.y,.72,1.14);
+  }
+  function updateTorch(s,input){
+    if(!s.torch){
+      if(input.torch&&!s.previous.torch)castTorch(s);else return;
+    }
+    const t=s.torch;
+    if(t.phase==='flight'){
+      const ox=t.x,oy=t.y,r=11;
+      if(t.age){
+        t.vy+=torchGravity;t.x+=t.vx;t.y+=t.vy;
+        t.angle+=t.face*658*Math.PI/(180*hz);
+        // Displacements are smaller than a stone cap. Resolve its side before
+        // the drop to the floor, just as for the courier. Shelves have no sides.
+        for(const f of solids){
+          if(oy+r<=f.y || oy-r>=bottomOf(f))continue;
+          if(t.vx>0 && ox+r<=f.x1 && t.x+r>=f.x1){t.x=f.x1-r;t.vx*=-.1;}
+          else if(t.vx<0 && ox-r>=f.x2 && t.x-r<=f.x2){t.x=f.x2+r;t.vx*=-.1;}
+        }
+        if(t.vy<0){
+          for(const f of solids){
+            const y=bottomOf(f);
+            if(t.x+r>f.x1 && t.x-r<f.x2 && oy-r>=y && t.y-r<=y){t.y=y+r;t.vy=0;break;}
+          }
+        }else{
+          let top=Infinity;
+          for(const f of walkable[s.bridgeTicks]){
+            if(inside(t.x,f) && oy+r<=f.y && t.y+r>=f.y)top=Math.min(top,f.y);
+          }
+          if(top<Infinity){
+            t.y=top-5;t.vx=t.vy=0;t.phase='burn';t.landedTick=s.ticks;t.angle=t.face*70*Math.PI/180;
+            cue(s,'debris-stone',t.x,top,1.28,.78);
+          }
+        }
+      }
+      if(t.y>630 || t.x<0 || t.x>level.width){s.torch=null;return;}
+    }else if(--t.remaining<=0){s.torch=null;return;}
+    t.age++;
+    if(t.phase==='burn'){
+      const elapsed=torchSpec.burnTicks-t.remaining;
+      if(elapsed%88===0||elapsed%88===37){
+        const power=Math.min(1,t.remaining/torchSpec.fadeTicks);
+        cue(s,'torch-crackle',t.x,t.y,.65*power,elapsed%88===0?.89:1.13);
+      }
+    }
+    t.trail.push(emitter(t));if(t.trail.length>36)t.trail.shift();
+  }
+
   function patrol(s) {
     const c=s.candle, p=s.player;
     if(c.hp===0){if(c.deadTicks)c.deadTicks--;c.chasing=false;c.alert='unaware';c.sense=null;c.awareness=0;return;}
     const dx=p.x-c.x, front=dx*c.face;
     // The guard sees along its own lane. The loft's timber screens a quiet courier above.
-    const sameLane=Math.abs((p.y-p.bodyHeight/2)-(c.y-34))<=48;
-    const seen=sameLane&&front>=-3&&front<=(p.crouched?108:159);
+    const chest=p.y-p.bodyHeight/2;
+    const illumination=Math.max(0,(s.exposure-torchSpec.litThreshold)/(1-torchSpec.litThreshold));
+    const sameLane=Math.abs(chest-(c.y-34))<=48+illumination*92;
+    const seen=sameLane && front>=-3 && front<=(p.crouched?108:159)+illumination*220 &&
+      clearSight(c.x,c.y-34,p.x,chest);
     const earY=c.y-34, range=Math.hypot(dx,p.y-12-earY);
     const noise=p.throwTicks===12?210:p.noise;
     const chimeHeard=s.watchChimeTick===s.ticks-1 &&
       Math.hypot(watch.chime.x-c.x,watch.chime.y-earY)<=335;
+    if(c.investigateTicks)c.investigateTicks--;
+    // The impact points to the object, not its thrower. Direct evidence of the
+    // courier overrides this distraction; ordinary acoustic suspicion stays separate.
+    if(s.torch?.landedTick===s.ticks && Math.hypot(s.torch.x-c.x,s.torch.y-earY)<=260){
+      c.lastKnownX=s.torch.x;c.investigateTicks=210;s.torchLured=true;c.listenTicks=0;
+    }
     if(c.listenTicks)c.listenTicks--;
     const heard=noise>0&&range<=noise;
     if(chimeHeard||heard){
       c.listenTicks=Math.max(c.listenTicks,chimeHeard?24:noise>=200?18:12);
       c.lastKnownX=chimeHeard?watch.chime.x:p.x;
     }
+    if(chimeHeard||heard||seen)c.investigateTicks=0;
     if(seen)c.lastKnownX=p.x;
-    c.sense=seen?'seen':c.listenTicks?'heard':null;
+    c.sense=seen?'seen':c.listenTicks?'heard':c.investigateTicks?'torch':null;
     const before=c.alert;
-    c.awareness=clamp(c.awareness+(seen?.07:c.listenTicks?.045:-.025),0,1);
+    c.awareness=clamp(c.awareness+(seen?.07:c.listenTicks?.045:-.025),c.investigateTicks?.18:0,1);
     // Waking, losing sight, and going back on patrol have distinct thresholds.
     if(c.hurtTicks===18){c.awareness=1;c.sense='heard';if(c.lastKnownX===null)c.lastKnownX=c.x-c.face;}
     c.alert=c.awareness>=.82 || (before==='alert'&&c.awareness>.32)?'alert':
@@ -229,6 +332,12 @@
       if(c.lastKnownX!==null && Math.abs(c.lastKnownX-c.x)>1)c.face=Math.sign(c.lastKnownX-c.x);
     }
     if(c.hurtTicks){c.hurtTicks--;return;}
+    if(c.investigateTicks>0){
+      const goal=clamp(c.lastKnownX,1490,1655),gap=goal-c.x;
+      if(gap)c.face=Math.sign(gap);
+      c.x+=Math.sign(gap)*Math.min(Math.abs(gap),95/hz);
+      return;
+    }
     c.x=clamp(c.x+c.face*62/hz,1490,1655);
     if(!c.chasing && (c.x===1490 || c.x===1655)) c.face=c.x===1490?1:-1;
   }
@@ -366,7 +475,9 @@
     if(s.stuck.length) s.stuck=s.stuck.filter(f=>--f.life>0);
     if(s.bridgeTicks && s.bridgeTicks<belfry.openTicks && ++s.bridgeTicks===belfry.openTicks)
       cue(s,'hit-censer',belfry.bridge.x2,belfry.bridge.y,.83,.72);
-    move(s,input);
+    move(s,input);updateTorch(s,input);
+    s.exposure=lightAt(s,s.player.x,s.player.y-s.player.bodyHeight/2);
+    s.previous.torch=!!input.torch;
     s.previous.jump=!!input.jump; s.previous.drop=!!input.drop; s.previous.throw=!!input.throw; s.previous.swap=!!input.swap;
     patrol(s); const diving=advanceGargoyle(s); missiles(s);
     const p=s.player,c=s.candle,b=s.toad;
@@ -390,7 +501,7 @@
     if(!s.tokenFound && p.grounded && p.y===belfry.token.y && Math.abs(p.x-belfry.token.x)<=18){
       s.tokenFound=true;cue(s,'bell-greeting',belfry.token.x,belfry.token.y-22,.85,1.52);
     }
-    const finish=s.practiceWatch?watch.exit:s.practiceToad?belfry.checkpoint:level.finish;
+    const finish=(s.practiceWatch||s.practiceTorch)?watch.exit:s.practiceToad?belfry.checkpoint:level.finish;
     if(p.grounded && p.x>=finish.x) {
       p.vx=0;s.finished=true;
       cue(s,'bell-greeting',finish.x,finish.y);
@@ -417,5 +528,5 @@
     return rats;
   }
   const cameraX = s => clamp(s.player.x-380,0,(s.practiceToad?toadSpan.x2:level.width)-1280);
-  globalThis.VesperPlay=Object.freeze({create,step,critters,level,cameraX,bridgeSurface,hz});
+  globalThis.VesperPlay=Object.freeze({create,step,critters,level,cameraX,bridgeSurface,torchLight,lightAt,clearSight,opaqueStone,hz});
 })();

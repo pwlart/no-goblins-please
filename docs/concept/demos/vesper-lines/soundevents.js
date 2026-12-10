@@ -6,7 +6,7 @@
     'step-stone':[.37,1], 'enemy-wake':[.22,1], 'toad-windup':[.86,3],
     'throw-knife':[.63,2], 'throw-spear':[.75,2], 'throw-grenade':[.69,2],
     'hit-moth':[.58,3], 'hit-censer':[.77,3], 'break-scarab':[.66,3],
-    'blast-grenade':[.96,3], 'debris-stone':[.27,0],
+    'blast-grenade':[.96,3], 'debris-stone':[.27,0], 'torch-crackle':[.30,0],
     'lantern-lift':[.39,2], 'bell-greeting':[.61,3]
   };
 
