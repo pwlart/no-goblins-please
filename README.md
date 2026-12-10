@@ -36,9 +36,9 @@ This early [playable art test](docs/concept/demos/test-scene.html) lets you swit
 
 ### The Vesper Crossing
 
-[![A cyan courier with a forked staff approaches the amber bell-keeper on a stone viaduct.](docs/screenshots/vesper-crossing.png)](docs/concept/demos/vesper-lines/README.md)
+[![The courier runs towards a cluster of airborne enemies breaking into sparks beside the belfry.](docs/screenshots/vesper-action.png)](docs/concept/demos/vesper-lines/README.md)
 
-Open the [Causeway run](docs/concept/demos/vesper-lines/index.html#action) from a checkout. Pause on a running stride, a spinning knife, a flying spear, a grenade or a burst of fragments. The [evening greeting](docs/concept/demos/vesper-lines/index.html#greeting) shown above remains available in the same study. [Drawing rules and offline export instructions](docs/concept/demos/vesper-lines/README.md)
+Open the [Causeway run](docs/concept/demos/vesper-lines/index.html#action) from a checkout. Pause on a running stride, a spinning knife, a flying spear, a grenade or a burst of fragments. Choose the [evening greeting](docs/concept/demos/vesper-lines/index.html#greeting) for the quieter version. Each successful [study build](https://github.com/pwlart/no-goblins-please/actions/workflows/vesper-lines.yml) includes both scenes in one offline HTML file and a silent MP4 of the run. [Drawing rules and export instructions](docs/concept/demos/vesper-lines/README.md)
 
 ## Look around
 

@@ -37,7 +37,7 @@ The animated version is in [demos/pixel-draft.html](demos/pixel-draft.html).
 |---|---|
 | [demos/test-scene.html](demos/test-scene.html) | A playable throwaway scene. Hero, enemy, tiles, light and weather come from code, and the far background is a converted AI image. You can switch between two scenes, two hero versions, light on and off, and armour on and off. |
 | [demos/pixel-draft.html](demos/pixel-draft.html) | The first animated style draft |
-| [The Vesper Crossing](demos/vesper-lines/index.html) | Two animated WebGL loops on a faceted viaduct. Compare a running throw, a particle blast and a quiet greeting. [Drawing rules, controls and offline export](demos/vesper-lines/README.md) |
+| [The Vesper Crossing](demos/vesper-lines/index.html) | Two animated WebGL loops on a faceted viaduct. Compare the [grenade impact](../screenshots/vesper-action.png) with the [evening greeting](../screenshots/vesper-crossing.png). [Drawing rules, controls and offline export](demos/vesper-lines/README.md) |
 
 On github.com, HTML files appear as source code. To try these demos offline, open their HTML files from a checkout. For a single-file copy of the vector study, see its export instructions above.
 
@@ -49,6 +49,6 @@ On github.com, HTML files appear as source code. To try these demos offline, ope
 | `art/feasibility/chatgpt-*` | OpenAI image generation, 30 Nov 2026 | Backgrounds and sprite sheet for the feasibility test |
 | `art/feasibility/favourite-*`, `*-pixelized-*` | Converted by our scripts in `tools/` | Derived from the AI images above |
 | `art/claude-pixel-draft/*`, `demos/pixel-draft.html`, `demos/test-scene.html` | Drawn in code by Claude (Anthropic), 30 Nov 2026 | No external assets. The test scene embeds the converted AI images listed above. |
-| `demos/vesper-lines/` | Original geometry and movement drawn in code with Codex | WebGL renders each frame. The gallery still is a browser capture. No external artwork. |
+| `demos/vesper-lines/` | Original geometry and movement drawn in code with Codex | WebGL renders each frame. Both stills are browser captures. No external artwork. |
 
 We publish these files under the same terms as the rest of the repository, as far as we hold rights in them. The legal status of AI-generated images is not settled everywhere. Before anything from here becomes a real game asset, we review it again.
