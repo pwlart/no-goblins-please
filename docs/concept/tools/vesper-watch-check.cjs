@@ -74,6 +74,10 @@ run('watch',async({page,stage,advance,activate,down,up,press,capture,open})=>{
     }
     await up('ArrowRight');if(slow)await up('ShiftLeft');
     assert.ok(state.done&&state.x>start+200);
+    const notice=page.locator('#field-notice');
+    assert.ok(await notice.isVisible(),'the gallery finish must explain why the world has stopped');
+    assert.match(await notice.innerText(),/Gallery crossed/i);
+    assert.equal(await page.locator('#death-report').isVisible(),false,'the guard raising an alarm is not a death');
     assert.equal(state.seen,!slow);
     if(!slow)assert.ok(sawWarning&&sawAlert,'running produces a warning before full alert');
     else assert.ok(!sawAlert,'the sentry never fully detects the quiet passage');
@@ -82,5 +86,39 @@ run('watch',async({page,stage,advance,activate,down,up,press,capture,open})=>{
   assert.ok(routes[1].ticks>routes[0].ticks*1.5);
   assert.ok(Math.abs(routes[0].exit-routes[1].exit)<6);
   assert.notEqual(routes[0].label,routes[1].label,'the two playtest outcomes are readable in silence');
-  console.log('Verified low and upward knives and spears, two-finger aim and throw, and the same watch gallery run loudly and quietly.');
+  // Walk off the starting bank and stop in mid-air. Compare the report with the actual
+  // player X before the fall and the new Y after respawn, even after several more frames.
+  await open('play');await stage.focus();await advance(2);
+  const spawn=await advance(0);assert.equal(spawn.retry,0);
+  await down('ArrowRight');
+  let falling=spawn;
+  for(let i=0;i<24&&falling.x<545;i++)falling=await advance(1,1000/15);
+  await up('ArrowRight');
+  assert.ok(!falling.ground&&falling.x>520&&falling.x<614,'the courier left the bank on foot');
+  let returned=falling;
+  for(let i=0;i<16&&!returned.retry;i++)returned=await advance(1,1000/15);
+  assert.equal(returned.retry,1);assert.deepEqual([returned.x,returned.y],[spawn.x,spawn.y]);
+  const details=page.locator('#death-report'),summary=page.locator('#death-summary'),json=page.locator('#death-json');
+  assert.ok(await details.isVisible());assert.equal(await details.evaluate(d=>d.open),false);
+  assert.match(await page.locator('#field-notice').innerText(),/Last death/i);
+  const label=await summary.innerText();assert.match(label,/fell|fall/i);
+  await summary.focus();await press('Enter');assert.ok(await json.isVisible());
+  const snap=JSON.parse(await json.innerText());
+  // Exercise both clipboard outcomes without depending on the host clipboard or its permissions.
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+    writeText:async text=>{window.copiedDeath=text;}
+  }}));
+  await activate('#copy-death');
+  assert.deepEqual(JSON.parse(await page.evaluate(()=>window.copiedDeath)),snap);
+  await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('Clipboard unavailable');};});
+  await activate('#copy-death');
+  assert.deepEqual(JSON.parse(await page.evaluate(()=>window.getSelection().toString())),snap);
+  assert.equal(snap.cause,'void-fall');assert.equal(snap.mode,'play');assert.equal(snap.retry,1);
+  assert.equal(snap.position.x,falling.x);assert.ok(snap.position.y>630);
+  assert.deepEqual(snap.respawn,{x:returned.x,y:returned.y});assert.equal(snap.source,null);
+  for(const axis of ['x','y'])assert.ok((label.match(/-?\d+(?:\.\d+)?/g)||[]).some(n=>Math.abs(Number(n)-snap.position[axis])<1),'summary contains world '+axis);
+  await advance(60);assert.deepEqual(JSON.parse(await json.innerText()),snap,'automatic respawn preserves the report');
+  await activate('#restart-crossing');await advance(2);
+  assert.equal((await advance(0)).retry,0);assert.equal(await details.isVisible(),false,'explicit restart clears the report');
+  console.log('Verified aimed throws, two-finger input, both gallery finishes and a persistent report for a real fall.');
 });

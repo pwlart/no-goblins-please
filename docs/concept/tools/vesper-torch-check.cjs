@@ -120,6 +120,9 @@ run('torch',async({page,stage,advance,open,activate,down,press,up,capture})=>{
     await up('ArrowRight');await up('ShiftLeft');
     assert.ok(s.finished&&s.lured&&s.retries===0,'reach the same exit past a distracted candle');
     assert.equal(s.spotted,!wait,'following the flame at once reveals the courier');
+    assert.ok(await page.locator('#field-notice').isVisible(),'show the rehearsal outcome on the stage');
+    assert.match(await page.locator('#field-notice').innerText(),/Gallery crossed/i);
+    assert.equal(await page.locator('#death-report').isVisible(),false,'a lit courier can raise the alarm and still finish alive');
     assert.match(await page.locator('#course-status').innerText(),wait?/drew the candle away/i:/raised the alarm/i);
   }
   console.log('Verified moving light on wood and stone, cast shadow, untouched scenery, adjustable particles, two stealth outcomes, pause and burnout.');

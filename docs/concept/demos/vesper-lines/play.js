@@ -72,14 +72,23 @@
     const at=practiceToad?practiceStart:practiceBelfry?belfry.checkpoint:(practiceWatch||practiceTorch)?watch.start:level.start;
     return {player:runner(at),practiceToad,practiceBelfry,practiceWatch,practiceTorch,torch:null,torchLured:false,exposure:0,watchChimeTick:null,watchSpotted:false,candle:guard(),toad:gargoyle(practiceBelfry),
       shots:[],stuck:[],weapon:'knife',nicheFound:false,tokenFound:false,bridgeTicks:0,
-      ticks:0,checkpoint:practiceBelfry?2:0,retries:0,
+      ticks:0,checkpoint:practiceBelfry?2:0,retries:0,lastDeath:null,lastGrounded:{...at},
       finished:false,events:[],previous:{jump:false,throw:false,drop:false,swap:false,torch:false},cooldown:0};
   }
   const cue = (s,id,x,y,velocity=1,rate=1) => s.events.push({id,x,y,velocity,rate});
 
-  function respawn(s) {
+  function respawn(s,cause,input,source=null) {
     const at = s.practiceWatch || s.practiceTorch ? watch.start : s.practiceToad ? practiceStart : s.checkpoint===2 ? belfry.checkpoint : s.checkpoint ? level.checkpoint : level.start;
     s.retries++;
+    // Capture the fatal tick before replacing the courier and enemies. Positions refer to world pixels.
+    const p=s.player;
+    s.lastDeath={cause,tick:s.ticks,retry:s.retries,
+      mode:s.practiceTorch?'torch':s.practiceWatch?'watch':s.practiceToad?'toad':s.practiceBelfry?'belfry':'play',
+      position:{x:p.x,y:p.y},velocity:{x:p.vx,y:p.vy},grounded:p.grounded,
+      lastGrounded:p.grounded?{x:p.x,y:p.y}:{...s.lastGrounded},
+      source:source?{x:source.x,y:source.y}:null,checkpoint:s.checkpoint,respawn:{...at},
+      actions:Object.keys(input).filter(k=>input[k]===true)};
+    s.lastGrounded.x=at.x;s.lastGrounded.y=at.y;
     s.player = runner(at);
     s.player.returnTicks = 26;
     s.candle = guard(); s.toad = gargoyle(s.checkpoint===2);
@@ -475,19 +484,20 @@
     if(s.stuck.length) s.stuck=s.stuck.filter(f=>--f.life>0);
     if(s.bridgeTicks && s.bridgeTicks<belfry.openTicks && ++s.bridgeTicks===belfry.openTicks)
       cue(s,'hit-censer',belfry.bridge.x2,belfry.bridge.y,.83,.72);
+    if(s.player.grounded){s.lastGrounded.x=s.player.x;s.lastGrounded.y=s.player.y;}
     move(s,input);updateTorch(s,input);
     s.exposure=lightAt(s,s.player.x,s.player.y-s.player.bodyHeight/2);
     s.previous.torch=!!input.torch;
     s.previous.jump=!!input.jump; s.previous.drop=!!input.drop; s.previous.throw=!!input.throw; s.previous.swap=!!input.swap;
     patrol(s); const diving=advanceGargoyle(s); missiles(s);
     const p=s.player,c=s.candle,b=s.toad;
-    if(p.y>630) {respawn(s);return s;}
+    if(p.y>630) {respawn(s,'void-fall',input);return s;}
     if(c.hp>0 && Math.abs(c.x-p.x)<24 && p.y>c.y-54 && p.y-p.bodyHeight<c.y-3) {
-      cue(s,'hit-censer',p.x,p.y,.85,.82);respawn(s);return s;
+      cue(s,'hit-censer',p.x,p.y,.85,.82);respawn(s,'candle-contact',input,c);return s;
     }
     if(diving && b.hp>0 && !b.hurtTicks && Math.abs(p.x-b.x)<level.bodyHalfWidth+20 &&
       p.y>b.y-15 && p.y-p.bodyHeight<b.y+15){
-      cue(s,'hit-censer',p.x,b.y,.95,.72);respawn(s);return s;
+      cue(s,'hit-censer',p.x,b.y,.95,.72);respawn(s,'gargoyle-dive',input,b);return s;
     }
     if(!s.checkpoint && p.grounded && p.y===level.checkpoint.y && p.x>=level.checkpoint.x && inside(p.x,level.platforms[1])) {
       s.checkpoint=1;cue(s,'lantern-lift',level.checkpoint.x,p.y,1.05,1.1);

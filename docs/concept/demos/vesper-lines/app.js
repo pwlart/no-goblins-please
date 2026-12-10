@@ -163,6 +163,41 @@
   });
   const verb=play.querySelector('.verb'), symbol=play.querySelector('.symbol'), courseStatus=id('course-status');
   function textIfChanged(node,text){if(node.textContent!==text)node.textContent=text;}
+  const notice=id('field-notice'),deathReport=id('death-report'),deathSummary=id('death-summary'),
+    deathJSON=id('death-json'),copyStatus=id('copy-status');
+  const causeNames={'void-fall':'fell below the crossing','candle-contact':'contact with the candle guard','gargoyle-dive':'hit by the diving gargoyle'};
+  let shownDeath=null;
+  function showOutcome(){
+    const death=world?.lastDeath??null;
+    if(death!==shownDeath){
+      deathReport.hidden=!death;
+      if(!death)deathReport.open=false;
+      deathSummary.textContent=death?'Last death #'+death.retry+' · '+causeNames[death.cause]+
+        ' (x '+Math.round(death.position.x)+', y '+Math.round(death.position.y)+')':'Last death';
+      deathJSON.textContent=death?JSON.stringify(death,null,2):'';
+      copyStatus.textContent='';shownDeath=death;
+    }
+    let message='';
+    if(world?.finished){
+      if(world.practiceWatch||world.practiceTorch)
+        message='Gallery crossed · Practice complete. Choose “Play the crossing” to start the full level.';
+      else message=courseGoal(world,false);
+    }else if(death && world.ticks-death.tick<3*VesperPlay.hz)message=deathSummary.textContent;
+    textIfChanged(notice,message);
+    if(notice.hidden!==!message)notice.hidden=!message;
+  }
+  id('copy-death').addEventListener('click',async()=>{
+    const report=shownDeath;if(!report)return;
+    try{
+      await navigator.clipboard.writeText(deathJSON.textContent);
+      if(shownDeath===report)copyStatus.textContent='Copied.';
+    }catch{
+      if(shownDeath!==report)return;
+      const range=document.createRange(),selection=window.getSelection();
+      range.selectNodeContents(deathJSON);selection.removeAllRanges();selection.addRange(range);
+      copyStatus.textContent='Report selected. Use your usual Copy command.';
+    }
+  });
   function guardNotice(c){
     if(!c.hp)return '';
     if(c.sense==='torch')return 'The candle is investigating the torch.';
@@ -223,6 +258,7 @@
     return 'Reach the checkpoint lantern.';
   }
   function showState(){
+    showOutcome();
     textIfChanged(verb,world?.finished?(practiceStarts[choice]?'Try again':'Cross again'):running?'Pause':'Play');
     textIfChanged(symbol,running?'Ⅱ':'▶');
     if(isPlaying()){

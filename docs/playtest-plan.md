@@ -6,6 +6,8 @@ The TypeScript first level at 1.1.0 supplies the reference behaviour for the C++
 
 Open [Practise torchlight](concept/demos/vesper-lines/README.md#try-the-torchlight). From the gallery entrance, face right and throw. Wait for the torch to hit the boards, then hold **Shift + Right** to cross. Retry from the same spot and move immediately after throwing. Compare the guard’s response at the exit. Ask **“What told you the guard was following the torch or had seen you?”** Record the revision, input device and the player’s words. Repeat with sound muted and torch particles at zero. The guard should make the same choices. For the unlit comparison, use [the candle watch](concept/demos/vesper-lines/README.md#pass-the-candle-watch).
 
+At the end of either gallery practice, check that **Gallery crossed** appears in the playfield without adding a retry. In the full crossing, compare walking off the same gallery with taking a running jump. If a death seems unexplained, expand **Last death** and include the JSON with the build revision. [Reading a death report](concept/demos/vesper-lines/README.md#when-the-crossing-stops)
+
 ## Frame performance across playable prototypes
 
 The [Vesper Crossing meter](concept/demos/vesper-lines/README.md#read-the-frame-meter) is the first live readout. For each later port, show delivered frame rate and frame interval separately from the fixed simulation rate. During a playtest record the display refresh rate, resolution and the same scene before comparing builds. Headless CI measures correctness. Use real hardware for performance results.

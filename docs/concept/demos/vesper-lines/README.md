@@ -25,6 +25,12 @@ Click the scene for keyboard or gamepad control. **P** or **Escape** pauses. The
 
 **Read the stone.** The pale top edges, broken ends and their shadows describe the surfaces your boots can reach. The courier, the knives, the candle and the lantern share this plane. Rats run on a smaller, fenced service ledge behind it. The ledge scrolls more slowly and has no collision surface. Try throwing through a rat’s silhouette or turning rear critter density down to zero. Neither changes the jump.
 
+### When the crossing stops
+
+**Gallery crossed** means you reached the end of the watch or torch practice. Even if the guard raised the alarm, finishing here costs no retry. Choose **Play the crossing** to start the full level. On that route there is a gap beyond the same gallery. Take a running jump from the timber towards the far bank.
+
+An actual death flashes its cause on the playfield. After you respawn, open **Last death** below the scene and choose **Copy death report**. The JSON records the fatal tick, cause, courier’s feet and velocity, last grounded position, enemy position (if any), actions held on that tick, checkpoint and respawn position. Coordinates are world pixels, with Y increasing downwards. Velocity is in pixels per tick at 60 Hz. For a fall, compare `lastGrounded` with `position` to see where you left the ledge and where the fall became fatal. The report stays local and is replaced on the next death or cleared when you start a fresh run.
+
 ### Where these ideas come from
 
 The [Godot prototype](../../../../prototypes/godot-2_5d/README.md) supplies the jump feel, the short grace period for a late take-off or an early landing press, the drop-through shelf and the candle patrol. The [first-level prototype](../../../../prototypes/first-level/README.md) supplies the checkpoint retry, the one-key jump-and-throw alternative and the [shorter crouched body and low throw](../../../../prototypes/first-level/src/sim/projectiles.ts). The vector course is a small JavaScript adaptation with a fixed 60 Hz simulation. It does not yet run the shared C++20 core.
