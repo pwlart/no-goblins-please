@@ -203,6 +203,127 @@
       }
     }
   }
+  // The belfry's ironwork sits behind the courier. Only the pale deck and its
+  // leading shoe are walkable. Both follow the simulation's extending surface.
+  function bridgeWorks(d,cam,s,b) {
+    const {bridge,chime}=b, left=bridge.x1-cam,right=bridge.x2-cam,y=bridge.y;
+    if(right<-55||left>1360)return;
+    const g=local(d,left,y), deck=VesperPlay.bridgeSurface(s);
+    const reach=deck?deck.x2-deck.x1:0,opened=s.bridgeTicks/b.openTicks;
+    const tip=chime.x-bridge.x1,h=chime.y-y;
+    const iron='#343945',brace='#80736f',bronze='#b18b67',gilt='#f4c985';
+    const wheel=(cx,cy,r,a)=>{
+      const rim=Array.from({length:12},(_,i)=>[cx+r*Math.cos(i*tau/12),cy+r*Math.sin(i*tau/12)]);
+      g.poly(rim,'#41404c');g.line(closed(rim),bronze,1.85);
+      for(let i=0;i<6;i++){
+        const angle=i*tau/6+a;
+        g.line([[cx,cy],[cx+Math.cos(angle)*(r-2),cy+Math.sin(angle)*(r-2)]],brace,1.4);
+      }
+      g.disc(cx,cy,2.1,'#c3a78a');
+    };
+    // A counterweighted jib carries the chime over empty air, in easy throwing range.
+    g.poly([[-62,0],[-45,-145],[-31,-145],[-28,-5],[-42,-2]],iron);
+    g.poly([[-42,-2],[-39,-132],[-32,-140],[-28,-5]],'#54505a');
+    g.line([[-58,-2],[-44,-140],[tip-3,-112],[tip,-106]],brace,2.3);
+    g.line([[-49,-5],[-34,-91],[tip-2,-109]],'#635b63',3.3);
+    g.line([[-46,-113],[tip-4,-107]],'#494757',5);
+    g.line([[-45,-138],[-18,-112],[1,-124],[23,-109],[38,-115],[55,-106],[tip,-111]],brace,1.85);
+    for(const xx of [-55,-27])g.line([[xx-4,-1],[xx-2,-7],[xx+6,-7],[xx+9,-1]],'#9a8b7b',1.45);
+    const weight=-64+opened*42;
+    g.line([[-53,weight],[-53,-130],[-40,-143],[tip-3,-116],[tip,-110]],'#b99a7c',1.2);
+    g.line([[-50,weight],[-50,-129]],'#6c6063',1.5);
+    g.poly([[-61,weight],[-50,weight-3],[-44,weight+1],[-45,weight+18],[-60,weight+18]],'#60555b');
+    g.line([[-61,weight],[-61,weight+17],[-45,weight+17]],bronze,1.55);
+    g.line([[-59,weight+7],[-46,weight+7]],brace,2.2);
+    wheel(-41,-130,13,opened*tau*.8);wheel(tip,-110,7,-opened*tau*.8);
+    // The trigger has a concentric face and split lips. Once struck it hangs
+    // cocked off its socket instead of presenting the same shootable target.
+    const nod=s.bridgeTicks?(.62*Math.sin(opened*3.1*Math.PI)*(1-opened)+.39*opened):0;
+    const lift=s.bridgeTicks?13*opened:0;
+    g.line([[tip,-102],[tip,h-18-lift]],bronze,1.65);
+    const bell=local(d,left+tip,y+h-17-lift,1,1,nod);
+    const shell=[[-3,0],[-10,7],[-11,19],[-14,25],[-19,29],[-18,33],[18,33],[19,29],[14,25],[11,19],[10,7],[3,0]];
+    bell.poly(shell,'#5d4947');bell.beam(closed(shell),gilt,1.95);
+    bell.poly([[-9,9],[-6,5],[-3,5],[-4,22],[-10,26]],'#9b755a');
+    bell.line([[-16,29],[16,29]],'#fbe5b6',1.7);
+    bell.line([[0,33],[0,38]],bronze,1.6);bell.disc(0,39,2.8,gilt);
+    if(!s.bridgeTicks){
+      bell.line([[0,9],[7,15],[0,22],[-7,15],[0,9]],gilt,1.65);
+      bell.disc(0,15,2,'#ffecbf');
+    }else{
+      bell.line([[-6,16],[-1,20],[7,10]],gilt,1.85);
+      if(opened<.9)for(const k of [-1,1]){
+        const r=22+opened*23;
+        bell.line([[k*(r-3),5],[k*r,13],[k*r,20],[k*(r-3),26]],gilt,1.55,(1-opened)**.7);
+      }
+    }
+    const length=bridge.x2-bridge.x1;
+    g.poly([[length-3,3],[length+14,3],[length+12,22],[length+2,28],[length-3,19]],iron);
+    g.line([[length-2,5],[length+10,5],[length+10,12]],bronze,2);
+    // Stowed girders are visible below the launch bank, never across the opening.
+    for(let i=0;i<3;i++)g.line([[-78+i*6,7+7*i],[-10,7+7*i],[-5,4+7*i]],brace,2);
+    if(!deck)return;
+    g.poly([[0,0],[reach,0],[reach,8],[0,8]],'#625554');
+    for(let u=0;u<reach;u+=31){
+      const w=Math.min(31,reach-u);
+      g.poly([[u,8],[u+w,8],[u+w,21],[u,21]],'#303542');
+      g.line([[u,10],[u+w/2,20],[u+w,10]],'#968073',1.55);
+      g.line([[u,6],[u+Math.min(w,4),2]],'#a9957d',1);
+    }
+    g.line([[0,21],[reach,21],[reach,2]],bronze,2.25);
+    g.line([[0,0],[reach,0]],chalk,2.2);
+    const w=Math.min(9,reach);
+    g.poly([[reach-w,0],[reach,0],[reach,8],[reach-w,12]],'#e4bb83');
+  }
+
+  function carillon(d,pos,cam,lit,t) {
+    if(!visible(pos.x-cam,70))return;
+    const g=local(d,pos.x-cam,pos.y), swing=lit?Math.sin(t*7):0;
+    for(const k of [-1,1]){
+      g.poly([[k*42,0],[k*37,-124],[k*30,-125],[k*33,-5],[k*29,0]],'#3f4050');
+      g.line([[k*40,-3],[k*35,-125],[k*27,-130],[0,-149]],'#a8978b',1.8);
+      g.line([[k*34,-84],[k*22,-109],[0,-123]],'#807582',1.7);
+      const x=k*23;
+      g.line([[x,-130],[x,-115]],'#a48b77',1.2);
+      const lip=x+2*k*swing;
+      g.poly([[x-3,-115],[x+3,-115],[lip+4,-106],[lip+8,-102],[lip-8,-102],[lip-4,-106]],'#867163');
+      g.line([[lip-7,-102],[lip+7,-102]],'#edc78d',1.6);
+      g.disc(lip,-99,1.8,'#ccb997');
+    }
+    g.line([[-38,-125],[0,-146],[38,-125]],'#5c5967',3.4);
+    g.poly([[-4,-148],[0,-159],[4,-148],[0,-144]],'#d2b998');
+    beacon(d,pos,cam,lit,true,t);
+  }
+
+  function bellGallery(d,p,cam) {
+    const l=p.x1-cam,r=p.x2-cam,y=p.y;
+    if(l>1280||r<0)return;
+    for(const u of [p.x1+15,p.x2-15]){
+      const foot=VesperPlay.level.platforms.find(f=>u>=f.x1&&u<=f.x2);
+      if(!foot)continue;
+      const x=u-cam;
+      d.line([[x,y+5],[x,foot.y-7]],'#474957',3);
+      d.line([[x-12,y+6],[x,y+24],[x+12,y+6]],'#82716e',1.6);
+      if(foot.y-y>110)d.line([[x-2,y+49],[x+2,y+58],[x-2,y+66]],'#796969',1.1);
+    }
+    d.poly([[l,y],[l+5,y-5],[r,y-5],[r,y],[r-5,y+7],[l+5,y+7]],'#6d5f60');
+    for(let u=l+8;u<r-10;u+=21)d.line([[u,y+2],[u+7,y+6],[u+15,y+2]],'#b1947c',1.35);
+    d.line([[l,y+3],[l,y],[r,y],[r,y+3]],chalk,1.9);
+  }
+  function bellToken(d,pos,cam,found,t) {
+    if(!visible(pos.x-cam,35))return;
+    const g=local(d,pos.x-cam,pos.y),y=-26+Math.sin(t*2.7)*1.5;
+    g.line([[-11,-2],[-8,-5],[8,-5],[11,-2]],'#b99a7e',1.7);
+    if(found)return;
+    // A small winged bell, unlike the flower-shaped pilgrim's badge.
+    for(const k of [-1,1]){
+      g.line([[4*k,y+4],[14*k,y-2],[19*k,y-10],[10*k,y-7],[7*k,y-5]],'#f3c477',1.65);
+      g.line([[9*k,y+1],[14*k,y-4]],'#a98771',1.1);
+    }
+    const bell=[[-3,y-10],[-5,y-7],[-6,y],[-9,y+5],[9,y+5],[6,y],[5,y-7],[3,y-10]];
+    g.poly(bell,'#81634e');g.beam(closed(bell),'#ffe0a2',1.9);g.disc(0,y+7,2.2,'#ffebbc');
+  }
+
   function candle(d,c,cam,t) {
     if(!visible(c.x-cam,90))return;
     const g=local(d,c.x-cam,c.y,c.face);
@@ -354,15 +475,21 @@
     VesperScenery(d,view);
     gutter(d,view,s);
     for(const p of scene.platforms)paving(d,p,cam);
-    for(const p of scene.shelves)shelf(d,p,cam);
+    for(const p of scene.shelves){
+      if(scene.belfry.gallery.includes(p))bellGallery(d,p,cam);else shelf(d,p,cam);
+    }
+    bridgeWorks(d,cam,s,scene.belfry);
+    bellToken(d,scene.belfry.token,cam,s.tokenFound,t);
     niche(d,scene.niche,cam,s.nicheFound,t);
     for(const shaft of s.stuck)stuckSpear(d,shaft,cam);
     beacon(d,scene.checkpoint,cam,s.checkpoint>0,false,t);
-    beacon(d,scene.finish,cam,s.finished,true,t);
+    beacon(d,scene.belfry.checkpoint,cam,s.checkpoint===2||s.finished,true,t);
+    carillon(d,scene.finish,cam,s.finished,t);
     candle(d,s.candle,cam,t);
     diveMark(d,s.toad,cam);gargoyle(d,s.toad,cam,t);
     if(!s.player.grounded){
-      const p=[...scene.platforms,...scene.shelves, scene.niche,...s.stuck].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
+      const deck=VesperPlay.bridgeSurface(s);
+      const p=[...scene.platforms,...scene.shelves,scene.niche,...s.stuck,...(deck?[deck]:[])].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
         .sort((a,b)=>a.y-b.y)[0];
       if(p){const x=s.player.x-cam,h=p.y-s.player.y,w=Math.min(17,7+h*.09);
         d.poly([[Math.max(p.x1-cam,x-w),p.y+1],[x,p.y-.5],[Math.min(p.x2-cam,x+w),p.y+1],[x,p.y+2]],shadow,.6);}

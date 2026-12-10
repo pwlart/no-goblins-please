@@ -4,7 +4,7 @@ The TypeScript first level at 1.1.0 supplies the reference behaviour for the C++
 
 ## Current vector playtest
 
-Open [The Vesper Crossing](concept/demos/vesper-lines/README.md#read-the-gargoyles-dive) and choose **Practise the dive**. With sound and afterglow off, try standing still, then stepping clear when the wings spread. Ask the player **“What told you where the gargoyle would land?”** Record the revision and their answer before changing the timing. The [prototype directory](../prototypes/README.md) has the launch commands and the painted Godot reference.
+Open [Belfry Reach](concept/demos/vesper-lines/README.md#cross-belfry-reach) at the second checkpoint. First try the bridge without sound. After crossing, take whichever route catches your eye. Ask **“What first told you how to get across the wide gap?”** Record the revision, input device and the player’s words. Separately, retry after a fall and check the bridge stays open. The maintainer approved the previous gargoyle build. [All prototype start commands](../prototypes/README.md)
 
 ## Frame performance across playable prototypes
 

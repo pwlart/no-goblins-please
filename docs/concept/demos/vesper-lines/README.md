@@ -6,7 +6,7 @@ A short playable WebGL platformer and two 24-second films share the same luminou
 
 ## Play the crossing
 
-Reach the bell beyond three gaps. Try a short hop, then hold Jump to land on the narrow shelf. Press Down to drop through the boards. The lantern on the second span is your checkpoint. On the following span, jump the candle or hit it with two knives. A winged toad guards the final span. Falling or taking a hit returns you to the last lantern, with unlimited retries.
+Cross two districts to ring the last bell. On the causeway, try a short hop, then hold Jump to reach the narrow shelf. Press Down to drop through the boards. The lantern on the second span is your first checkpoint. On the following span, jump the candle or hit it with two knives. Pass the winged toad to reach the bell at the entrance to [Belfry Reach](#cross-belfry-reach). It saves your place while you continue east. Retries are unlimited.
 
 | Action | Keyboard | Standard gamepad |
 |---|---|---|
@@ -37,11 +37,19 @@ The spear holds for **two seconds from impact** and dims before it falls. A miss
 
 ### Read the gargoyle’s dive
 
-[Practise the dive](index.html#toad) starts on safe stone just before the encounter. Walk right until the statue wakes. When its wings spread and hold, look for the mark on the paving. You have **0.9 seconds** before it launches. Move off the mark once it appears. The toad has already chosen where it will strike. On a near miss it skims low enough for a counterthrow. You can also carry on to the bell.
+[Practise the dive](index.html#toad) starts on safe stone just before the encounter and finishes at the first bell. Walk right until the statue wakes. When its wings spread and hold, look for the mark on the paving. You have **0.9 seconds** before it launches. Move off the mark once it appears. The toad has already chosen where it will strike. On a near miss it skims low enough for a counterthrow. You can also carry on to the bell.
 
-There is one gargoyle and at most one dive per attempt. **Retry the dive** resets the encounter. If hit in practice, you restart nearby. In the full crossing, the checkpoint lantern still handles retries. With sound enabled, a short MAM croak marks the start of the wind-up. Try the warning once with sound and **Afterglow** off. Can you tell where the dive will land before the wings fold?
+There is one gargoyle and at most one dive per attempt. **Retry the dive** resets the encounter. If hit in practice, you restart nearby. In the full crossing, the checkpoint lantern still handles retries. With sound enabled, a short MAM croak marks the start of the wind-up. The maintainer playtested the single-dive build and approved moving on. The 0.9-second warning and the dedicated practice route are unchanged.
 
 ![The gargoyle spreads its wings above a marked landing spot on the final span.](../../../screenshots/vesper-toad.png)
+
+### Cross Belfry Reach
+
+Follow the causeway east or choose [Start at Belfry Reach](index.html#belfry) to begin at the second checkpoint. At the wide gap, look for a bronze chime hanging at throwing height. Face it and throw a knife or spear from solid ground. The deck unfolds from your bank and stays open, even after a fall. Its moving edge shows how far you can safely walk. With sound enabled, the impact and the mechanism use the existing MAM effects.
+
+![The courier and the counterweighted bridge at Belfry Reach.](../../../screenshots/vesper-belfry.png)
+
+Beyond the bridge, the paving leads to two running jumps and the last bell. For a different route, follow the rising platforms to the **ringer’s token**, then drop back to the paving. You can finish without collecting either the token or the earlier pilgrim’s badge. A fall keeps what you have found. **Restart Belfry Reach** begins a fresh attempt with the bridge closed.
 
 ## Read the frame meter
 
@@ -75,7 +83,7 @@ Open **Scene settings** beneath the timeline. Practice, the full crossing and bo
 | Star density · 0–100%, initially 65% | Look above the crescent. At zero, the points of light disappear and the galactic dust lane remains. |
 | Orbital drift · 0–100%, initially 55% | During playback, nearby stars describe wider arcs than the distant star clouds. Zero holds the starfield still while the courier runs. The orbit follows the 24-second scene clock. |
 | Impact decal limit · 0–96, initially 24 | Choose **Impact**. At 18.40 seconds, 53 fragments have left marks on the paving. A limit of 8 keeps the eight newest marks. Zero clears the stone and leaves the airborne sparks intact. |
-| Rear critter density · 0–100%, initially 50% | In play, sets the number of rats across the recessed arcade from 0 to 24. Existing rats keep their positions as their neighbours appear or disappear. |
+| Rear critter density · 0–100%, initially 50% | Sets the number of rats on the recessed arcades in both districts. At zero, the galleries are quiet. Existing rats keep their positions as their neighbours appear or disappear. |
 
 On the settings canvas, use ↑ and ↓ to choose a slider, ← and → for fine adjustments, and Home or End to reach either limit. The **Numeric controls** work with a keyboard or screen reader. The scene and its settings panel work offline.
 

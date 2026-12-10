@@ -6,11 +6,14 @@
   const keys=VesperInput.create();
   let world=null, fraction=0, throws=0;
   const isPlaying=()=>mode==='play';
-  const activeChoice=()=>world?.practiceToad?'toad':mode;
+  const activeChoice=()=>world?.practiceBelfry?'belfry':world?.practiceToad?'toad':mode;
+  const playWorld=name=>VesperPlay.create({practiceToad:name==='toad',practiceBelfry:name==='belfry'});
   const focusStage=()=>canvas.focus({preventScroll:true});
+  const chimeHint=id('chime-hint');
   const scenes={
-    play:{intro:'Reach the evening bell across four broken spans. A stone guardian watches the last span.',stage:'Playable vector platformer. The courier, the candle and the pale stone edges share the walkable plane. Small creatures scurry along a recessed ledge.',opponent:'Candle patrol and toad gargoyle'},
-    toad:{intro:'On the last span, a winged stone toad guards the bell. Watch its wings and the mark on the paving.',stage:'Practise one toad gargoyle dive on the last span. Move right to wake it. A mark on the paving shows where it will strike.',opponent:'Toad gargoyle'},
+    play:{intro:'Beyond the stone gargoyle, a silent drawbridge cuts off the eastern bell tower. A well-aimed throw can wake its machinery.',stage:'Playable vector platformer. The courier, the candle and the pale stone edges share the walkable plane. Small creatures scurry along a recessed ledge.',opponent:'Candle patrol and toad gargoyle'},
+    toad:{intro:'On the last span of the causeway, a winged stone toad guards the checkpoint bell. Watch its wings and the mark on the paving.',stage:'Practise one toad gargoyle dive on the causeway. Move right to wake it. A mark on the paving shows where it will strike.',opponent:'Toad gargoyle'},
+    belfry:{intro:'The eastern drawbridge is drawn up. Look for the bronze chime, then choose the paving or climb the bell-ringers’ gallery.',stage:'Start at the Belfry Reach checkpoint. The bronze chime controls the bridge. Beyond it, a grounded route and an upper gallery lead towards the last bell.',opponent:'Bronze chime'},
     action:{intro:'A courier races along the viaduct as the night watch breaks into sparks.',stage:'A cyan courier runs and throws knives, a spear and a grenade at airborne enemies.',opponent:'Night watch'},
     greeting:{intro:'At the evening bell, a courier crosses the viaduct to greet its keeper.',stage:'A cyan courier and an amber bell-keeper greet each other on a stone viaduct.',opponent:'Bell-keeper'}
   };
@@ -130,22 +133,22 @@
   showSettings();
   function selectScene(name){
     const previous=mode;
-    mode=name==='toad'?'play':name;const scene=scenes[name], action=name==='action', field=isPlaying();
+    mode=name==='toad'||name==='belfry'?'play':name;const scene=scenes[name], action=name==='action', field=isPlaying();
     if(field||previous==='play')running=!reduce.matches;
     keys.clear();fraction=0;
-    world=field?VesperPlay.create({practiceToad:name==='toad'}):null;throws=0;
-    id('restart-crossing').textContent=name==='toad'?'Retry the dive':'Restart crossing';
-    id('dive-warning').hidden=true;
+    world=field?playWorld(name):null;throws=0;
+    id('restart-crossing').textContent=name==='toad'?'Retry the dive':name==='belfry'?'Restart Belfry Reach':'Restart crossing';
+    id('dive-warning').hidden=chimeHint.hidden=true;
     id('field-controls').hidden=id('restart-crossing').hidden=id('course-status').hidden=!field;
     canvas.setAttribute('aria-describedby',field?'field-controls hint':'hint');
     id('film-clock').hidden=slow.hidden=field;
     id('hint').textContent=field?'Focus the scene to use the keyboard or a standard gamepad. Reach the bell to finish.':'Focus the scene and press Space to pause or resume. Drag the timeline to study a pose.';
     if(field)focusStage();
-    else for(const key of ['playerX','playerY','grounded','checkpoint','throws','finished','retries','weapon','stuck','nicheFound','practiceToad','toadState','toadX','toadY','toadTargetX','toadTargetY'])delete canvas.dataset[key];
+    else for(const key of ['playerX','playerY','grounded','checkpoint','throws','finished','retries','weapon','stuck','nicheFound','practiceToad','toadState','toadX','toadY','toadTargetX','toadTargetY','practiceBelfry','bridgeTicks','bridgeStruck','bellToken'])delete canvas.dataset[key];
     t=field?0:action?VesperAction.cues.find(c=>c.kind===(reduce.matches?'knife':'run')).time:6;
     id('score-title').textContent=tracks[field?'action':name].dataset.title;status.textContent='';
     id('synopsis').textContent=scene.intro;canvas.setAttribute('aria-label',scene.stage);
-    id('opponent').textContent=scene.opponent;id('opponent-colour').className='thread '+(name==='greeting'?'gold':'wisp');
+    id('opponent').textContent=scene.opponent;id('opponent-colour').className='thread '+(name==='greeting'||name==='belfry'?'gold':'wisp');
     cues.hidden=!action;
     for(const m of modes)id('mode-'+m).setAttribute('aria-pressed',String(m===name));
     showState();redraw();schedule(true);
@@ -157,14 +160,26 @@
   });
   const verb=play.querySelector('.verb'), symbol=play.querySelector('.symbol'), courseStatus=id('course-status');
   function textIfChanged(node,text){if(node.textContent!==text)node.textContent=text;}
-  function courseGoal(s){
-    if(s.finished)return s.nicheFound?'Bell rung with the pilgrim’s badge.':'Evening bell rung. Crossing complete.';
+  function courseGoal(s,showChime){
+    if(s.finished){
+      if(s.practiceToad)return 'Evening bell rung. Dive practice complete.';
+      const keepsakes=[s.nicheFound?'pilgrim’s badge':'',s.tokenFound?'ringer’s token':''].filter(Boolean);
+      return 'Last bell rung. Crossing complete.'+(keepsakes.length?' Collected the '+keepsakes.join(' and the ')+'.':'');
+    }
+    if(s.checkpoint===2){
+      if(showChime)return chimeHint.textContent;
+      if(!s.bridgeTicks)return 'Belfry Reach · Look for the bronze chime above the broken bridge.';
+      if(s.bridgeTicks<VesperPlay.level.belfry.openTicks)return 'The chime has released the counterweight. Watch the deck unfold.';
+      if(s.player.x<VesperPlay.level.belfry.bridge.x2)return 'Bridge open · walk across the deck.';
+      if(s.tokenFound)return 'Ringer’s token collected · reach the last bell.';
+      return 'Follow the paving to the last bell, or climb the gallery for the ringer’s token.';
+    }
     switch(s.toad.phase){
       case 'wake': return 'The stone toad is waking.';
       case 'windup': return 'Dive incoming. Move off the marked stone.';
       case 'dive': return 'The toad has launched.';
       case 'recover': return 'The toad is low. Throw now or run past.';
-      case 'rise': case 'spent': case 'dead': return 'The way to the bell is clear.';
+      case 'rise': case 'spent': case 'dead': return s.practiceToad?'The way to the bell is clear.':'Follow the stone to the bell checkpoint.';
     }
     if(s.practiceToad)return 'Walk right to wake the toad.';
     if(s.nicheFound)return 'Badge found · reach the bell.';
@@ -172,22 +187,26 @@
     return 'Reach the checkpoint lantern.';
   }
   function showState(){
-    textIfChanged(verb,world?.finished?(world.practiceToad?'Try again':'Cross again'):running?'Pause':'Play');
+    textIfChanged(verb,world?.finished?(world.practiceToad||world.practiceBelfry?'Try again':'Cross again'):running?'Pause':'Play');
     textIfChanged(symbol,running?'Ⅱ':'▶');
     if(isPlaying()){
       const p=world.player, toad=world.toad;
       const facts={playerX:p.x,playerY:p.y,grounded:p.grounded,checkpoint:world.checkpoint,
         throws,finished:world.finished,retries:world.retries,weapon:world.weapon,stuck:world.stuck.length,nicheFound:world.nicheFound,
+        practiceBelfry:world.practiceBelfry,bridgeTicks:world.bridgeTicks,bridgeStruck:world.bridgeTicks>0,bellToken:world.tokenFound,
         practiceToad:world.practiceToad,toadState:toad.phase,toadX:toad.x,toadY:toad.y};
       const locked=toad.phase==='windup'||toad.phase==='dive'||toad.phase==='recover';
       if(locked){facts.toadTargetX=toad.targetX;facts.toadTargetY=toad.targetY;}
       else if('toadTargetX' in canvas.dataset){delete canvas.dataset.toadTargetX;delete canvas.dataset.toadTargetY;}
       const warning=id('dive-warning'), hide=toad.phase!=='windup';
       if(warning.hidden!==hide)warning.hidden=hide;
+      const nearBank=VesperPlay.level.belfry.bridge.x1;
+      const showChime=world.checkpoint===2 && !world.bridgeTicks && p.x>=nearBank-170 && p.x<=nearBank+12;
+      if(chimeHint.hidden===showChime)chimeHint.hidden=!showChime;
       for(const key in facts){
         const value=String(facts[key]);if(canvas.dataset[key]!==value)canvas.dataset[key]=value;
       }
-      const note=(world.weapon==='spear'?'Spear':'Knife')+' · '+courseGoal(world)+(world.retries?' · Retries '+world.retries:'');
+      const note=(world.weapon==='spear'?'Spear':'Knife')+' · '+courseGoal(world,showChime)+(world.retries?' · Retries '+world.retries:'');
       textIfChanged(courseStatus,note);
       return;
     }
@@ -285,7 +304,7 @@
   }
   function restartCrossing(){
     if(!isPlaying()||!paint)return;
-    world=VesperPlay.create({practiceToad:world.practiceToad});throws=0;t=0;keys.clear();running=true;focusStage();
+    world=playWorld(activeChoice());throws=0;t=0;keys.clear();running=true;focusStage();
     redraw();schedule(true);
   }
   id('restart-crossing').addEventListener('click',restartCrossing);

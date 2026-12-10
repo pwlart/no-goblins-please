@@ -24,7 +24,7 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,6 +57,10 @@ jobs:
         run: |
           node docs/concept/tools/vesper-toad-check.cjs
           node docs/concept/tools/vesper-toad-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-toad.png
+      - name: Open the bridge and cross Belfry Reach offline
+        run: |
+          node docs/concept/tools/vesper-belfry-check.cjs
+          node docs/concept/tools/vesper-belfry-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-belfry.png
       - name: Extract the reusable lossless sound library
         run: |
           node audio/vesper/pack-bank.cjs extract docs/concept/demos/vesper-lines/soundbank.js build/vesper-sfx

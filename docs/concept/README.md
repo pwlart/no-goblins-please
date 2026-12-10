@@ -2,7 +2,7 @@
 
 This sketchbook holds the original pixel-art studies, playable experiments and MAM scores. [Choose a playable prototype](../../README.md#choose-your-first-playtest) to see how those ideas developed.
 
-From a checkout, open the [concept gallery](../index.html) to browse the artwork, or start straight at the [vector gargoyle encounter](demos/vesper-lines/index.html#toad).
+From a checkout, open the [concept gallery](../index.html) to browse the artwork, or start at [Belfry Reach](demos/vesper-lines/index.html#belfry) to try the folding bridge.
 
 ## Documents
 
@@ -37,7 +37,7 @@ The animated version is in [demos/pixel-draft.html](demos/pixel-draft.html).
 |---|---|
 | [demos/test-scene.html](demos/test-scene.html) | A playable throwaway scene. Hero, enemy, tiles, light and weather come from code, and the far background is a converted AI image. You can switch between two scenes, two hero versions, light on and off, and armour on and off. |
 | [demos/pixel-draft.html](demos/pixel-draft.html) | The first animated style draft |
-| [The Vesper Crossing](demos/vesper-lines/index.html) | A playable vector crossing with a candle patrol, rear-ledge rats and one [gargoyle dive](demos/vesper-lines/README.md#read-the-gargoyles-dive), plus two animated WebGL loops. Compare the [grenade impact](../screenshots/vesper-action.png) with the [evening greeting](../screenshots/vesper-crossing.png). [Drawing rules, controls and offline export](demos/vesper-lines/README.md) |
+| [The Vesper Crossing](demos/vesper-lines/index.html) | A playable vector crossing with a candle patrol, rear-ledge rats and one [gargoyle dive](demos/vesper-lines/README.md#read-the-gargoyles-dive) and the [Belfry Reach drawbridge](demos/vesper-lines/README.md#cross-belfry-reach), plus two animated WebGL loops. Compare the [grenade impact](../screenshots/vesper-action.png) with the [evening greeting](../screenshots/vesper-crossing.png). [Drawing rules, controls and offline export](demos/vesper-lines/README.md) |
 
 On github.com, HTML files appear as source code. To try these demos offline, open their HTML files from a checkout. For a single-file copy of the vector study, see its export instructions above.
 

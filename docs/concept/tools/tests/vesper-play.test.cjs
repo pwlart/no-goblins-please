@@ -135,11 +135,16 @@ function drive(s, goal, withKnives = true) {
   let jumpUntil = -1;
   return until(s, goal, i => {
     const floor = under(s.player);
-    if (floor && floor !== game.level.platforms.at(-1) && s.player.x >= floor.x2 - 55) jumpUntil = i + 36;
+    const {bridge,chime,openTicks} = game.level.belfry;
+    // Aim once from solid stone, then let the deck reach the far bank before running.
+    const besideBridge = s.player.x >= chime.x-200 && s.player.x < bridge.x1;
+    if (besideBridge && s.bridgeTicks < openTicks) return {throw: withKnives && i % 12 === 0};
+    if (floor && floor !== game.level.toadSpan && floor.x2 !== bridge.x1 && floor !== game.level.platforms.at(-1) && s.player.x >= floor.x2-55)
+      jumpUntil = i+36;
     // Take aim on the candle's span so the knives meet its body at waist height.
     const aim = withKnives && floor === game.level.platforms[2] && s.candle.hp > 0;
     return { right: !aim, jump: i < jumpUntil, throw: aim && i % 10 === 0 };
-  }, 720);
+  }, 1400);
 }
 
 test('a fall after ringing the checkpoint restarts there, and the finish is reachable with ordinary input', () => {
@@ -160,7 +165,7 @@ test('a fall after ringing the checkpoint restarts there, and the finish is reac
 
 test('the candle is a ground-plane opponent that knives can strike twice', () => {
   const s = game.create();
-  const events = drive(s, () => s.finished);
+  const events = drive(s, () => s.checkpoint === 2);
   assert.equal(s.retries, 0);
   assert.ok(events.includes('hit-censer'), 'a physical contact between knife and candle');
   assert.ok(events.includes('break-scarab'), 'its shell breaks after the second hit');

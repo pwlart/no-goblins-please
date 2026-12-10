@@ -56,10 +56,11 @@
     <span class="wordmark">No Goblins Please</span><span class="folio">Art studies &nbsp; / &nbsp; Vectors</span>
   </header>
   <section class="intro" aria-labelledby="title"><div><p class="eyebrow">Monastery causeway</p><h1 id="title">The <em>Vesper</em> Crossing</h1></div>
-    <p class="lede" id="synopsis">Reach the evening bell across four broken spans.</p></section>
+    <p class="lede" id="synopsis">Cross the monastery causeway and bring the eastern bell tower back to life.</p></section>
   <div class="studies" role="group" aria-label="Choose a scene"><span class="eyebrow">Scene</span>
     <button class="choice" type="button" id="mode-play" aria-pressed="true">Play the crossing</button>
     <button class="choice" type="button" id="mode-toad" aria-pressed="false">Practise the dive</button>
+    <button class="choice" type="button" id="mode-belfry" aria-pressed="false">Start at Belfry Reach</button>
     <button class="choice" type="button" id="mode-action" aria-pressed="false">Causeway run</button>
     <button class="choice" type="button" id="mode-greeting" aria-pressed="false">Evening greeting</button>
   </div>
@@ -67,6 +68,7 @@
     <canvas id="stage" tabindex="0" aria-label="Playable vector platformer on a broken stone viaduct." aria-describedby="hint">A WebGL browser is required to draw this study.</canvas>
     <div class="field-meter" id="perf-hud" hidden><output id="frame-meter" aria-label="Frame performance" aria-live="off"></output><span id="cpu-state" aria-live="off" hidden></span></div>
     <p class="dive-warning" id="dive-warning" aria-hidden="true" hidden>Dive incoming · leave the marked stone</p>
+    <p class="dive-warning" id="chime-hint" aria-hidden="true" hidden>Strike the hanging chime · throw from this bank</p>
     <div class="fallback" id="fallback" role="status" hidden><strong>The crossing is waiting.</strong><p id="reason">A WebGL context is needed to draw the scene.</p></div>
     <i class="mark tl"></i><i class="mark tr"></i><i class="mark bl"></i><i class="mark br"></i>
   </div>

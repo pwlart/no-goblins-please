@@ -202,13 +202,13 @@ test('Down drops through two spear shafts embedded at the same height',()=>{
   assert.equal(s.player.y,game.level.castingStep.y);
 });
 
-test('the original bell route still finishes without a spear or a visit to the niche',()=>{
-  const s=game.create(),spans=game.level.platforms.slice(0,-1);
-  until(s,()=>s.finished,i=>({
+test('the original bell is still reachable without a spear or a visit to the niche',()=>{
+  const s=game.create(),spans=game.level.platforms.filter(f=>f.x2<game.level.toadSpan.x1);
+  until(s,()=>s.checkpoint===2,i=>({
     right:true,throw:i%13===0,jump:spans.some(f=>s.player.x>=f.x2-74&&s.player.x<f.x2+80)
   }),500);
   assert.equal(s.retries,0);
-  assert.equal(s.checkpoint,1);
+  assert.ok(!s.finished);
   assert.equal(s.weapon,'knife');
   assert.equal(s.nicheFound,false);
 });

@@ -1,4 +1,4 @@
-// The player gets one chance to read a locked dive per visit to the final span.
+// The player gets one chance to read a locked dive per visit to the roost.
 // Follow the same playable route as the spear study, using only normal inputs.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -11,7 +11,7 @@ function until(s,predicate,input={},limit=600){
   assert.ok(predicate(s),'timed out at '+JSON.stringify({tick:s.ticks,x:s.player.x,y:s.player.y,toad:s.toad}));
 }
 function cross(s){
-  const beforeGaps=game.level.platforms.slice(0,-1);
+  const beforeGaps=game.level.platforms.filter(f=>f.x2<game.level.toadSpan.x1);
   return {right:true,jump:beforeGaps.some(f=>s.player.x>=f.x2-74&&s.player.x<f.x2+80),
     throw:s.candle.hp>0&&s.ticks%13===0};
 }
@@ -28,7 +28,7 @@ test('the checkpoint and spear niche do not wake the distant three-hit statue',(
 });
 
 function atWindup(existing=game.create()){
-  const s=existing, landing=game.level.platforms.at(-1), attempts=s.retries;
+  const s=existing, landing=game.level.toadSpan, attempts=s.retries;
   until(s,s=>s.player.x>=landing.x1&&s.player.grounded,cross);
   // Walk nearer only if the statue has not woken; leave the courier on playable stone.
   until(s,s=>s.toad.phase==='windup',s=>({right:s.toad.phase==='statue'}),190);
@@ -77,7 +77,8 @@ test('moving out of the warned spot lets the gargoyle complete just one dive',()
   until(s,s=>s.player.x<game.level.toad.triggerX-4,{left:true});
   until(s,s=>s.player.x>game.level.toad.triggerX+40,{right:true});
   tickMany(s,200);assert.equal(s.toad.phase,'spent','stepping into the trigger again cannot rearm it');
-  until(s,s=>s.finished,{right:true});
+  until(s,s=>s.checkpoint===2,{right:true});
+  assert.ok(!s.finished);
   assert.equal(s.retries,0);
 });
 
@@ -113,7 +114,7 @@ test('the warning pins a point on the courier and the entire dive follows that p
 test('practice starts on real stone and retries the same encounter',()=>{
   const s=game.create({practiceToad:true}), origin=[s.player.x,s.player.y];
   assert.ok(s.practiceToad&&s.player.grounded);
-  assert.ok(s.player.x>=game.level.platforms.at(-1).x1 && s.player.x<game.level.toad.triggerX);
+  assert.ok(s.player.x>=game.level.toadSpan.x1 && s.player.x<game.level.toad.triggerX);
   tickMany(s,130);
   assert.equal(s.toad.phase,'statue','practice still waits for the player to approach');
   until(s,s=>s.toad.phase==='wake',{right:true});
@@ -142,7 +143,8 @@ for(const weapon of ['knife','spear']) test('three well-placed '+weapon+' throws
   assert.equal(s.toad.phase,'dead');
   tickMany(s,140);
   assert.equal(s.toad.hp,0);
-  until(s,s=>s.finished,{right:true});
+  until(s,s=>s.checkpoint===2,{right:true});
+  assert.ok(!s.finished);
   assert.equal(s.retries,0);
 });
 

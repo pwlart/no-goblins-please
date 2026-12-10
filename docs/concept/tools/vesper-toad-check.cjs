@@ -27,7 +27,7 @@ async function warningPixels(page){
           }
         return {count:n,width:n?maxX-minX+1:0};
       }
-      const floor=VesperPlay.level.platforms.at(-1);
+      const floor=VesperPlay.level.toadSpan;
       return {pose:changed(t.x,t.y-9,70,53),target:changed(t.targetX,floor.y,50,12)};
     }finally{gl.getExtension('WEBGL_lose_context')?.loseContext();}
   });
@@ -71,15 +71,15 @@ run('toad',async({page,stage,advance,until,activate,down,up,press,capture,open})
   assert.equal(dive.targetX,lock.targetX);assert.equal(dive.targetY,lock.targetY);
   await until('rise out of the missed dive',s=>s.phase==='spent',220);
   assert.equal((await advance(185)).phase,'spent','staying in the encounter cannot trigger a second dive');
-  await down('ArrowRight');const finish=await until('ring the bell after a dodge',s=>s.finished,220);await up('ArrowRight');
-  assert.equal(finish.retry,0);
+  await down('ArrowRight');const bell=await until('ring the checkpoint bell after a dodge',s=>s.checkpoint===2,220);await up('ArrowRight');
+  assert.equal(bell.retry,0);assert.ok(!bell.finished,'the original bell now opens the next district');
 
   await open('toad');await page.reload();await stage.focus();const start=await advance();
-  assert.ok(start.practice&&start.phase==='statue','the direct link practises this same last span');
+  assert.ok(start.practice&&start.phase==='statue','the direct link practises this same roost');
   assert.equal(await muted(),'false');await down('ArrowRight');await until('step into the dive lane',s=>s.x>=1850);
   await up('ArrowRight');const warning=await until('warn in practice',s=>s.phase==='windup');
   await until('commit in practice',s=>s.phase==='dive');assert.equal(warning.targetX,warning.x);
   const retry=await until('standing on the locked mark costs a retry',s=>s.retry===1,90);
   assert.ok(retry.practice&&retry.ground&&retry.phase==='statue');assert.equal(retry.x,start.x);
-  console.log('Verified a single locked dive, visible pose and target with glow off and audio muted, a clean finish, and a stationary hit and retry in practice.');
+  console.log('Verified a single locked dive, visible pose and target with glow off and audio muted, a clean handover to Belfry Reach, and a stationary hit and retry in practice.');
 });

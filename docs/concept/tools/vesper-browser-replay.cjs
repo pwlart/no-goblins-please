@@ -26,7 +26,8 @@ function installClock(){
     return {x:number('playerX'),y:number('playerY'),ground:d.grounded==='true',retry:number('retries'),
       checkpoint:number('checkpoint'),weapon:d.weapon,stuck:number('stuck'),found:d.nicheFound==='true',finished:d.finished==='true',
       phase:d.toadState,targetX:number('toadTargetX'),targetY:number('toadTargetY'),toadX:number('toadX'),toadY:number('toadY'),
-      practice:d.practiceToad==='true'};
+      practice:d.practiceToad==='true',belfry:d.practiceBelfry==='true',struck:d.bridgeStruck==='true',
+      bridge:number('bridgeTicks'),token:d.bellToken==='true'};
   }};
 }
 async function check(browser,file,screenshot,checks){
