@@ -2,7 +2,7 @@
 
 Status: concept phase, 30 November 2026. Draft. In the concept phase, any technology and approach is allowed.
 
-This prompt is what we give an AI coding agent to build our games. It has two parts. Part A applies to every game and rarely changes. Part B describes the current game and grows with it. It builds on [goals.md](concept/goals.md) and [reference-games.md](concept/reference-games.md). The visual style is still missing and is being worked out separately.
+This prompt is what we give an AI coding agent to build our games. It has two parts. Part A applies to every game and rarely changes. Part B describes the current game and grows with it. It builds on [goals.md](concept/goals.md) and [reference-games.md](concept/reference-games.md).
 
 ---
 
@@ -48,7 +48,7 @@ The game is hard. A few hits kill you, you die often, and you want to try again 
 
 ### Visual style
 
-*To be worked out separately.*
+Use the [art style and animation guide](art-style-prompt.md) when making or reviewing artwork.
 
 ### Sound
 
@@ -118,8 +118,8 @@ The game is hard. A few hits kill you, you die often, and you want to try again 
 
 **Further open points**
 
+- Which hero and enemy designs to keep for the final game
 - Sound on Windows and Linux, since MAM builds only on macOS
-- Visual style and art sources, including where hero and enemy sprites come from
 - Pixel-art grid: 320×180 is set and scaled up to full screen. Whether the grid is too coarse is tested in the concept phase against 640×360.
 - CI for all three systems. Nobody on the team tests on Linux yet.
 - Whether the first level is a throwaway prototype. If the final technology is C++ and the concept phase uses something else, the level gets rebuilt.

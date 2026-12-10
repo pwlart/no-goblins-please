@@ -1,6 +1,6 @@
 # Contributing to No Goblins Please
 
-People and coding agents follow the same [repository ground rules](AGENTS.md).
+New here? [Choose a prototype to play and find its source](prototypes/README.md). People and coding agents follow the same [repository ground rules](AGENTS.md).
 
 ## Intent-driven development
 

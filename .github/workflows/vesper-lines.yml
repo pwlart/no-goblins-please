@@ -1,0 +1,80 @@
+name: Vesper Crossing art study
+on:
+  push:
+    paths:
+      - 'docs/concept/demos/vesper-lines/**'
+      - 'audio/vesper/**'
+      - 'docs/concept/music/*.flac'
+      - 'docs/concept/tools/*vesper*.cjs'
+      - 'docs/concept/tools/vesper-panel/**'
+      - 'docs/concept/tools/tests/vesper-*.test.cjs'
+      - '.github/workflows/vesper-lines.yml'
+  pull_request:
+    paths:
+      - 'docs/concept/demos/vesper-lines/**'
+      - 'audio/vesper/**'
+      - 'docs/concept/music/*.flac'
+      - 'docs/concept/tools/*vesper*.cjs'
+      - 'docs/concept/tools/vesper-panel/**'
+      - 'docs/concept/tools/tests/vesper-*.test.cjs'
+      - '.github/workflows/vesper-lines.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the scene and build the portable HTML
+        run: |
+          node --test docs/concept/tools/tests/vesper-*.test.cjs
+          node docs/concept/tools/pack-vesper.cjs build/vesper-lines/the-vesper-crossing.html
+      - name: Install Chromium
+        working-directory: prototypes/first-level
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Exercise the gallery and portable page offline
+        run: |
+          node docs/concept/tools/vesper-web-smoke.cjs
+          node docs/concept/tools/vesper-web-smoke.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-crossing.png
+      - name: Play the crossing offline from a checkout and a single file
+        run: |
+          node docs/concept/tools/vesper-play-check.cjs
+          node docs/concept/tools/vesper-play-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-play.png
+      - name: Find the spear niche and check the frame meter offline
+        run: |
+          node docs/concept/tools/vesper-spear-check.cjs
+          node docs/concept/tools/vesper-spear-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-spear.png
+      - name: Read and evade the gargoyle dive offline
+        run: |
+          node docs/concept/tools/vesper-toad-check.cjs
+          node docs/concept/tools/vesper-toad-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-toad.png
+      - name: Open the bridge and cross Belfry Reach offline
+        run: |
+          node docs/concept/tools/vesper-belfry-check.cjs
+          node docs/concept/tools/vesper-belfry-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-belfry.png
+      - name: Test aimed throws and the candle watch offline
+        run: |
+          node docs/concept/tools/vesper-watch-check.cjs
+          node docs/concept/tools/vesper-watch-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-watch.png
+      - name: Extract the reusable lossless sound library
+        run: |
+          node audio/vesper/pack-bank.cjs extract docs/concept/demos/vesper-lines/soundbank.js build/vesper-sfx
+          (cd build && zip -q -r vesper-lines/vesper-sfx.zip vesper-sfx)
+      - name: Record the action reel with the MAM score and effects
+        run: |
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg; fi
+          node docs/concept/tools/vesper-reel.cjs build/vesper-lines/the-vesper-crossing.html build/vesper-lines/causeway-run.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-vesper-crossing
+          path: build/vesper-lines/
+          if-no-files-found: error

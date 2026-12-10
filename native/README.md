@@ -2,6 +2,8 @@
 
 [Download a playtest build](https://github.com/pwlart/no-goblins-please/actions/workflows/native.yml) from a successful run. Under **Artifacts**, choose your platform or `ngp-room-web` and extract both ZIPs. [Controls and the five-minute playtest](PLAYTEST.md) · [Port roadmap](../docs/playtest-plan.md#port-one-c20-slice-at-a-time)
 
+For a first code read, follow the [room simulation](src/room.cpp) from a movement input to its next tick. To compare it with the other playable interpretations, see the [illustrated project overview](../README.md#choose-your-first-playtest).
+
 ## Desktop
 
 Use a C++20 compiler, CMake 3.20 or newer, and Python 3.8 or newer for the tests. On macOS use Xcode Command Line Tools. On Windows use Developer PowerShell for Visual Studio with Desktop development with C++ installed. On Linux install a compiler and the window and input development libraries for your distribution. The [workflow](../.github/workflows/native.yml) lists the Ubuntu packages.

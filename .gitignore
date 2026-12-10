@@ -28,6 +28,9 @@ compile_commands.json
 *.ilk
 *.obj.d
 
+# Reproducible, single-file Vesper playtest (keep other project files visible)
+/prototypes/vector/the-vesper-crossing.html
+
 # macOS, Windows and Linux desktop metadata
 .DS_Store
 ._*

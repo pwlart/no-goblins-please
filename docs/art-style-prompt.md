@@ -1,6 +1,8 @@
 # Art style prompt
 
-Use this file every time new art is generated (ChatGPT image generation, Codex CLI or any other image model), so that new pictures match the art we already have. Paste the **style block** into the prompt, add the block for the kind of asset, then describe the new thing. Always attach at least one reference image from the list below.
+For the separate vector direction, see [The Vesper Crossing](concept/demos/vesper-lines/README.md) for its drawing rules and animated example. The painted pixel-art direction remains the reference for the existing game.
+
+Use the instructions below whenever generating painted pixel art (ChatGPT image generation, Codex CLI or any other image model), so that new pictures match the art we already have. Paste the **style block** into the prompt, add the block for the kind of asset, then describe the new thing. Always attach at least one reference image from the list below.
 
 ## Reference images
 
