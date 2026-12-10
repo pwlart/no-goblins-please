@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - 'docs/concept/demos/vesper-lines/**'
+      - 'audio/vesper/**'
+      - 'docs/concept/music/*.flac'
       - 'docs/concept/tools/*vesper*.cjs'
       - 'docs/concept/tools/vesper-panel/**'
       - 'docs/concept/tools/tests/vesper-*.test.cjs'
@@ -10,6 +12,8 @@ on:
   pull_request:
     paths:
       - 'docs/concept/demos/vesper-lines/**'
+      - 'audio/vesper/**'
+      - 'docs/concept/music/*.flac'
       - 'docs/concept/tools/*vesper*.cjs'
       - 'docs/concept/tools/vesper-panel/**'
       - 'docs/concept/tools/tests/vesper-*.test.cjs'
@@ -41,7 +45,11 @@ jobs:
         run: |
           node docs/concept/tools/vesper-web-smoke.cjs
           node docs/concept/tools/vesper-web-smoke.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-crossing.png
-      - name: Record a silent action reel
+      - name: Extract the reusable lossless sound library
+        run: |
+          node audio/vesper/pack-bank.cjs extract docs/concept/demos/vesper-lines/soundbank.js build/vesper-sfx
+          (cd build && zip -q -r vesper-lines/vesper-sfx.zip vesper-sfx)
+      - name: Record the action reel with the MAM score and effects
         run: |
           if ! command -v ffmpeg >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg; fi
           node docs/concept/tools/vesper-reel.cjs build/vesper-lines/the-vesper-crossing.html build/vesper-lines/causeway-run.mp4

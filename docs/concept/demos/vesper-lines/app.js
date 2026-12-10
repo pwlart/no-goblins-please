@@ -17,6 +17,64 @@
     controls.push(btn);cues.append(btn);
   }
   let mode,t=0,running=!reduce.matches,last=null,raf=0,paint=null;
+  const tracks={action:id('music-action'),greeting:id('music-greeting')};
+  const sound=VesperAudio.create({music:tracks,onMusicError:()=>{
+    id('sound-status').textContent='The score could not play. The sound effects are still available.';
+  }}), soundSwitch=id('sound-enable');
+  const effectsLevel=id('effects-level'), musicLevel=id('music-level'), soundChoice=id('sound-choice');
+  const status=id('sound-status');
+  const playbackSpeed=()=>slow.getAttribute('aria-pressed')==='true' ? .25 : 1;
+  function syncSound(discontinuity=false){
+    if(mode)sound.sync({t,mode,playing:running&&!document.hidden&&Boolean(paint),speed:playbackSpeed(),discontinuity});
+  }
+  function applyLevels(){
+    sound.setMix({effects:Number(effectsLevel.value)/100,music:Number(musicLevel.value)/100});
+  }
+  effectsLevel.value=String(Math.round(100*VesperAudio.mix.effects));
+  musicLevel.value=String(Math.round(100*VesperAudio.mix.music));
+  for(const field of [effectsLevel,musicLevel])field.addEventListener('input',applyLevels);
+  applyLevels();
+  const cueLabels={
+    'step-stone':'Footstep on stone','throw-knife':'Knife throw','throw-spear':'Spear throw',
+    'throw-grenade':'Grenade throw','blast-grenade':'Grenade blast','hit-moth':'Glass moth breaking',
+    'hit-censer':'Censer impact','break-scarab':'Scarab shell cracking','debris-stone':'Fragment on paving',
+    'enemy-wake':'Enemy stirring','lantern-lift':'Lantern chain','bell-greeting':'Greeting bell'
+  };
+  for(const [key,label] of Object.entries(cueLabels)){
+    const opt=document.createElement('option');opt.value=key;opt.textContent=label;soundChoice.append(opt);
+  }
+  soundChoice.value='throw-knife';
+  function showSound(){
+    soundSwitch.textContent=sound.enabled?'Mute sound':'Enable sound';
+    soundSwitch.setAttribute('aria-pressed',String(sound.enabled));
+  }
+  let unlocking;
+  async function enableSound(){
+    if(sound.enabled)return true;
+    if(unlocking)return unlocking;
+    syncSound();
+    soundSwitch.disabled=true;
+    unlocking=(async()=>{
+      try{
+        const ready=await sound.enable();
+        if(!ready)throw Error('Audio is unavailable');
+        syncSound();status.textContent=running?'':'Sound ready. Press Play to hear the scene.';
+        return true;
+      }catch{status.textContent='Audio could not start. Enable sound again to retry.';return false;}
+      finally{soundSwitch.disabled=false;showSound();}
+    })();
+    try{return await unlocking;}finally{unlocking=null;}
+  }
+  soundSwitch.addEventListener('click',()=>{
+    if(!sound.enabled){void enableSound();return;}
+    sound.disable();status.textContent='';showSound();
+  });
+  id('audition-sound').addEventListener('click',async()=>{
+    setRunning(false);
+    if(await enableSound() && sound.audition(soundChoice.value)){
+      status.textContent='Auditioning '+soundChoice.selectedOptions[0].textContent+'.';
+    }
+  });
   const tuning=id('tuning'), panelCanvas=id('tuning-canvas'), numerical=id('numeric-settings');
   const fields={starDensity:[id('star-density'),100],orbit:[id('orbital-drift'),100],decalLimit:[id('decal-limit'),1]};
   let settings=VesperScene.defaults, panel, opening, liveMarks=0;
@@ -62,11 +120,12 @@
   function selectScene(name){
     mode=name;const scene=scenes[name], action=name==='action';
     t=action?VesperAction.cues.find(c=>c.kind===(reduce.matches?'knife':'run')).time:6;
+    id('score-title').textContent=tracks[name].dataset.title;status.textContent='';
     id('synopsis').textContent=scene.intro;canvas.setAttribute('aria-label',scene.stage);
     id('opponent').textContent=scene.opponent;id('opponent-colour').className='thread '+(action?'wisp':'gold');
     cues.hidden=!action;
     for(const m of modes)id('mode-'+m).setAttribute('aria-pressed',String(m===name));
-    showState();redraw();schedule();
+    showState();redraw();schedule(true);
   }
   function route(){const desired=location.hash==='#greeting'?'greeting':'action';if(mode!==desired)selectScene(desired);}
   window.addEventListener('hashchange',route);
@@ -94,30 +153,31 @@
   function resetClock(){cancelAnimationFrame(raf);raf=0;last=null;}
   function frame(now){
     raf=0;if(!running||document.hidden||!paint)return;
-    const speed=slow.getAttribute('aria-pressed')==='true' ? .25 : 1;
+    const speed=playbackSpeed();
     if(last!==null)t=(t+speed*(now-last)/1000)%duration;
-    last=now;redraw();raf=requestAnimationFrame(frame);
+    last=now;syncSound();redraw();raf=requestAnimationFrame(frame);
   }
-  function schedule(){resetClock();if(running&&paint&&!document.hidden)raf=requestAnimationFrame(frame);}
-  function setRunning(value){running=value;showState();schedule();}
+  function schedule(discontinuity=false){resetClock();syncSound(discontinuity);if(running&&paint&&!document.hidden)raf=requestAnimationFrame(frame);}
+  function setRunning(value){running=value;status.textContent='';showState();schedule();}
   function toggle(){if(paint)setRunning(!running);}
   play.addEventListener('click',toggle);
   slow.addEventListener('click',()=>{slow.setAttribute('aria-pressed',String(slow.getAttribute('aria-pressed')!=='true'));schedule();});
-  function seek(seconds){t=seconds;setRunning(false);redraw();}
+  function seek(seconds){t=seconds;running=false;status.textContent='';showState();schedule(true);redraw();}
   slider.addEventListener('input',()=>seek(Number(slider.value)));
   for(const btn of [depth,glow])btn.addEventListener('click',()=>{
     btn.setAttribute('aria-pressed',String(btn.getAttribute('aria-pressed')!=='true'));redraw();
   });
   document.addEventListener('keydown',e=>{
-    if(e.code==='Space'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.target.closest?.('button,input,textarea,select,a,#tuning,[contenteditable=true]')){
+    if(e.code==='Space'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.target.closest?.('button,input,textarea,select,summary,a,#tuning,[contenteditable=true]')){
       if(!paint)return;e.preventDefault();toggle();
     }
   });
-  document.addEventListener('visibilitychange',schedule);
+  document.addEventListener('visibilitychange',()=>schedule());
+  window.addEventListener('pagehide',()=>{sound.disable();showSound();});
   reduce.addEventListener('change',()=>{if(reduce.matches)setRunning(false);});
   window.addEventListener('resize',redraw);
   function unavailable(message){
-    paint=null; resetClock();id('reason').textContent=message;
+    paint=null;resetClock();syncSound();id('reason').textContent=message;
     id('fallback').hidden=false;controls.forEach(c=>c.disabled=true);
   }
   function initialise(){

@@ -8,6 +8,19 @@ const page = fs.readFileSync(path.join(source, 'index.html'), 'utf8');
 const inlined = page.replace(/<script src="([a-z]+\.js)"><\/script>/g, (_, file) =>
   '<script>\n' + fs.readFileSync(path.join(source, file), 'utf8').replace(/<\/script/gi, '<\\/script') + '\n</script>');
 if (inlined === page || /<script\s+src=/i.test(inlined)) throw new Error('An external script was left in the page');
+// Keep one canonical FLAC per score in Git. The checkout uses local media URLs,
+// while the shareable copy carries those exact lossless bytes alongside the sound bank.
+const musicRoot = path.resolve(source, '../../music');
+let scores = 0;
+const portable = inlined.replace(/(<audio\b[^>]*?\ssrc=")([^"]+)(")/g, (_, before, src, after) => {
+  const file = path.resolve(source, src);
+  if (path.dirname(file) !== musicRoot || path.extname(file) !== '.flac') throw Error('Unexpected score URL ' + src);
+  const bytes = fs.readFileSync(file);
+  if (bytes.toString('ascii', 0, 4) !== 'fLaC') throw Error('Expected a FLAC score');
+  scores++;
+  return before + 'data:audio/flac;base64,' + bytes.toString('base64') + after;
+});
+if (scores !== 2) throw Error('Both scene scores must be included in the offline export');
 fs.mkdirSync(path.dirname(path.resolve(output)), {recursive:true});
-fs.writeFileSync(output, inlined);
+fs.writeFileSync(output, portable);
 console.log(output);

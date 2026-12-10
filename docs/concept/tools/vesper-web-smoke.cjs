@@ -195,6 +195,7 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     });
     await page.reload(); await page.locator('#fallback').waitFor({ state: 'visible' });
     assert.ok((await page.locator('#fallback').innerText()).trim().length > 8, 'readable fallback');
+    await require('./vesper-sound-check.cjs')(context,target);
     assert.deepEqual(errors, [], 'no uncaught page errors');
     assert.deepEqual(external, [], 'all game resources are local');
     console.log('Offline rendering, scrubbing, display switches, motion, keyboard and fallback checks passed.');

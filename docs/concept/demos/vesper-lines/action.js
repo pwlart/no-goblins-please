@@ -308,5 +308,29 @@
     for(const b of frame.bursts) drawBurst(d,b,shift);
     return marks.length;
   }
-  globalThis.VesperAction={cues,sample,decalsAt,weapon,draw};
+  // Compile sound onsets from the same releases, enemies and ground strikes as the drawing.
+  function visitSounds(emit, steps) {
+    steps(0,globalThis.VesperScene.duration,centre,stride,1);
+    for(const [i,e] of throws.entries()) {
+      emit(e.at,'throw-'+e.kind,centre(e.at)+reach,1,e.kind==='knife' ? [.96,1.05,1][i%3] : 1);
+    }
+    const primary=throws.find(e=>e.kind==='grenade').victim;
+    for(const [i,e] of actors.entries()) {
+      const wake=enemyAt(e,i,e.arrive);
+      emit(e.arrive,'enemy-wake',wake.x,.84+.1*e.scale,e.kind==='moth'?1.09:e.kind==='scarab'?.90:1);
+      const cue=e.kind==='moth'?'hit-moth':e.kind==='thurible'?'hit-censer':'break-scarab';
+      emit(e.hit,cue,e.x,i===primary?.55:1,Math.min(1.13,Math.max(.88,1/e.scale)));
+      if(i===primary) emit(e.hit,'blast-grenade',e.x);
+    }
+    // A group sounds when its first actual chip lands. The remaining contacts add weight.
+    for(let i=0;i<strikes.length;) {
+      const first=strikes[i++];let count=1, largest=first.spread;
+      while(i<strikes.length && strikes[i].born<first.born+.12) {
+        largest=Math.max(largest,strikes[i++].spread);count++;
+      }
+      emit(first.born,'debris-stone',first.x,Math.min(1.55,.65+.21*Math.sqrt(count)),
+        Math.min(1.13,Math.max(.89,1.19-.11*largest)));
+    }
+  }
+  globalThis.VesperAction={cues,sample,decalsAt,weapon,draw,visitSounds};
 })();

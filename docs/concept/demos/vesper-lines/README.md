@@ -11,6 +11,14 @@ Open [index.html](index.html) from a checkout in a WebGL-capable browser. No ins
 
 In the run, **Hold a frame** has five buttons. Each pauses on a running pose, a weapon in flight or an impact. Press **Play** to continue, choose **¼ speed** to study a throw, or drag the timeline to rewind. **Space** pauses or resumes when the canvas has focus. **Parallax** changes how the scenery scrolls. **Afterglow** switches the light around bright strokes. With reduced motion enabled, both scenes open paused.
 
+## Listen to the crossing
+
+Choose **Enable sound**, then **Play** if the scene is paused. The run uses *The Missing Span*, the storm bridge score. The greeting uses *After Vespers*, with a lantern chain and a bell answering the original four-note call. **Effects** and **Music** have separate levels. To hear a sound without the score, open **Audition the MAM sound library**, choose a cue and select **Audition effect**.
+
+Choose **Grenade** and press **Play**. The first scarab breaks at 17.85 seconds. Listen for two further reactions, then chips landing on the bridge. Impacts close together are grouped into a short rattle. The decal slider only changes what you see on the stone. At quarter speed the actions are further apart and each effect keeps its natural pitch. Music follows its own phrase across the 24-second picture loop. Scrubbing stays silent.
+
+The browser plays lossless renders from the MAM C++20 core. [Sound recipes and reuse guide](../../../../audio/vesper/README.md) · [Score credits](../../music/README.md)
+
 ## Tune the sky and the paving
 
 Open **Scene settings** beneath the timeline. Both scenes share the same settings until the page is reloaded. You can make a change on a paused frame or use **Reset settings** to return to the original values.
@@ -30,6 +38,8 @@ To send the study as one offline file, run this from the repository root.
 ```sh
 node docs/concept/tools/pack-vesper.cjs build/vesper-lines/the-vesper-crossing.html
 ```
+
+The [study build](https://github.com/pwlart/no-goblins-please/actions/workflows/vesper-lines.yml) also contains the action film with stereo sound and **vesper-sfx.zip**, a standalone WAV library for other games.
 
 ## Drawing the scene
 

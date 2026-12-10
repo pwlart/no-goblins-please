@@ -29,6 +29,16 @@
     .setting-numbers input{width:5.2em;padding:6px;border:1px solid var(--edge);background:var(--ink);color:var(--paper);border-radius:3px}
     .panel-fault{color:var(--gold);font-size:.85rem}
     @media(max-width:720px){.settings-grid{grid-template-columns:1fr}.settings-notes{max-width:none}.tuning>summary small{display:none}}
+    .sound-strip{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;border-bottom:1px solid var(--rule);padding:11px 0}
+    .sound-strip button[aria-pressed=true]{color:var(--ink);background:var(--mint)}
+    .sound-strip label{display:flex;align-items:center;gap:7px;color:var(--paper);font:500 .84rem system-ui,sans-serif}
+    .sound-strip input[type=range]{width:clamp(70px,8vw,130px);height:32px}
+    .score-credit,.sound-status,.sound-library p{font-size:.82rem;color:var(--dim)}.score-credit{margin-left:auto}.score-credit em{color:var(--paper)}
+    .sound-status{margin:0}.sound-status:empty{display:none}
+    .sound-library{font-size:.84rem;margin:10px 0;color:var(--dim)}.sound-library summary{cursor:pointer}
+    .audition-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+    .audition-controls select{max-width:100%;border:1px solid var(--edge);background:var(--ink);color:var(--paper);padding:7px;border-radius:4px}
+    @media(max-width:720px){.score-credit{margin-left:0}.sound-strip{gap:7px 12px}.sound-strip input[type=range]{width:80px}}
   </style>
 </head>
 <body><main>
@@ -53,6 +63,13 @@
     <div class="timeline"><label class="sr" for="scrub">Position in the 24-second loop</label><input id="scrub" type="range" min="0" max="24" step="0.01" value="6"><div class="clock" aria-hidden="true"><span id="time">00:06</span> / 00:24</div></div>
     <div class="switches"><button type="button" class="switch" id="slow" aria-pressed="false" aria-label="Quarter speed">¼ speed</button><button type="button" class="switch" id="depth" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Parallax</button><button type="button" class="switch" id="glow" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Afterglow</button></div>
   </div>
+  <div class="sound-strip" role="group" aria-label="MAM soundtrack">
+    <button class="choice" type="button" id="sound-enable" aria-pressed="false">Enable sound</button>
+    <label>Effects <input id="effects-level" type="range" min="0" max="100" step="1" aria-label="Effects level"></label>
+    <label>Music <input id="music-level" type="range" min="0" max="100" step="1" aria-label="Music level"></label>
+    <span class="score-credit">MAM score · <em id="score-title"></em></span>
+    <output id="sound-status" class="sound-status" role="status"></output>
+  </div>
   <div class="cues" id="cues" role="group" aria-label="Pause on an action"><span class="eyebrow">Hold a frame</span></div>
   <details class="tuning" id="tuning"><summary><span>Scene settings</span><small>Starfield &amp; impact marks</small></summary>
     <div class="settings-grid">
@@ -68,12 +85,22 @@
       </div></details>
     </div>
   </details>
+  <details class="sound-library"><summary>Audition the MAM sound library</summary>
+    <p>Hear one effect on its own. Auditioning pauses the scene and enables sound.</p>
+    <div class="audition-controls"><label for="sound-choice">Effect</label><select id="sound-choice"></select>
+      <button class="choice" type="button" id="audition-sound">Audition effect</button></div>
+  </details>
+  <audio id="music-action" data-title="The Missing Span" src="../../music/storm-bridge.flac" preload="none" loop></audio>
+  <audio id="music-greeting" data-title="After Vespers" src="../../music/moonlit-monastery.flac" preload="none" loop></audio>
   <footer class="foot"><span class="legend"><i class="thread"></i>Courier <i class="thread wisp" id="opponent-colour"></i><span id="opponent">Night watch</span></span><small id="hint">Focus the scene and press Space to pause or resume. Drag the timeline to study a pose.</small></footer>
 </main>
 <script src="scene.js"></script>
 <script src="scenery.js"></script>
 <script src="cast.js"></script>
 <script src="action.js"></script>
+<script src="soundevents.js"></script>
+<script src="soundbank.js"></script>
+<script src="sound.js"></script>
 <script src="renderer.js"></script>
 <script src="imguiwasm.js"></script>
 <script src="panel.js"></script>

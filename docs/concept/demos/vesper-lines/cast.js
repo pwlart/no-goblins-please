@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const TAU = Math.PI * 2;
-  const floor = 409;
+  const floor = 409, walkingStride = 56;
   const ink = '#10212d', night = '#182431';
   const jade = '#48cdb1', pale = '#aeffe3', shade = '#498982';
   const copper = '#ce6d57', gold = '#edb76d', gleam = '#ffe4a3', bronze = '#a87a57';
@@ -20,7 +20,7 @@
   // A planted foot moves backwards in body space at walking speed, so it
   // stays fixed on the stone. The swing rejoins it at the same velocity.
   function foot(distance, shift) {
-    const stride = 56;
+    const stride = walkingStride;
     const q = (distance / stride + shift) % 1;
     if (q < .5) return [stride * (.25 - q), 0];
     const u = 2 * q - 1;
@@ -80,7 +80,7 @@
   }
 
   function courier(d, x, distance, face, salute, t) {
-    const cycle = TAU * distance / 56;
+    const cycle = TAU * distance / walkingStride;
     const bob = 1.8 * (1 - Math.cos(cycle * 2)) / 2;
     const hip = [x, floor - 39 - bob];
     const cy = floor - bob;
@@ -217,14 +217,24 @@
     line(lamp([[-4,3],[4,3]]),gleam,1);
   }
 
+  const visit = {approach:.6, stop:9.5, depart:14.2, home:23.2,
+    lift:8, raised:10, lower:11.8, lowered:13.2, startX:468, keeperX:1039};
+  const walked = t => 504 * (ease(t,visit.approach,visit.stop) * (1-ease(t,visit.depart,visit.home)));
   globalThis.VesperCast = function(draw, view) {
-    const t = ((view.t % 24) + 24) % 24;
-    const visit = ease(t,.6,9.5) * (1-ease(t,14.2,23.2));
-    const distance = 504 * visit;
+    const t = ((view.t % 24) + 24) % 24, distance = walked(t);
     const face = 1 - 2*ease(t,12.7,14) + 2*ease(t,23.25,23.95);
-    const salute = ease(t,8,10) * (1-ease(t,11.8,13.2));
+    const salute = ease(t,visit.lift,visit.raised) * (1-ease(t,visit.lower,visit.lowered));
     const shift = view.offset(1);
-    keeper(draw, 1039-shift, salute, t);
-    courier(draw, 468+distance-shift, distance, face, salute, t);
+    keeper(draw, visit.keeperX-shift, salute, t);
+    courier(draw, visit.startX+distance-shift, distance, face, salute, t);
+  };
+
+  globalThis.VesperCast.visitSounds = (emit, steps) => {
+    const x = t => visit.startX + walked(t);
+    steps(visit.approach,visit.stop,x,walkingStride,.73);
+    steps(visit.depart,visit.home,x,walkingStride,.73);
+    emit(visit.lift,'lantern-lift',visit.keeperX-32);
+    emit(visit.raised,'bell-greeting',x(visit.raised)+14);
+    emit(visit.lowered,'lantern-lift',visit.keeperX-32,.52,.90);
   };
 })();
