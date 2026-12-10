@@ -102,8 +102,9 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     assert.ok(!(await stage.screenshot()).equals(emptySky), 'star density affects the paused sky');
     await moveSlider('orbit',0);assert.equal(await numberFrom(orbit),0);
     await panel.evaluate(c=>c.blur()); await panel.focus();
-    await page.keyboard.press('ArrowDown');await page.keyboard.press('End');
-    assert.equal(await numberFrom(orbit),100,'keyboard reaches the orbital maximum');
+    // Returning focus retains the last slider touched by the pointer (orbital drift).
+    await page.keyboard.press('End');
+    assert.equal(await numberFrom(orbit),100,'keyboard reaches the maximum of the selected slider');
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Home');await page.keyboard.press('ArrowRight');
     assert.equal(await numberFrom(cap),1,'one keyboard step adds one mark');
     const holdTime=await time();await page.keyboard.press('Space');await page.waitForTimeout(100);
