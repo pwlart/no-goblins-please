@@ -10,7 +10,7 @@ test('releasing one device or alias never releases another and reset clears pend
   const keys=fresh();keys.press('KeyZ');keys.press('Space');keys.release('KeyZ');
   assert.ok(keys.sample().jump);assert.ok(keys.sample().jump);
   keys.press('touch:1','right');keys.press('touch:2','jump');keys.release('touch:2');
-  assert.ok(keys.sample().right);keys.clear();assert.deepEqual(Object.values(keys.sample()),Array(5).fill(false));
+  assert.ok(keys.sample().right);keys.clear();assert.ok(Object.values(keys.sample()).every(v=>v===false));
 });
 test('gamepad directions, jump and attack are independent; centred sticks do not drift',()=>{
   const keys=fresh(),pad={mapping:'standard',axes:[.23,0],buttons:Array.from({length:16},()=>({pressed:false}))};
@@ -18,4 +18,11 @@ test('gamepad directions, jump and attack are independent; centred sticks do not
   for(const n of [0,2,15])pad.buttons[n].pressed=true;
   const i=keys.sample(pad);assert.ok(i.right&&i.jump&&i.throw);
   assert.ok(!keys.sample({...pad,mapping:''}).right);
+});
+
+test('weapon swap can be tapped between ticks on keyboard or touch and held on a standard pad',()=>{
+  const keys=fresh();keys.press('KeyK');keys.release('KeyK');assert.equal(keys.sample().swap,true);
+  assert.equal(keys.sample().swap,false);keys.press('touch:4','swap');keys.release('touch:4');assert.ok(keys.sample().swap);
+  const buttons=Array.from({length:16},(_,i)=>({pressed:i===3}));
+  assert.ok(keys.sample({mapping:'standard',axes:[0,0],buttons}).swap);
 });

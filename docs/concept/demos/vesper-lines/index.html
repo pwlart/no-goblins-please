@@ -44,6 +44,9 @@
     .field-status{font:500 .88rem/1.5 system-ui,sans-serif;color:var(--mint);flex:1}
     .field-pad{display:flex;gap:6px;flex-wrap:wrap}.field-key{touch-action:none;user-select:none;-webkit-user-select:none;min-height:44px;min-width:44px}
     .field-key:active{background:#35534e}
+    .field-meter{pointer-events:none;position:absolute;top:14px;right:17px;background:#111b23e8;color:#d9e7dc;border:1px solid #536563;border-radius:4px;padding:4px 8px;font:500 clamp(.62rem,1.3vw,.76rem)/1.45 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+    .field-meter output,.field-meter span{display:block}.field-meter span{color:var(--gold)}
+    @media(max-width:520px){.field-meter{right:7px;top:6px;padding:2px 4px}}
   </style>
 </head>
 <body><main>
@@ -60,6 +63,7 @@
   </div>
   <div class="stage">
     <canvas id="stage" tabindex="0" aria-label="Playable vector platformer on a broken stone viaduct." aria-describedby="hint">A WebGL browser is required to draw this study.</canvas>
+    <div class="field-meter" id="perf-hud" hidden><output id="frame-meter" aria-label="Frame performance" aria-live="off"></output><span id="cpu-state" aria-live="off" hidden></span></div>
     <div class="fallback" id="fallback" role="status" hidden><strong>The crossing is waiting.</strong><p id="reason">A WebGL context is needed to draw the scene.</p></div>
     <i class="mark tl"></i><i class="mark tr"></i><i class="mark bl"></i><i class="mark br"></i>
   </div>
@@ -69,14 +73,15 @@
     <span class="field-status" id="course-status" role="status" hidden></span>
     <button class="choice" type="button" id="restart-crossing" hidden>Restart crossing</button>
     <div class="timeline" id="film-clock"><label class="sr" for="scrub">Position in the 24-second loop</label><input id="scrub" type="range" min="0" max="24" step="0.01" value="6"><div class="clock" aria-hidden="true"><span id="time">00:06</span> / 00:24</div></div>
-    <div class="switches"><button type="button" class="switch" id="slow" aria-pressed="false" aria-label="Quarter speed">¼ speed</button><button type="button" class="switch" id="depth" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Parallax</button><button type="button" class="switch" id="glow" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Afterglow</button></div>
+    <div class="switches"><button type="button" class="switch" id="toggle-meter" aria-pressed="true" aria-controls="perf-hud" title="Frame rate, interval and time spent in the game callback">FPS</button><button type="button" class="switch" id="slow" aria-pressed="false" aria-label="Quarter speed">¼ speed</button><button type="button" class="switch" id="depth" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Parallax</button><button type="button" class="switch" id="glow" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Afterglow</button></div>
   </div>
   <div class="field-controls" id="field-controls" hidden>
-    <p><b>← → or A D</b> move · <b>Space or Z</b> jump (hold for height) · <b>X or J</b> throw · <b>C</b> jump &amp; throw · <b>↓</b> drop through the narrow shelf · <b>P</b> pause</p>
+    <p><b>← → or A D</b> move · <b>Space or Z</b> jump (hold for height) · <b>X or J</b> throw · <b>K</b> swap knife/spear · <b>C</b> jump &amp; throw · <b>↓</b> drop through the narrow shelf · <b>P</b> pause</p>
     <div class="field-pad" role="group" aria-label="Touch controls">
       <button class="choice field-key" data-move="left" aria-label="Move left">←</button><button class="choice field-key" data-move="right" aria-label="Move right">→</button>
-      <button class="choice field-key" data-move="jump">Jump</button><button class="choice field-key" data-move="throw">Throw</button><button class="choice field-key" data-move="down">Drop</button>
+      <button class="choice field-key" data-move="jump">Jump</button><button class="choice field-key" data-move="throw">Throw</button><button class="choice field-key" data-move="swap">Swap</button><button class="choice field-key" data-move="down">Drop</button>
     </div>
+    <button class="choice" type="button" id="toggle-pressure" aria-pressed="false" aria-controls="cpu-state" title="Optional system-wide pressure signal, where the browser supports it">CPU pressure</button>
   </div>
   <div class="sound-strip" role="group" aria-label="MAM soundtrack">
     <button class="choice" type="button" id="sound-enable" aria-pressed="false">Enable sound</button>
@@ -117,6 +122,8 @@
 <script src="play.js"></script>
 <script src="play-art.js"></script>
 <script src="play-input.js"></script>
+<script src="frame-meter.js"></script>
+<script src="frame-hud.js"></script>
 <script src="soundevents.js"></script>
 <script src="soundbank.js"></script>
 <script src="sound.js"></script>

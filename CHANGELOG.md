@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A [wall-stuck spear](docs/concept/demos/vesper-lines/README.md#try-the-optional-spear-niche) opens an optional niche beside the checkpoint. Swap weapons with **K**, throw into stone and jump from the shaft to the pilgrim’s badge. The playable crossing also has a [frame meter](docs/concept/demos/vesper-lines/README.md#read-the-frame-meter) and optional CPU pressure readings on browsers that provide them.
+
 - [The Vesper Crossing is playable](docs/concept/demos/vesper-lines/README.md#play-the-crossing). Run, jump and throw together, drop through the shelf, light the checkpoint and pass the candle patrol. A Dear ImGui slider sets the number of rats on the recessed ledge. They have no effect on hits or landings.
 
 - The Vesper Crossing now pairs two original MAM scores with [twelve reusable sound effects](audio/vesper/README.md). Enable sound to hear throws, enemy breaks and loose fragments striking the causeway, or audition a cue in isolation. Study builds include the stereo film and a lossless WAV pack.

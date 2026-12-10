@@ -22,6 +22,8 @@
     controls.push(btn);cues.append(btn);
   }
   let mode,t=0,running=!reduce.matches,last=null,raf=0,paint=null;
+  const frameHud=VesperFrameHUD.create(id,()=>{if(isPlaying()&&running)focusStage();});
+  const resetMeter=()=>frameHud.reset(isPlaying(),!!paint,running&&!document.hidden);
   const tracks={action:id('music-action'),greeting:id('music-greeting')};
   const sound=VesperAudio.create({music:tracks,onMusicError:()=>{
     id('sound-status').textContent='The score could not play. The sound effects are still available.';
@@ -135,7 +137,7 @@
     id('film-clock').hidden=slow.hidden=field;
     id('hint').textContent=field?'Focus the scene to use the keyboard or a standard gamepad. Reach the bell to finish.':'Focus the scene and press Space to pause or resume. Drag the timeline to study a pose.';
     if(field)focusStage();
-    else for(const key of ['playerX','playerY','grounded','checkpoint','throws','finished','retries'])delete canvas.dataset[key];
+    else for(const key of ['playerX','playerY','grounded','checkpoint','throws','finished','retries','weapon','stuck','nicheFound'])delete canvas.dataset[key];
     t=field?0:action?VesperAction.cues.find(c=>c.kind===(reduce.matches?'knife':'run')).time:6;
     id('score-title').textContent=tracks[field?'action':name].dataset.title;status.textContent='';
     id('synopsis').textContent=scene.intro;canvas.setAttribute('aria-label',scene.stage);
@@ -149,16 +151,21 @@
   for(const m of modes)id('mode-'+m).addEventListener('click',()=>{
     if(mode!==m){selectScene(m);location.hash=m;}else if(isPlaying())focusStage();
   });
+  const verb=play.querySelector('.verb'), symbol=play.querySelector('.symbol'), courseStatus=id('course-status');
+  function textIfChanged(node,text){if(node.textContent!==text)node.textContent=text;}
   function showState(){
-    play.querySelector('.verb').textContent=world?.finished?'Cross again':running?'Pause':'Play';
-    play.querySelector('.symbol').textContent=running?'Ⅱ':'▶';
+    textIfChanged(verb,world?.finished?'Cross again':running?'Pause':'Play');
+    textIfChanged(symbol,running?'Ⅱ':'▶');
     if(isPlaying()){
       const p=world.player;
-      Object.assign(canvas.dataset,{playerX:p.x,playerY:p.y,grounded:p.grounded,checkpoint:world.checkpoint,
-        throws,finished:world.finished,retries:world.retries});
-      const goal=world.finished?'Evening bell rung. Crossing complete.':world.checkpoint?'Lantern lit · reach the bell.':'Reach the checkpoint lantern.';
-      const note=goal+(world.retries?' · Retries '+world.retries:'');
-      if(id('course-status').textContent!==note)id('course-status').textContent=note;
+      const facts={playerX:p.x,playerY:p.y,grounded:p.grounded,checkpoint:world.checkpoint,
+        throws,finished:world.finished,retries:world.retries,weapon:world.weapon,stuck:world.stuck.length,nicheFound:world.nicheFound};
+      for(const key in facts){
+        const value=String(facts[key]);if(canvas.dataset[key]!==value)canvas.dataset[key]=value;
+      }
+      const goal=world.finished?(world.nicheFound?'Bell rung with the pilgrim’s badge.':'Evening bell rung. Crossing complete.'):world.nicheFound?'Badge found · reach the bell.':world.checkpoint?'Lantern lit · hop onto the small step and throw a spear at the stone, or carry on to the bell.':'Reach the checkpoint lantern.';
+      const note=(world.weapon==='spear'?'Spear':'Knife')+' · '+goal+(world.retries?' · Retries '+world.retries:'');
+      textIfChanged(courseStatus,note);
       return;
     }
     slider.value=String(t);
@@ -176,15 +183,16 @@
     liveMarks=paint(VesperScene.viewAt(t,{mode,playState:world,settings,depth:depth.getAttribute('aria-pressed')==='true',glow:glow.getAttribute('aria-pressed')==='true'}));
     showMarkCount();showState();
   }
-  function resetClock(){cancelAnimationFrame(raf);raf=0;last=null;fraction=0;}
+  function resetClock(){cancelAnimationFrame(raf);raf=0;last=null;fraction=0;resetMeter();}
   function consumeEvents(){
     for(const e of world.events){
-      if(e.id==='throw-knife')throws++;
+      if(e.id==='throw-knife'||e.id==='throw-spear')throws++;
       sound.live(VesperSoundEvents.spatial(e.id,e.x-VesperPlay.cameraX(world),e.velocity,e.rate));
     }
   }
   function frame(now){
     raf=0;if(!running||document.hidden||!paint)return;
+    const start=frameHud.measuring?performance.now():null;
     const speed=playbackSpeed();
     if(last!==null && isPlaying()){
       // Limit catch-up to six ticks. Restoring a tab must never walk the player into a gap.
@@ -205,7 +213,10 @@
       t=world.ticks/VesperPlay.hz;
     }else if(last!==null)t=(t+speed*(now-last)/1000)%duration;
     last=now;syncSound();redraw();
-    if(!isPlaying()||!world.finished)raf=requestAnimationFrame(frame);
+    if(!isPlaying()||!world.finished){
+      raf=requestAnimationFrame(frame);
+      if(start!==null)frameHud.sample(now,performance.now()-start);
+    }else resetMeter();
   }
   function schedule(discontinuity=false){resetClock();syncSound(discontinuity);if(running&&paint&&!document.hidden)raf=requestAnimationFrame(frame);}
   function setRunning(value){if(isPlaying()){keys.clear();if(value)focusStage();}running=value;status.textContent='';showState();schedule();}
@@ -258,7 +269,8 @@
   function background(){if(isPlaying()&&running)setRunning(false);else keys.clear();}
   window.addEventListener('blur',background);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)background();schedule();});
-  window.addEventListener('pagehide',()=>{sound.disable();showSound();});
+  window.addEventListener('pagehide',()=>{frameHud.reset(false,false,false);sound.disable();showSound();});
+  window.addEventListener('pageshow',e=>{if(e.persisted)schedule(true);});
   reduce.addEventListener('change',()=>{if(reduce.matches)setRunning(false);});
   window.addEventListener('resize',redraw);
   function unavailable(message){

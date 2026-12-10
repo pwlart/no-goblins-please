@@ -47,6 +47,11 @@ async function check(browser, file) {
     await page.waitForFunction(() => document.getElementById('music-action').currentTime >= 5, null, { timeout:16000 });
     assert.equal(await page.evaluate(() => crossingProbe.lengths.includes(VesperBank.clips['throw-knife'].frames)), false,
       'a score playing in the field does not run film throw cues');
+    // Also check unscripted browser frame delivery. A CI graphics driver is not a hardware benchmark.
+    await page.waitForFunction(()=>document.getElementById('frame-meter').dataset.state==='live');
+    const live=await page.locator('#frame-meter').evaluate(el=>({...el.dataset}));
+    assert.ok(Number(live.fps)>0 && Number(live.workMs)>=0 && Math.abs(Number(live.fps)*Number(live.frameMs)-1000)<6,
+      'delivered frames and their mean interval describe the same real browser window');
     const [x0, y0] = await point();
     assert.ok(Number.isFinite(x0) && Number.isFinite(y0), 'the courier has a spawn position');
     assert.equal(await stage.getAttribute('data-checkpoint'), '0');

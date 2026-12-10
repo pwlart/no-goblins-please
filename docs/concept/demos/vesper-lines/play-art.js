@@ -87,15 +87,93 @@
     const x=p.x1-cam,end=p.x2-cam,y=p.y;
     if(end<0||x>1280)return;
     const base=VesperPlay.level.platforms.find(f=>p.x1>=f.x1 && p.x2<=f.x2);
-    if(base)for(const pier of [x+18,end-16]){
+    const short=end-x<64;
+    if(base)for(const pier of short?[(x+end)/2]:[x+18,end-16]){
       d.line([[pier,y+3],[pier,base.y-7]],'#424753',3);
       d.line([[pier-11,y+4],[pier,y+18],[pier+13,y+4]],'#64616b',1.45);
     }
     d.poly([[x,y],[x+9,y-6],[end,y-6],[end,y],[end-5,y+6],[x+5,y+6]],'#78685c');
     d.line([[x,y+4],[x,y],[end,y],[end,y+4]],chalk,1.9);
-    for(const a of [x+22,end-28]){
+    for(const a of short?[(x+end)/2-3]:[x+22,end-28]){
       d.line([[a,y+2],[a,y+7],[a+7,y+7],[a+7,y+2]],'#c38c65',1.4);
       d.line([[a+2,y+8],[a+2,y+13]],'#9b715f',1.35);
+    }
+  }
+  // The cantilever's pale sill and both upright faces follow the solid collider.
+  // The shallow arched recess behind the relic has no horizontal, walkable rim.
+  function niche(d,n,cam,found,t) {
+    const x=n.x1-cam, end=n.x2-cam, w=end-x, y=n.y, h=n.bottom-y, m=w/2;
+    if(!visible(x+m,w/2+12))return;
+    const g=local(d,x,y), gold='#eac27a';
+    // A recessed return pier carries the block from behind the walking lane.
+    // The duller stone also lets the gap beneath its bright near face read as a passage.
+    const span=VesperPlay.level.platforms.find(f=>n.x1>=f.x1 && n.x2<=f.x2);
+    if(span){
+      const base=span.y-y-8;
+      g.poly([[w-19,h-7],[w+7,h-17],[w+17,h-21],[w+17,base],[w+4,base],[w+4,h+10],[w-12,h+1]],'#373e4c');
+      g.poly([[w+4,h+10],[w+10,h+7],[w+10,base],[w+4,base]],'#505160');
+      g.line([[w+2,base-3],[w+17,base-3]],'#62616a',1.25);
+      g.poly([[w-36,h-6],[w+6,h-20],[w+8,h-12],[w-2,h+3],[w-12,h+10]],'#474957');
+    }
+    const arch=[[9,-3],[9,-27],[14,-41],[m-12,-48],[m,-57],[m+12,-48],[w-14,-41],[w-9,-27],[w-9,-3]];
+    g.poly(arch,'#3b414e');
+    g.line(arch,'#65656a',2);
+    g.poly([[17,-2],[17,-26],[22,-37],[m,-48],[w-22,-37],[w-17,-26],[w-17,-2]],'#282f3e');
+    g.line([[20,-6],[20,-25],[24,-34],[m,-44],[w-24,-34]],'#4e515d',1);
+    // Cold cut stone, a sloping upper face and two bands of wedge-shaped voussoirs.
+    g.poly([[0,0],[6,-5],[w+5,-5],[w,0]],'#726c71');
+    g.poly([[0,0],[w,0],[w,h],[0,h]],'#484552');
+    g.poly([[3,10],[w-3,10],[w-3,23],[m+12,22],[m+7,27],[m-8,27],[m-12,22],[3,23]],'#55515c');
+    g.poly([[9,29],[m,35],[w-9,29],[w-9,h-7],[m,h-2],[9,h-7]],'#3e3d4c');
+    g.line([[6,25],[m,32],[w-6,25]],'#79717a',1.25);
+    for(const dy of [40,57]){
+      const joint=dy===40?m-9:m+11;
+      g.line([[8,dy],[m,dy+5],[w-8,dy]],'#55505c',1);
+      g.line([[joint,dy+3],[joint,dy+15]],'#514d59',1);
+    }
+    g.poly([[m-7,1],[m+7,1],[m+5,9],[m,12],[m-5,9]],'#8f8384');
+    g.line([[0,h],[0,0],[w,0],[w,h]],chalk,1.8);
+    g.line([[1,h],[w-1,h]],'#8b7f85',1.4);
+    // A small bronze lozenge on each side suggests where a thrown spear can bite.
+    for(const [edge,dir] of [[0,1],[w,-1]]){
+      const k=h-6;
+      g.poly([[edge,k-7],[edge+dir*6,k],[edge,k+7]],'#c39977');
+      g.line([[edge+dir*2,k-19],[edge+dir*2,k-11],[edge+dir*7,k-6]],'#927975',1.25);
+    }
+    const cx=n.relicX-n.x1,cy=-23+Math.sin(t*2.7)*1.3;
+    // A four-petalled pilgrim's badge rests in the recess. The socket remains when collected.
+    g.line([[cx-7,-3],[cx-4,-6],[cx+4,-6],[cx+7,-3]],'#79716b',1.25);
+    if(!found){
+      const badge=local(d,n.relicX-cam,y+cy);
+      const petal=[[0,-2],[-3,-7],[0,-12],[3,-7],[0,-2]];
+      for(let i=0;i<4;i++){
+        const a=i*Math.PI/2, c=Math.cos(a),s=Math.sin(a);
+        const pet=petal.map(([u,v])=>[u*c-v*s,u*s+v*c]);
+        badge.poly(pet,'#775f4c');badge.beam(pet,gold,1.4);
+      }
+      badge.disc(0,0,2.1,'#fbedd1');
+    }
+  }
+
+  function stuckSpear(d,s,cam) {
+    const wall=s.face===1?s.x2:s.x1;
+    if(!visible(wall-cam,s.x2-s.x1+8))return;
+    const late=Math.max(0,1-s.life/42);
+    // Keep the entire walkable length visible as the tip works loose. Only the
+    // copper binding, the edge light and two loose grains change towards expiry.
+    const g=local(d,wall-cam,s.y,s.face), length=s.x2-s.x1;
+    g.line([[-length,1.7],[1,1.7]],'#272a36',4.4);
+    g.beam([[-length,0],[0,0]],'#a1e2d9',1.7,1-.48*late);
+    g.poly([[-length+6,1],[-length,-3],[-length+11,0]],'#c87f76',1-.38*late);
+    g.line([[-length+2,1.5],[-length+10,1.5]],'#ca9080',2.4,1-.38*late);
+    for(const pos of [-42,-38,-34])
+      g.line([[pos,-1.2],[pos+1.4,2.2]],'#ad8070',1.3,1-.38*late);
+    g.line([[-5,1.7],[0,1.7],[3,1],[5,4]],'#deccad',1.3);
+    if(late>0){
+      for(const [i,colour] of [[0,'#c7aa91'],[1,'#a29791']]){
+        const phase=(late*1.6+i*.43)%1;
+        g.line([[-2-i*2,4+phase*12],[-3-i*2,5+phase*12]],colour,1.3,late*(1-phase));
+      }
     }
   }
   function beacon(d,pos,cam,lit,finish,t) {
@@ -166,7 +244,7 @@
     // Each half-stride is one of the simulation's 40 px footfalls.
     const p=s.player,g=local(d,p.x-cam,p.y,p.face), stride=80, phase=(p.distance/stride)%1;
     const pose=p.throwTicks/12,hand=[10+pose*17,-47+Math.cos(tau*phase)*3*(1-pose)+pose];
-    VesperRunner(g,{x:0,y:0,phase,stride,throwPose:pose,hand,weapon:pose>.45?null:'knife',angle:-.55,
+    VesperRunner(g,{x:0,y:0,phase,stride,throwPose:pose,hand,weapon:pose>.45?null:s.weapon,angle:s.weapon==='spear'?(p.grounded&&!p.vx?-.93:-.30):-.55,
       idle:p.grounded&&p.vx===0,airborne:!p.grounded,tuck:Math.min(1,Math.abs(p.vy)/7)}, {t,offset:()=>0});
     if(p.returnTicks>0){
       const u=1-p.returnTicks/26;
@@ -182,20 +260,23 @@
     gutter(d,view,s);
     for(const p of scene.platforms)paving(d,p,cam);
     for(const p of scene.shelves)shelf(d,p,cam);
+    niche(d,scene.niche,cam,s.nicheFound,t);
+    for(const shaft of s.stuck)stuckSpear(d,shaft,cam);
     beacon(d,scene.checkpoint,cam,s.checkpoint>0,false,t);
     beacon(d,scene.finish,cam,s.finished,true,t);
     candle(d,s.candle,cam,t);
     if(!s.player.grounded){
-      const p=[...scene.platforms,...scene.shelves].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
+      const p=[...scene.platforms,...scene.shelves, scene.niche,...s.stuck].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
         .sort((a,b)=>a.y-b.y)[0];
       if(p){const x=s.player.x-cam,h=p.y-s.player.y,w=Math.min(17,7+h*.09);
         d.poly([[Math.max(p.x1-cam,x-w),p.y+1],[x,p.y-.5],[Math.min(p.x2-cam,x+w),p.y+1],[x,p.y+2]],shadow,.6);}
     }
     courier(d,s,cam,t);
-    for(const shot of s.shots)if(visible(shot.x-cam,30)){
+    for(const shot of s.shots)if(visible(shot.x-cam,50)){
       const x=shot.x-cam,f=shot.face;
-      d.line([[x-f*28,shot.y+1],[x-f*7,shot.y]],'#92c4c6',1,.65);
-      VesperAction.weapon(d,'knife',x,shot.y,f*shot.age*.23+(f<0?Math.PI:0));
+      const spear=shot.kind==='spear',turn=f<0?Math.PI:0;
+      d.line([[x-f*(spear?51:28),shot.y+1],[x-f*(spear?29:7),shot.y]],'#92c4c6',1,.65);
+      VesperAction.weapon(d,shot.kind,x,shot.y,turn+(spear?0:f*shot.age*.23));
     }
     return 0;
   }

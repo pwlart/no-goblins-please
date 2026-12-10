@@ -3,9 +3,9 @@
   'use strict';
   const keys=Object.freeze({
     ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowDown:'down',KeyS:'down',
-    Space:'jump',KeyZ:'jump',KeyJ:'throw',KeyX:'throw',KeyC:'both'
+    Space:'jump',KeyZ:'jump',KeyJ:'throw',KeyX:'throw',KeyC:'both',KeyK:'swap'
   });
-  const actions=['left','right','down','jump','throw'];
+  const actions=['left','right','down','jump','throw','swap'];
   function create(){
     const held=new Map(),edges=new Set();
     function press(source,action=keys[source]){
@@ -13,7 +13,7 @@
       held.set(source,action);
       if(action==='both'||action==='jump')edges.add('jump');
       if(action==='both'||action==='throw')edges.add('throw');
-      if(action==='down')edges.add('down');
+      if(action==='down'||action==='swap')edges.add(action);
     }
     function sample(pad){
       const on=new Set([...held.values(),...edges]);edges.clear();
@@ -25,6 +25,7 @@
         if(button(13)||pad.axes[1]>.55)on.add('down');
         if(button(0))on.add('jump');
         if(button(1)||button(2))on.add('throw');
+        if(button(3))on.add('swap');
       }
       return Object.fromEntries(actions.map(a=>[a,on.has(a)]));
     }

@@ -10,9 +10,10 @@ Reach the bell beyond three gaps. Try a short hop, then hold Jump to land on the
 |---|---|---|
 | Move | ← → or A D | D-pad or left stick |
 | Jump | Space or Z, hold for height | Bottom face button |
-| Throw a knife | X or J | Right or left face button |
+| Throw the equipped weapon | X or J | Right or left face button |
+| Swap knife and spear | K | Top face button |
 | Jump and throw together | C, or press both actions | Hold both buttons |
-| Drop through the shelf | ↓ or S | D-pad or stick down |
+| Drop through a shelf or spear shaft | ↓ or S | D-pad or stick down |
 
 Click the scene for keyboard or gamepad control. **P** or **Escape** pauses. The touch buttons accept more than one finger. Opening the settings pauses play, and reduced motion starts the course paused. **Restart crossing** returns to the beginning. **Enable sound** adds the score and cues for your own steps, releases, hits, landings and the bell.
 
@@ -22,7 +23,23 @@ Click the scene for keyboard or gamepad control. **P** or **Escape** pauses. The
 
 The [Godot prototype](../../../../prototypes/godot-2_5d/README.md) supplies the jump feel, the short grace period for a late take-off or an early landing press, the drop-through shelf and the candle patrol. The [first-level prototype](../../../../prototypes/first-level/README.md) supplies the checkpoint retry and the one-key jump-and-throw alternative. The vector course is a small JavaScript adaptation with a fixed 60 Hz simulation. It does not yet run the shared C++20 core.
 
-For the next playtest, try the first-level prototype’s **wall-stuck spear** as a temporary step to an optional niche. It gives the player a new use for a familiar weapon and a clear test of what counts as a platform. The Godot **toad gargoyle** is a good second encounter once a player can read the candle and the gaps reliably.
+### Try the optional spear niche
+
+1. Light the checkpoint lantern on the second span. Hop onto the small casting step just to its right.
+2. Face the stone to the right, press **K** to equip the spear, then tap **X**. Listen for the metal striking stone. You can make this throw standing still.
+3. Jump straight up and land on the projecting shaft. Jump again, moving right onto the niche, to collect the gold pilgrim’s badge.
+
+![The courier stands on a spear embedded in the niche wall, with the gold badge one jump above.](../../../screenshots/vesper-spear.png)
+
+The spear holds for **two seconds from impact** and dims before it falls. A missed throw costs no ammunition. Try again from the step, or walk underneath and continue to the bell. The badge survives a checkpoint retry. The course resets with **Restart crossing**. The first-level prototype also uses embedded spears as temporary platforms. The toad gargoyle is being held for a later playtest.
+
+## Read the frame meter
+
+**FPS** in the top corner is the rate of the browser’s animation callbacks during play. Next to it, **ms/frame** is their mean interval and **ms JS** is the mean elapsed time spent in the game callback, including simulation, drawing commands and interface updates. Readings update about twice a second. Pause, hide the tab or restart and sampling starts afresh. The physics clock remains at 60 ticks per second on every display.
+
+At 60 FPS the frame interval is about **16.7 ms**. At 120 FPS it is **8.3 ms**. Use these as budgets when comparing the same scene on your own machine. A low JS time leaves room in that callback, but GPU rendering and other browser work can still be the limiting factor. Select **FPS** to hide the display and stop sampling.
+
+The separate **CPU pressure** button is off by default. Where supported, it shows the browser’s latest system-wide pressure category (nominal, fair, serious or critical). If no sample is available, the display says so. This API supplies no utilisation percentage. Readings stay on the page and observation stops when the game pauses or the meter is hidden.
 
 ## Watch the crossing
 
