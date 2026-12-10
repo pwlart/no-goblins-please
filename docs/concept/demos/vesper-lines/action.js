@@ -29,10 +29,11 @@
   ];
   const cues = [
     {kind:'run',time:3.125}, {kind:'knife',time:5.65}, {kind:'spear',time:10.77},
-    {kind:'grenade',time:16.96}, {kind:'burst',time:18.13}
+    {kind:'grenade',time:16.96}, {kind:'burst',time:18.40}
   ];
 
-  const centre = t => -86 + 64 * t + 12 * Math.sin(TAU * t / 4);
+  // The courier enters at a sprint, then settles into the throw rhythm.
+  const centre = t => -86 + 64*t + 12*Math.sin(TAU*t/4) + 77*ease(t/2.5)*(1-ease((t-8)/6));
   const reach = 39, releaseY = floor - 64, spearLength = 47;
   function runnerAt(t) {
     const x = centre(t), d = (x - centre(0)) / stride, phase = d - Math.floor(d);
@@ -76,7 +77,7 @@
     let angle = e.launchAngle;
     if (e.kind === 'spear') angle = Math.atan2(target.y-releaseY-4*e.arc*(1-2*u), target.x-start-tip);
     else angle += TAU * u * (e.kind === 'knife' ? 2 : 1.25);
-    return {x,y,angle,contact:[x+tip*Math.cos(angle),y+tip*Math.sin(angle)]};
+    return {x,y,angle};
   }
   function enemyAt(e, index, t) {
     const dt = t-e.hit, intro = ease((t-e.arrive)/.75);
@@ -224,8 +225,9 @@
         const chip=[[px+cs,py+sn],[px-sn*.57,py+cs*.57],[px-cs*.9,py-sn*.9],[px+sn*.25,py-cs*.25]];
         d.poly(chip,colours.shell,a); d.line([chip[0],chip[1],chip[2]],col,1.5,a);
       } else if(p.kind==='ray') {
-        const trail=.025+.045*a;
+        const trail=.045+.07*a;
         d.line([[px-p.dx*trail,py-p.dy*trail],[px,py]],col,p.size,a);
+        if(p.hue===0) d.disc(px,py,p.size*.73,palette[0],a);
       } else d.disc(px,py,p.size,col,a);
     }
     if(t<.30) {

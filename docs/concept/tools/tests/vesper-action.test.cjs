@@ -32,7 +32,7 @@ test('each labelled cue shows the action it promises', () => {
     assert.ok(cue && finite(cue.time) && cue.time >= 0 && cue.time < duration, kind);
     const frame = sample(cue.time);
     if (kind === 'run') assert.notEqual(frame.runner.phase, sample(cue.time + 1 / hz).runner.phase);
-    else if (kind === 'burst') assert.ok(frame.bursts.some(b => b.particles.length > 0));
+    else if (kind === 'burst') assert.ok(frame.bursts.filter(b => b.particles.length > 0).length >= 2, 'the grenade cue shows the chain reaction');
     else assert.ok(frame.shots.some(s => s.kind === kind), kind + ' in flight');
   }
 });
