@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const id = name => document.getElementById(name);
-  const canvas=id('stage'),play=id('play'),slider=id('scrub'),depth=id('depth'),glow=id('glow');
+  const canvas=id('stage'),play=id('play-toggle'),slider=id('scrub'),depth=id('depth'),glow=id('glow');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)'), duration=VesperScene.duration;
   const keys=VesperInput.create();
   let world=null, fraction=0, throws=0;

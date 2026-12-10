@@ -26,7 +26,7 @@ async function check(browser, file) {
       };
       Object.defineProperty(navigator,'getGamepads',{ configurable:true, value:() => probe.pad ? [probe.pad] : [] });
     });
-    const stage = page.locator('#stage'), play = page.locator('#play');
+    const stage = page.locator('#stage'), play = page.locator('#play-toggle');
     const active = name => page.locator('#mode-' + name).getAttribute('aria-pressed');
     const point = () => stage.evaluate(s => [Number(s.dataset.playerX), Number(s.dataset.playerY)]);
     const controls = page.locator('#tuning > summary');
@@ -36,6 +36,7 @@ async function check(browser, file) {
 
     await page.goto(target + '#play');
     await atRest();
+    assert.ok((await stage.boundingBox()).y>=0,'the play link opens on the game, without scrolling down to the transport');
     assert.equal(await active('play'), 'true');
     assert.equal(await play.locator('.verb').innerText(), 'Pause', 'ordinary entry is playable immediately');
     assert.equal(await page.locator('#fallback').isVisible(), false);

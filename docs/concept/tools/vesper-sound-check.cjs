@@ -29,7 +29,7 @@ module.exports=async function checkSound(context,target){
       };
     });
     await page.goto(target + '#action');
-    const button=page.locator('#sound-enable'), play=page.locator('#play');
+    const button=page.locator('#sound-enable'), play=page.locator('#play-toggle');
     assert.equal(await button.getAttribute('aria-pressed'),'false');
     assert.ok(await page.evaluate(()=>[...document.querySelectorAll('audio')].every(e=>e.paused) && !vesperAudioProbe.meter),'no autoplay');
     await page.locator('.sound-library > summary').click();await page.locator('#sound-choice').selectOption('blast-grenade');

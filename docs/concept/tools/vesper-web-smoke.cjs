@@ -123,9 +123,9 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     const slow = page.getByRole('button', { name: 'Quarter speed' });
     await slow.click(); assert.equal(await slow.getAttribute('aria-pressed'), 'true');
     const before = await time();
-    await page.locator('#play').click();
+    await page.locator('#play-toggle').click();
     const start = await page.evaluate(() => performance.now());
-    await page.waitForTimeout(1000); await page.locator('#play').click();
+    await page.waitForTimeout(1000); await page.locator('#play-toggle').click();
     const elapsed = (await page.evaluate(() => performance.now()) - start) / 1000;
     const rate = (await time() - before) / elapsed;
     assert.ok(rate > .08 && rate < .5, 'quarter speed advances the action slowly');
@@ -153,7 +153,7 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     await scrub.evaluate(el => el.blur());
     await page.keyboard.press('Space');
     await page.waitForFunction(t => Math.abs(Number(document.querySelector('#scrub').value) - t) > .05, 12);
-    await page.locator('#play').click(); const frozen = await time();
+    await page.locator('#play-toggle').click(); const frozen = await time();
     await page.waitForTimeout(120); assert.equal(await time(), frozen, 'pause keeps the clock still');
 
     const lost = await stage.evaluate(el => {
