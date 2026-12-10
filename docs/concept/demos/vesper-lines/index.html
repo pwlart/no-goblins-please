@@ -18,6 +18,17 @@
     .cue span{font:500 .69rem ui-monospace,monospace;color:var(--gold);margin-right:5px}
     .thread.wisp{background:#ff8584;margin-left:10px}
     @media(max-width:520px){.studies .eyebrow,.cues .eyebrow{width:100%;margin:0}.cues{gap:2px}.cue{padding:5px 8px;min-height:44px}}
+    .tuning{border:1px solid var(--rule);border-radius:5px;margin:12px 0;background:#111b20;color:var(--paper)}
+    .tuning>summary{cursor:pointer;padding:12px 15px;color:var(--mint);font-weight:600}.tuning>summary small{color:var(--dim);font-weight:400;margin-left:10px}
+    .settings-grid{display:grid;grid-template-columns:minmax(0,560px) minmax(185px,1fr);align-items:start;gap:12px clamp(16px,3vw,44px);padding:0 12px 14px}
+    #tuning-canvas{display:block;width:100%;height:178px;max-width:560px;touch-action:none;background:#142126;border-radius:4px}
+    .settings-notes{max-width:44ch;font-size:.86rem;color:var(--dim);line-height:1.55}.settings-notes p{margin:0 0 .65rem}
+    .settings-notes output{color:var(--paper);font:500 .78rem ui-monospace,monospace}
+    .settings-grid details{grid-column:1/-1;color:var(--dim);font-size:.82rem}.settings-grid details summary{cursor:pointer}
+    .setting-numbers{display:flex;flex-wrap:wrap;gap:10px 24px;padding-top:10px}.setting-numbers label{display:flex;align-items:center;gap:7px}
+    .setting-numbers input{width:5.2em;padding:6px;border:1px solid var(--edge);background:var(--ink);color:var(--paper);border-radius:3px}
+    .panel-fault{color:var(--gold);font-size:.85rem}
+    @media(max-width:720px){.settings-grid{grid-template-columns:1fr}.settings-notes{max-width:none}.tuning>summary small{display:none}}
   </style>
 </head>
 <body><main>
@@ -43,6 +54,20 @@
     <div class="switches"><button type="button" class="switch" id="slow" aria-pressed="false" aria-label="Quarter speed">¼ speed</button><button type="button" class="switch" id="depth" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Parallax</button><button type="button" class="switch" id="glow" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Afterglow</button></div>
   </div>
   <div class="cues" id="cues" role="group" aria-label="Pause on an action"><span class="eyebrow">Hold a frame</span></div>
+  <details class="tuning" id="tuning"><summary><span>Scene settings</span><small>Starfield &amp; impact marks</small></summary>
+    <div class="settings-grid">
+      <div><canvas id="tuning-canvas" tabindex="0" aria-label="Dear ImGui scene settings" aria-describedby="tuning-help panel-keys">Use the numeric controls below to adjust this scene.</canvas><p class="panel-fault" id="panel-fault" role="status" hidden></p></div>
+      <div class="settings-notes"><p id="tuning-help">Adjust the sky above the crescent. At <b>Impact</b>, change the decal limit to compare the marks that sparks leave on the stone.</p>
+        <p id="panel-keys">With the panel focused, ↑ and ↓ choose a slider, ← and → adjust it, and Home or End select either limit.</p>
+        <p><output id="marks-used" aria-live="off" aria-label="Retained impact marks"></output></p>
+        <button id="reset-settings" type="button" class="choice">Reset settings</button></div>
+      <details id="numeric-settings"><summary>Numeric controls</summary><div class="setting-numbers">
+        <label>Star density (%) <input id="star-density" type="number" min="0" max="100" step="1"></label>
+        <label>Orbital drift (%) <input id="orbital-drift" type="number" min="0" max="100" step="1"></label>
+        <label>Decal limit <input id="decal-limit" type="number" min="0" max="96" step="1"></label>
+      </div></details>
+    </div>
+  </details>
   <footer class="foot"><span class="legend"><i class="thread"></i>Courier <i class="thread wisp" id="opponent-colour"></i><span id="opponent">Night watch</span></span><small id="hint">Focus the scene and press Space to pause or resume. Drag the timeline to study a pose.</small></footer>
 </main>
 <script src="scene.js"></script>
@@ -50,5 +75,7 @@
 <script src="cast.js"></script>
 <script src="action.js"></script>
 <script src="renderer.js"></script>
+<script src="imguiwasm.js"></script>
+<script src="panel.js"></script>
 <script src="app.js"></script>
 </body></html>

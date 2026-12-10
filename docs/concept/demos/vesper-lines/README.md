@@ -11,6 +11,20 @@ Open [index.html](index.html) from a checkout in a WebGL-capable browser. No ins
 
 In the run, **Hold a frame** has five buttons. Each pauses on a running pose, a weapon in flight or an impact. Press **Play** to continue, choose **¼ speed** to study a throw, or drag the timeline to rewind. **Space** pauses or resumes when the canvas has focus. **Parallax** changes how the scenery scrolls. **Afterglow** switches the light around bright strokes. With reduced motion enabled, both scenes open paused.
 
+## Tune the sky and the paving
+
+Open **Scene settings** beneath the timeline. Both scenes share the same settings until the page is reloaded. You can make a change on a paused frame or use **Reset settings** to return to the original values.
+
+| Dear ImGui slider | What to look for |
+|---|---|
+| Star density · 0–100%, initially 65% | Look above the crescent. At zero, the points of light disappear and the galactic dust lane remains. |
+| Orbital drift · 0–100%, initially 55% | During playback, nearby stars describe wider arcs than the distant star clouds. Zero holds the starfield still while the courier runs. The orbit follows the 24-second scene clock. |
+| Impact decal limit · 0–96, initially 24 | Choose **Impact**. At 18.40 seconds, 53 fragments have left marks on the paving. A limit of 8 keeps the eight newest marks. Zero clears the stone and leaves the airborne sparks intact. |
+
+On the settings canvas, use ↑ and ↓ to choose a slider, ← and → for fine adjustments, and Home or End to reach either limit. The **Numeric controls** work with a keyboard or screen reader. The scene and its settings panel work offline.
+
+## Share an offline copy
+
 To send the study as one offline file, run this from the repository root.
 
 ```sh
@@ -27,6 +41,10 @@ node docs/concept/tools/pack-vesper.cjs build/vesper-lines/the-vesper-crossing.h
 
 **Review cue.** Select **Grenade**, switch off **Afterglow** and play at quarter speed. Can you follow the grenade from the top of its arc to the first enemy, then see the blast reach the next one? In the greeting, pause at ten seconds to compare the two silhouettes without the glow.
 
+The starfield is an imagined view from within the Milky Way. The moon hides stars behind its disc. Keep the brightest parts of the galactic band clear of the figures.
+
 ## A later C++20 experiment
 
 `scene.js` takes time in seconds and the display options. The cast and scenery emit polygons, strokes and discs in a fixed 1280 × 560 coordinate system. A native experiment could feed those poses and camera offsets from the shared C++20 simulation, leaving browser controls and WebGL in the web build. This study does not change the game core.
+
+The settings panel already uses Dear ImGui compiled to WebAssembly from [a pinned upstream revision](https://github.com/ocornut/imgui/tree/f5befd2d29e66809cd1110a152e375a7f1981f06). Its [C++ source](../../tools/vesper-panel/panel.cpp), [build script](../../tools/vesper-panel/build.sh) and [licence notices](../../tools/vesper-panel/NOTICES.txt) accompany the study. Only rebuilding the panel requires Emscripten. The compiled panel and its default font are included in the offline HTML.

@@ -3,24 +3,89 @@
 (() => {
   'use strict';
   const TAU = Math.PI * 2;
-  const skyVS = 'attribute vec2 pos; varying vec2 uv; void main(){ uv=pos*.5+.5; gl_Position=vec4(pos,0.,1.); }';
-  const skyFS = `precision mediump float;
-    varying vec2 uv;
-    uniform vec2 drift;
-    float hash(vec2 p){return fract(sin(dot(mod(p, 79.),vec2(12.27,43.19)))*407.3);}
+  // Use matching varying precision in both shaders, including on WebGL 1 chips without fragment highp.
+  const skyUV = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+    varying highp vec2 uv;
+    #else
+    varying mediump vec2 uv;
+    #endif`;
+  const skyVS = `attribute vec2 pos;
+    ${skyUV}
+    void main(){ uv=pos*.5+.5; gl_Position=vec4(pos,0.,1.); }`;
+  const skyFS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    ${skyUV}
+    uniform vec2 orbitOffset;
+    uniform vec3 skySettings; // star density, moon X and pixel height in sky units
+    vec3 hash3(vec2 cell){
+      vec3 p=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
+      #ifdef GL_FRAGMENT_PRECISION_HIGH
+      p+=dot(p,p.yxz+19.19);
+      return fract((p.xxy+p.yzz)*p.zyx);
+      #else
+      p+=fract(dot(p,p.yxz+vec3(3.1,2.7,1.3)));
+      return fract((p.xxy+p.yzz)*p.zyx*5.);
+      #endif
+    }
+    float cloud(vec2 p){
+      vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+      vec3 a=hash3(i), b=hash3(i+vec2(1.,0.));
+      vec3 c=hash3(i+vec2(0.,1.)), d=hash3(i+1.);
+      return mix(mix(a.x,b.x,f.x),mix(c.x,d.x,f.x),f.y);
+    }
+    // A small apparent roll and an elliptical displacement. Near stars travel further.
+    vec2 projectSky(vec2 p,float depth){
+      p-=vec2(1.13,.14);
+      float roll=orbitOffset.y*.011*depth;
+      return p+vec2(-p.y,p.x)*roll+vec2(1.13,.14)+orbitOffset*vec2(.052,.026)*depth;
+    }
+    vec3 stars(vec2 p,float freq,float band,float nearLayer){
+      vec2 grid=p*freq, cell=floor(grid);
+      vec3 h=hash3(cell+31.7*nearLayer);
+      vec2 local=fract(grid)-(.18+.64*h.xy);
+      float density=skySettings.x*mix(.24+.67*band,.50,nearLayer);
+      float visible=skySettings.x>0.?smoothstep(h.z-.018,h.z+.018,density):0.;
+      float light=fract(dot(h.xy,vec2(13.71,7.38)));
+      float radius=mix(.036+.048*light,.024+.021*light,nearLayer);
+      float aa=clamp(skySettings.z*freq*.68,.004,.19);
+      float d=length(local);
+      float core=(1.-smoothstep(max(.001,radius-aa),radius+aa,d))*min(1.,radius/aa);
+      float bright=nearLayer*smoothstep(.72,.99,light);
+      vec2 ds=abs(local);
+      float spike=(1.-smoothstep(.0,.018+aa,min(ds.x,ds.y)))*(1.-smoothstep(.014,.142,max(ds.x,ds.y)));
+      float wing=bright*(.33*spike+.17*(1.-smoothstep(.0,.15,d)));
+      vec3 tint=mix(vec3(.50,.73,.92),vec3(.96,.77,.55),smoothstep(.60,.95,h.y));
+      return tint*(core*(.41+.34*light+nearLayer*.22)+wing)*visible;
+    }
     void main(){
-      vec2 s=vec2(uv.x,1.-uv.y);
-      vec3 zenith=vec3(.033,.048,.095), horizon=vec3(.216,.255,.339);
-      vec3 col=mix(zenith,horizon,smoothstep(-.16,.83,s.y));
-      float veil=exp(-abs(s.y-.48-.052*sin(s.x*5.+drift.y)) * 10.);
-      col+=veil*vec3(.024,.012,.034);
-      float halo=clamp(1.-length((s-vec2(.24-drift.x*.07,.20))*vec2(1.9,1.)),0.,1.);
-      col+=pow(halo,5.)*vec3(.04,.087,.089);
-      vec2 g=(s+vec2(drift.x*.033,0.))*vec2(95.,42.);
-      vec2 cell=floor(g);
-      vec2 p=fract(g)-vec2(.13+.74*hash(cell+3.),.14+.72*hash(cell+7.));
-      float star=(1.-smoothstep(.025,.11,length(p)))*step(.82,hash(cell))*(1.-smoothstep(.17,.61,s.y));
-      col+=star*vec3(.28,.42,.46);
+      // Both axes are measured in stage heights, retaining circular pinpoints at all sizes.
+      vec2 p=vec2(uv.x*(16./7.),1.-uv.y);
+      vec3 col=mix(vec3(.034,.045,.089),vec3(.214,.245,.324),smoothstep(-.16,.83,p.y));
+      vec2 moon=p-vec2(skySettings.y,105./560.);
+      col+=vec3(.030,.064,.070)*(1.-smoothstep(.0,.35,length(moon)));
+      if(p.y<.62){
+        vec2 farSky=projectSky(p,.34);
+        // An oblique galactic band split by a ragged dust lane. The broad core sits east of the moon.
+        float y=.30-.123*farSky.x-.068*sin(farSky.x*2.-.1);
+        vec2 g=vec2(farSky.x,farSky.y-y);
+        float cloudA=cloud(g*vec2(4.,14.)+vec2(17.,8.));
+        float cloudB=cloud(g*vec2(13.,40.)+vec2(4.,12.));
+        float clumps=.63*cloudA+.37*cloudB;
+        float offset=g.y+.041*(cloudA-.5);
+        float band=1.-smoothstep(.008,.146,abs(offset));
+        float core=(1.-smoothstep(.0,.082,abs(offset)))*(.40+.60*clumps);
+        float lane=1.-smoothstep(.003,.022,abs(offset-.008-.030*(cloudB-.5)));
+        float bulge=1.-smoothstep(.0,.80,abs(g.x-1.42));
+        vec3 dust=(.32+.68*clumps)*(vec3(.064,.051,.097)*band+
+          vec3(.105,.100,.125)*core+vec3(.058,.025,.002)*bulge*core)*(1.-lane*.65);
+        vec3 lights=stars(farSky,40.,band,0.)+stars(projectSky(p,1.),13.,band,1.);
+        float night=1.-smoothstep(.34,.62,p.y);
+        float unocculted=smoothstep(27./560.,29./560.,length(moon));
+        col+=(dust+lights)*night*unocculted;
+      }
       gl_FragColor=vec4(col,1.);
     }`;
   const geomVS = `attribute vec2 pos; attribute vec4 colour; varying vec4 tint;
@@ -55,7 +120,8 @@
     const quad=gl.createBuffer(), mesh=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,quad);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-    const skyPos=gl.getAttribLocation(sky,'pos'), drift=gl.getUniformLocation(sky,'drift');
+    const skyPos=gl.getAttribLocation(sky,'pos'), orbitOffset=gl.getUniformLocation(sky,'orbitOffset');
+    const skySettings=gl.getUniformLocation(sky,'skySettings');
     const pos=gl.getAttribLocation(geom,'pos'), tint=gl.getAttribLocation(geom,'colour');
     let vertices=new Float32Array(6*16384), used=0, glow=true, gpuBytes=0;
     function put(x,y,c,a) {
@@ -125,9 +191,13 @@
       gl.disable(gl.BLEND);gl.useProgram(sky);
       gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.enableVertexAttribArray(skyPos);
       gl.vertexAttribPointer(skyPos,2,gl.FLOAT,false,0,0);
-      gl.uniform2f(drift,view.offset(1)/1280,.15*Math.sin(TAU*view.phase));gl.drawArrays(gl.TRIANGLES,0,3);
+      const {starDensity,orbit}=view.settings || globalThis.VesperScene.defaults;
+      const a=TAU*view.phase;
+      gl.uniform2f(orbitOffset,(Math.cos(a)-1)*orbit,Math.sin(a)*orbit);
+      gl.uniform3f(skySettings,starDensity,(320-view.offset(.045))/560,1/gl.drawingBufferHeight);
+      gl.drawArrays(gl.TRIANGLES,0,3);
       gl.disableVertexAttribArray(skyPos);
-      used=0;glow=view.glow;globalThis.VesperScene.render(draw,view);
+      used=0;glow=view.glow;const decalCount=globalThis.VesperScene.render(draw,view);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(geom);gl.bindBuffer(gl.ARRAY_BUFFER,mesh);
       if(vertices.byteLength>gpuBytes){gpuBytes=vertices.byteLength;gl.bufferData(gl.ARRAY_BUFFER,gpuBytes,gl.DYNAMIC_DRAW);}
@@ -135,6 +205,7 @@
       gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,24,0);
       gl.enableVertexAttribArray(tint);gl.vertexAttribPointer(tint,4,gl.FLOAT,false,24,8);
       gl.drawArrays(gl.TRIANGLES,0,used/6);gl.disableVertexAttribArray(pos);gl.disableVertexAttribArray(tint);
+      return decalCount;
     };
   }
   globalThis.makeVesperRenderer=makeRenderer;

@@ -38,7 +38,7 @@ This early [playable art test](docs/concept/demos/test-scene.html) lets you swit
 
 [![The courier runs towards a cluster of airborne enemies breaking into sparks beside the belfry.](docs/screenshots/vesper-action.png)](docs/concept/demos/vesper-lines/README.md)
 
-Open the [Causeway run](docs/concept/demos/vesper-lines/index.html#action) from a checkout. Pause on a running stride, a spinning knife, a flying spear, a grenade or a burst of fragments. Choose the [evening greeting](docs/concept/demos/vesper-lines/index.html#greeting) for the quieter version. Each successful [study build](https://github.com/pwlart/no-goblins-please/actions/workflows/vesper-lines.yml) includes both scenes in one offline HTML file and a silent MP4 of the run. [Drawing rules and export instructions](docs/concept/demos/vesper-lines/README.md)
+Open the [Causeway run](docs/concept/demos/vesper-lines/index.html#action) from a checkout. Pause on a running stride, a spinning knife, a flying spear, a grenade or a burst of fragments. Open **Scene settings** to adjust the drifting starfield and the marks on the paving. Choose the [evening greeting](docs/concept/demos/vesper-lines/index.html#greeting) for the quieter version. Each successful [study build](https://github.com/pwlart/no-goblins-please/actions/workflows/vesper-lines.yml) includes both scenes in one offline HTML file and a silent MP4 of the run. [Drawing rules and export instructions](docs/concept/demos/vesper-lines/README.md)
 
 ## Look around
 

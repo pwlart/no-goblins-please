@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A slowly orbiting starfield and a galactic dust lane light the sky in [The Vesper Crossing](docs/concept/demos/vesper-lines/README.md#tune-the-sky-and-the-paving). Open *Scene settings* to adjust the stars or limit the marks falling fragments leave on stone. The three Dear ImGui sliders work offline.
+
 - [The Vesper Crossing](docs/concept/demos/vesper-lines/README.md) adds a sprint across the viaduct with throwing knives, a spear, a grenade and enemies that burst into fragments. Pause at five marked moments or watch at quarter speed. The run and the original greeting share one offline HTML export.
 
 - The gate’s upper platform now holds throwing knives in the C++ playtest. Picking them up equips a three-blade spread and keeps the spear in reserve. Swap with K or the controller’s north button. Playtest recordings can show which weapon was equipped, thrown or swapped.

@@ -4,12 +4,14 @@ on:
     paths:
       - 'docs/concept/demos/vesper-lines/**'
       - 'docs/concept/tools/*vesper*.cjs'
+      - 'docs/concept/tools/vesper-panel/**'
       - 'docs/concept/tools/tests/vesper-*.test.cjs'
       - '.github/workflows/vesper-lines.yml'
   pull_request:
     paths:
       - 'docs/concept/demos/vesper-lines/**'
       - 'docs/concept/tools/*vesper*.cjs'
+      - 'docs/concept/tools/vesper-panel/**'
       - 'docs/concept/tools/tests/vesper-*.test.cjs'
       - '.github/workflows/vesper-lines.yml'
   workflow_dispatch:

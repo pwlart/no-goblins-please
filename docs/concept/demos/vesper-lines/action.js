@@ -103,13 +103,66 @@
   }
   const fragments=actors.map((e,i)=>debris(0x5f3759df^(i+1)*7919,
     [28,30,34,50,82,35,43][i], [104,105,117,155,216,139,145][i]));
+  const wrapped = t => t - 24 * Math.floor(t/24);
+  const damping = t => (1-Math.exp(-1.48*t))/1.48;
+  const fallFor = f => f.kind==='shell' ? 82 : f.kind==='ember' ? 46 : 31;
+
+  // Find each ground strike once, using the same damped flight as the visible fragment.
+  // An upward launch has one turning point and can cross the paving only on its descent.
+  const strikes = [];
+  actors.forEach((enemy,i) => {
+    for(const f of fragments[i]) {
+      const fall=fallFor(f), height=t=>enemy.y+f.vy*damping(t)+fall*t*t;
+      if(height(f.life)<floor-1) continue;
+      let lo=0, hi=f.life;
+      for(let j=0;j<20;j++) {
+        const mid=(lo+hi)/2;
+        if(height(mid)<floor-1) lo=mid; else hi=mid;
+      }
+      const dx=f.vx*Math.exp(-1.48*hi);
+      strikes.push({born:enemy.hit+hi, x:enemy.x+f.vx*damping(hi),
+        y:floor-1+2.6*Math.sin(f.rot), skid:Math.sign(dx)*(3+Math.abs(dx)*.08+f.size*.6),
+        spread:1+f.size*.24, tint:enemy.kind==='scarab'?'#f3ad6f':enemy.kind==='moth'?'#d8818d':'#c19bc3'});
+    }
+  });
+  strikes.sort((a,b)=>a.born-b.born);
+
+  function decalsAt(seconds, limit) {
+    const cap=globalThis.VesperScene.normaliseDecalLimit(limit), t=wrapped(seconds);
+    const fade=1-ease((t-21.7)/1.8);
+    if(!cap || !fade || t<strikes[0].born) return [];
+    // Skip future contacts on a seek. Allocation and drawing then scale with the chosen cap.
+    let lo=0, hi=strikes.length;
+    while(lo<hi) {
+      const mid=(lo+hi)>>>1;
+      if(strikes[mid].born<=t) lo=mid+1; else hi=mid;
+    }
+    const marks=[];
+    for(let i=lo-1;i>=0 && marks.length<cap;i--) {
+      const mark=strikes[i], age=t-mark.born;
+      marks.push({...mark,alpha:fade*(1-.5*ease(age/10)),heat:Math.exp(-1.3*age)});
+    }
+    return marks;
+  }
+
+  function drawDecals(d, marks, shift) {
+    // Older soot lies beneath fresh scrape edges. Both stay fixed to the paving.
+    for(let i=marks.length-1;i>=0;i--) {
+      const m=marks[i], x=m.x-shift, y=m.y, end=x+m.skid;
+      d.poly([[x,y-m.spread],[x+m.skid*.45,y-.7],[end,y+.4],[x+m.skid*.28,y+1.3],
+              [x-.2*m.skid,y+.7]],'#232331',m.alpha*.85);
+      d.line([[x,y-.5],[x+m.skid*.32,y-.8],[end,y+.3]],m.tint,
+             1+m.spread*.2,m.alpha*(.35+.63*m.heat));
+    }
+  }
+
   function burstAt(i,t) {
     const e=actors[i], age=t-e.hit, particles=[];
-    const damp=(1-Math.exp(-1.48*age))/1.48;
+    const damp=damping(age);
     for(const f of fragments[i]) {
       if(age>=f.life) continue;
       const alpha=clamp(1-(age/f.life)**1.4);
-      const fall=f.kind==='shell'?82:f.kind==='ember'?46:31;
+      const fall=fallFor(f);
       let y=e.y+f.vy*damp+fall*age*age;
       // Fragments skid along the paved deck when they reach it.
       if(y>floor-1) y=floor-1;
@@ -119,7 +172,7 @@
     return {x:e.x, y:e.y, age, particles, kind:e.kind, primary:i===4};
   }
   function sample(seconds) {
-    const t=seconds-24*Math.floor(seconds/24), shots=[], enemies=[], bursts=[];
+    const t=wrapped(seconds), shots=[], enemies=[], bursts=[];
     for (const e of throws) {
       if(t<e.at || t>=actors[e.victim].hit) continue;
       // A few echoes follow the actual curve backwards and start at the hand.
@@ -239,6 +292,8 @@
   }
   function draw(d,view) {
     const frame=sample(view.t), shift=view.offset(1);
+    const marks=decalsAt(view.t,view.settings?.decalLimit);
+    drawDecals(d,marks,shift);
     for(const e of frame.enemies) drawEnemy(d,e,shift);
     globalThis.VesperRunner(d,frame.runner,view);
     for(const shot of frame.shots) {
@@ -251,6 +306,7 @@
       weapon(d,shot.kind,shot.x-shift,shot.y,shot.angle);
     }
     for(const b of frame.bursts) drawBurst(d,b,shift);
+    return marks.length;
   }
-  globalThis.VesperAction={cues,sample,weapon,draw};
+  globalThis.VesperAction={cues,sample,decalsAt,weapon,draw};
 })();

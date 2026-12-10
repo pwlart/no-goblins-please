@@ -17,6 +17,48 @@
     controls.push(btn);cues.append(btn);
   }
   let mode,t=0,running=!reduce.matches,last=null,raf=0,paint=null;
+  const tuning=id('tuning'), panelCanvas=id('tuning-canvas'), numerical=id('numeric-settings');
+  const fields={starDensity:[id('star-density'),100],orbit:[id('orbital-drift'),100],decalLimit:[id('decal-limit'),1]};
+  let settings=VesperScene.defaults, panel, opening, liveMarks=0;
+  function showMarkCount(){
+    if(!tuning.open)return;
+    const message=liveMarks+' / '+settings.decalLimit+' impact marks on the paving';
+    if(id('marks-used').textContent!==message)id('marks-used').textContent=message;
+  }
+  function showSettings(){
+    for(const [key,[input,scale]] of Object.entries(fields))input.value=String(Math.round(settings[key]*scale));
+  }
+  function applySettings(next,fromPanel=false){
+    settings=VesperScene.normaliseSettings(next);showSettings();
+    if(!fromPanel)panel?.set(settings);
+    redraw();
+  }
+  for(const [key,[input,scale]] of Object.entries(fields)){
+    input.addEventListener('input',()=>{
+      if(Number.isFinite(input.valueAsNumber))applySettings({...settings,[key]:input.valueAsNumber/scale});
+    });
+    input.addEventListener('blur',showSettings);
+  }
+  id('reset-settings').addEventListener('click',()=>applySettings(VesperScene.defaults));
+  tuning.addEventListener('toggle',async()=>{
+    if(!tuning.open)return;
+    showMarkCount();
+    if(panel){panel.refresh();return;}
+    if(opening)return;
+    panelCanvas.hidden=false;id('panel-fault').hidden=true;
+    try{
+      opening=mountVesperPanel(panelCanvas,settings,next=>applySettings(next,true));
+      panel=await opening;panel.set(settings);
+      panelCanvas.dataset.ready='true';
+      if(tuning.open)panel.refresh();
+    }catch(error){
+      console.warn('Dear ImGui could not initialise.',error);
+      panelCanvas.hidden=true;id('panel-fault').hidden=false;
+      id('panel-fault').textContent='The visual panel is unavailable. The numeric controls below adjust the same settings.';
+      numerical.open=true;
+    }finally{opening=null;}
+  });
+  showSettings();
   function selectScene(name){
     mode=name;const scene=scenes[name], action=name==='action';
     t=action?VesperAction.cues.find(c=>c.kind===(reduce.matches?'knife':'run')).time:6;
@@ -46,8 +88,8 @@
   function redraw(){
     if(!paint)return;
     resize();
-    paint(VesperScene.viewAt(t,{mode,depth:depth.getAttribute('aria-pressed')==='true',glow:glow.getAttribute('aria-pressed')==='true'}));
-    showState();
+    liveMarks=paint(VesperScene.viewAt(t,{mode,settings,depth:depth.getAttribute('aria-pressed')==='true',glow:glow.getAttribute('aria-pressed')==='true'}));
+    showMarkCount();showState();
   }
   function resetClock(){cancelAnimationFrame(raf);raf=0;last=null;}
   function frame(now){
@@ -67,7 +109,7 @@
     btn.setAttribute('aria-pressed',String(btn.getAttribute('aria-pressed')!=='true'));redraw();
   });
   document.addEventListener('keydown',e=>{
-    if(e.code==='Space'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.target.closest?.('button,input,textarea,select,a,[contenteditable=true]')){
+    if(e.code==='Space'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.target.closest?.('button,input,textarea,select,a,#tuning,[contenteditable=true]')){
       if(!paint)return;e.preventDefault();toggle();
     }
   });

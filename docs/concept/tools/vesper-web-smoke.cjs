@@ -51,6 +51,7 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     const differ = (a, b) => a.reduce((n, pixel, i) => n + (pixel !== b[i]), 0);
     assert.ok(await stage.isVisible());
     assert.equal(await page.locator('#fallback').isVisible(), false, 'WebGL must initialise');
+    await require('./vesper-sky-check.cjs')(page);
     const mode = name => page.locator('#mode-' + name);
     const cue = kind => page.locator('#cues [data-cue="' + kind + '"]');
     assert.equal(await mode('action').getAttribute('aria-pressed'), 'true');
@@ -72,6 +73,47 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     }
     await cue('burst').click();
     assert.equal(differ(await still(), referenceFrames.burst), 0, 'returning to a burst matches pixel for pixel');
+    // Drive the real ImGui hit boxes through the browser's pointer and keyboard paths.
+    const drawer = page.locator('#tuning > summary'), panel = page.locator('#tuning-canvas');
+    const density = page.locator('#star-density'), orbit = page.locator('#orbital-drift'), cap = page.locator('#decal-limit');
+    await drawer.click(); await page.locator('#tuning-canvas[data-ready=true]').waitFor();
+    await page.waitForFunction(() => !!document.querySelector('#tuning-canvas').dataset.sliderRects);
+    const moveSlider = async (key, fraction) => {
+      await panel.scrollIntoViewIfNeeded();
+      const bounds = await panel.boundingBox();
+      const track = await panel.evaluate((c,k) => JSON.parse(c.dataset.sliderRects).find(r=>r.key===k),key);
+      assert.ok(track && track.width>50 && track.height>5, key);
+      const x=bounds.x+track.x, y=bounds.y+track.y+track.height/2;
+      await page.mouse.move(x+track.width/2,y); await page.mouse.down();
+      await page.mouse.move(x+1+(track.width-2)*fraction,y,{steps:5}); await page.mouse.up();
+      await paint();
+    };
+    const numberFrom = async loc => Number(await loc.inputValue());
+    const marks = () => page.locator('#marks-used').innerText();
+    await moveSlider('decalLimit',0);assert.equal(await numberFrom(cap),0);
+    assert.ok((await marks()).startsWith('0 / 0'));
+    const clean = await stage.screenshot();
+    await moveSlider('decalLimit',1);assert.equal(await numberFrom(cap),96);
+    const rendered = parseInt(await marks(),10);assert.ok(rendered>24 && rendered<=96);
+    assert.ok(!(await stage.screenshot()).equals(clean), 'paving changes at the same paused time');
+    await moveSlider('starDensity',0);assert.equal(await numberFrom(density),0);
+    const emptySky = await stage.screenshot();
+    await moveSlider('starDensity',1);assert.equal(await numberFrom(density),100);
+    assert.ok(!(await stage.screenshot()).equals(emptySky), 'star density affects the paused sky');
+    await moveSlider('orbit',0);assert.equal(await numberFrom(orbit),0);
+    await panel.evaluate(c=>c.blur()); await panel.focus();
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('End');
+    assert.equal(await numberFrom(orbit),100,'keyboard reaches the orbital maximum');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Home');await page.keyboard.press('ArrowRight');
+    assert.equal(await numberFrom(cap),1,'one keyboard step adds one mark');
+    const holdTime=await time();await page.keyboard.press('Space');await page.waitForTimeout(100);
+    assert.equal(await time(), holdTime,'panel keys leave playback paused');
+    await drawer.click(); await drawer.click(); assert.equal(await numberFrom(cap),1);
+    await page.locator('#reset-settings').click();await paint();
+    assert.deepEqual(await Promise.all([density,orbit,cap].map(numberFrom)),[65,55,24]);
+    assert.ok((await marks()).startsWith('24 / 24'));
+    if(values.screenshot)await page.locator('#tuning').screenshot({path:path.join(path.dirname(values.screenshot),'scene-settings.png')});
+    await drawer.click();
     const slow = page.getByRole('button', { name: 'Quarter speed' });
     await slow.click(); assert.equal(await slow.getAttribute('aria-pressed'), 'true');
     const before = await time();
@@ -122,6 +164,8 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     await mode('action').click();
     await page.setViewportSize({ width: 390, height: 844 }); await paint();
     assert.ok(await cue('grenade').isVisible());
+    await drawer.click();await moveSlider('decalLimit',1);assert.equal(await numberFrom(cap),96);
+    await drawer.click();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'controls fit narrow screens');
     const mobile = await stage.boundingBox();
     assert.ok(mobile.x >= -1 && mobile.x + mobile.width <= 391 && mobile.width >= 300, 'scene fits a narrow viewport');
@@ -132,6 +176,14 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.goto(target + '#action'); await page.reload();
     const initial = await time();
     await page.waitForFunction(t => Math.abs(Number(document.querySelector('#scrub').value) - t) > .05, initial);
+
+    // If a second graphics context or WebAssembly is unavailable the scene can still be tuned.
+    await page.evaluate(()=>{globalThis.mountVesperPanel=async()=>{throw new Error('test panel unavailable');};});
+    await cue('burst').click();await drawer.click();
+    await page.locator('#panel-fault').waitFor({state:'visible'});
+    await cap.fill('7');assert.ok((await marks()).startsWith('7 / 7'));
+    await mode('greeting').click();assert.ok((await marks()).startsWith('0 / 7'));
+    await mode('action').click();await cue('burst').click();assert.ok((await marks()).startsWith('7 / 7'));
 
     // A machine without a usable WebGL context should still explain what happened.
     await page.addInitScript(() => {
