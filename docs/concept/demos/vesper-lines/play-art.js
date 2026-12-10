@@ -52,7 +52,7 @@
   }
 
   // Split every real span into stone bays. Arch rims never bridge an actual gap.
-  function paving(d,p,cam) {
+  function paving(d,p,cam,joinedLeft,joinedRight) {
     const left=p.x1-cam,right=p.x2-cam,y=p.y,base=y+14;
     if(right<0||left>1280)return;
     const bays=Math.max(1,Math.round((right-left)/148)), w=(right-left)/bays;
@@ -73,14 +73,15 @@
     }
     // A continuous pale cut edge and upright end caps put the collision boundaries on the stone.
     d.poly([[left,y],[right,y],[right,base],[left,base]],stone);
-    d.poly([[left,y],[left+12,y-8],[right,y-8],[right,y]],'#66616c');
+    d.poly([[left,y],[left+(joinedLeft?0:12),y-8],[right,y-8],[right,y]],'#66616c');
     for(let x=left+35;x<right-8;x+=61){
       if(visible(x,15))d.line([[x,y-1],[x+8,y-7]],'#474552',1.15);
     }
     d.line([[left,y+5],[right,y+5]],'#766a71',1.3);
     d.line([[left,y+8],[right,y+8]],'#383947',1.1);
-    d.line([[left,y+9],[left,y],[right,y],[right,y+9]],chalk,1.9);
+    d.line([[left,joinedLeft?y:y+9],[left,y],[right,y],[right,joinedRight?y:y+9]],chalk,1.9);
     for(const [x,side] of [[left,1],[right,-1]]){
+      if(side===1?joinedLeft:joinedRight)continue;
       d.poly([[x,y+2],[x+13*side,y+2],[x+10*side,y+5],[x,y+5]],'#e4c397');
       d.line([[x+19*side,y+3],[x+22*side,y+3]],'#bb9c7d',1.8);
     }
@@ -474,7 +475,12 @@
     const s=view.playState, scene=VesperPlay.level, cam=view.offset(1),t=s.ticks/60;
     VesperScenery(d,view);
     gutter(d,view,s);
-    for(const p of scene.platforms)paving(d,p,cam);
+    for(const [i,p] of scene.platforms.entries()){
+      const a=scene.platforms[i-1],b=scene.platforms[i+1];
+      if(s.practiceToad&&p.x1>=scene.toadSpan.x2)break;
+      paving(d,p,cam,a?.x2===p.x1&&a.y===p.y,
+        b?.x1===p.x2&&b.y===p.y&&!(s.practiceToad&&p===scene.toadSpan));
+    }
     for(const p of scene.shelves){
       if(scene.belfry.gallery.includes(p))bellGallery(d,p,cam);else shelf(d,p,cam);
     }
