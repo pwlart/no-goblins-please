@@ -10,6 +10,14 @@
     *{box-sizing:border-box}body{margin:0;color:var(--paper);background:radial-gradient(ellipse at 29% 15%,#192125 0,transparent 58%),var(--ink)}main{max-width:1536px;margin:auto;padding:20px clamp(16px,4.6vw,78px) 25px}.mast,.intro,.deck,.foot{display:flex;align-items:center}.mast{gap:11px;padding-bottom:14px;border-bottom:1px solid var(--rule)}.wordmark,.folio,.eyebrow,.legend,.clock,.switch,.foot small{font:600 .68rem/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.13em;text-transform:uppercase}.wordmark{font-size:.77rem;letter-spacing:.1em}.insignia{width:24px;height:24px;color:var(--mint)}.folio{margin-left:auto;color:var(--dim)}.intro{justify-content:space-between;gap:2rem;padding:clamp(23px,3vw,44px) 0 clamp(20px,2.4vw,36px)}.eyebrow{display:flex;gap:10px;align-items:center;color:var(--gold);margin:0 0 7px}.eyebrow:before{content:"";width:24px;height:1px;background:var(--gold)}h1{font:400 clamp(2.55rem,5.5vw,5.9rem)/1.01 Georgia,"Times New Roman",serif;letter-spacing:-.055em;margin:0}h1 em{font-weight:400}.lede{max-width:31ch;margin:0;color:#c0cec6;font:400 clamp(.95rem,1.3vw,1.13rem)/1.48 Georgia,serif}.stage{position:relative;overflow:hidden;background:#10182b;border:1px solid #536363;aspect-ratio:16/7;isolation:isolate}canvas{display:block;width:100%;height:100%}.mark{position:absolute;width:14px;height:14px;border:solid #a0bcb6;opacity:.65;pointer-events:none}.tl{left:10px;top:10px;border-width:1px 0 0 1px}.tr{right:10px;top:10px;border-width:1px 1px 0 0}.bl{left:10px;bottom:10px;border-width:0 0 1px 1px}.br{right:10px;bottom:10px;border-width:0 1px 1px 0}.fallback{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:1rem;background:#142028;color:var(--paper);z-index:2}.fallback p{margin:.25rem;font-size:.95rem}.fallback strong{font:1.55rem Georgia,serif}[hidden]{display:none!important}.deck{gap:clamp(14px,2.1vw,36px);padding:16px 0;border-bottom:1px solid var(--rule);flex-wrap:wrap}button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid #f5d490;outline-offset:3px}button:disabled,input:disabled{opacity:.42;cursor:default}.transport,.switch{min-height:44px;border-radius:4px}.transport{background:var(--paper);color:#142124;display:flex;align-items:center;justify-content:center;gap:9px;min-width:100px;border:0;font:650 .83rem system-ui,sans-serif}.transport:hover{background:#d7f0e2}.symbol{font:1rem/1 ui-monospace,monospace;width:1em}.timeline{display:flex;align-items:center;gap:14px;min-width:190px;flex:1}.clock{font-variant-numeric:tabular-nums;letter-spacing:.03em;white-space:nowrap;color:#c6d6cf}.clock span{color:var(--mint)}input[type=range]{accent-color:var(--mint);width:100%;min-width:65px;cursor:pointer;height:44px;margin:0}.switches{display:flex;gap:8px}.switch{display:flex;align-items:center;justify-content:center;gap:8px;padding:0 13px;border:1px solid var(--edge);background:#101a1d;color:var(--dim);font-size:.68rem;letter-spacing:.07em}.switch[aria-pressed=true]{border-color:#566a66;color:var(--paper)}.lamp{width:7px;height:7px;display:inline-block;transform:rotate(45deg);border:1px solid currentColor}.switch[aria-pressed=true] .lamp{background:var(--mint);border-color:var(--mint)}#glow[aria-pressed=true] .lamp{background:var(--gold);border-color:var(--gold)}.foot{justify-content:space-between;gap:16px;flex-wrap:wrap;padding-top:16px;color:var(--dim)}.legend{font-size:.64rem;letter-spacing:.09em;display:flex;align-items:center;gap:8px}.thread{height:2px;width:15px;display:inline-block;background:var(--mint)}.thread.gold{background:var(--gold);margin-left:11px}.foot small{text-transform:none;letter-spacing:0;font-weight:400;font-size:.72rem}.sr{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.noscript{color:var(--gold)}
     @media(max-width:720px){.intro{display:block}.lede{max-width:48ch;margin-top:12px}.deck{gap:9px 14px}.switches{flex-wrap:wrap}.folio{font-size:.58rem}.foot small{line-height:1.6}}
     @media(max-width:520px){main{padding-top:12px}.intro{padding:18px 0}.transport{min-width:78px}.timeline{min-width:135px}.switches{width:100%;justify-content:flex-end}.switch{flex:1}.foot{padding-top:10px}.mark{width:8px;height:8px}.stage{margin-inline:-5px}}
+    .studies,.cues{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .studies{margin:0 0 12px}.studies .eyebrow,.cues .eyebrow{margin:0 10px 0 0}
+    .choice,.cue{min-height:36px;border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:4px 12px;color:var(--paper);font:500 .84rem system-ui,sans-serif}
+    .choice[aria-pressed=true]{background:var(--mint);border-color:var(--mint);color:var(--ink)}
+    .cues{padding:9px 0;border-bottom:1px solid var(--rule)}.cue{border-color:transparent}.cue:hover,.cue:focus-visible{background:#243236;border-color:var(--edge)}
+    .cue span{font:500 .69rem ui-monospace,monospace;color:var(--gold);margin-right:5px}
+    .thread.wisp{background:#ff8584;margin-left:10px}
+    @media(max-width:520px){.studies .eyebrow,.cues .eyebrow{width:100%;margin:0}.cues{gap:2px}.cue{padding:5px 8px;min-height:44px}}
   </style>
 </head>
 <body><main>
@@ -18,9 +26,13 @@
     <span class="wordmark">No Goblins Please</span><span class="folio">Art studies &nbsp; / &nbsp; Vectors</span>
   </header>
   <section class="intro" aria-labelledby="title"><div><p class="eyebrow">Monastery causeway</p><h1 id="title">The <em>Vesper</em> Crossing</h1></div>
-    <p class="lede">At the evening bell, a courier crosses the viaduct to greet its keeper.</p></section>
+    <p class="lede" id="synopsis">A courier races along the viaduct as the night watch breaks into sparks.</p></section>
+  <div class="studies" role="group" aria-label="Choose a scene"><span class="eyebrow">Scene</span>
+    <button class="choice" type="button" id="mode-action" aria-pressed="true">Causeway run</button>
+    <button class="choice" type="button" id="mode-greeting" aria-pressed="false">Evening greeting</button>
+  </div>
   <div class="stage">
-    <canvas id="stage" tabindex="0" aria-label="Animated vector study. A cyan courier and an amber bell-keeper meet on a stone viaduct under a crescent moon." aria-describedby="hint">A WebGL browser is required to draw this study.</canvas>
+    <canvas id="stage" tabindex="0" aria-label="Animated vector study. A cyan courier runs and throws weapons at airborne enemies on a stone viaduct." aria-describedby="hint">A WebGL browser is required to draw this study.</canvas>
     <div class="fallback" id="fallback" role="status" hidden><strong>The crossing is waiting.</strong><p id="reason">A WebGL context is needed to draw the scene.</p></div>
     <i class="mark tl"></i><i class="mark tr"></i><i class="mark bl"></i><i class="mark br"></i>
   </div>
@@ -28,13 +40,15 @@
   <div class="deck" role="group" aria-label="Scene controls">
     <button class="transport" type="button" id="play"><span class="symbol" aria-hidden="true">Ⅱ</span><span class="verb">Pause</span></button>
     <div class="timeline"><label class="sr" for="scrub">Position in the 24-second loop</label><input id="scrub" type="range" min="0" max="24" step="0.01" value="6"><div class="clock" aria-hidden="true"><span id="time">00:06</span> / 00:24</div></div>
-    <div class="switches"><button type="button" class="switch" id="depth" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Parallax</button><button type="button" class="switch" id="glow" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Afterglow</button></div>
+    <div class="switches"><button type="button" class="switch" id="slow" aria-pressed="false" aria-label="Quarter speed">¼ speed</button><button type="button" class="switch" id="depth" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Parallax</button><button type="button" class="switch" id="glow" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Afterglow</button></div>
   </div>
-  <footer class="foot"><span class="legend"><i class="thread"></i>Courier <i class="thread gold"></i>Bell-keeper</span><small id="hint">Space pauses the loop. Drag the timeline to study a pose.</small></footer>
+  <div class="cues" id="cues" role="group" aria-label="Pause on an action"><span class="eyebrow">Hold a frame</span></div>
+  <footer class="foot"><span class="legend"><i class="thread"></i>Courier <i class="thread wisp" id="opponent-colour"></i><span id="opponent">Night watch</span></span><small id="hint">Space pauses the loop. Drag the timeline to study a pose.</small></footer>
 </main>
 <script src="scene.js"></script>
 <script src="scenery.js"></script>
 <script src="cast.js"></script>
+<script src="action.js"></script>
 <script src="renderer.js"></script>
 <script src="app.js"></script>
 </body></html>

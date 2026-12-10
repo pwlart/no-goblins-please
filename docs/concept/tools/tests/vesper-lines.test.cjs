@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 function scene() {
   const box = vm.createContext({});
-  for (const file of ['scenery.js', 'cast.js', 'scene.js']) {
+  for (const file of ['scenery.js', 'cast.js', 'action.js', 'scene.js']) {
     const source = fs.readFileSync(path.resolve(__dirname, '../../demos/vesper-lines', file), 'utf8');
     vm.runInContext(source, box, { filename: file });
   }
@@ -69,4 +69,15 @@ test('scenery and figures submit finite, repeatable geometry and both move', () 
     assert.ok(first.some(([op]) => op === (paint === VesperCast ? 'beam' : 'poly')));
     for (const t of [0, 3, 12, 18, 23.99]) render(t);
   }
+});
+
+test('both scene routes draw bounded geometry, including the crowded impact and the loop seam', () => {
+  const { VesperScene: s, VesperAction: action } = scene();
+  const render = (t, mode) => frame(s.render, s.viewAt(t, {mode}));
+  for (const {time} of action.cues) {
+    const commands = render(time, 'action');
+    assert.ok(commands.length > 10 && commands.length < 2000);
+    assert.notDeepEqual(commands, render(time, 'greeting'));
+  }
+  assert.deepEqual(render(0, 'action'), render(24, 'action'));
 });

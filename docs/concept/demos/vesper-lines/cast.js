@@ -12,9 +12,9 @@
     return u * u * (3 - 2 * u);
   }
 
-  function contact(draw, x, width) {
-    draw.poly([[x-width, floor+1], [x-8, floor-1], [x+width, floor],
-               [x+width+4, floor+2], [x-7, floor+4]], '#0b1524', .75);
+  function contact(draw, x, width, ground = floor) {
+    draw.poly([[x-width, ground+1], [x-8, ground-1], [x+width, ground],
+               [x+width+4, ground+2], [x-7, ground+4]], '#0b1524', .75);
   }
 
   // A planted foot moves backwards in body space at walking speed, so it
@@ -36,38 +36,27 @@
             (hip[1] + ankle[1]) / 2 - bend * dx / length];
   }
 
-  function courier(d, x, distance, face, salute, t) {
-    const cycle = TAU * distance / 56;
-    const bob = 1.8 * (1 - Math.cos(cycle * 2)) / 2;
-    const breath = Math.sin(t * TAU / 4);
-    const hip = [x, floor - 39 - bob];
-    const cy = floor - bob;
-    const px = v => x + v * face;
-    const pt = (u, v) => [px(u), cy + v];
-    const path = pts => pts.map(([u, v]) => pt(u, v));
-    const at = (u, v) => [x + u, cy + v];
-    contact(d, x, 24);
-
-    // Keep the stance intact while turning the upper body to face home.
-    for (let i = 0; i < 2; i++) {
-      const [fx, fy] = foot(distance, i / 2);
-      const h = [hip[0] + (i ? 2 : -2), hip[1]];
-      const heel = [x + fx, floor + fy - 3], k = knee(h, heel, face);
-      const toe = [heel[0] + 8 * face, heel[1] + 2.4];
-      const joints = [h, k, heel, toe];
-      d.line(joints, ink, 5);
-      if (i) d.beam(joints, jade, 2.25, .92);
-      else d.line(joints, shade, 1.85);
-      if (i) {
-        d.line([[k[0]+1.5*face, k[1]+2.5], [heel[0]+2*face, heel[1]-4]], pale, .9, .8);
-        d.beam([heel, toe], pale, 1.25, .85);
-      }
+  function leg(d, hip, k, heel, toe, near, face) {
+    const joints = [hip, k, heel, toe];
+    d.line(joints, ink, 5);
+    if (near) d.beam(joints, jade, 2.25, .92);
+    else d.line(joints, shade, 1.85);
+    if (near) {
+      d.line([[k[0]+1.5*face, k[1]+2.5], [heel[0]+2*face, heel[1]-4]], pale, .9, .8);
+      d.beam([heel, toe], pale, 1.25, .85);
     }
+  }
 
+  function courierBody(d, x, cy, face, t, lean = 0) {
+    const breath = Math.sin(t * TAU / 4);
+    const at = (u, v) => [x + u + lean * Math.max(0, -v - 38), cy + v];
+    const pt = (u, v) => at(u * face, v);
+    const path = pts => pts.map(([u, v]) => pt(u, v));
     // The scarf streams behind the courier as two open, wind-bent ribbons.
     const wind = Math.sin(TAU * t / 3), gust = Math.cos(TAU * t / 4);
-    const scarf = path([[-5,-61],[-15,-61],[-24,-57+2*wind],
-                         [-37,-59+3*gust],[-46,-55+4*wind]]);
+    const tail = lean ? 11 : 0;
+    const scarf = path([[-5,-61],[-15,-61],[-24-tail*.3,-57+2*wind],
+                         [-37-tail*.65,-59+3*gust],[-46-tail,-55+4*wind]]);
     d.line(scarf, copper, 3.2);
     d.line(path([[-17,-61],[-28,-63+2*wind],[-37,-62+2*gust]]), '#fb9a72', 1.35);
 
@@ -78,14 +67,38 @@
     d.line([...coat, coat[0]], jade, 1.9);
     d.line([pt(5,-58), pt(-4,-47), pt(-7,-42)], pale, 1);
     d.line([at(-6,-43), at(4,-44), at(8,-43)], shade, 1.3);
+    const headX = x + lean * 26;
+    const px = v => headX + v * face;
     const headY = cy - 64 + breath * .45;
-    const hood = [[x-12,headY+1], [x-10+face,headY-9], [x-2-face*2,headY-17],
-                  [x+7,headY-16], [x+13,headY-7], [x+10,headY+1], [x+2,headY+3]];
+    const hood = [[headX-12,headY+1], [headX-10+face,headY-9], [headX-2-face*2,headY-17],
+                  [headX+7,headY-16], [headX+13,headY-7], [headX+10,headY+1], [headX+2,headY+3]];
     d.poly(hood, ink); d.beam([...hood, hood[0]], jade, 1.85, .96);
     d.line([[px(-9),headY-7],[px(0),headY-13],[px(8),headY-11]], pale, 1.15);
     d.line([[px(-4),headY-5],[px(3),headY-8],[px(10),headY-7]], shade, 1.15);
     d.beam([[px(4),headY-5],[px(7.7),headY-6]], gleam, 1.85);
     d.line(path([[-9,-61],[-2,-59],[7,-62]]), '#ff9c78', 1.75);
+  }
+
+  function courier(d, x, distance, face, salute, t) {
+    const cycle = TAU * distance / 56;
+    const bob = 1.8 * (1 - Math.cos(cycle * 2)) / 2;
+    const hip = [x, floor - 39 - bob];
+    const cy = floor - bob;
+    const px = v => x + v * face;
+    const pt = (u, v) => [px(u), cy + v];
+    const path = pts => pts.map(([u, v]) => pt(u, v));
+    contact(d, x, 24);
+
+    // Keep the stance intact while turning the upper body to face home.
+    for (let i = 0; i < 2; i++) {
+      const [fx, fy] = foot(distance, i / 2);
+      const h = [hip[0] + (i ? 2 : -2), hip[1]];
+      const heel = [x + fx, floor + fy - 3], k = knee(h, heel, face);
+      const toe = [heel[0] + 8 * face, heel[1] + 2.4];
+      leg(d, h, k, heel, toe, i, face);
+    }
+
+    courierBody(d, x, cy, face, t);
 
     const arm = Math.sin(cycle) * 5;
     d.line(path([[-6,-56],[-12-arm,-48],[-10-arm,-40]]), shade, 2.3);
@@ -103,6 +116,56 @@
     d.line(nearArm, ink, 4.8); d.beam(nearArm, pale, 1.6, .9);
     d.disc(hand[0], hand[1], 1.8, jade);
   }
+
+  // The toe holds one point on the paving during stance. The rest of the stride
+  // has an early heel recovery and an extended reach before the next landing.
+  function runFoot(q, stride) {
+    const stance = .30, half = stride * stance / 2;
+    if (q < stance) return [half - q * stride, 0];
+    const u = (q - stance) / (1 - stance);
+    const arc = Math.sin(Math.PI * u);
+    const fx = -half + stride * (ease(u, 0, 1) - (1 - stance) * u)
+               - 17 * Math.sin(TAU * u) * arc;
+    return [fx, -30 * arc * arc * (1.3 - .6 * u)];
+  }
+
+  globalThis.VesperRunner = function(d, r, view) {
+    const camera = view.offset(1), x = r.x - camera, ground = r.y;
+    const phase = r.phase, angle = TAU * phase;
+    // The centre of mass sinks after landing and peaks between the footfalls.
+    const lift = 2.5 - 3.2 * Math.cos(2 * angle - .9);
+    const cy = ground - lift, lean = .28 + .2 * r.throwPose;
+    contact(d, x, 20 - .6 * lift, ground);
+    for (let side = 0; side < 2; side++) {
+      const q = (phase + side / 2) % 1;
+      const [fx, fy] = runFoot(q, r.stride);
+      const hip = [x + (side ? 2 : -2), cy - 39];
+      const heel = [x + fx, ground - 3 + fy];
+      const toe = [heel[0]+8+fy*.11, heel[1]+2.4-fy*.24];
+      leg(d, hip, knee(hip, heel, 1), heel, toe, side, 1);
+    }
+
+    // The far arm counter-swings while the near hand is cocked for a throw.
+    const swing = 15 * Math.cos(angle) - 7 * r.throwPose;
+    d.line([[x + lean*18 - 3, cy-56], [x-8-swing, cy-43],
+            [x+4-swing*1.25, cy-49-swing*.24]], shade, 2.3);
+    courierBody(d, x, cy, 1, view.t, lean);
+
+    // Keep the wrist on the same point used for the first airborne frame.
+    // Foreshorten the elbow as the wrist passes the shoulder in profile.
+    const hand = [r.hand[0] - camera, r.hand[1]];
+    const shoulder = [x + 5 + lean*18, cy-56];
+    const dx = hand[0]-shoulder[0], dy = hand[1]-shoulder[1];
+    const len = Math.max(.001, Math.hypot(dx, dy));
+    const bend = Math.sqrt(Math.max(0, 19*19 - len*len/4)) *
+                 Math.tanh((dx - .15*dy) / 8);
+    const elbow = [shoulder[0] + dx*.5 - bend*dy/len,
+                   shoulder[1] + dy*.5 + bend*dx/len];
+    const arm = [shoulder, elbow, hand];
+    d.line(arm, ink, 4.8); d.beam(arm, pale, 1.8);
+    if (r.weapon) globalThis.VesperAction.weapon(d, r.weapon, hand[0], hand[1], r.angle);
+    d.disc(hand[0], hand[1], 2.1, jade);
+  };
 
   function keeper(d, x, salute, t) {
     const breath = Math.sin(TAU*t/4);

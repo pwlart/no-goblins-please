@@ -37,7 +37,7 @@ The animated version is in [demos/pixel-draft.html](demos/pixel-draft.html).
 |---|---|
 | [demos/test-scene.html](demos/test-scene.html) | A playable throwaway scene. Hero, enemy, tiles, light and weather come from code, and the far background is a converted AI image. You can switch between two scenes, two hero versions, light on and off, and armour on and off. |
 | [demos/pixel-draft.html](demos/pixel-draft.html) | The first animated style draft |
-| [The Vesper Crossing](demos/vesper-lines/index.html) | Animated WebGL study of a faceted viaduct and two figures drawn in light. [Drawing rules, controls and offline export](demos/vesper-lines/README.md) |
+| [The Vesper Crossing](demos/vesper-lines/index.html) | Two animated WebGL loops on a faceted viaduct. Compare a running throw, a particle blast and a quiet greeting. [Drawing rules, controls and offline export](demos/vesper-lines/README.md) |
 
 On github.com, HTML files appear as source code. To try these demos offline, open their HTML files from a checkout. For a single-file copy of the vector study, see its export instructions above.
 

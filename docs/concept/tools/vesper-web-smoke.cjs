@@ -51,7 +51,41 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     const differ = (a, b) => a.reduce((n, pixel, i) => n + (pixel !== b[i]), 0);
     assert.ok(await stage.isVisible());
     assert.equal(await page.locator('#fallback').isVisible(), false, 'WebGL must initialise');
-    assert.equal(await time(), 6, 'reduced-motion opens on the still at six seconds');
+    const mode = name => page.locator('#mode-' + name);
+    const cue = kind => page.locator('#cues [data-cue="' + kind + '"]');
+    assert.equal(await mode('action').getAttribute('aria-pressed'), 'true');
+    const initialPose = await time();
+    await page.waitForTimeout(150); assert.equal(await time(), initialPose, 'reduced motion starts paused');
+    const referenceFrames = {};
+    for (const kind of ['run', 'knife', 'spear', 'grenade', 'burst']) {
+      await cue(kind).click();
+      const position = await time();
+      const expected = await page.evaluate(k => VesperAction.cues.find(c => c.kind === k).time, kind);
+      assert.ok(Math.abs(position - expected) < .011, kind + ' cue seeks to its pose');
+      await page.waitForTimeout(80); assert.equal(await time(), position, 'cue remains paused');
+      referenceFrames[kind] = await still(kind === 'burst' && values.screenshot
+        ? path.join(path.dirname(values.screenshot), 'vesper-action.png') : undefined);
+      assert.ok(new Set(referenceFrames[kind]).size > 14);
+    }
+    for (const k of ['run', 'knife', 'spear', 'grenade']) {
+      assert.ok(differ(referenceFrames[k], referenceFrames.burst) > 50, k + ' has a distinct frame');
+    }
+    await cue('burst').click();
+    assert.equal(differ(await still(), referenceFrames.burst), 0, 'returning to a burst matches pixel for pixel');
+    const slow = page.getByRole('button', { name: 'Quarter speed' });
+    await slow.click(); assert.equal(await slow.getAttribute('aria-pressed'), 'true');
+    const before = await time();
+    await page.locator('#play').click();
+    const start = await page.evaluate(() => performance.now());
+    await page.waitForTimeout(1000); await page.locator('#play').click();
+    const elapsed = (await page.evaluate(() => performance.now()) - start) / 1000;
+    const rate = (await time() - before) / elapsed;
+    assert.ok(rate > .08 && rate < .5, 'quarter speed advances the action slowly');
+    await slow.click(); assert.equal(await slow.getAttribute('aria-pressed'), 'false');
+    await mode('greeting').click();
+    assert.equal(await mode('greeting').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#cues').isVisible(), false);
+    assert.equal(await time(), 6, 'the greeting opens at six seconds');
     await page.waitForTimeout(150); assert.equal(await time(), 6);
     await seek(6);
     const base = await still(values.screenshot);
@@ -85,12 +119,17 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
       await page.locator('#fallback').waitFor({ state: 'hidden' });
       assert.ok(new Set(await still()).size > 14, 'restored context draws the scene');
     }
+    await mode('action').click();
     await page.setViewportSize({ width: 390, height: 844 }); await paint();
+    assert.ok(await cue('grenade').isVisible());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'controls fit narrow screens');
     const mobile = await stage.boundingBox();
     assert.ok(mobile.x >= -1 && mobile.x + mobile.width <= 391 && mobile.width >= 300, 'scene fits a narrow viewport');
     assert.ok(new Set(await still()).size > 14, 'resized scene is still drawn');
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.reload();
+    await page.goto(target + '#greeting');
+    assert.equal(await mode('greeting').getAttribute('aria-pressed'), 'true', 'the original scene has a direct link');
+    await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.goto(target + '#action'); await page.reload();
     const initial = await time();
     await page.waitForFunction(t => Math.abs(Number(document.querySelector('#scrub').value) - t) > .05, initial);
 

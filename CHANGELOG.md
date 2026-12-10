@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- [The Vesper Crossing](docs/concept/demos/vesper-lines/README.md) is an offline WebGL art study. Watch a courier greet the bell-keeper on a faceted stone bridge, then toggle parallax and line glow to compare the drawings in motion.
+- [The Vesper Crossing](docs/concept/demos/vesper-lines/README.md) adds a sprint across the viaduct with throwing knives, a spear, a grenade and enemies that burst into fragments. Pause at five marked moments or watch at quarter speed. The run and the original greeting share one offline HTML export.
 
 - The gate’s upper platform now holds throwing knives in the C++ playtest. Picking them up equips a three-blade spread and keeps the spear in reserve. Swap with K or the controller’s north button. Playtest recordings can show which weapon was equipped, thrown or swapped.
 

@@ -4,13 +4,13 @@ on:
     paths:
       - 'docs/concept/demos/vesper-lines/**'
       - 'docs/concept/tools/*vesper*.cjs'
-      - 'docs/concept/tools/tests/vesper-lines.test.cjs'
+      - 'docs/concept/tools/tests/vesper-*.test.cjs'
       - '.github/workflows/vesper-lines.yml'
   pull_request:
     paths:
       - 'docs/concept/demos/vesper-lines/**'
       - 'docs/concept/tools/*vesper*.cjs'
-      - 'docs/concept/tools/tests/vesper-lines.test.cjs'
+      - 'docs/concept/tools/tests/vesper-*.test.cjs'
       - '.github/workflows/vesper-lines.yml'
   workflow_dispatch:
 permissions:
@@ -28,7 +28,7 @@ jobs:
           node-version: 22
       - name: Test the scene and build the portable HTML
         run: |
-          node --test docs/concept/tools/tests/vesper-lines.test.cjs
+          node --test docs/concept/tools/tests/vesper-*.test.cjs
           node docs/concept/tools/pack-vesper.cjs build/vesper-lines/the-vesper-crossing.html
       - name: Install Chromium
         working-directory: prototypes/first-level
@@ -39,6 +39,10 @@ jobs:
         run: |
           node docs/concept/tools/vesper-web-smoke.cjs
           node docs/concept/tools/vesper-web-smoke.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-crossing.png
+      - name: Record a silent action reel
+        run: |
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg; fi
+          node docs/concept/tools/vesper-reel.cjs build/vesper-lines/the-vesper-crossing.html build/vesper-lines/causeway-run.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: the-vesper-crossing
