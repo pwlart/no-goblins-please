@@ -43,7 +43,22 @@ async function check(browser,file,screenshot,checks){
     const stage=page.locator('#stage');
     assert.equal(await page.locator('#fallback').isVisible(),false,'WebGL must initialise');
     const dt60=16.667; // Just over one 60 Hz simulation tick, independent of IEEE remainder rounding.
-    const advance=(n=1,dt=dt60)=>page.evaluate(([n,dt])=>replay.advance(n,dt),[n,dt]);
+    const advance=async(n=1,dt=dt60)=>{
+      if(n<=12)return page.evaluate(([n,dt])=>replay.advance(n,dt),[n,dt]);
+      // Pace long artificial frame bursts on CI's software GPU. The fixed clock
+      // still advances exactly n frames, and the next DOM read sees a responsive page.
+      let state;
+      while(n>0){
+        const count=Math.min(n,12);
+        state=await page.evaluate(([count,dt])=>{
+          const current=replay.advance(count,dt);
+          document.getElementById('stage').getContext('webgl').finish();
+          return current;
+        },[count,dt]);
+        n-=count;
+      }
+      return state;
+    };
     const until=async(label,predicate,limit=120)=>{
       let s=await advance(0);
       for(let i=0;i<limit&&!predicate(s);i++)s=await advance();
