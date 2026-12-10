@@ -171,11 +171,12 @@ test('pressing Down on the broad deployed deck keeps both feet on it',()=>{
   }
   until(s,()=>s.player.x>b.bridge.x2+16,right);
   assert.equal(s.retries,0);
-  // A fresh Down press on the narrow gallery shelf still drops the courier through.
+  // The same crouch is safe on the narrow gallery. Add a fresh jump to drop through it.
   until(s,()=>s.player.x>=(b.gallery[0].x1+b.gallery[0].x2)/2,right);
   step(s,{jump:true});until(s,()=>s.player.grounded,{jump:true});
   assert.equal(s.player.y,b.gallery[0].y);
-  step(s,{down:true});assert.ok(!s.player.grounded&&s.player.y>b.gallery[0].y);
+  step(s,{down:true});assert.ok(s.player.grounded&&s.player.y===b.gallery[0].y);
+  step(s,{down:true,jump:true});assert.ok(!s.player.grounded&&s.player.y>b.gallery[0].y);
 });
 test('repeated strikes during and after extension produce exactly one chime and one deck lock',()=>{
   const b=game.level.belfry,s=game.create({practiceBelfry:true});

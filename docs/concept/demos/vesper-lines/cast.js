@@ -19,13 +19,12 @@
 
   // A planted foot moves backwards in body space at walking speed, so it
   // stays fixed on the stone. The swing rejoins it at the same velocity.
-  function foot(distance, shift) {
-    const stride = walkingStride;
+  function foot(distance, shift, stride = walkingStride, lift = 13) {
     const q = (distance / stride + shift) % 1;
     if (q < .5) return [stride * (.25 - q), 0];
     const u = 2 * q - 1;
     return [-stride / 4 + stride / 2 * (2 * ease(u, 0, 1) - u),
-            -13 * Math.sin(Math.PI * u) ** 2];
+            -lift * Math.sin(Math.PI * u) ** 2];
   }
 
   function knee(hip, ankle, facing) {
@@ -47,9 +46,13 @@
     }
   }
 
-  function courierBody(d, x, cy, face, t, lean = 0) {
+  function courierBody(d, x, cy, face, t, lean = 0, tucked = false) {
     const breath = Math.sin(t * TAU / 4);
-    const at = (u, v) => [x + u + lean * Math.max(0, -v - 38), cy + v];
+    // Fold the coat at the hips; the head keeps its proportions when the knees bend.
+    const at = (u, v) => {
+      const spine=Math.max(0,-v-38);
+      return [x+u+lean*spine+(tucked?face*(.5*spine-7):0),cy+v+(tucked?.42*spine:0)];
+    };
     const pt = (u, v) => at(u * face, v);
     const path = pts => pts.map(([u, v]) => pt(u, v));
     // The scarf streams behind the courier as two open, wind-bent ribbons.
@@ -67,9 +70,9 @@
     d.line([...coat, coat[0]], jade, 1.9);
     d.line([pt(5,-58), pt(-4,-47), pt(-7,-42)], pale, 1);
     d.line([at(-6,-43), at(4,-44), at(8,-43)], shade, 1.3);
-    const headX = x + lean * 26;
+    const headX = x + lean * 26 + (tucked ? 8 * face : 0);
     const px = v => headX + v * face;
-    const headY = cy - 64 + breath * .45;
+    const headY = cy - 64 + breath * .45 + (tucked ? 16 : 0);
     const hood = [[headX-12,headY+1], [headX-10+face,headY-9], [headX-2-face*2,headY-17],
                   [headX+7,headY-16], [headX+13,headY-7], [headX+10,headY+1], [headX+2,headY+3]];
     d.poly(hood, ink); d.beam([...hood, hood[0]], jade, 1.85, .96);
@@ -134,12 +137,15 @@
     const phase = r.phase, angle = TAU * phase;
     // The centre of mass sinks after landing and peaks between the footfalls.
     const lift = r.airborne || r.idle ? 0 : 2.5 - 3.2 * Math.cos(2 * angle - .9);
-    const cy = ground - lift, lean = (r.idle ? .02 : .28) + .2 * r.throwPose;
+    const soft=r.crouched||r.sneaking;
+    const cy=ground-(soft?lift*.15:lift)+(r.crouched?25:r.sneaking?6:0);
+    const lean=(soft?.12:r.idle?.02:.28)+.2*r.throwPose;
     if (!r.airborne) contact(d, x, 20 - .6 * lift, ground);
     for (let side = 0; side < 2; side++) {
       const q = (phase + side / 2) % 1;
       const [fx, fy] = r.airborne ? (side ? [13, -12 - 7*r.tuck] : [-15,-2]) :
-        r.idle ? (side ? [4,0] : [-8,-1]) : runFoot(q, r.stride);
+        r.idle ? (side ? [4,0] : [-8,-1]) :
+        soft ? foot(phase*r.stride,side/2,r.stride,4.5) : runFoot(q, r.stride);
       const hip = [x + (side ? 2 : -2), cy - 39];
       const heel = [x + fx, ground - 3 + fy];
       const toe = [heel[0]+8+fy*.11, heel[1]+2.4-fy*.24];
@@ -147,15 +153,15 @@
     }
 
     // The far arm counter-swings while the near hand is cocked for a throw.
-    const swing = 15 * Math.cos(angle) - 7 * r.throwPose;
+    const swing = (soft?5:15) * Math.cos(angle) - 7 * r.throwPose;
     d.line([[x + lean*18 - 3, cy-56], [x-8-swing, cy-43],
             [x+4-swing*1.25, cy-49-swing*.24]], shade, 2.3);
-    courierBody(d, x, cy, 1, view.t, lean);
+    courierBody(d, x, cy, 1, view.t, lean, r.crouched);
 
     // Keep the wrist on the same point used for the first airborne frame.
     // Foreshorten the elbow as the wrist passes the shoulder in profile.
     const hand = [r.hand[0] - camera, r.hand[1]];
-    const shoulder = [x + 5 + lean*18, cy-56];
+    const shoulder = [x+5+lean*18+(r.crouched?2:0), cy-56+(r.crouched?8:0)];
     const dx = hand[0]-shoulder[0], dy = hand[1]-shoulder[1];
     const len = Math.max(.001, Math.hypot(dx, dy));
     const bend = Math.sqrt(Math.max(0, 19*19 - len*len/4)) *

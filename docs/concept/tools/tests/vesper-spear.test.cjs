@@ -184,7 +184,7 @@ test('a knife never plants a step, and swapping after a spear release cannot cha
   until(spear,()=>spear.stuck.length===1);
 });
 
-test('Down drops through two spear shafts embedded at the same height',()=>{
+test('a deliberate drop passes through two spear shafts embedded at the same height',()=>{
   const s=atNiche();
   step(s,{jump:true});
   until(s,()=>s.player.grounded,{jump:true});
@@ -196,7 +196,8 @@ test('Down drops through two spear shafts embedded at the same height',()=>{
   step(s,{jump:true});
   until(s,()=>s.player.grounded,{jump:true});
   assert.equal(s.player.y,height);
-  step(s,{down:true});wait(s,2);
+  step(s,{down:true});assert.equal(s.player.y,height);
+  step(s,{down:true,jump:true});wait(s,2);
   assert.ok(!s.player.grounded&&s.player.y>height,'overlapping shafts act as one plane');
   until(s,()=>s.player.grounded);
   assert.equal(s.player.y,game.level.castingStep.y);

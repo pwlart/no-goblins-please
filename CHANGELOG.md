@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Practise the candle watch](docs/concept/demos/vesper-lines/README.md#pass-the-candle-watch) adds a short stealth route to the vector crossing. Running and throwing can alert the patrol. Shift gives you a quieter walk. Down crouches for low throws, Up aims knives and spears overhead, and Down + Jump drops through narrow shelves.
+
 - [Belfry Reach](docs/concept/demos/vesper-lines/README.md#cross-belfry-reach) extends the playable vector level beyond the gargoyle. The first bell saves your place. Ring a bronze chime with either weapon to unfold the bridge, then take the low road or climb the gallery for a ringer’s token. Start at the new checkpoint or play both districts in one run.
 
 - One [toad gargoyle](docs/concept/demos/vesper-lines/README.md#read-the-gargoyles-dive) guards the last span of the original causeway. Its wings and a fixed mark on the stone give 0.9 seconds’ warning, with an original MAM croak when sound is enabled. Choose **Practise the dive** to try the same encounter from nearby.

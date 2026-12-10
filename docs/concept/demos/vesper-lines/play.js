@@ -6,6 +6,10 @@
   const shelf = (x1,x2,y) => Object.freeze({x1,x2,y,oneWay:true});
   const point = (x,y) => Object.freeze({x,y});
   const castingStep=shelf(803,838,344);
+  const watch=Object.freeze({
+    gallery:shelf(1320,1688,322),start:point(1326,322),exit:point(1665,322),
+    chime:Object.freeze({x:1326,y:176,halfWidth:14,halfHeight:13})
+  });
   const toadSpan=span(1793,2690,389);
   const perch=shelf(2168,2232,284);
   const roost=Object.freeze({x:(perch.x1+perch.x2)/2,y:perch.y-18,triggerX:1840,practiceX:1814,
@@ -20,12 +24,12 @@
   });
   const lastBank=span(4340,4860,389);
   const level = Object.freeze({
-    width:lastBank.x2, capDepth:26, bodyHeight:69, bodyHalfWidth:10, rearFloorY:304, start:point(132,409),
+    width:lastBank.x2, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304, start:point(132,409),
     platforms:Object.freeze([span(0,520,409),span(614,1040,379),span(1140,1700,409),toadSpan,
       span(toadSpan.x2,belfry.bridge.x1,389),span(belfry.bridge.x2,3835,389),span(3935,4220,366),lastBank]),
-    shelves:Object.freeze([shelf(235,399,341),castingStep,perch,...belfry.gallery]),
+    shelves:Object.freeze([shelf(235,399,341),castingStep,perch,watch.gallery,...belfry.gallery]),
     castingStep, niche:Object.freeze({x1:867,x2:943,y:224,bottom:302,relicX:905}),
-    checkpoint:point(795,379),finish:point(4790,lastBank.y),toad:roost,toadSpan,belfry
+    checkpoint:point(795,379),finish:point(4790,lastBank.y),toad:roost,toadSpan,belfry,watch
   });
   // Rendering and collision read the same deck edge. There is no support beyond its leading board.
   const decks=Array.from({length:belfry.openTicks+1},(_,i)=>i?shelf(belfry.bridge.x1,
@@ -47,44 +51,59 @@
   const gravity = 2*height/(ascent*ascent), impulse = -2*height/ascent, grace = 6;
   function runner(at) {
     return {x:at.x,y:at.y,vx:0,vy:0,face:1,grounded:true,distance:0,throwTicks:0,
+      bodyHeight:level.bodyHeight,crouched:false,sneaking:false,aimUp:false,throwAim:'level',noise:0,
       returnTicks:0,coyote:grace,buffer:0,dropFromY:null,heldAscent:false,blockedFace:0};
   }
   function guard() {
-    return {x:1570,y:level.platforms[2].y,face:-1,hp:2,hurtTicks:0,deadTicks:0,chasing:false};
+    return {x:1570,y:level.platforms[2].y,face:-1,hp:2,hurtTicks:0,deadTicks:0,chasing:false,
+      alert:'unaware',awareness:0,sense:null,listenTicks:0,lastKnownX:null};
   }
   function gargoyle(spent=false){
     return {phase:spent?'spent':'statue',ticks:0,hp:3,x:roost.x,y:roost.y,face:-1,hurtTicks:0,
       fromX:roost.x,fromY:roost.y,targetX:null,targetY:null};
   }
-  function create({practiceToad=false,practiceBelfry=false}={}) {
+  function create({practiceToad=false,practiceBelfry=false,practiceWatch=false}={}) {
+    practiceWatch=practiceWatch&&!practiceToad&&!practiceBelfry;
     practiceBelfry=practiceBelfry&&!practiceToad;
-    const at=practiceToad?practiceStart:practiceBelfry?belfry.checkpoint:level.start;
-    return {player:runner(at),practiceToad,practiceBelfry,candle:guard(),toad:gargoyle(practiceBelfry),
+    const at=practiceToad?practiceStart:practiceBelfry?belfry.checkpoint:practiceWatch?watch.start:level.start;
+    return {player:runner(at),practiceToad,practiceBelfry,practiceWatch,watchChimeTick:null,watchSpotted:false,candle:guard(),toad:gargoyle(practiceBelfry),
       shots:[],stuck:[],weapon:'knife',nicheFound:false,tokenFound:false,bridgeTicks:0,
       ticks:0,checkpoint:practiceBelfry?2:0,retries:0,
-      finished:false,events:[],previous:{jump:false,throw:false,down:false,swap:false},cooldown:0};
+      finished:false,events:[],previous:{jump:false,throw:false,drop:false,swap:false},cooldown:0};
   }
   const cue = (s,id,x,y,velocity=1,rate=1) => s.events.push({id,x,y,velocity,rate});
 
   function respawn(s) {
-    const at = s.practiceToad ? practiceStart : s.checkpoint===2 ? belfry.checkpoint : s.checkpoint ? level.checkpoint : level.start;
+    const at = s.practiceWatch ? watch.start : s.practiceToad ? practiceStart : s.checkpoint===2 ? belfry.checkpoint : s.checkpoint ? level.checkpoint : level.start;
     s.retries++;
     s.player = runner(at);
     s.player.returnTicks = 26;
     s.candle = guard(); s.toad = gargoyle(s.checkpoint===2);
     s.shots = []; s.stuck = [];
-    s.cooldown = 0;
+    s.cooldown = 0; s.watchSpotted=false; s.watchChimeTick=null;
     cue(s,'lantern-lift',at.x,at.y,.70,.84);
   }
 
+  function fitsStanding(p){
+    const head=p.y-level.bodyHeight;
+    return !solids.some(f=>overCap(p.x,f) && p.y>f.y && head<bottomOf(f));
+  }
+  function posture(p,down){
+    p.crouched=(p.grounded && !!down) || (p.crouched && !fitsStanding(p));
+    p.bodyHeight=p.crouched?level.crouchHeight:level.bodyHeight;
+  }
   function move(s,input) {
     const p=s.player, supported=p.grounded, oldY=p.y, oldX=p.x;
-    if(input.swap && !s.previous.swap) {
+    if(input.swap && !s.previous.swap){
       s.weapon=s.weapon==='knife'?'spear':'knife';
       cue(s,'lantern-lift',p.x,p.y-40,.48,1.20);
     }
     const dx=Number(!!input.right)-Number(!!input.left);
-    p.vx=dx*walk;
+    p.aimUp=!!input.up;
+    p.noise=0;
+    posture(p,input.down);
+    p.sneaking=!!input.sneak&&supported;
+    p.vx=dx*walk*(p.crouched?.25:p.sneaking?.38:1);
     if(dx) p.face=dx;
     if(p.throwTicks) p.throwTicks--;
     if(p.returnTicks) p.returnTicks--;
@@ -93,24 +112,27 @@
     else if(p.buffer>0) p.buffer--;
     // Repeated throws can share a height. Drop through all the shafts underfoot together.
     // The broad drawbridge carries the courier even when a gamepad direction drifts down.
-    const drop=input.down && !s.previous.down && supported &&
+    const wantsDrop=(input.down && input.jump && !s.previous.jump) || (input.drop && !s.previous.drop);
+    const drop=wantsDrop && supported &&
       (level.shelves.find(f=>inside(p.x,f) && p.y===f.y) || s.stuck.find(f=>inside(p.x,f) && p.y===f.y));
     if(drop) {
       p.dropFromY=drop.y; p.grounded=false; p.coyote=0; p.buffer=0;
       cue(s,'step-stone',p.x,p.y,.48,.93);
     }
-    const jump=p.buffer>0 && p.coyote>0;
+    const jump=p.buffer>0 && p.coyote>0 && (!p.crouched||fitsStanding(p));
     if(jump) {
       p.buffer=0; p.coyote=0; p.grounded=false; p.vy=impulse; p.heldAscent=!!input.jump;
+      p.noise=105;
       cue(s,'step-stone',p.x,p.y,.78,1.15);
     }
+    if(!p.grounded){posture(p,false);p.sneaking=false;}
     if(!input.jump && p.heldAscent) {
       if(p.vy<0) p.vy*=.45;
       p.heldAscent=false;
     }
     const halfGravity=p.heldAscent && Math.abs(p.vy)<gravity*.06*hz/2;
     p.vy=Math.min(p.vy+gravity*(halfGravity ? .5 : 1), 1400/hz);
-    const half=level.bodyHalfWidth, head=oldY-level.bodyHeight;
+    const half=level.bodyHalfWidth, head=oldY-p.bodyHeight;
     p.x=clamp(p.x+p.vx,half,(s.practiceToad?toadSpan.x2:level.width)-half);
     // Resolve the leading shoulder against exposed stone before moving vertically.
     // The thin hanging shelf only catches a falling boot.
@@ -133,8 +155,8 @@
     if(p.vy<0) {
       for(const f of solids) {
         const bottom=bottomOf(f);
-        if(overCap(p.x,f) && head>=bottom && p.y-level.bodyHeight<bottom) {
-          p.y=bottom+level.bodyHeight; p.vy=0; p.heldAscent=false;
+        if(overCap(p.x,f) && head>=bottom && p.y-p.bodyHeight<bottom) {
+          p.y=bottom+p.bodyHeight; p.vy=0; p.heldAscent=false;
           cue(s,'debris-stone',p.x,bottom,.70,.91);break;
         }
       }
@@ -149,19 +171,27 @@
       }
       if(landing) {
         p.y=landing.y; p.grounded=true; p.heldAscent=false; p.vy=0; p.coyote=grace;
-        if(!supported) cue(s,'step-stone',p.x,p.y,1.14,.86);
+        if(!supported){p.noise=145;cue(s,'step-stone',p.x,p.y,1.14,.86);}
       }
     }
     if(p.dropFromY!==null && p.y>p.dropFromY) p.dropFromY=null;
     if(!p.grounded && !supported && p.coyote>0) p.coyote--;
+    posture(p,input.down);p.sneaking=!!input.sneak&&p.grounded;
     if(p.grounded && supported) {
       const previous=p.distance;
       p.distance+=Math.abs(p.x-oldX);
-      if(Math.floor(previous/40)!==Math.floor(p.distance/40))
-        cue(s,'step-stone',p.x,p.y,.70,Math.floor(p.distance/40)%2?1.04:.95);
+      const quiet=p.crouched||p.sneaking;
+      if(Math.floor(previous/40)!==Math.floor(p.distance/40)){
+        p.noise=quiet?24:194;
+        cue(s,'step-stone',p.x,p.y,quiet?.24:.70,Math.floor(p.distance/40)%2?1.04:.95);
+      }
     }
     if(input.throw && !s.previous.throw && !s.cooldown && s.shots.length<2) {
-      const shot={kind:s.weapon,x:p.x+p.face*27,y:p.y-46,face:p.face,age:0};
+      const up=!!input.up, chest=p.y-(p.crouched?22:46);
+      // Latch the release: moving or turning later never steers a weapon in flight.
+      const shot={kind:s.weapon,x:up?p.x:p.x+p.face*27,y:up?chest-27:chest,
+        face:p.face,up,age:0};
+      p.throwAim=up?'up':p.crouched?'low':'level';
       p.throwTicks=12; s.cooldown=s.weapon==='spear'?12:8; s.shots.push(shot);
       cue(s,'throw-'+s.weapon,shot.x,shot.y);
     }
@@ -169,16 +199,38 @@
 
   function patrol(s) {
     const c=s.candle, p=s.player;
-    if(c.hp===0) {if(c.deadTicks) c.deadTicks--;return;}
-    if(c.hurtTicks) {c.hurtTicks--;return;}
-    const chasing = Math.abs(p.x-c.x)<240 && Math.abs(p.y-c.y)<40;
-    if(chasing) {
-      if(!c.chasing) cue(s,'enemy-wake',c.x,c.y,.90);
-      if(Math.abs(p.x-c.x)>1) c.face=Math.sign(p.x-c.x);
+    if(c.hp===0){if(c.deadTicks)c.deadTicks--;c.chasing=false;c.alert='unaware';c.sense=null;c.awareness=0;return;}
+    const dx=p.x-c.x, front=dx*c.face;
+    // The guard sees along its own lane. The loft's timber screens a quiet courier above.
+    const sameLane=Math.abs((p.y-p.bodyHeight/2)-(c.y-34))<=48;
+    const seen=sameLane&&front>=-3&&front<=(p.crouched?108:159);
+    const earY=c.y-34, range=Math.hypot(dx,p.y-12-earY);
+    const noise=p.throwTicks===12?210:p.noise;
+    const chimeHeard=s.watchChimeTick===s.ticks-1 &&
+      Math.hypot(watch.chime.x-c.x,watch.chime.y-earY)<=335;
+    if(c.listenTicks)c.listenTicks--;
+    const heard=noise>0&&range<=noise;
+    if(chimeHeard||heard){
+      c.listenTicks=Math.max(c.listenTicks,chimeHeard?24:noise>=200?18:12);
+      c.lastKnownX=chimeHeard?watch.chime.x:p.x;
     }
-    c.chasing=chasing;
+    if(seen)c.lastKnownX=p.x;
+    c.sense=seen?'seen':c.listenTicks?'heard':null;
+    const before=c.alert;
+    c.awareness=clamp(c.awareness+(seen?.07:c.listenTicks?.045:-.025),0,1);
+    // Waking, losing sight, and going back on patrol have distinct thresholds.
+    if(c.hurtTicks===18){c.awareness=1;c.sense='heard';if(c.lastKnownX===null)c.lastKnownX=c.x-c.face;}
+    c.alert=c.awareness>=.82 || (before==='alert'&&c.awareness>.32)?'alert':
+      c.awareness>=.12?'suspicious':'unaware';
+    c.chasing=c.alert==='alert';
+    if(c.chasing){
+      s.watchSpotted=true;
+      if(before!=='alert')cue(s,'enemy-wake',c.x,c.y,.90);
+      if(c.lastKnownX!==null && Math.abs(c.lastKnownX-c.x)>1)c.face=Math.sign(c.lastKnownX-c.x);
+    }
+    if(c.hurtTicks){c.hurtTicks--;return;}
     c.x=clamp(c.x+c.face*62/hz,1490,1655);
-    if(!chasing && (c.x===1490 || c.x===1655)) c.face=c.x===1490?1:-1;
+    if(!c.chasing && (c.x===1490 || c.x===1655)) c.face=c.x===1490?1:-1;
   }
   // The Godot toad's quadratic swoop, three hit points and short low glide. This
   // encounter adds a motionless wind-up and ends after the first attack.
@@ -204,10 +256,10 @@
         // sidestep should put a grounded courier clear of the marked strike.
         const u=b.ticks/roost.wakeTicks,t=ease(u), side=p.x>roost.x?-1:1;
         b.x=lerp(b.fromX,p.x+side*78,t);
-        b.y=lerp(b.fromY,p.y-level.bodyHeight/2-140,t)-18*Math.sin(Math.PI*u);
+        b.y=lerp(b.fromY,p.y-p.bodyHeight/2-140,t)-18*Math.sin(Math.PI*u);
         b.face=b.x>p.x?-1:1;
         if(b.ticks===roost.wakeTicks){
-          b.targetX=p.x;b.targetY=p.y-level.bodyHeight/2;
+          b.targetX=p.x;b.targetY=p.y-p.bodyHeight/2;
           enter(b,'windup');cue(s,'toad-windup',b.x,b.y);
         }
         break;
@@ -245,60 +297,64 @@
     return false;
   }
 
-  // First distance along the shot to a target; compare with the stone face too.
-  function targetDistance(from,to,face,shotY,x,top,bottom,halfWidth){
-    if(shotY<top || shotY>bottom)return Infinity;
-    const near=(x-from)*face-halfWidth;
-    return near<=(to-from)*face+6 && near+2*halfWidth>=-6 ? Math.max(0,near) : Infinity;
-  }
+  // Sweep one axis from the previous tip to the new tip. On the first tick also
+  // sweep the reach of the arm so throwing beside a wall or under a ceiling hits it.
   function missiles(s) {
     const c=s.candle,b=s.toad;
     s.shots=s.shots.filter(k=>{
-      const spear=k.kind==='spear', first=k.age++===0;
-      // Sweep from the courier on the release tick too. The tip may already touch a nearby wall.
-      const tip=spear?tipLength:0;
-      const from=first?s.player.x:k.x+k.face*tip;
-      if(!first) k.x+=k.face*(spear?16:11);
-      const to=k.x+k.face*tip;
-      let nearest=null;
-      for(const f of solids) {
-        const edge=k.face>0?f.x1:f.x2;
-        if((edge-from)*k.face>=0 && (to-edge)*k.face>=0 && k.y>=f.y && k.y<=bottomOf(f) &&
-          (nearest===null || (edge-nearest)*k.face<0)) nearest=edge;
+      const spear=k.kind==='spear',tip=spear?tipLength:0,first=k.age++===0;
+      const axis=k.up?'y':'x',dir=k.up?-1:k.face;
+      const from=k[axis]+dir*(first?-27:tip);
+      if(!first)k[axis]+=dir*(spear?16:11);
+      const travel=(k[axis]+dir*tip-from)*dir,cross=k.up?k.x:k.y;
+      let hit=null,best=Infinity,edge=0;
+      function consider(kind,x1,y1,x2,y2,solid=false){
+        if(cross<(k.up?x1:y1)||cross>(k.up?x2:y2))return;
+        const lo=k.up?y1:x1,hi=k.up?y2:x2,side=dir>0?lo:hi;
+        const near=(side-from)*dir,far=near+hi-lo;
+        if(far<(solid?0:-6))return;
+        const dist=Math.max(0,near);
+        // Keep the original six-pixel tolerance for actors. Check stone across
+        // the same reach so an enemy just beyond the next stone face is occluded.
+        if(dist<=travel+6 && dist<best){hit=kind;best=dist;edge=side;}
       }
-      const stoneAt=nearest===null?Infinity:Math.abs(nearest-from);
-      const candleAt=c.hp>0?targetDistance(from,to,k.face,k.y,c.x,c.y-58,c.y,19):Infinity;
-      const toadAt=b.hp>0?targetDistance(from,to,k.face,k.y,b.x,b.y-17,b.y+17,22):Infinity;
-      const chime=belfry.chime;
-      const chimeAt=!s.bridgeTicks?targetDistance(from,to,k.face,k.y,chime.x,
-        chime.y-chime.halfHeight,chime.y+chime.halfHeight,chime.halfWidth):Infinity;
-      if(chimeAt<Math.min(stoneAt,candleAt,toadAt)){
-        s.bridgeTicks=1;
-        cue(s,'bell-greeting',chime.x,chime.y,1.08,.82);
+      for(const f of solids)consider('stone',f.x1,f.y,f.x2,bottomOf(f),true);
+      if(c.hp>0)consider('candle',c.x-19,c.y-58,c.x+19,c.y);
+      if(b.hp>0)consider('toad',b.x-22,b.y-17,b.x+22,b.y+17);
+      function chime(kind,ch){
+        consider(kind,ch.x-ch.halfWidth,ch.y-ch.halfHeight,ch.x+ch.halfWidth,ch.y+ch.halfHeight);
+      }
+      if(!s.bridgeTicks)chime('bridge',belfry.chime);
+      chime('watch',watch.chime);
+      if(hit==='watch'||hit==='bridge'){
+        const atWatch=hit==='watch',ch=atWatch?watch.chime:belfry.chime;
+        if(atWatch)s.watchChimeTick=s.ticks;else s.bridgeTicks=1;
+        cue(s,'bell-greeting',ch.x,ch.y,atWatch ? .8 : 1.08,atWatch ? 1.32 : .82);
         return false;
       }
-      if(candleAt<=toadAt && candleAt<stoneAt){
+      if(hit==='candle'){
         c.hp--; c.hurtTicks=c.hp?18:0; c.deadTicks=c.hp?0:35;
-        cue(s,c.hp?'hit-censer':'break-scarab',c.x,k.y);
+        cue(s,c.hp?'hit-censer':'break-scarab',c.x,k.up?c.y:k.y);
         return false;
       }
-      if(toadAt<stoneAt){
+      if(hit==='toad'){
         b.hp--;b.hurtTicks=b.hp?15:0;
         if(!b.hp)enter(b,'dead');
         else if(b.phase==='dive')enter(b,'recover');
-        cue(s,b.hp?'hit-censer':'break-scarab',b.x,k.y,.94,b.hp ? .76 : .85);
+        cue(s,b.hp?'hit-censer':'break-scarab',b.x,b.y,.94,b.hp ? .76 : .85);
         return false;
       }
-      if(nearest!==null) {
-        if(spear) {
-          const butt=nearest-k.face*(shaftLength-tipDepth);
-          s.stuck.push({x1:Math.min(butt,nearest),x2:Math.max(butt,nearest),y:k.y-1.5,
+      if(hit==='stone'&&best<=travel){
+        // Only a horizontal shaft makes a foothold. A ceiling impact spends the shot.
+        if(spear&&!k.up){
+          const butt=edge-k.face*(shaftLength-tipDepth);
+          s.stuck.push({x1:Math.min(butt,edge),x2:Math.max(butt,edge),y:k.y-1.5,
             face:k.face,oneWay:true,life:stuckTicks});
-          cue(s,'hit-censer',nearest,k.y,.75,1.19);
-        } else cue(s,'debris-stone',nearest,k.y,.8,1.07);
+        }
+        cue(s,spear?'hit-censer':'debris-stone',k.up?k.x:edge,k.up?edge:k.y,spear ? .75 : .8,spear ? 1.19 : 1.07);
         return false;
       }
-      return k.age<(spear?49:24) && k.x>=0 && k.x<=level.width;
+      return k.age<(spear?49:24) && k.x>=0 && k.x<=level.width && k.y>=-tipLength;
     });
   }
   function step(s,input={}) {
@@ -311,15 +367,15 @@
     if(s.bridgeTicks && s.bridgeTicks<belfry.openTicks && ++s.bridgeTicks===belfry.openTicks)
       cue(s,'hit-censer',belfry.bridge.x2,belfry.bridge.y,.83,.72);
     move(s,input);
-    s.previous.jump=!!input.jump; s.previous.down=!!input.down; s.previous.throw=!!input.throw; s.previous.swap=!!input.swap;
+    s.previous.jump=!!input.jump; s.previous.drop=!!input.drop; s.previous.throw=!!input.throw; s.previous.swap=!!input.swap;
     patrol(s); const diving=advanceGargoyle(s); missiles(s);
     const p=s.player,c=s.candle,b=s.toad;
     if(p.y>630) {respawn(s);return s;}
-    if(c.hp>0 && Math.abs(c.x-p.x)<24 && p.y>c.y-54 && p.y-level.bodyHeight<c.y-3) {
+    if(c.hp>0 && Math.abs(c.x-p.x)<24 && p.y>c.y-54 && p.y-p.bodyHeight<c.y-3) {
       cue(s,'hit-censer',p.x,p.y,.85,.82);respawn(s);return s;
     }
     if(diving && b.hp>0 && !b.hurtTicks && Math.abs(p.x-b.x)<level.bodyHalfWidth+20 &&
-      p.y>b.y-15 && p.y-level.bodyHeight<b.y+15){
+      p.y>b.y-15 && p.y-p.bodyHeight<b.y+15){
       cue(s,'hit-censer',p.x,b.y,.95,.72);respawn(s);return s;
     }
     if(!s.checkpoint && p.grounded && p.y===level.checkpoint.y && p.x>=level.checkpoint.x && inside(p.x,level.platforms[1])) {
@@ -334,7 +390,7 @@
     if(!s.tokenFound && p.grounded && p.y===belfry.token.y && Math.abs(p.x-belfry.token.x)<=18){
       s.tokenFound=true;cue(s,'bell-greeting',belfry.token.x,belfry.token.y-22,.85,1.52);
     }
-    const finish=s.practiceToad?belfry.checkpoint:level.finish;
+    const finish=s.practiceWatch?watch.exit:s.practiceToad?belfry.checkpoint:level.finish;
     if(p.grounded && p.x>=finish.x) {
       p.vx=0;s.finished=true;
       cue(s,'bell-greeting',finish.x,finish.y);

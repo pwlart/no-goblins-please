@@ -59,6 +59,7 @@
     <p class="lede" id="synopsis">Cross the monastery causeway and bring the eastern bell tower back to life.</p></section>
   <div class="studies" role="group" aria-label="Choose a scene"><span class="eyebrow">Scene</span>
     <button class="choice" type="button" id="mode-play" aria-pressed="true">Play the crossing</button>
+    <button class="choice" type="button" id="mode-watch" aria-pressed="false">Practise the candle watch</button>
     <button class="choice" type="button" id="mode-toad" aria-pressed="false">Practise the dive</button>
     <button class="choice" type="button" id="mode-belfry" aria-pressed="false">Start at Belfry Reach</button>
     <button class="choice" type="button" id="mode-action" aria-pressed="false">Causeway run</button>
@@ -81,10 +82,11 @@
     <div class="switches"><button type="button" class="switch" id="toggle-meter" aria-pressed="true" aria-controls="perf-hud" title="Frame rate, interval and time spent in the game callback">FPS</button><button type="button" class="switch" id="slow" aria-pressed="false" aria-label="Quarter speed">¼ speed</button><button type="button" class="switch" id="depth" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Parallax</button><button type="button" class="switch" id="glow" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Afterglow</button></div>
   </div>
   <div class="field-controls" id="field-controls" hidden>
-    <p><b>← → or A D</b> move · <b>Space or Z</b> jump (hold for height) · <b>X or J</b> throw · <b>K</b> swap knife/spear · <b>C</b> jump &amp; throw · <b>↓</b> drop through the narrow shelf · <b>P</b> pause</p>
+    <p><b>← → / A D</b> move · <b>Shift</b> sneak · <b>↓ / S</b> crouch · <b>Space / Z</b> jump · <b>J / X</b> throw · <b>↑ / W + throw</b> aim straight up · <b>K</b> swap knife/spear · <b>C</b> jump &amp; throw · <b>Down + Jump</b> drop through a shelf · <b>P</b> pause</p>
     <div class="field-pad" role="group" aria-label="Touch controls">
       <button class="choice field-key" data-move="left" aria-label="Move left">←</button><button class="choice field-key" data-move="right" aria-label="Move right">→</button>
-      <button class="choice field-key" data-move="jump">Jump</button><button class="choice field-key" data-move="throw">Throw</button><button class="choice field-key" data-move="swap">Swap</button><button class="choice field-key" data-move="down">Drop</button>
+      <button class="choice field-key" data-move="jump">Jump</button><button class="choice field-key" data-move="throw">Throw</button><button class="choice field-key" data-move="swap">Swap</button><button class="choice field-key" data-move="drop">Drop</button>
+      <button class="choice field-key" data-move="up">Aim up</button><button class="choice field-key" data-move="down">Crouch</button><button class="choice field-key" data-move="sneak">Sneak</button>
     </div>
     <button class="choice" type="button" id="toggle-pressure" aria-pressed="false" aria-controls="cpu-state" title="Optional system-wide pressure signal, where the browser supports it">CPU pressure</button>
   </div>

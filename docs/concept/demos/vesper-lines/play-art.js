@@ -325,6 +325,61 @@
     g.poly(bell,'#81634e');g.beam(closed(bell),'#ffe0a2',1.9);g.disc(0,y+7,2.2,'#ffebbc');
   }
 
+  // The pendant hangs over the west end of the watch walk. Its split ring visibly
+  // swings after a hit, even with afterglow and sound both off.
+  function watchWalk(d,w,cam,s) {
+    const {gallery:p,chime:c}=w;
+    const x=p.x1-cam, end=p.x2-cam;
+    if(end<-50||x>1370)return;
+    const y=p.y;
+    d.poly([[x,y],[x+5,y-5],[end,y-5],[end,y],[end-5,y+9],[x+5,y+9]],'#53545b');
+    for(let i=8;i<end-x-8;i+=25)d.line([[x+i,y+7],[x+i+5,y+4],[x+i+7,y+1]],'#9a8b76',1.45);
+    for(let i=20;i<end-x;i+=74){
+      d.line([[x+i-5,y+5],[x+i,y+15],[x+i+5,y+5]],'#b69b79',1.35);
+      d.line([[x+i,y+15],[x+i,y+19]],'#897c71',1.1);
+    }
+    d.line([[x,y+4],[x,y],[end,y],[end,y+4]],chalk,1.9);
+    // The openings leave a clear view of the patrol walking beneath the boards.
+    for(const k of [x+12,end-12]){
+      d.line([[k,y+9],[k,y+74]],'#454653',3.2);
+      d.line([[k-9,y+8],[k,y+26],[k+9,y+8]],'#7d6f70',1.65);
+    }
+    const cx=c.x-cam, cy=c.y;
+    d.line([[cx-24,y-5],[cx-24,cy-39],[cx-20,cy-47],[cx+6,cy-47],[cx+10,cy-43]],'#555360',3.2);
+    d.line([[cx-24,cy-18],[cx-5,cy-43],[cx+7,cy-44]],'#8b7b76',1.6);
+    const age=s.watchChimeTick===null?Infinity:(s.ticks-s.watchChimeTick)/60;
+    const swing=age<1.6?Math.cos(age*20)*Math.exp(-age*3.1)*.49:0;
+    const g=local(d,cx,cy-41,1,1,swing);
+    g.line([[0,-3],[0,21],[0,28]],'#b7a089',1.6);
+    const ring=[[-2,27],[-9,31],[-13,39],[-13,45],[-8,52],[-3,55],[-3,51],[-7,47],[-8,40],[-4,34],[1,32],[8,37],[9,44],[5,50],[2,51],[2,55],[9,51],[14,45],[14,38],[9,30],[2,27]];
+    g.poly(ring,'#725845');g.beam(closed(ring),'#e9be80',1.65);
+    g.line([[0,32],[0,41]],'#a58165',1.3);g.disc(0,43,2.4,'#ffdea2');
+    if(age<.4)for(const k of [-1,1]){
+      const r=17+age*38;
+      g.line([[k*(r-3),34],[k*r,39],[k*r,45],[k*(r-3),50]],'#fbe5be',1.7,1-age/.4);
+    }
+    if(s.practiceWatch){
+      const xx=w.exit.x-cam;
+      for(const u of [-7,1])d.line([[xx+u-2,y-14],[xx+u+4,y-10],[xx+u-2,y-6]],'#cce5cb',1.75);
+    }
+  }
+
+  function candleMark(d,c,cam) {
+    if(c.alert==='unaware'||!c.alert)return;
+    // Keep the glyph beside the flame so it does not disappear behind a courier on the boards.
+    const g=local(d,c.x-cam+38*c.face,c.y-48), urgent=c.alert==='alert';
+    const border=urgent?[[-12,-11],[12,-11],[15,-7],[15,11],[-15,11],[-15,-7]]:
+      [[-13,1],[-7,-9],[3,-12],[12,-5],[13,3],[6,11],[-5,12]];
+    g.poly(border,'#222b38');g.line(closed(border),urgent?'#f8c597':'#b8b4a1',1.6);
+    if(urgent){
+      g.beam([[0,-7],[0,2]],'#fff0d3',2.4);g.disc(0,6,1.7,'#fff0d3');
+    }else{
+      // The hook unwinds into a single upright stroke when suspicion becomes alarm.
+      g.line([[-4,-3],[-3,-6],[2,-7],[5,-5],[5,-2],[0,1],[0,3]],'#f6e5c4',1.8);
+      g.disc(0,6.5,1.4,'#f6e5c4');
+    }
+  }
+
   function candle(d,c,cam,t) {
     if(!visible(c.x-cam,90))return;
     const g=local(d,c.x-cam,c.y,c.face);
@@ -337,7 +392,8 @@
       }
       return;
     }
-    const gait=Math.sin(t*9), bob=Math.abs(gait)*2.1, hurt=c.hurtTicks>0;
+    const alert=c.alert==='alert', listening=c.alert==='suspicious';
+    const gait=Math.sin(t*(alert?13:9)), bob=Math.abs(gait)*2.1, hurt=c.hurtTicks>0;
     const rim=hurt?'#ffecbb':'#f3aa75';
     g.poly([[-21,1],[-14,-1],[17,-1],[24,1],[14,3],[-15,3]],shadow);
     for (const k of [-1,1]){
@@ -353,11 +409,14 @@
     g.beam([[5,-32-bob],[8,-33-bob]],'#ffda89',1.8);
     g.line([[-19,-20-bob],[-16,-14-bob],[-10,-11-bob],[12,-11-bob],[19,-17-bob],[20,-20-bob]],rim,1.85);
     g.line([[-14,-19-bob],[-20,-24-bob],[-24,-22-bob],[-24,-17-bob],[-19,-16-bob]],'#c88c72',1.5);
-    const sway=Math.sin(t*7)*2;
+    const sway=Math.sin(t*7)*2+(listening?6:0);
+    if(listening)g.line([[10,-21-bob],[19,-27-bob],[18,-39-bob],[22,-40-bob]],rim,2);
+    if(alert)g.line([[1,-36-bob],[10,-39-bob],[13,-37-bob]],rim,2);
     g.line([[-1,-52-bob],[1,-57-bob]],'#e4a77d',1.4);
-    const flame=[[1,-54-bob],[-4,-59-bob],[-2,-65-bob],[4+sway,-72-bob],[3+sway,-65-bob],[6,-62-bob],[5,-58-bob]];
+    const flame=[[1,-54-bob],[-4,-59-bob],[-2,-65-bob],[4+sway,-72-bob-(alert?9:0)],[3+sway,-65-bob],[6,-62-bob],[5,-58-bob]];
     g.poly(flame,'#d8724c');g.beam(closed(flame),'#ffbd73',1.4);
     g.line([[1,-56-bob],[0,-60-bob],[2,-64-bob]],'#ffe8ac',1.7);
+    candleMark(d,c,cam);
     if(hurt){
       const u=1-c.hurtTicks/18;
       for(let i=0;i<4;i++){const dx=16+i*7*u,y=-34-u*(i-1)*11;
@@ -458,10 +517,16 @@
     }
   }
   function courier(d,s,cam,t){
-    // Each half-stride is one of the simulation's 40 px footfalls.
-    const p=s.player,g=local(d,p.x-cam,p.y,p.face), stride=80, phase=(p.distance/stride)%1;
-    const pose=p.throwTicks/12,hand=[10+pose*17,-47+Math.cos(tau*phase)*3*(1-pose)+pose];
-    VesperRunner(g,{x:0,y:0,phase,stride,throwPose:pose,hand,weapon:pose>.45?null:s.weapon,angle:s.weapon==='spear'?(p.grounded&&!p.vx?-.93:-.30):-.55,
+    const p=s.player,g=local(d,p.x-cam,p.y,p.face), stride=p.crouched?36:p.sneaking?48:80;
+    const phase=(p.distance/stride)%1, pose=p.throwTicks/12;
+    const up=pose>0?p.throwAim==='up':p.aimUp;
+    const chest=p.crouched?-22:p.sneaking?-41:-46;
+    const resting=up?[10,chest-13]:[10,chest-1+Math.cos(tau*phase)*(p.sneaking||p.crouched?1:3)];
+    const release=up?[0,(p.crouched?-22:-46)-27]:[27,p.throwAim==='low'?-22:-46];
+    const hand=resting.map((v,i)=>v+(release[i]-v)*pose);
+    VesperRunner(g,{x:0,y:0,phase,stride,throwPose:pose,hand,weapon:pose>.45?null:s.weapon,
+      angle:up?-Math.PI/2:p.crouched?-.10:s.weapon==='spear'?(p.grounded&&!p.vx?-.93:-.30):-.55,
+      crouched:p.crouched,sneaking:p.sneaking&&p.grounded,
       idle:p.grounded&&p.vx===0,airborne:!p.grounded,tuck:Math.min(1,Math.abs(p.vy)/7)}, {t,offset:()=>0});
     if(p.returnTicks>0){
       const u=1-p.returnTicks/26;
@@ -482,7 +547,8 @@
         b?.x1===p.x2&&b.y===p.y&&!(s.practiceToad&&p===scene.toadSpan));
     }
     for(const p of scene.shelves){
-      if(scene.belfry.gallery.includes(p))bellGallery(d,p,cam);else shelf(d,p,cam);
+      if(p===scene.watch?.gallery)watchWalk(d,scene.watch,cam,s);
+      else if(scene.belfry.gallery.includes(p))bellGallery(d,p,cam);else shelf(d,p,cam);
     }
     bridgeWorks(d,cam,s,scene.belfry);
     bellToken(d,scene.belfry.token,cam,s.tokenFound,t);
@@ -503,7 +569,9 @@
     courier(d,s,cam,t);
     for(const shot of s.shots)if(visible(shot.x-cam,50)){
       const x=shot.x-cam,f=shot.face;
-      const spear=shot.kind==='spear',turn=f<0?Math.PI:0;
+      const spear=shot.kind==='spear',turn=shot.up?-Math.PI/2:f<0?Math.PI:0;
+      if(shot.up)d.line([[x,shot.y+(spear?51:28)],[x,shot.y+(spear?29:7)]],'#92c4c6',1,.65);
+      else
       d.line([[x-f*(spear?51:28),shot.y+1],[x-f*(spear?29:7),shot.y]],'#92c4c6',1,.65);
       VesperAction.weapon(d,shot.kind,x,shot.y,turn+(spear?0:f*shot.age*.23));
     }

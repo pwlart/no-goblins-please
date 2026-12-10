@@ -6,16 +6,19 @@ A short playable WebGL platformer and two 24-second films share the same luminou
 
 ## Play the crossing
 
-Cross two districts to ring the last bell. On the causeway, try a short hop, then hold Jump to reach the narrow shelf. Press Down to drop through the boards. The lantern on the second span is your first checkpoint. On the following span, jump the candle or hit it with two knives. Pass the winged toad to reach the bell at the entrance to [Belfry Reach](#cross-belfry-reach). It saves your place while you continue east. Retries are unlimited.
+Cross two districts to ring the last bell. On the causeway, try a short hop, then hold Jump to reach the narrow shelf. Hold Down to crouch. While holding Down, tap Jump to drop through the boards. The lantern on the second span is your first checkpoint. On the following span, jump the candle or hit it with two knives. Pass the winged toad to reach the bell at the entrance to [Belfry Reach](#cross-belfry-reach). It saves your place while you continue east. Retries are unlimited.
 
 | Action | Keyboard | Standard gamepad |
 |---|---|---|
 | Move | ← → or A D | D-pad or left stick |
 | Jump | Space or Z, hold for height | Bottom face button |
 | Throw the equipped weapon | X or J | Right or left face button |
+| Throw low | Hold ↓ or S on the ground, then J or X | Hold down and throw |
+| Aim straight up | Hold ↑ or W, then J or X | Hold up and throw |
+| Sneak | Hold either Shift while moving | Hold the left shoulder button while moving |
 | Swap knife and spear | K | Top face button |
 | Jump and throw together | C, or press both actions | Hold both buttons |
-| Drop through a shelf or spear shaft | ↓ or S | D-pad or stick down |
+| Drop through a shelf or spear shaft | Hold ↓ or S, then tap Jump | Hold down and tap Jump |
 
 Click the scene for keyboard or gamepad control. **P** or **Escape** pauses. The touch buttons accept more than one finger. Opening the settings pauses play, and reduced motion starts the course paused. **Restart crossing** returns to the beginning. **Enable sound** adds the score and cues for your own steps, releases, hits, landings and the bell.
 
@@ -23,7 +26,15 @@ Click the scene for keyboard or gamepad control. **P** or **Escape** pauses. The
 
 ### Where these ideas come from
 
-The [Godot prototype](../../../../prototypes/godot-2_5d/README.md) supplies the jump feel, the short grace period for a late take-off or an early landing press, the drop-through shelf and the candle patrol. The [first-level prototype](../../../../prototypes/first-level/README.md) supplies the checkpoint retry and the one-key jump-and-throw alternative. The vector course is a small JavaScript adaptation with a fixed 60 Hz simulation. It does not yet run the shared C++20 core.
+The [Godot prototype](../../../../prototypes/godot-2_5d/README.md) supplies the jump feel, the short grace period for a late take-off or an early landing press, the drop-through shelf and the candle patrol. The [first-level prototype](../../../../prototypes/first-level/README.md) supplies the checkpoint retry, the one-key jump-and-throw alternative and the [shorter crouched body and low throw](../../../../prototypes/first-level/src/sim/projectiles.ts). The vector course is a small JavaScript adaptation with a fixed 60 Hz simulation. It does not yet run the shared C++20 core.
+
+### Pass the candle watch
+
+Choose [Practise the candle watch](index.html#watch). Run right along the timber gallery, then choose **Retry the watch** and cross the same boards holding **Shift**. The first run lets you see the guard grow suspicious and raise the alarm. The quiet route lets you pass without a fight. On the full crossing, jump onto this gallery from the candle’s span. The guard can still see a slow traveller approaching on its own level. Running, landing, throwing and ringing the chime can give your position away. When it loses you, it searches the last place it noticed.
+
+Try aiming before setting off. A bronze ring hangs directly above the practice start. Hold **W** or **↑** and tap **J** to hit it. Tap **K** and repeat with the spear. Both weapons travel straight up even if you keep moving. To throw low, hold **S** or **↓** and tap **J**. Your feet stay on the boards. To leave a narrow shelf or embedded shaft, hold Down and tap Jump. The broad drawbridge stays solid. The touch controls support holding Aim up or Crouch while tapping Throw.
+
+![The courier and the candle patrol at the watch gallery.](../../../screenshots/vesper-watch.png)
 
 ### Try the optional spear niche
 

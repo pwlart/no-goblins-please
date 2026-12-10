@@ -4,7 +4,7 @@ The TypeScript first level at 1.1.0 supplies the reference behaviour for the C++
 
 ## Current vector playtest
 
-Open [Belfry Reach](concept/demos/vesper-lines/README.md#cross-belfry-reach) at the second checkpoint. First try the bridge without sound. After crossing, take whichever route catches your eye. Ask **“What first told you how to get across the wide gap?”** Record the revision, input device and the player’s words. Separately, retry after a fall and check the bridge stays open. The maintainer approved the previous gargoyle build. [All prototype start commands](../prototypes/README.md)
+Open the [candle watch](concept/demos/vesper-lines/README.md#pass-the-candle-watch) with sound off. Cross the gallery at a run, retry and take the same route holding Shift. Ask **“When could you tell that the guard had noticed you?”** Record the revision, input device and the player’s words. On a fresh attempt, throw each weapon at the overhead ring, then crouch and throw along the boards. Check that the release direction feels predictable while moving. The maintainer approved the preceding Belfry Reach build. [All prototype start commands](../prototypes/README.md)
 
 ## Frame performance across playable prototypes
 

@@ -192,6 +192,8 @@ test('the raised shelf lets the courier jump through from below, land, then drop
   until(s, () => s.player.grounded, {});
   assert.equal(s.player.y, shelf.y);
   ticks(s, 1, { down: true });
+  assert.ok(s.player.grounded && s.player.y === shelf.y);
+  ticks(s, 1, { down: true, jump: true });
   assert.ok(!s.player.grounded);
   until(s, () => s.player.grounded, { down: true });
   assert.equal(s.player.y, floor.y);
