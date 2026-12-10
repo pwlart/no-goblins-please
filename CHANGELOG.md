@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Vesper’s checkpoint lantern and bells swing from their mounts when activated or struck. Repeated hits change the swing. The crate ring rattles, embedded spears flex and weapons knock chips from stone. [Try the watch chime](docs/concept/demos/vesper-lines/README.md#ring-the-chime) or tune the **Prop motion** slider.
+
 - The current Vesper checkpoint casts a green light onto the paving. In [Belfry Reach](docs/concept/demos/vesper-lines/README.md#cross-belfry-reach), push a timber crate over missing planks and use its lid to reach the optional rigger’s loft.
 
 - Vesper now marks **Gallery crossed** on the playfield at the end of practice. A real fall or enemy hit leaves a [copyable death report](docs/concept/demos/vesper-lines/README.md#when-the-crossing-stops) with the fatal position, last footing and cause.

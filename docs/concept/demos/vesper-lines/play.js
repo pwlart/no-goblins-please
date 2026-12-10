@@ -58,6 +58,39 @@
   const inside = (x, surface) => x >= surface.x1 && x <= surface.x2;
   const overCap = (x, f) => x+level.bodyHalfWidth>f.x1 && x-level.bodyHalfWidth<f.x2;
   const hz = 60;
+  // Free response of an underdamped spring: a decaying sine/cosine pair, sampled
+  // on the simulation clock. An impact adds angular velocity, never an instant
+  // change of angle. Collision surfaces do not read these presentation values.
+  // Each profile gives angular frequency (rad/s), decay (/s) and maximum angle.
+  const springs=Object.freeze({
+    lantern:[8.4,1.8,.61],belfryBell:[5.6,1.4,.51],watchChime:[12,2.2,.65],
+    bridgeChime:[7.2,1.65,.58],crate:[14,4.0,.13],shaft:[24,4.8,.095]
+  });
+  function component(ticks,m,profile,second=false){
+    if(!m)return 0;
+    const time=(ticks-m.tick)/hz,[rate,decay]=profile;
+    if(time<0||time>=6)return 0;
+    const env=Math.exp(-decay*time);
+    if(env*(Math.abs(m.a)+Math.abs(m.b))<.0005)return 0;
+    const sn=Math.sin(rate*time),cs=Math.cos(rate*time);
+    return env*(second?m.b*cs-m.a*sn:m.a*cs+m.b*sn);
+  }
+  function fixtureAngle(s,id){
+    if(id && typeof id==='object')return component(s.ticks,id.flex,springs.shaft);
+    return Object.hasOwn(springs,id)?component(s.ticks,s.swings?.[id],springs[id]):0;
+  }
+  function kick(s,id,impulse){
+    const shaft=typeof id==='object',key=shaft?'flex':id,store=shaft?id:s.swings;
+    const profile=shaft?springs.shaft:springs[id],m=store[key];
+    const a=component(s.ticks,m,profile),b=component(s.ticks,m,profile,true)+impulse;
+    // Limit energy at the current displacement. A flurry of hits cannot flip a bell.
+    const bound=Math.sqrt(Math.max(0,profile[2]**2-a*a));
+    store[key]={tick:s.ticks,a,b:clamp(b,-bound,bound)};
+  }
+  const offCentre=(x,centre,half,face)=>{
+    const lever=clamp((x-centre)/half,-1,1);
+    return Math.abs(lever)>.12?lever:.12*face;
+  };
   // Godot HeroTuning's 0.38 s ascent, short apex hang, 0.45 release cut and 0.1 s
   // grace windows. Scale the height to this courier and its 1280 × 560 stage.
   const walk = 330/hz, height = 118, ascent = .38*hz;
@@ -81,7 +114,7 @@
     practiceBelfry=practiceBelfry&&!practiceToad;
     const at=practiceToad?practiceStart:practiceBelfry?belfry.checkpoint:(practiceWatch||practiceTorch)?watch.start:level.start;
     return {player:runner(at),practiceToad,practiceBelfry,practiceWatch,practiceTorch,torch:null,torchLured:false,exposure:0,watchChimeTick:null,watchSpotted:false,candle:guard(),toad:gargoyle(practiceBelfry),
-      shots:[],stuck:[],weapon:'knife',nicheFound:false,tokenFound:false,bridgeTicks:0,
+      shots:[],stuck:[],stoneImpacts:[],swings:{},weapon:'knife',nicheFound:false,tokenFound:false,bridgeTicks:0,
       crate:{x:loadingBay.startX,lastScrapeTick:null},loftReached:false,
       ticks:0,checkpoint:practiceBelfry?2:0,checkpointTick:null,retries:0,lastDeath:null,lastGrounded:{...at},
       finished:false,events:[],previous:{jump:false,throw:false,drop:false,swap:false,torch:false},cooldown:0};
@@ -100,10 +133,12 @@
       source:source?{x:source.x,y:source.y}:null,checkpoint:s.checkpoint,respawn:{...at},
       actions:Object.keys(input).filter(k=>input[k]===true)};
     s.lastGrounded.x=at.x;s.lastGrounded.y=at.y;
+    s.stoneImpacts.length=0;
     s.player = runner(at);
     s.player.returnTicks = 26;
     s.candle = guard(); s.toad = gargoyle(s.checkpoint===2);
     s.shots = []; s.stuck = [];
+    s.swings={};s.crate.pushDir=0;
     s.cooldown = 0; s.watchSpotted=false; s.watchChimeTick=null;
     s.torch=null;s.torchLured=false;s.exposure=0;
     cue(s,'lantern-lift',at.x,at.y,.70,.84);
@@ -164,6 +199,7 @@
     // Resolve the leading shoulder against exposed stone before moving vertically.
     // The thin hanging shelf only catches a falling boot.
     let blocked=0;
+    const previousPush=s.crate.pushDir||0;s.crate.pushDir=0;
     for(const f of obstacles) {
       if(oldY<=f.y || head>=bottomOf(f)) continue;
       const face=dx>0?f.x1-half:f.x2+half;
@@ -174,10 +210,13 @@
         const from=s.crate.x,travel=Math.min(Math.abs(p.x-face),Math.abs(p.vx)*.45);
         s.crate.x=clamp(from+dx*travel,loadingBay.floor.x1+crateHalf,loadingBay.floor.x2-crateHalf);
         const slide=s.crate.x-from;box.x1+=slide;box.x2+=slide;p.x=face+slide;p.vx=p.x-oldX;
+        s.crate.pushDir=dx;
+        if(slide && (box.x1===loadingBay.floor.x1||box.x2===loadingBay.floor.x2))kick(s,'crate',dx*.13);
+        else if(previousPush!==dx)kick(s,'crate',dx*.075);
         if(slide && (s.crate.lastScrapeTick===null || s.ticks-s.crate.lastScrapeTick>=16)){
           s.crate.lastScrapeTick=s.ticks;cue(s,'debris-stone',s.crate.x,oldY,.4,.7);
         }
-      }else{p.x=face;blocked=dx;}
+      }else{p.x=face;blocked=dx;if(f===box && p.blockedFace!==dx)kick(s,'crate',dx*.055);}
     }
     if(blocked) {
       p.vx=0;
@@ -190,6 +229,7 @@
       for(const f of obstacles) {
         const bottom=bottomOf(f);
         if(overCap(p.x,f) && head>=bottom && p.y-p.bodyHeight<bottom) {
+          if(f===box)kick(s,'crate',-.07*offCentre(p.x,s.crate.x,crateHalf,p.face));
           p.y=bottom+p.bodyHeight; p.vy=0; p.heldAscent=false;
           cue(s,'debris-stone',p.x,bottom,.70,.91);break;
         }
@@ -204,6 +244,13 @@
         if(oldY<=f.y && p.y>=f.y && (!landing||f.y<landing.y)) landing=f;
       }
       if(landing) {
+        if(!supported && landing===box)
+          kick(s,'crate',clamp(p.vy/10,.35,1)*.12*offCentre(p.x,s.crate.x,crateHalf,p.face));
+        if(!supported && landing.life){
+          const wall=landing.face===1?landing.x2:landing.x1;
+          const lever=clamp(Math.abs(p.x-wall)/(landing.x2-landing.x1),0,1);
+          kick(s,landing,.085*lever*clamp(p.vy/8,.35,1));
+        }
         p.y=landing.y; p.grounded=true; p.heldAscent=false; p.vy=0; p.coyote=grace;
         if(!supported){p.noise=145;cue(s,'step-stone',p.x,p.y,1.14,.86);}
       }
@@ -267,8 +314,8 @@
     const box=nearbyCrate(s,t.x,11);
     for(const f of box?solids.concat(box):solids){
       if(t.y+11<=f.y || t.y-11>=bottomOf(f))continue;
-      if(p.face>0 && p.x<=f.x1 && t.x+11>f.x1){t.x=f.x1-11;t.vx*=-.1;}
-      if(p.face<0 && p.x>=f.x2 && t.x-11<f.x2){t.x=f.x2+11;t.vx*=-.1;}
+      if(p.face>0 && p.x<=f.x1 && t.x+11>f.x1){t.x=f.x1-11;t.vx*=-.1;if(f===box)kick(s,'crate',.055);}
+      if(p.face<0 && p.x>=f.x2 && t.x-11<f.x2){t.x=f.x2+11;t.vx*=-.1;if(f===box)kick(s,'crate',-.055);}
     }
     // Keep F independent of the knife/spear cooldown and of the armed hand.
     p.noise=Math.max(p.noise,140);
@@ -289,13 +336,16 @@
         // the drop to the floor, just as for the courier. Shelves have no sides.
         for(const f of obstacles){
           if(oy+r<=f.y || oy-r>=bottomOf(f))continue;
-          if(t.vx>0 && ox+r<=f.x1 && t.x+r>=f.x1){t.x=f.x1-r;t.vx*=-.1;}
-          else if(t.vx<0 && ox-r>=f.x2 && t.x-r<=f.x2){t.x=f.x2+r;t.vx*=-.1;}
+          if(t.vx>0 && ox+r<=f.x1 && t.x+r>=f.x1){t.x=f.x1-r;t.vx*=-.1;if(f===box)kick(s,'crate',.055);}
+          else if(t.vx<0 && ox-r>=f.x2 && t.x-r<=f.x2){t.x=f.x2+r;t.vx*=-.1;if(f===box)kick(s,'crate',-.055);}
         }
         if(t.vy<0){
           for(const f of obstacles){
             const y=bottomOf(f);
-            if(t.x+r>f.x1 && t.x-r<f.x2 && oy-r>=y && t.y-r<=y){t.y=y+r;t.vy=0;break;}
+            if(t.x+r>f.x1 && t.x-r<f.x2 && oy-r>=y && t.y-r<=y){
+              if(f===box)kick(s,'crate',-.045*offCentre(t.x,s.crate.x,crateHalf,t.face));
+              t.y=y+r;t.vy=0;break;
+            }
           }
         }else{
           let support=null;const fixed=walkable[s.bridgeTicks];
@@ -304,7 +354,7 @@
           }
           if(support){
             t.y=support.y-5;t.vx=t.vy=0;t.phase='burn';t.landedTick=s.ticks;t.angle=t.face*70*Math.PI/180;
-            if(support===box)t.crateOffset=t.x-s.crate.x;
+            if(support===box){t.crateOffset=t.x-s.crate.x;kick(s,'crate',.065*offCentre(t.x,s.crate.x,crateHalf,t.face));}
             cue(s,'debris-stone',t.x,support.y,1.28,.78);
           }
         }
@@ -463,6 +513,8 @@
         if(dist<=travel+6 && dist<best){hit=kind;best=dist;edge=side;}
       }
       for(const f of solids)consider('stone',f.x1,f.y,f.x2,bottomOf(f),true);
+      const box=nearbyCrate(s,k.x,tipLength+27);
+      if(box)consider('crate',box.x1,box.y,box.x2,box.bottom,true);
       if(c.hp>0)consider('candle',c.x-19,c.y-58,c.x+19,c.y);
       if(b.hp>0)consider('toad',b.x-22,b.y-17,b.x+22,b.y+17);
       function chime(kind,ch){
@@ -470,11 +522,32 @@
       }
       if(!s.bridgeTicks)chime('bridge',belfry.chime);
       chime('watch',watch.chime);
+      // These small suspended fixtures are not switches or walls. A tip brushing
+      // their centre line can tap them only once as it passes, and not through stone.
+      function tap(id,x,y,rx,ry){
+        if(Math.abs(cross-(k.up?x:y))>(k.up?rx:ry))return;
+        const dist=((k.up?y:x)-from)*dir;
+        if((dist>0||first&&dist===0) && dist<=Math.min(best,travel))
+          kick(s,id,(k.up?(Math.abs(cross-x)>1?Math.sign(cross-x):k.face):dir)*(spear?.34:.24));
+      }
+      tap('lantern',level.checkpoint.x+3,level.checkpoint.y-39,7,12);
+      tap('belfryBell',belfry.checkpoint.x+8,belfry.checkpoint.y-65,13,14);
+      if(s.bridgeTicks){
+        const open=s.bridgeTicks/belfry.openTicks;
+        tap('bridgeChime',belfry.chime.x-6*open,belfry.chime.y-13*open,15,16);
+      }
       if(hit==='watch'||hit==='bridge'){
         const atWatch=hit==='watch',ch=atWatch?watch.chime:belfry.chime;
         if(atWatch)s.watchChimeTick=s.ticks;else s.bridgeTicks=1;
+        const side=k.up&&Math.abs(cross-ch.x)>1?Math.sign(cross-ch.x):k.face;
+        kick(s,atWatch?'watchChime':'bridgeChime',side*(spear?.57:.47));
         cue(s,'bell-greeting',ch.x,ch.y,atWatch ? .8 : 1.08,atWatch ? 1.32 : .82);
         return false;
+      }
+      if(hit==='crate'&&best<=travel){
+        const torque=k.up?-offCentre(cross,s.crate.x,crateHalf,k.face):dir;
+        kick(s,'crate',torque*(spear?.105:.07));
+        cue(s,'debris-stone',k.up?k.x:edge,k.up?edge:k.y,.45,.8);return false;
       }
       if(hit==='candle'){
         c.hp--; c.hurtTicks=c.hp?18:0; c.deadTicks=c.hp?0:35;
@@ -489,11 +562,15 @@
         return false;
       }
       if(hit==='stone'&&best<=travel){
+        if(s.stoneImpacts.length===4)s.stoneImpacts.shift();
+        s.stoneImpacts.push({born:s.ticks,end:s.ticks+18,x:k.up?k.x:edge,y:k.up?edge:k.y,
+          nx:k.up?0:-dir,ny:k.up?1:0});
         // Only a horizontal shaft makes a foothold. A ceiling impact spends the shot.
         if(spear&&!k.up){
           const butt=edge-k.face*(shaftLength-tipDepth);
-          s.stuck.push({x1:Math.min(butt,edge),x2:Math.max(butt,edge),y:k.y-1.5,
-            face:k.face,oneWay:true,life:stuckTicks});
+          const shaft={x1:Math.min(butt,edge),x2:Math.max(butt,edge),y:k.y-1.5,
+            face:k.face,oneWay:true,life:stuckTicks};
+          s.stuck.push(shaft);kick(s,shaft,.083);
         }
         cue(s,spear?'hit-censer':'debris-stone',k.up?k.x:edge,k.up?edge:k.y,spear ? .75 : .8,spear ? 1.19 : 1.07);
         return false;
@@ -505,6 +582,7 @@
     s.events.length=0;
     if(s.finished) return s;
     s.ticks++;
+    while(s.stoneImpacts.length && s.stoneImpacts[0].end<=s.ticks)s.stoneImpacts.shift();
     // Embedded spears free their flight slot immediately. As in the first level, each
     // remains a one-way surface for 120 simulation ticks; pausing never consumes one.
     if(s.stuck.length) s.stuck=s.stuck.filter(f=>--f.life>0);
@@ -526,12 +604,14 @@
       cue(s,'hit-censer',p.x,b.y,.95,.72);respawn(s,'gargoyle-dive',input,b);return s;
     }
     if(!s.checkpoint && p.grounded && p.y===level.checkpoint.y && p.x>=level.checkpoint.x && inside(p.x,level.platforms[1])) {
+      kick(s,'lantern',p.face*.52);
       s.checkpoint=1;s.checkpointTick=s.ticks;cue(s,'lantern-lift',level.checkpoint.x,p.y,1.05,1.1);
     }
     if(!s.nicheFound && p.grounded && p.y===level.niche.y && Math.abs(p.x-level.niche.relicX)<=16) {
       s.nicheFound=true; cue(s,'bell-greeting',level.niche.relicX,level.niche.y-20,.72,1.45);
     }
     if(!s.practiceToad && s.checkpoint<2 && p.grounded && p.x>=belfry.checkpoint.x){
+      kick(s,'belfryBell',p.face*.47);
       s.checkpoint=2;s.checkpointTick=s.ticks;cue(s,'lantern-lift',belfry.checkpoint.x,belfry.checkpoint.y,1.08,.92);
     }
     if(!s.tokenFound && p.grounded && p.y===belfry.token.y && Math.abs(p.x-belfry.token.x)<=18){
@@ -567,5 +647,5 @@
     return rats;
   }
   const cameraX = s => clamp(s.player.x-380,0,(s.practiceToad?toadSpan.x2:level.width)-1280);
-  globalThis.VesperPlay=Object.freeze({create,step,critters,level,cameraX,bridgeSurface,crateSurface,torchLight,lightAt,clearSight,opaqueStone,hz});
+  globalThis.VesperPlay=Object.freeze({create,step,critters,level,cameraX,bridgeSurface,crateSurface,torchLight,lightAt,clearSight,opaqueStone,fixtureAngle,hz});
 })();

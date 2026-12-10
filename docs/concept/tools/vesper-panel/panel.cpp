@@ -8,8 +8,8 @@
 
 namespace {
 EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context;
-enum Row { Density, Orbit, Decals, Critters, TorchParticles, Rows };
-constexpr const char* labels[Rows]{"Star density", "Orbital drift", "Impact decal limit", "Rear critter density (play)", "Torch particles (play)"};
+enum Row { Density, Orbit, Decals, Critters, TorchParticles, PropMotion, Rows };
+constexpr const char* labels[Rows]{"Star density", "Orbital drift", "Impact decal limit", "Rear critter density (play)", "Torch particles (play)", "Prop motion (play)"};
 int values[Rows];
 float bounds[Rows][4];
 int selected = 0;
@@ -48,10 +48,10 @@ int panel_init() {
     colour(ImGuiCol_SliderGrabActive,.63f,.94f,.84f);
     return 1;
 }
-void panel_set(float d,float o,int n,float c,float particles) {
+void panel_set(float d,float o,int n,float c,float particles,float motion) {
     values[Density]=std::lround(d*100); values[Orbit]=std::lround(o*100);
     values[Decals]=n; values[Critters]=std::lround(c*100);
-    values[TorchParticles]=std::lround(particles*100);
+    values[TorchParticles]=std::lround(particles*100); values[PropMotion]=std::lround(motion*100);
 }
 float panel_value(int row) {return row==Decals ? float(values[row]) : values[row]*.01f;}
 float panel_bound(int row,int component) {return bounds[row][component];}

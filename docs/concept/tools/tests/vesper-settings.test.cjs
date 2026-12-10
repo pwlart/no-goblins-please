@@ -28,7 +28,7 @@ test('headless callers and the controls share the same bounded scene settings', 
   assert.deepEqual(settings({ decalLimit: 12.6 }), [.65, .55, 13]);
 });
 
-for (const [key,initial] of [['critterDensity',.5],['torchParticles',.7]]) {
+for (const [key,initial] of [['critterDensity',.5],['torchParticles',.7],['propMotion',.75]]) {
   test(key+' in the playable scene has a bounded, shared default', () => {
     const s=box.VesperPlay.create(), before=structuredClone(s);
     const density=value=>scene.viewAt(0,{mode:'play',playState:s,settings:{[key]:value}}).settings[key];

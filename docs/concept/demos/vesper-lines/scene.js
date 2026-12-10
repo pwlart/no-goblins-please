@@ -1,7 +1,7 @@
 // Fixed design coordinates, seconds and colour are the only inputs needed to redraw a frame.
 (() => {
   'use strict';
-  const duration = 24, defaults = Object.freeze({starDensity:.65, orbit:.55, decalLimit:24, critterDensity:.5, torchParticles:.7});
+  const duration = 24, defaults = Object.freeze({starDensity:.65, orbit:.55, decalLimit:24, critterDensity:.5, torchParticles:.7, propMotion:.75});
   function bounded(value, max, fallback) {
     return Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : fallback;
   }
@@ -13,7 +13,8 @@
       orbit:bounded(input.orbit, 1, defaults.orbit),
       decalLimit:normaliseDecalLimit(input.decalLimit),
       critterDensity:bounded(input.critterDensity, 1, defaults.critterDensity),
-      torchParticles:bounded(input.torchParticles, 1, defaults.torchParticles)
+      torchParticles:bounded(input.torchParticles, 1, defaults.torchParticles),
+      propMotion:bounded(input.propMotion, 1, defaults.propMotion)
     };
   }
   function viewAt(seconds, {depth = true, glow = true, mode = 'greeting', settings, playState} = {}) {

@@ -92,8 +92,9 @@
     }
   });
   const tuning=id('tuning'), panelCanvas=id('tuning-canvas'), numerical=id('numeric-settings');
-  const fields={starDensity:[id('star-density'),100],orbit:[id('orbital-drift'),100],decalLimit:[id('decal-limit'),1],critterDensity:[id('critter-density'),100],torchParticles:[id('torch-particles'),100]};
-  let settings=VesperScene.defaults, panel, opening, liveMarks=0;
+  const fields={starDensity:[id('star-density'),100],orbit:[id('orbital-drift'),100],decalLimit:[id('decal-limit'),1],critterDensity:[id('critter-density'),100],torchParticles:[id('torch-particles'),100],propMotion:[id('prop-motion'),100]};
+  const defaultSettings=()=>reduce.matches?{...VesperScene.defaults,propMotion:0}:VesperScene.defaults;
+  let settings=defaultSettings(), panel, opening, liveMarks=0;
   function showMarkCount(){
     if(!tuning.open)return;
     const message=liveMarks+' / '+settings.decalLimit+' impact marks on the paving';
@@ -113,7 +114,7 @@
     });
     input.addEventListener('blur',showSettings);
   }
-  id('reset-settings').addEventListener('click',()=>applySettings(VesperScene.defaults));
+  id('reset-settings').addEventListener('click',()=>applySettings(defaultSettings()));
   tuning.addEventListener('toggle',async()=>{
     if(!tuning.open)return;
     if(isPlaying()&&running)setRunning(false);
@@ -396,7 +397,9 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden)background();schedule();});
   window.addEventListener('pagehide',()=>{frameHud.reset(false,false,false);sound.disable();showSound();});
   window.addEventListener('pageshow',e=>{if(e.persisted)schedule(true);});
-  reduce.addEventListener('change',()=>{if(reduce.matches)setRunning(false);});
+  reduce.addEventListener('change',()=>{
+    if(reduce.matches){setRunning(false);applySettings({...settings,propMotion:0});}
+  });
   window.addEventListener('resize',redraw);
   function unavailable(message){
     keys.clear();paint=null;resetClock();syncSound();id('reason').textContent=message;

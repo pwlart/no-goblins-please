@@ -2,6 +2,48 @@
 const assert=require('node:assert/strict');
 const run=require('./vesper-browser-replay.cjs');
 
+// Judge the actual mesh on opposite sides of its first swing. The cloned world
+// starts on the frame reached by ordinary keyboard input. Other actors and the
+// sky are identical within each zero/full comparison.
+async function watchSwing(page){
+  return page.evaluate(()=>{
+    const live=window.watchFrame,state=structuredClone(live.playState),id='watchChime';
+    const canvas=document.createElement('canvas');canvas.width=960;canvas.height=420;
+    const gl=canvas.getContext('webgl',{antialias:false,alpha:false});
+    if(!gl)throw Error('WebGL unavailable for watch chime comparison');
+    try{
+      const draw=makeVesperRenderer(gl),angle=s=>VesperPlay.fixtureAngle(s,id);
+      let left=null,right=null;
+      for(let i=0;i<360;i++){
+        const a=angle(state);
+        if(a>(left?.a||0))left={a,s:structuredClone(state)};
+        if(a<(right?.a||0))right={a,s:structuredClone(state)};
+        VesperPlay.step(state,{});
+      }
+      if(!left||!right)throw Error('The struck chime must cross its resting point');
+      const compare=s=>{
+        const cam=VesperPlay.cameraX(s),ch=VesperPlay.level.watch.chime,scale=canvas.width/1280;
+        const x0=Math.floor((ch.x-cam-42)*scale),y0=Math.floor((ch.y-56)*scale);
+        const w=Math.ceil(84*scale),h=Math.ceil(84*scale);
+        function read(propMotion){
+          draw(VesperScene.viewAt(s.ticks/60,{mode:'play',glow:false,playState:s,settings:{propMotion}}));
+          const rgba=new Uint8Array(4*w*h);
+          gl.readPixels(x0,canvas.height-y0-h,w,h,gl.RGBA,gl.UNSIGNED_BYTE,rgba);return rgba;
+        }
+        const rest=read(0),full=read(1);let moving=0,mount=0;
+        for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+          const dx=(x+x0+.5)/scale-(ch.x-cam),dy=(y+y0+.5)/scale-ch.y,i=4*((h-1-y)*w+x);
+          if(Math.max(...[0,1,2].map(k=>Math.abs(rest[i+k]-full[i+k])))<5)continue;
+          if(dy>=-22&&dy<=21)moving++;
+          if(dy<-44||dx<-17&&dy<-20)mount++;
+        }
+        return {moving,mount};
+      };
+      return {first:compare(left.s),opposite:compare(right.s),settled:compare(state),last:angle(state)};
+    }finally{window.watchFrame=live;gl.getExtension('WEBGL_lose_context')?.loseContext();}
+  });
+}
+
 run('watch',async({page,stage,advance,activate,down,up,press,capture,open})=>{
   await open('watch');await page.reload();
   assert.equal(await page.locator('#mode-watch').getAttribute('aria-pressed'),'true');
@@ -42,6 +84,17 @@ run('watch',async({page,stage,advance,activate,down,up,press,capture,open})=>{
     for(let i=0;i<20&&(await read()).hit===null;i++)await advance();
     assert.ok((await read()).hit>0,'an upward '+weapon+' rings the overhead chime');
   }
+  // Pause the real app at the strike before sampling its first excursion and return swing.
+  await stage.focus();await press('KeyP');
+  const held=()=>page.evaluate(()=>{const s=window.watchFrame.playState;return [s.ticks,VesperPlay.fixtureAngle(s,'watchChime')];});
+  const pause=await held();await advance(12);assert.deepEqual(await held(),pause);
+  const swing=await watchSwing(page);assert.equal(swing.last,0);
+  for(const sample of [swing.first,swing.opposite]){
+    assert.ok(sample.moving>12,'changing prop motion must visibly move the ring on both sides: '+JSON.stringify(swing));
+    assert.equal(sample.mount,0,'the metal bracket stays fixed on the gallery');
+  }
+  assert.deepEqual(swing.settled,{moving:0,mount:0},'the ring settles at exactly the zero-motion pose');
+  await press('KeyP');
   // Real simultaneous touch pointers use the same release latch as the hardware keyboard.
   await reset();
   await press('KeyK');await advance();

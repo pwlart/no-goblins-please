@@ -45,6 +45,12 @@ The torch burns for six seconds after landing and fades in its final half-second
 
 **How the light works.** The flame tip carries one warm point light. Nearby foreground surfaces brighten according to their distance from it. Solid stone interrupts the light path. The sky and distant scenery keep their moonlight. The same source, falloff and stone silhouettes determine the courier’s exposure for the guard. Embers and smoke trail the moving flame. Switch off **Afterglow**, or turn **Torch particles** down to zero, to see the light on the boards without the extra effects. The arc and burn time follow the [Godot torch](../../../../prototypes/godot-2_5d/scripts/play/thrown_torch.gd).
 
+### Ring the chime
+
+Choose [Practise the candle watch](index.html#watch). Without moving from the starting boards, hold **Up** and tap **J**. On a PlayStation pad, hold **D-pad Up** and tap **Square**. Watch the little chime above the courier swing past the centre, return and settle. Strike it again on its return stroke to change the rhythm.
+
+On the full crossing, the checkpoint lantern swings when it lights. The heavier Belfry bell returns more slowly, and the light on the paving follows the lamp. The loading crate’s iron ring rattles when struck, an embedded spear flexes at its free end and a blade striking masonry dislodges a few chips. The crate stops knives and spears. Its lid and the embedded spear still support the courier in exactly the same place throughout the motion.
+
 ### Pass the candle watch
 
 Choose [Practise the candle watch](index.html#watch). Run right along the timber gallery, then choose **Retry the watch** and cross the same boards holding **Shift**. The first run lets you see the guard grow suspicious and raise the alarm. The quiet route lets you pass without a fight. On the full crossing, jump onto this gallery from the candle’s span. The guard can still see a slow traveller approaching on its own level. Running, landing, throwing and ringing the chime can give your position away. When it loses you, it searches the last place it noticed.
@@ -118,6 +124,7 @@ Open **Scene settings** beneath the timeline. Practice, the full crossing and bo
 | Orbital drift · 0–100%, initially 55% | During playback, nearby stars describe wider arcs than the distant star clouds. Zero holds the starfield still while the courier runs. The orbit follows the 24-second scene clock. |
 | Impact decal limit · 0–96, initially 24 | Choose **Impact**. At 18.40 seconds, 53 fragments have left marks on the paving. A limit of 8 keeps the eight newest marks. Zero clears the stone and leaves the airborne sparks intact. |
 | Torch particles · 0–100%, initially 70% | Adjust the extra fire particles and smoke. Zero keeps the flame core, surface lighting and guard behaviour. |
+| Prop motion · 0–100%, initially 75% | Scale swings, rattles, spear flex and stone chips. Zero keeps fixtures steady without changing hits, sound, checkpoints or bridge travel. With reduced motion enabled, the initial and reset value is zero. |
 | Rear critter density · 0–100%, initially 50% | Sets the number of rats on the recessed arcades in both districts. At zero, the galleries are quiet. Existing rats keep their positions as their neighbours appear or disappear. |
 
 On the settings canvas, use ↑ and ↓ to choose a slider, ← and → for fine adjustments, and Home or End to reach either limit. The **Numeric controls** work with a keyboard or screen reader. The scene and its settings panel work offline.

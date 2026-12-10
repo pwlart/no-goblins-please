@@ -16,6 +16,19 @@
       disc:(u,v,r,c,a)=>d.disc(...at([u,v]),r*s,c,a)
     };
   }
+  function stoneChips(d,s,cam,amount){
+    if(!amount)return;
+    for(const h of s.stoneImpacts){
+      const age=s.ticks-h.born,x=h.x-cam,u=age/(h.end-h.born);
+      if(!visible(x,30))continue;
+      for(let i=0;i<3;i++){
+        const speed=.85+.36*i,spread=i-1;
+        const px=x+(h.nx*speed+h.ny*spread)*age*amount;
+        const py=h.y+((h.ny*speed-Math.abs(h.nx)*(.9+.42*i))*age+.055*age*age)*amount;
+        d.line([[px,py],[px+h.nx*2+spread,py+h.ny*2-1]],i===1?'#e1d7b6':'#b0a599',1.45,(1-u)*amount);
+      }
+    }
+  }
   function rat(d,r,x) {
     const g=local(d,x,r.y,r.face,r.scale), run=Math.sin(r.phase), head=-2+Math.cos(r.phase*2)*.5;
     g.line([[-6,-4],[-14,-3],[-20,-5+run],[-25,-4+run]],'#778084',1.25);
@@ -158,19 +171,19 @@
     }
   }
 
-  function stuckSpear(d,s,cam) {
+  function stuckSpear(d,s,cam,angle) {
     const wall=s.face===1?s.x2:s.x1;
     if(!visible(wall-cam,s.x2-s.x1+8))return;
     const late=Math.max(0,1-s.life/42);
-    // Keep the entire walkable length visible as the tip works loose. Only the
-    // copper binding, the edge light and two loose grains change towards expiry.
-    const g=local(d,wall-cam,s.y,s.face), length=s.x2-s.x1;
-    g.line([[-length,1.7],[1,1.7]],'#272a36',4.4);
-    g.beam([[-length,0],[0,0]],'#a1e2d9',1.7,1-.48*late);
-    g.poly([[-length+6,1],[-length,-3],[-length+11,0]],'#c87f76',1-.38*late);
-    g.line([[-length+2,1.5],[-length+10,1.5]],'#ca9080',2.4,1-.38*late);
+    // Cantilever: the buried tip stays put and flex increases towards the feathers.
+    const g=local(d,wall-cam,s.y,s.face), length=s.x2-s.x1, deflect=length*Math.sin(angle);
+    const flex=path=>path.map(([x,y])=>[x,y+deflect*(Math.max(0,-x)/length)**2]);
+    g.line(flex([[-length,1.7],[-length*.66,1.7],[-length*.33,1.7],[1,1.7]]),'#272a36',4.4);
+    g.beam(flex([[-length,0],[-length*.66,0],[-length*.33,0],[0,0]]),'#a1e2d9',1.7,1-.48*late);
+    g.poly(flex([[-length+6,1],[-length,-3],[-length+11,0]]),'#c87f76',1-.38*late);
+    g.line(flex([[-length+2,1.5],[-length+10,1.5]]),'#ca9080',2.4,1-.38*late);
     for(const pos of [-42,-38,-34])
-      g.line([[pos,-1.2],[pos+1.4,2.2]],'#ad8070',1.3,1-.38*late);
+      g.line(flex([[pos,-1.2],[pos+1.4,2.2]]),'#ad8070',1.3,1-.38*late);
     g.line([[-5,1.7],[0,1.7],[3,1],[5,4]],'#deccad',1.3);
     if(late>0){
       for(const [i,colour] of [[0,'#c7aa91'],[1,'#a29791']]){
@@ -181,9 +194,10 @@
   }
   // The checkpoint lamp catches the paved top and its shallow vertical face.
   // Clip each ribbon to real stone, including seams between neighbouring spans.
-  function checkpointLight(d,p,pos,cam,t){
+  function checkpointLight(d,p,pos,cam,t,angle){
     if(!pos||p.y!==pos.y||!visible(pos.x-cam,95))return;
-    const r=88,centre=pos.x+3,lo=Math.max(p.x1,centre-r),hi=Math.min(p.x2,centre+r);
+    const lantern=pos===VesperPlay.level.checkpoint;
+    const r=88,centre=pos.x+(lantern?3:8)+(lantern?26:24)*Math.sin(angle),lo=Math.max(p.x1,centre-r),hi=Math.min(p.x2,centre+r);
     if(hi<=lo)return;
     const power=.91+.045*Math.sin(t*5)+.03*Math.sin(t*8);
     const rows=[[-7.5,.04],[-3.5,.62],[0,.49],[4,.33],[13,0]];
@@ -197,42 +211,47 @@
       x=end;
     }
   }
-  function beacon(d,pos,cam,lit,kind,t) {
-    if(!visible(pos.x-cam,48))return;
-    const g=local(d,pos.x-cam,pos.y),active=kind!=='finish'&&lit,
-      gold=active?'#b9f4d0':lit?'#ffe3a2':kind==='finish'?'#cfaa79':'#b29877';
-    const h=kind==='lantern'?55:85;
+  function beacon(d,pos,cam,lit,kind,t,angle=0) {
+    if(!visible(pos.x-cam,64))return;
+    const g=local(d,pos.x-cam,pos.y),active=kind!=='finish'&&lit,lantern=kind==='lantern';
+    const gold=active?'#b9f4d0':lit?'#ffe3a2':kind==='finish'?'#cfaa79':'#b29877';
+    const h=lantern?55:85, pin=lantern?3:8;
     g.poly([[-20,0],[-15,-4],[6,-4],[12,0]],shadow);
     g.line([[-13,-1],[-13,-h+6],[-8,-h-2],[7,-h-2],[12,-h+7]],'#222c39',5.5);
     g.line([[-13,-1],[-13,-h+6],[-8,-h-2],[7,-h-2],[12,-h+7]],'#be9875',2);
     g.line([[-19,-1],[-16,-7],[-9,-7],[-6,-1]],'#9f8875',1.5);
-    if(kind!=='lantern'){
-      const swing=lit?Math.sin(t*7)*2:0;
-      g.line([[-5,-h+1],[8,-h+1],[8+swing,-h+10]],gold,1.3);
-      const bell=[[3+swing,-h+11],[8+swing,-h+14],[13+swing,-h+11],[15+swing,-h+1+13],[16+swing,-h+23],[21+swing,-h+28],[-5+swing,-h+28],[swing,-h+22]];
-      g.poly(bell,active?'#49695f':'#50424a');
-      (kind==='finish'?g.beam:g.line)(closed(bell),gold,1.6);
-      g.disc(8+swing,-h+31,2.1,gold);
-      g.line([[12+swing,-h+29],[12,-37],[10,-28],[12,-26],[14,-28],[12,-32]],'#c7a77b',1.3);
+    // Positive impulses carry the free end right. Keep the yoke and hinge bolted to the post.
+    const hung=local(g,pin,-h-2,1,1,-angle);
+    if(lantern){
+      hung.line([[0,0],[0,10]],'#bea179',1.35);
+      const cage=[[0,10],[7,15],[5,27],[0,32],[-5,27],[-7,15]];
+      hung.poly(cage,'#28303a');hung.line(closed(cage),gold,1.65);
+      hung.line([[-5,16],[0,20],[5,16]],'#8f8b78',1.1);
     }else{
-      const cage=[[3,-h+6],[9,-h+11],[7,-h+22],[3,-h+26],[-1,-h+22],[-3,-h+11]];
-      g.line([[3,-h-2],[3,-h+6]],'#bea179',1.2);
-      g.poly(cage,'#28303a');g.line(closed(cage),gold,1.65);
+      hung.line([[0,0],[0,12]],gold,1.45);
+      const bell=[[-5,13],[0,10],[5,13],[7,22],[8,25],[13,30],[-13,30],[-8,24]];
+      hung.poly(bell,active?'#49695f':'#50424a');
+      (kind==='finish'?hung.beam:hung.line)(closed(bell),gold,1.6);
+      const tongue=local(hung,0,23,1,1,angle*.78);
+      tongue.line([[0,0],[0,12]],'#b79c72',1.45);tongue.disc(0,12,2.3,gold);
+      const pull=local(hung,5,30,1,1,angle*.68);
+      pull.line([[0,0],[0,17],[-2,23],[0,25],[2,23],[0,20]],'#c7a77b',1.3);
     }
     if(active){
-      // The open shutters and tapered flame read in silhouette, including with afterglow disabled.
-      const x=kind==='lantern'?3:7, y=kind==='lantern'?-h+22:-h+20, sway=Math.sin(t*5)*1.5;
-      const flame=[[x,y+3],[x-5,y],[x-6,y-6],[x-3,y-4],[x+sway,y-17],[x+2,y-8],[x+5,y-11],[x+5,y-2]];
-      g.poly(flame,'#83dab0');g.beam([[x,y],[x-1,y-4],[x+1,y-9]],'#e4ffe5',1.85);
+      // The flame stays almost upright inside the moving housing. The shutters move with it.
+      const y=lantern?26:24,f=local(hung,0,y,1,1,angle*.78),lick=Math.sin(t*5)*1.5;
+      f.poly([[0,3],[-5,0],[-6,-6],[-3,-4],[lick,-17],[2,-8],[5,-11],[5,-2]],'#83dab0');
+      f.beam([[0,0],[-1,-4],[1,-9]],'#e4ffe5',1.85);
       for(const k of [-1,1]){
-        g.line([[x+k*9,y-9],[x+k*15,y-14],[x+k*19,y-14]],'#aee5bd',1.65);
-        g.line([[x+k*9,y-3],[x+k*15,y-4]],'#93c9a8',1.25);
+        hung.line([[k*9,y-9],[k*15,y-14],[k*19,y-14]],'#aee5bd',1.65);
+        hung.line([[k*9,y-3],[k*15,y-4]],'#93c9a8',1.25);
       }
     }
+    g.disc(pin,-h-2,2.1,'#c7ab82');g.disc(pin,-h-2,.85,'#50424a');
   }
   // The belfry's ironwork sits behind the courier. Only the pale deck and its
   // leading shoe are walkable. Both follow the simulation's extending surface.
-  function bridgeWorks(d,cam,s,b) {
+  function bridgeWorks(d,cam,s,b,angle) {
     const {bridge,chime}=b, left=bridge.x1-cam,right=bridge.x2-cam,y=bridge.y;
     if(right<-55||left>1360)return;
     const g=local(d,left,y), deck=VesperPlay.bridgeSurface(s);
@@ -265,15 +284,16 @@
     wheel(-41,-130,13,opened*tau*.8);wheel(tip,-110,7,-opened*tau*.8);
     // The trigger has a concentric face and split lips. Once struck it hangs
     // cocked off its socket instead of presenting the same shootable target.
-    const nod=s.bridgeTicks?(.62*Math.sin(opened*3.1*Math.PI)*(1-opened)+.39*opened):0;
-    const lift=s.bridgeTicks?13*opened:0;
-    g.line([[tip,-102],[tip,h-18-lift]],bronze,1.65);
-    const bell=local(d,left+tip,y+h-17-lift,1,1,nod);
+    const lift=s.bridgeTicks?13*opened:0,post=local(g,tip,-102,1,1,-angle);
+    const drop=h+85-lift;
+    post.line([[0,0],[0,drop]],bronze,1.65);
+    const bell=local(post,0,drop,1,1,.39*opened);
     const shell=[[-3,0],[-10,7],[-11,19],[-14,25],[-19,29],[-18,33],[18,33],[19,29],[14,25],[11,19],[10,7],[3,0]];
     bell.poly(shell,'#5d4947');bell.beam(closed(shell),gilt,1.95);
     bell.poly([[-9,9],[-6,5],[-3,5],[-4,22],[-10,26]],'#9b755a');
     bell.line([[-16,29],[16,29]],'#fbe5b6',1.7);
-    bell.line([[0,33],[0,38]],bronze,1.6);bell.disc(0,39,2.8,gilt);
+    const tongue=local(bell,0,27,1,1,angle*.75);
+    tongue.line([[0,0],[0,11]],bronze,1.6);tongue.disc(0,12,2.8,gilt);
     if(!s.bridgeTicks){
       bell.line([[0,9],[7,15],[0,22],[-7,15],[0,9]],gilt,1.65);
       bell.disc(0,15,2,'#ffecbf');
@@ -305,14 +325,14 @@
 
   function carillon(d,pos,cam,lit,t) {
     if(!visible(pos.x-cam,70))return;
-    const g=local(d,pos.x-cam,pos.y), swing=lit?Math.sin(t*7):0;
+    const g=local(d,pos.x-cam,pos.y);
     for(const k of [-1,1]){
       g.poly([[k*42,0],[k*37,-124],[k*30,-125],[k*33,-5],[k*29,0]],'#3f4050');
       g.line([[k*40,-3],[k*35,-125],[k*27,-130],[0,-149]],'#a8978b',1.8);
       g.line([[k*34,-84],[k*22,-109],[0,-123]],'#807582',1.7);
       const x=k*23;
       g.line([[x,-130],[x,-115]],'#a48b77',1.2);
-      const lip=x+2*k*swing;
+      const lip=x;
       g.poly([[x-3,-115],[x+3,-115],[lip+4,-106],[lip+8,-102],[lip-8,-102],[lip-4,-106]],'#867163');
       g.line([[lip-7,-102],[lip+7,-102]],'#edc78d',1.6);
       g.disc(lip,-99,1.8,'#ccb997');
@@ -337,7 +357,7 @@
     for(let u=l+8;u<r-10;u+=21)d.line([[u,y+2],[u+7,y+6],[u+15,y+2]],'#b1947c',1.35);
     d.line([[l,y+3],[l,y],[r,y],[r,y+3]],chalk,1.9);
   }
-  function loadingBay(d,s,b,cam) {
+  function loadingBay(d,s,b,cam,angle) {
     // The hoist rails sit below the walking line. Only the pale boards and box can bear weight.
     if(!visible((b.deck.x2+b.sill.x1)/2-cam,390))return;
     const left=b.deck.x2-cam,right=b.sill.x1-cam,y=b.deck.y;
@@ -371,6 +391,11 @@
     g.poly([[0,0],[4,-3],[w-1,-3],[w,0]],'#a88a70');
     g.line([[0,h],[0,0],[w,0],[w,h]],'#d7bf9c',1.75);
     g.line([[2,h-2],[w-2,h-2]],'#735d55',2.1);
+    // The hoist ring swings in its ferrule; the casing and climbable lid remain level.
+    const ring=local(g,w-15,11,1,1,-angle*2.7);
+    ring.poly([[-3,8],[-1,4],[2,4],[4,8],[4,14],[1,17],[-2,15]],'#493b3a');
+    ring.line([[-2,4],[-4,9],[-3,15],[0,17],[3,15],[4,9],[2,4]],'#edd0a0',1.7);
+    g.disc(w-15,11,2.5,'#b09a80');g.disc(w-15,11,1,'#5a514e');
     g.line([[13,17],[16,14],[19,17]],'#d6c3a2',1.5);g.line([[16,15],[16,21]],'#d6c3a2',1.3);
   }
   function bellToken(d,pos,cam,found,t) {
@@ -389,7 +414,7 @@
 
   // The pendant hangs over the west end of the watch walk. Its split ring visibly
   // swings after a hit, even with afterglow and sound both off.
-  function watchWalk(d,w,cam,s) {
+  function watchWalk(d,w,cam,s,angle) {
     const {gallery:p,chime:c}=w;
     const x=p.x1-cam, end=p.x2-cam;
     if(end<-50||x>1370)return;
@@ -410,12 +435,12 @@
     d.line([[cx-24,y-5],[cx-24,cy-39],[cx-20,cy-47],[cx+6,cy-47],[cx+10,cy-43]],'#555360',3.2);
     d.line([[cx-24,cy-18],[cx-5,cy-43],[cx+7,cy-44]],'#8b7b76',1.6);
     const age=s.watchChimeTick===null?Infinity:(s.ticks-s.watchChimeTick)/60;
-    const swing=age<1.6?Math.cos(age*20)*Math.exp(-age*3.1)*.49:0;
-    const g=local(d,cx,cy-41,1,1,swing);
+    const g=local(d,cx,cy-41,1,1,-angle);
     g.line([[0,-3],[0,21],[0,28]],'#b7a089',1.6);
     const ring=[[-2,27],[-9,31],[-13,39],[-13,45],[-8,52],[-3,55],[-3,51],[-7,47],[-8,40],[-4,34],[1,32],[8,37],[9,44],[5,50],[2,51],[2,55],[9,51],[14,45],[14,38],[9,30],[2,27]];
     g.poly(ring,'#725845');g.beam(closed(ring),'#e9be80',1.65);
-    g.line([[0,32],[0,41]],'#a58165',1.3);g.disc(0,43,2.4,'#ffdea2');
+    const tongue=local(g,0,32,1,1,angle*.76);
+    tongue.line([[0,0],[0,9]],'#a58165',1.3);tongue.disc(0,11,2.4,'#ffdea2');
     if(age<.4)for(const k of [-1,1]){
       const r=17+age*38;
       g.line([[k*(r-3),34],[k*r,39],[k*r,45],[k*(r-3),50]],'#fbe5be',1.7,1-age/.4);
@@ -648,6 +673,9 @@
   function draw(d,view) {
     const s=view.playState, scene=VesperPlay.level, cam=view.offset(1),t=s.ticks/60;
     const active=s.checkpoint===2?scene.belfry.checkpoint:s.checkpoint===1?scene.checkpoint:null;
+    const amplitude=view.settings.propMotion;
+    const motion=id=>amplitude?amplitude*VesperPlay.fixtureAngle(s,id):0;
+    const lanternAngle=motion('lantern'),bellAngle=motion('belfryBell');
     VesperScenery(d,view);
     gutter(d,view,s);
     d.receiveTorch?.(true); // The near stone, timber and figures receive the lamp.
@@ -656,19 +684,19 @@
       if(s.practiceToad&&p.x1>=scene.toadSpan.x2)break;
       paving(d,p,cam,a?.x2===p.x1&&a.y===p.y,
         b?.x1===p.x2&&b.y===p.y&&!(s.practiceToad&&p===scene.toadSpan));
-      checkpointLight(d,p,active,cam,t);
+      checkpointLight(d,p,active,cam,t,active===scene.checkpoint?lanternAngle:bellAngle);
     }
     for(const p of scene.shelves){
-      if(p===scene.watch?.gallery)watchWalk(d,scene.watch,cam,s);
+      if(p===scene.watch?.gallery)watchWalk(d,scene.watch,cam,s,motion('watchChime'));
       else if(scene.belfry.gallery.includes(p)||p===scene.loadingBay.deck||p===scene.loadingBay.sill||p===scene.loadingBay.loft)bellGallery(d,p,cam);else shelf(d,p,cam);
     }
-    bridgeWorks(d,cam,s,scene.belfry);
-    loadingBay(d,s,scene.loadingBay,cam);
+    bridgeWorks(d,cam,s,scene.belfry,motion('bridgeChime'));
+    loadingBay(d,s,scene.loadingBay,cam,motion('crate'));
     bellToken(d,scene.belfry.token,cam,s.tokenFound,t);
     niche(d,scene.niche,cam,s.nicheFound,t);
-    for(const shaft of s.stuck)stuckSpear(d,shaft,cam);
-    beacon(d,scene.checkpoint,cam,active===scene.checkpoint,'lantern',t);
-    beacon(d,scene.belfry.checkpoint,cam,active===scene.belfry.checkpoint,'bell',t);
+    for(const shaft of s.stuck)stuckSpear(d,shaft,cam,motion(shaft));
+    beacon(d,scene.checkpoint,cam,active===scene.checkpoint,'lantern',t,lanternAngle);
+    beacon(d,scene.belfry.checkpoint,cam,active===scene.belfry.checkpoint,'bell',t,bellAngle);
     carillon(d,scene.finish,cam,s.finished,t);
     candle(d,s.candle,cam,t);
     diveMark(d,s.toad,cam);gargoyle(d,s.toad,cam,t);
@@ -688,6 +716,7 @@
       d.line([[x-f*(spear?51:28),shot.y+1],[x-f*(spear?29:7),shot.y]],'#92c4c6',1,.65);
       VesperAction.weapon(d,shot.kind,x,shot.y,turn+(spear?0:f*shot.age*.23));
     }
+    stoneChips(d,s,cam,view.settings.propMotion);
     d.receiveTorch?.(false);
     torchArt(d,s,cam,view.settings.torchParticles);
     return 0;
