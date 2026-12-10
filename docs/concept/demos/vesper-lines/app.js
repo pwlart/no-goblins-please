@@ -16,7 +16,7 @@
     torch:{intro:'A burning torch can draw the candle away. Watch the light move over the timber, then choose which side of it to cross.',stage:'Throw a torch into the watch gallery. The guard can investigate where it lands and can spot a courier lit by the flame.',opponent:'Candle watch'},
     watch:{intro:'A candle keeps watch under the gallery. Slip past on quiet feet, or try a throw at the little chime above your head.',stage:'Practise crouching, aiming upwards and passing one candle guard. Reach the far end of the gallery.',opponent:'Candle watch'},
     toad:{intro:'On the last span of the causeway, a winged stone toad guards the checkpoint bell. Watch its wings and the mark on the paving.',stage:'Practise one toad gargoyle dive on the causeway. Move right to wake it. A mark on the paving shows where it will strike.',opponent:'Toad gargoyle'},
-    belfry:{intro:'The eastern drawbridge is drawn up. Look for the bronze chime, then choose the paving or climb the bell-ringers’ gallery.',stage:'Start at the Belfry Reach checkpoint. The bronze chime controls the bridge. Beyond it, a grounded route and an upper gallery lead towards the last bell.',opponent:'Bronze chime'},
+    belfry:{intro:'The eastern drawbridge is drawn up. Jump onto the loading bay to try the crate, or walk underneath to the bronze chime.',stage:'Start at the Belfry Reach checkpoint. The bronze chime controls the bridge. Beyond it, a grounded route and an upper gallery lead towards the last bell.',opponent:'Bronze chime'},
     action:{intro:'A courier races along the viaduct as the night watch breaks into sparks.',stage:'A cyan courier runs and throws knives, a spear and a grenade at airborne enemies.',opponent:'Night watch'},
     greeting:{intro:'At the evening bell, a courier crosses the viaduct to greet its keeper.',stage:'A cyan courier and an amber bell-keeper greet each other on a stone viaduct.',opponent:'Bell-keeper'}
   };
@@ -147,7 +147,7 @@
     id('film-clock').hidden=slow.hidden=field;
     id('hint').textContent=name==='torch'?'Throw with F, the right shoulder button or the Torch control. Restart to compare routes.':name==='watch'?'Cross the gallery. Run on one attempt and hold Shift on another. Retry the watch to compare.':field?'Focus the scene to use the keyboard or a standard gamepad. Reach the bell to finish.':'Focus the scene and press Space to pause or resume. Drag the timeline to study a pose.';
     if(field)focusStage();
-    else for(const key of ['playerX','playerY','grounded','checkpoint','throws','finished','retries','weapon','stuck','nicheFound','practiceToad','toadState','toadX','toadY','toadTargetX','toadTargetY','practiceBelfry','bridgeTicks','bridgeStruck','bellToken','practiceWatch','crouched','sneaking','throwAim','alert','watchSpotted','watchChimeTick','practiceTorch','torchState','torchLured','inTorchlight'])delete canvas.dataset[key];
+    else for(const key of ['playerX','playerY','grounded','checkpoint','throws','finished','retries','weapon','stuck','nicheFound','practiceToad','toadState','toadX','toadY','toadTargetX','toadTargetY','practiceBelfry','bridgeTicks','bridgeStruck','bellToken','practiceWatch','crouched','sneaking','throwAim','alert','watchSpotted','watchChimeTick','practiceTorch','torchState','torchLured','inTorchlight','crateX','loftReached'])delete canvas.dataset[key];
     t=field?0:action?VesperAction.cues.find(c=>c.kind===(reduce.matches?'knife':'run')).time:6;
     id('score-title').textContent=tracks[field?'action':name].dataset.title;status.textContent='';
     id('synopsis').textContent=scene.intro;canvas.setAttribute('aria-label',scene.stage);
@@ -182,6 +182,8 @@
       if(world.practiceWatch||world.practiceTorch)
         message='Gallery crossed · Practice complete. Choose “Play the crossing” to start the full level.';
       else message=courseGoal(world,false);
+    }else if(world && world.checkpointTick!=null && world.checkpointTick>(death?.tick??-1) && world.ticks-world.checkpointTick<3*VesperPlay.hz){
+      message='Checkpoint '+world.checkpoint+' active · '+(world.checkpoint===1?'Causeway lantern':'Belfry bell');
     }else if(death && world.ticks-death.tick<3*VesperPlay.hz)message=deathSummary.textContent;
     textIfChanged(notice,message);
     if(notice.hidden!==!message)notice.hidden=!message;
@@ -235,6 +237,11 @@
       return 'Last bell rung. Crossing complete.'+(keepsakes.length?' Collected the '+keepsakes.join(' and the ')+'.':'');
     }
     if(s.checkpoint===2){
+      const bay=VesperPlay.level.loadingBay,p=s.player;
+      if(p.x>=bay.floor.x1 && p.x<=bay.sill.x2 && p.y<=bay.floor.y){
+        if(s.loftReached && p.y===bay.loft.y && p.grounded)return 'Rigger’s loft reached. Drop back to the bay to continue.';
+        return 'Loading bay · push the crate over the missing planks. Jump onto its lid to reach the loft.';
+      }
       if(showChime)return chimeHint.textContent;
       if(!s.bridgeTicks)return 'Belfry Reach · Look for the bronze chime above the broken bridge.';
       if(s.bridgeTicks<VesperPlay.level.belfry.openTicks)return 'The chime has released the counterweight. Watch the deck unfold.';
@@ -268,7 +275,7 @@
         practiceTorch:world.practiceTorch,torchState:world.torch?.phase||'ready',torchLured:world.torchLured,
         inTorchlight:world.exposure>=VesperPlay.level.torch.litThreshold,practiceWatch:world.practiceWatch,crouched:p.crouched,sneaking:p.sneaking,throwAim:p.throwAim,
         alert:world.candle.alert,watchSpotted:world.watchSpotted,watchChimeTick:world.watchChimeTick,
-        practiceBelfry:world.practiceBelfry,bridgeTicks:world.bridgeTicks,bridgeStruck:world.bridgeTicks>0,bellToken:world.tokenFound,
+        crateX:world.crate.x,loftReached:world.loftReached,practiceBelfry:world.practiceBelfry,bridgeTicks:world.bridgeTicks,bridgeStruck:world.bridgeTicks>0,bellToken:world.tokenFound,
         practiceToad:world.practiceToad,toadState:toad.phase,toadX:toad.x,toadY:toad.y};
       const locked=toad.phase==='windup'||toad.phase==='dive'||toad.phase==='recover';
       if(locked){facts.toadTargetX=toad.targetX;facts.toadTargetY=toad.targetY;}
@@ -276,7 +283,8 @@
       const warning=id('dive-warning'), hide=toad.phase!=='windup';
       if(warning.hidden!==hide)warning.hidden=hide;
       const nearBank=VesperPlay.level.belfry.bridge.x1;
-      const showChime=world.checkpoint===2 && !world.bridgeTicks && p.x>=nearBank-170 && p.x<=nearBank+12;
+      const showChime=world.checkpoint===2 && !world.bridgeTicks && p.y>VesperPlay.level.loadingBay.floor.y &&
+        p.x>=nearBank-170 && p.x<=nearBank+12;
       if(chimeHint.hidden===showChime)chimeHint.hidden=!showChime;
       for(const key in facts){
         const value=String(facts[key]);if(canvas.dataset[key]!==value)canvas.dataset[key]=value;

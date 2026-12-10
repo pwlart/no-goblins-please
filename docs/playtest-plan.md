@@ -8,6 +8,8 @@ Open [Practise torchlight](concept/demos/vesper-lines/README.md#try-the-torchlig
 
 At the end of either gallery practice, check that **Gallery crossed** appears in the playfield without adding a retry. In the full crossing, compare walking off the same gallery with taking a running jump. If a death seems unexplained, expand **Last death** and include the JSON with the build revision. [Reading a death report](concept/demos/vesper-lines/README.md#when-the-crossing-stops)
 
+In the full crossing, activate both checkpoints in order and retry after reaching the second. With sound and **Afterglow** off, can you tell which beacon will bring you back? Then choose [Start at Belfry Reach](concept/demos/vesper-lines/README.md#cross-belfry-reach) and try the loading bay. Compare walking into the uncovered opening with crossing on the parked crate. Check that the upper ledge is reachable from its lid and the ground route remains open.
+
 ## Frame performance across playable prototypes
 
 The [Vesper Crossing meter](concept/demos/vesper-lines/README.md#read-the-frame-meter) is the first live readout. For each later port, show delivered frame rate and frame interval separately from the fixed simulation rate. During a playtest record the display refresh rate, resolution and the same scene before comparing builds. Headless CI measures correctness. Use real hardware for performance results.

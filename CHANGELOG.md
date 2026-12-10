@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The current Vesper checkpoint casts a green light onto the paving. In [Belfry Reach](docs/concept/demos/vesper-lines/README.md#cross-belfry-reach), push a timber crate over missing planks and use its lid to reach the optional rigger’s loft.
+
 - Vesper now marks **Gallery crossed** on the playfield at the end of practice. A real fall or enemy hit leaves a [copyable death report](docs/concept/demos/vesper-lines/README.md#when-the-crossing-stops) with the fatal position, last footing and cause.
 
 - A [throwable torch](docs/concept/demos/vesper-lines/README.md#try-the-torchlight) lights the watch gallery, leaves a trail of fire and smoke and draws the guard towards its landing. The courier is easier to see in that same pool of light. Press **F** to throw. The new **Torch particles** setting changes visual detail independently of stealth.

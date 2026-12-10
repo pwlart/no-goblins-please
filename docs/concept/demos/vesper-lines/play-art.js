@@ -179,28 +179,54 @@
       }
     }
   }
-  function beacon(d,pos,cam,lit,finish,t) {
+  // The checkpoint lamp catches the paved top and its shallow vertical face.
+  // Clip each ribbon to real stone, including seams between neighbouring spans.
+  function checkpointLight(d,p,pos,cam,t){
+    if(!pos||p.y!==pos.y||!visible(pos.x-cam,95))return;
+    const r=88,centre=pos.x+3,lo=Math.max(p.x1,centre-r),hi=Math.min(p.x2,centre+r);
+    if(hi<=lo)return;
+    const power=.91+.045*Math.sin(t*5)+.03*Math.sin(t*8);
+    const rows=[[-7.5,.04],[-3.5,.62],[0,.49],[4,.33],[13,0]];
+    const strength=x=>(1-((x-centre)/r)**2)**2;
+    for(let x=lo;x<hi;){
+      const end=Math.min(hi,x+16),a=strength(x),b=strength(end);
+      for(let j=1;j<rows.length;j++){
+        const [v,c]=rows[j-1],[w,e]=rows[j];
+        d.poly([[x-cam,p.y+v],[end-cam,p.y+v],[end-cam,p.y+w],[x-cam,p.y+w]],'#9aecc0',power,[a*c,b*c,b*e,a*e]);
+      }
+      x=end;
+    }
+  }
+  function beacon(d,pos,cam,lit,kind,t) {
     if(!visible(pos.x-cam,48))return;
-    const g=local(d,pos.x-cam,pos.y), gold=lit?'#ffe3a2':'#cfaa79';
-    const h=finish?85:55;
+    const g=local(d,pos.x-cam,pos.y),active=kind!=='finish'&&lit,
+      gold=active?'#b9f4d0':lit?'#ffe3a2':kind==='finish'?'#cfaa79':'#b29877';
+    const h=kind==='lantern'?55:85;
     g.poly([[-20,0],[-15,-4],[6,-4],[12,0]],shadow);
     g.line([[-13,-1],[-13,-h+6],[-8,-h-2],[7,-h-2],[12,-h+7]],'#222c39',5.5);
     g.line([[-13,-1],[-13,-h+6],[-8,-h-2],[7,-h-2],[12,-h+7]],'#be9875',2);
     g.line([[-19,-1],[-16,-7],[-9,-7],[-6,-1]],'#9f8875',1.5);
-    if(finish){
+    if(kind!=='lantern'){
       const swing=lit?Math.sin(t*7)*2:0;
       g.line([[-5,-h+1],[8,-h+1],[8+swing,-h+10]],gold,1.3);
       const bell=[[3+swing,-h+11],[8+swing,-h+14],[13+swing,-h+11],[15+swing,-h+1+13],[16+swing,-h+23],[21+swing,-h+28],[-5+swing,-h+28],[swing,-h+22]];
-      g.poly(bell,'#50424a');g.beam(closed(bell),gold,1.6);
+      g.poly(bell,active?'#49695f':'#50424a');
+      (kind==='finish'?g.beam:g.line)(closed(bell),gold,1.6);
       g.disc(8+swing,-h+31,2.1,gold);
       g.line([[12+swing,-h+29],[12,-37],[10,-28],[12,-26],[14,-28],[12,-32]],'#c7a77b',1.3);
     }else{
       const cage=[[3,-h+6],[9,-h+11],[7,-h+22],[3,-h+26],[-1,-h+22],[-3,-h+11]];
       g.line([[3,-h-2],[3,-h+6]],'#bea179',1.2);
       g.poly(cage,'#28303a');g.line(closed(cage),gold,1.65);
-      if(lit){
-        g.beam([[2,-h+20],[3,-h+12],[5,-h+18],[3,-h+22]],'#ffd184',2.2);
-        g.beam([[3,-h-12],[3,-h-7]],'#ffe0a2',1.5);
+    }
+    if(active){
+      // The open shutters and tapered flame read in silhouette, including with afterglow disabled.
+      const x=kind==='lantern'?3:7, y=kind==='lantern'?-h+22:-h+20, sway=Math.sin(t*5)*1.5;
+      const flame=[[x,y+3],[x-5,y],[x-6,y-6],[x-3,y-4],[x+sway,y-17],[x+2,y-8],[x+5,y-11],[x+5,y-2]];
+      g.poly(flame,'#83dab0');g.beam([[x,y],[x-1,y-4],[x+1,y-9]],'#e4ffe5',1.85);
+      for(const k of [-1,1]){
+        g.line([[x+k*9,y-9],[x+k*15,y-14],[x+k*19,y-14]],'#aee5bd',1.65);
+        g.line([[x+k*9,y-3],[x+k*15,y-4]],'#93c9a8',1.25);
       }
     }
   }
@@ -293,7 +319,7 @@
     }
     g.line([[-38,-125],[0,-146],[38,-125]],'#5c5967',3.4);
     g.poly([[-4,-148],[0,-159],[4,-148],[0,-144]],'#d2b998');
-    beacon(d,pos,cam,lit,true,t);
+    beacon(d,pos,cam,lit,'finish',t);
   }
 
   function bellGallery(d,p,cam) {
@@ -310,6 +336,42 @@
     d.poly([[l,y],[l+5,y-5],[r,y-5],[r,y],[r-5,y+7],[l+5,y+7]],'#6d5f60');
     for(let u=l+8;u<r-10;u+=21)d.line([[u,y+2],[u+7,y+6],[u+15,y+2]],'#b1947c',1.35);
     d.line([[l,y+3],[l,y],[r,y],[r,y+3]],chalk,1.9);
+  }
+  function loadingBay(d,s,b,cam) {
+    // The hoist rails sit below the walking line. Only the pale boards and box can bear weight.
+    if(!visible((b.deck.x2+b.sill.x1)/2-cam,390))return;
+    const left=b.deck.x2-cam,right=b.sill.x1-cam,y=b.deck.y;
+    d.line([[left-9,y+15],[right+8,y+15]],'#514950',2.2);
+    for(const [x,k] of [[left,-1],[right,1]]){
+      d.poly([[x,y+.8],[x+5*k,y+1],[x+3*k,y+11],[x+1.5*k,y+7]],'#d5ac80');
+      d.line([[x+2*k,y+2],[x+9*k,y+3],[x+12*k,y+8]],'#ae7958',1.45);
+    }
+    // The loft's suspended tally starts hollow. The full stamp marks a successful delivery.
+    const loft=local(d,(b.loft.x1+b.loft.x2)/2-cam,b.loft.y);
+    loft.line([[7,-1],[7,-37],[1,-41],[-7,-37]],'#93868a',1.9);
+    const stamp=[[-7,-35],[0,-28],[-7,-21],[-14,-28]];
+    loft.poly(stamp,s.loftReached?'#deb478':'#514c55');
+    loft.line(closed(stamp),'#d0b38b',1.3);
+    if(s.loftReached)loft.line([[-11,-28],[-8,-25],[-3,-31]],'#473b43',1.6);
+    const box=VesperPlay.crateSurface(s),x=box.x1-cam,w=box.x2-box.x1,h=box.bottom-box.y;
+    const g=local(d,x,box.y);
+    g.poly([[0,0],[w,0],[w,h],[0,h]],'#403b43');
+    g.poly([[2,2],[w-7,2],[w-7,h-3],[2,h-3]],'#886554');
+    g.poly([[w-7,2],[w,0],[w,h-1],[w-7,h-3]],'#624e50');
+    for(const q of [.25,.5,.75]){
+      const v=q*h;g.line([[2,v],[w-7,v]],'#584953',1.7);
+      g.line([[w-7,v],[w-1,v-2]],'#443d48',1.4);
+    }
+    g.poly([[3,h-9],[w-10,4],[w-8,8],[6,h-4]],'#b99070');
+    g.line([[5,h-8],[w-10,6]],'#d1a47d',1.1);
+    for(const u of [3,w-12]){
+      g.poly([[u,3],[u+4,3],[u+4,h-4],[u,h-4]],'#665961');
+      for(const v of [6,h-7])g.disc(u+2,v,1.15,'#c7af8e');
+    }
+    g.poly([[0,0],[4,-3],[w-1,-3],[w,0]],'#a88a70');
+    g.line([[0,h],[0,0],[w,0],[w,h]],'#d7bf9c',1.75);
+    g.line([[2,h-2],[w-2,h-2]],'#735d55',2.1);
+    g.line([[13,17],[16,14],[19,17]],'#d6c3a2',1.5);g.line([[16,15],[16,21]],'#d6c3a2',1.3);
   }
   function bellToken(d,pos,cam,found,t) {
     if(!visible(pos.x-cam,35))return;
@@ -585,6 +647,7 @@
   }
   function draw(d,view) {
     const s=view.playState, scene=VesperPlay.level, cam=view.offset(1),t=s.ticks/60;
+    const active=s.checkpoint===2?scene.belfry.checkpoint:s.checkpoint===1?scene.checkpoint:null;
     VesperScenery(d,view);
     gutter(d,view,s);
     d.receiveTorch?.(true); // The near stone, timber and figures receive the lamp.
@@ -593,23 +656,25 @@
       if(s.practiceToad&&p.x1>=scene.toadSpan.x2)break;
       paving(d,p,cam,a?.x2===p.x1&&a.y===p.y,
         b?.x1===p.x2&&b.y===p.y&&!(s.practiceToad&&p===scene.toadSpan));
+      checkpointLight(d,p,active,cam,t);
     }
     for(const p of scene.shelves){
       if(p===scene.watch?.gallery)watchWalk(d,scene.watch,cam,s);
-      else if(scene.belfry.gallery.includes(p))bellGallery(d,p,cam);else shelf(d,p,cam);
+      else if(scene.belfry.gallery.includes(p)||p===scene.loadingBay.deck||p===scene.loadingBay.sill||p===scene.loadingBay.loft)bellGallery(d,p,cam);else shelf(d,p,cam);
     }
     bridgeWorks(d,cam,s,scene.belfry);
+    loadingBay(d,s,scene.loadingBay,cam);
     bellToken(d,scene.belfry.token,cam,s.tokenFound,t);
     niche(d,scene.niche,cam,s.nicheFound,t);
     for(const shaft of s.stuck)stuckSpear(d,shaft,cam);
-    beacon(d,scene.checkpoint,cam,s.checkpoint>0,false,t);
-    beacon(d,scene.belfry.checkpoint,cam,s.checkpoint===2||s.finished,true,t);
+    beacon(d,scene.checkpoint,cam,active===scene.checkpoint,'lantern',t);
+    beacon(d,scene.belfry.checkpoint,cam,active===scene.belfry.checkpoint,'bell',t);
     carillon(d,scene.finish,cam,s.finished,t);
     candle(d,s.candle,cam,t);
     diveMark(d,s.toad,cam);gargoyle(d,s.toad,cam,t);
     if(!s.player.grounded){
       const deck=VesperPlay.bridgeSurface(s);
-      const p=[...scene.platforms,...scene.shelves,scene.niche,...s.stuck,...(deck?[deck]:[])].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
+      const p=[...scene.platforms,...scene.shelves,scene.niche,VesperPlay.crateSurface(s),...s.stuck,...(deck?[deck]:[])].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
         .sort((a,b)=>a.y-b.y)[0];
       if(p){const x=s.player.x-cam,h=p.y-s.player.y,w=Math.min(17,7+h*.09);
         d.poly([[Math.max(p.x1-cam,x-w),p.y+1],[x,p.y-.5],[Math.min(p.x2-cam,x+w),p.y+1],[x,p.y+2]],shadow,.6);}

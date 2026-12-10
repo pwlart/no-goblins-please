@@ -36,6 +36,7 @@ run('spear',async({page,stage,advance,until,activate,down,up,press,capture})=>{
   await down('ArrowRight');await until('approach first gap',s=>s.x>=465);
   await down('Space');await until('reach the checkpoint and stop beside the niche',s=>s.ground&&s.x>=815&&s.checkpoint===1);
   await up('Space');await up('ArrowRight');await advance();
+  assert.match(await page.locator('#field-notice').innerText(),/checkpoint.*active/i,'announce the checkpoint as the courier crosses it');
 
   // First land on the little casting step. A standing throw from here hits the vertical wall.
   await down('Space');await advance();

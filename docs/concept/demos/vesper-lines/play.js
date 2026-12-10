@@ -17,6 +17,11 @@
   const roost=Object.freeze({x:(perch.x1+perch.x2)/2,y:perch.y-18,triggerX:1840,practiceX:1814,
     wakeTicks:24,windupTicks:54,diveTicks:54,recoverTicks:24,riseTicks:32});
   const practiceStart=point(roost.practiceX,toadSpan.y);
+  const rail=span(2685,3025,300),missingBoards=Object.freeze({x1:2990,x2:3018});
+  const loadingBay=Object.freeze({
+    floor:rail,gap:missingBoards,deck:shelf(rail.x1,missingBoards.x1,rail.y),
+    sill:shelf(missingBoards.x2,3057,rail.y),loft:shelf(2975,3025,146),startX:2755,width:48,height:50
+  });
   const belfry=Object.freeze({
     checkpoint:point(2640,toadSpan.y),
     chime:Object.freeze({x:3130,y:343,halfWidth:15,halfHeight:19}),
@@ -29,14 +34,19 @@
     width:lastBank.x2, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304, start:point(132,409),
     platforms:Object.freeze([span(0,520,409),span(614,1040,379),span(1140,1700,409),toadSpan,
       span(toadSpan.x2,belfry.bridge.x1,389),span(belfry.bridge.x2,3835,389),span(3935,4220,366),lastBank]),
-    shelves:Object.freeze([shelf(235,399,341),castingStep,perch,watch.gallery,...belfry.gallery]),
+    shelves:Object.freeze([shelf(235,399,341),castingStep,perch,watch.gallery,...belfry.gallery,
+      loadingBay.deck,loadingBay.sill,loadingBay.loft]),
     castingStep, niche:Object.freeze({x1:867,x2:943,y:224,bottom:302,relicX:905}),
-    checkpoint:point(795,379),finish:point(4790,lastBank.y),toad:roost,toadSpan,belfry,watch,torch:torchSpec
+    checkpoint:point(795,379),finish:point(4790,lastBank.y),toad:roost,toadSpan,belfry,loadingBay,watch,torch:torchSpec
   });
   // Rendering and collision read the same deck edge. There is no support beyond its leading board.
   const decks=Array.from({length:belfry.openTicks+1},(_,i)=>i?shelf(belfry.bridge.x1,
     belfry.bridge.x1+(belfry.bridge.x2-belfry.bridge.x1)*i/belfry.openTicks,belfry.bridge.y):null);
   const bridgeSurface=s=>decks[s.bridgeTicks];
+  const crateHalf=loadingBay.width/2;
+  const crateSurface=s=>({x1:s.crate.x-crateHalf,x2:s.crate.x+crateHalf,
+    y:loadingBay.floor.y-loadingBay.height,bottom:loadingBay.floor.y});
+  const nearbyCrate=(s,x,reach)=>Math.abs(x-s.crate.x)<=crateHalf+reach?crateSurface(s):null;
   const solids = [...level.platforms,level.niche];
   const bottomOf = f => f.bottom ?? f.y+level.capDepth;
   const opaqueStone=Object.freeze(solids.map(f=>Object.freeze({x1:f.x1,x2:f.x2,y1:f.y,y2:bottomOf(f)})));
@@ -72,7 +82,8 @@
     const at=practiceToad?practiceStart:practiceBelfry?belfry.checkpoint:(practiceWatch||practiceTorch)?watch.start:level.start;
     return {player:runner(at),practiceToad,practiceBelfry,practiceWatch,practiceTorch,torch:null,torchLured:false,exposure:0,watchChimeTick:null,watchSpotted:false,candle:guard(),toad:gargoyle(practiceBelfry),
       shots:[],stuck:[],weapon:'knife',nicheFound:false,tokenFound:false,bridgeTicks:0,
-      ticks:0,checkpoint:practiceBelfry?2:0,retries:0,lastDeath:null,lastGrounded:{...at},
+      crate:{x:loadingBay.startX,lastScrapeTick:null},loftReached:false,
+      ticks:0,checkpoint:practiceBelfry?2:0,checkpointTick:null,retries:0,lastDeath:null,lastGrounded:{...at},
       finished:false,events:[],previous:{jump:false,throw:false,drop:false,swap:false,torch:false},cooldown:0};
   }
   const cue = (s,id,x,y,velocity=1,rate=1) => s.events.push({id,x,y,velocity,rate});
@@ -98,16 +109,18 @@
     cue(s,'lantern-lift',at.x,at.y,.70,.84);
   }
 
-  function fitsStanding(p){
+  function fitsStanding(p,obstacles){
     const head=p.y-level.bodyHeight;
-    return !solids.some(f=>overCap(p.x,f) && p.y>f.y && head<bottomOf(f));
+    return !obstacles.some(f=>overCap(p.x,f) && p.y>f.y && head<bottomOf(f));
   }
-  function posture(p,down){
-    p.crouched=(p.grounded && !!down) || (p.crouched && !fitsStanding(p));
+  function posture(p,down,obstacles){
+    p.crouched=(p.grounded && !!down) || (p.crouched && !fitsStanding(p,obstacles));
     p.bodyHeight=p.crouched?level.crouchHeight:level.bodyHeight;
   }
   function move(s,input) {
     const p=s.player, supported=p.grounded, oldY=p.y, oldX=p.x;
+    const box=nearbyCrate(s,p.x,level.bodyHalfWidth+walk);
+    const obstacles=box?solids.concat(box):solids;
     if(input.swap && !s.previous.swap){
       s.weapon=s.weapon==='knife'?'spear':'knife';
       cue(s,'lantern-lift',p.x,p.y-40,.48,1.20);
@@ -115,7 +128,7 @@
     const dx=Number(!!input.right)-Number(!!input.left);
     p.aimUp=!!input.up;
     p.noise=0;
-    posture(p,input.down);
+    posture(p,input.down,obstacles);
     p.sneaking=!!input.sneak&&supported;
     p.vx=dx*walk*(p.crouched?.25:p.sneaking?.38:1);
     if(dx) p.face=dx;
@@ -133,13 +146,13 @@
       p.dropFromY=drop.y; p.grounded=false; p.coyote=0; p.buffer=0;
       cue(s,'step-stone',p.x,p.y,.48,.93);
     }
-    const jump=p.buffer>0 && p.coyote>0 && (!p.crouched||fitsStanding(p));
+    const jump=p.buffer>0 && p.coyote>0 && (!p.crouched||fitsStanding(p,obstacles));
     if(jump) {
       p.buffer=0; p.coyote=0; p.grounded=false; p.vy=impulse; p.heldAscent=!!input.jump;
       p.noise=105;
       cue(s,'step-stone',p.x,p.y,.78,1.15);
     }
-    if(!p.grounded){posture(p,false);p.sneaking=false;}
+    if(!p.grounded){posture(p,false,obstacles);p.sneaking=false;}
     if(!input.jump && p.heldAscent) {
       if(p.vy<0) p.vy*=.45;
       p.heldAscent=false;
@@ -151,13 +164,20 @@
     // Resolve the leading shoulder against exposed stone before moving vertically.
     // The thin hanging shelf only catches a falling boot.
     let blocked=0;
-    for(const f of solids) {
+    for(const f of obstacles) {
       if(oldY<=f.y || head>=bottomOf(f)) continue;
-      if(dx>0 && oldX+half<=f.x1 && p.x+half>f.x1) {
-        p.x=f.x1-half; blocked=1;
-      } else if(dx<0 && oldX-half>=f.x2 && p.x-half<f.x2) {
-        p.x=f.x2+half; blocked=-1;
-      }
+      const face=dx>0?f.x1-half:f.x2+half;
+      if(!dx || dx*(oldX-face)>0 || dx*(p.x-face)<=0)continue;
+      if(f===box && p.grounded && oldY===loadingBay.floor.y){
+        // Only the part of this step beyond contact can move the crate. Fence
+        // both ends of the bay so a missed jump never makes the puzzle unwinnable.
+        const from=s.crate.x,travel=Math.min(Math.abs(p.x-face),Math.abs(p.vx)*.45);
+        s.crate.x=clamp(from+dx*travel,loadingBay.floor.x1+crateHalf,loadingBay.floor.x2-crateHalf);
+        const slide=s.crate.x-from;box.x1+=slide;box.x2+=slide;p.x=face+slide;p.vx=p.x-oldX;
+        if(slide && (s.crate.lastScrapeTick===null || s.ticks-s.crate.lastScrapeTick>=16)){
+          s.crate.lastScrapeTick=s.ticks;cue(s,'debris-stone',s.crate.x,oldY,.4,.7);
+        }
+      }else{p.x=face;blocked=dx;}
     }
     if(blocked) {
       p.vx=0;
@@ -167,7 +187,7 @@
     p.y+=p.vy;
     p.grounded=false;
     if(p.vy<0) {
-      for(const f of solids) {
+      for(const f of obstacles) {
         const bottom=bottomOf(f);
         if(overCap(p.x,f) && head>=bottom && p.y-p.bodyHeight<bottom) {
           p.y=bottom+p.bodyHeight; p.vy=0; p.heldAscent=false;
@@ -178,7 +198,7 @@
     if(p.vy>=0) {
       // If a downward step crosses more than one surface, the highest one wins.
       let landing=null;
-      const fixed=walkable[s.bridgeTicks],available=s.stuck.length?fixed.concat(s.stuck):fixed;
+      const built=walkable[s.bridgeTicks],fixed=box?built.concat(box):built,available=s.stuck.length?fixed.concat(s.stuck):fixed;
       for(const f of available) {
         if(f.oneWay ? f.y===p.dropFromY || !inside(p.x,f) : !overCap(p.x,f)) continue;
         if(oldY<=f.y && p.y>=f.y && (!landing||f.y<landing.y)) landing=f;
@@ -190,7 +210,7 @@
     }
     if(p.dropFromY!==null && p.y>p.dropFromY) p.dropFromY=null;
     if(!p.grounded && !supported && p.coyote>0) p.coyote--;
-    posture(p,input.down);p.sneaking=!!input.sneak&&p.grounded;
+    posture(p,input.down,obstacles);p.sneaking=!!input.sneak&&p.grounded;
     if(p.grounded && supported) {
       const previous=p.distance;
       p.distance+=Math.abs(p.x-oldX);
@@ -244,7 +264,8 @@
       phase:'flight',age:0,remaining:torchSpec.burnTicks,landedTick:null,trail:[]};
     // A hand can approach closer to a wall than the stem can. Keep the release
     // and its flame on the player's side, including a crouched throw under a ledge.
-    for(const f of solids){
+    const box=nearbyCrate(s,t.x,11);
+    for(const f of box?solids.concat(box):solids){
       if(t.y+11<=f.y || t.y-11>=bottomOf(f))continue;
       if(p.face>0 && p.x<=f.x1 && t.x+11>f.x1){t.x=f.x1-11;t.vx*=-.1;}
       if(p.face<0 && p.x>=f.x2 && t.x-11<f.x2){t.x=f.x2+11;t.vx*=-.1;}
@@ -261,33 +282,38 @@
     if(t.phase==='flight'){
       const ox=t.x,oy=t.y,r=11;
       if(t.age){
+        const box=nearbyCrate(s,ox,r+Math.abs(t.vx)),obstacles=box?solids.concat(box):solids;
         t.vy+=torchGravity;t.x+=t.vx;t.y+=t.vy;
         t.angle+=t.face*658*Math.PI/(180*hz);
         // Displacements are smaller than a stone cap. Resolve its side before
         // the drop to the floor, just as for the courier. Shelves have no sides.
-        for(const f of solids){
+        for(const f of obstacles){
           if(oy+r<=f.y || oy-r>=bottomOf(f))continue;
           if(t.vx>0 && ox+r<=f.x1 && t.x+r>=f.x1){t.x=f.x1-r;t.vx*=-.1;}
           else if(t.vx<0 && ox-r>=f.x2 && t.x-r<=f.x2){t.x=f.x2+r;t.vx*=-.1;}
         }
         if(t.vy<0){
-          for(const f of solids){
+          for(const f of obstacles){
             const y=bottomOf(f);
             if(t.x+r>f.x1 && t.x-r<f.x2 && oy-r>=y && t.y-r<=y){t.y=y+r;t.vy=0;break;}
           }
         }else{
-          let top=Infinity;
-          for(const f of walkable[s.bridgeTicks]){
-            if(inside(t.x,f) && oy+r<=f.y && t.y+r>=f.y)top=Math.min(top,f.y);
+          let support=null;const fixed=walkable[s.bridgeTicks];
+          for(const f of box?fixed.concat(box):fixed){
+            if(inside(t.x,f) && oy+r<=f.y && t.y+r>=f.y && (!support||f.y<support.y))support=f;
           }
-          if(top<Infinity){
-            t.y=top-5;t.vx=t.vy=0;t.phase='burn';t.landedTick=s.ticks;t.angle=t.face*70*Math.PI/180;
-            cue(s,'debris-stone',t.x,top,1.28,.78);
+          if(support){
+            t.y=support.y-5;t.vx=t.vy=0;t.phase='burn';t.landedTick=s.ticks;t.angle=t.face*70*Math.PI/180;
+            if(support===box)t.crateOffset=t.x-s.crate.x;
+            cue(s,'debris-stone',t.x,support.y,1.28,.78);
           }
         }
       }
       if(t.y>630 || t.x<0 || t.x>level.width){s.torch=null;return;}
-    }else if(--t.remaining<=0){s.torch=null;return;}
+    }else{
+      if(--t.remaining<=0){s.torch=null;return;}
+      if(t.crateOffset!==undefined)t.x=s.crate.x+t.crateOffset;
+    }
     t.age++;
     if(t.phase==='burn'){
       const elapsed=torchSpec.burnTicks-t.remaining;
@@ -500,16 +526,19 @@
       cue(s,'hit-censer',p.x,b.y,.95,.72);respawn(s,'gargoyle-dive',input,b);return s;
     }
     if(!s.checkpoint && p.grounded && p.y===level.checkpoint.y && p.x>=level.checkpoint.x && inside(p.x,level.platforms[1])) {
-      s.checkpoint=1;cue(s,'lantern-lift',level.checkpoint.x,p.y,1.05,1.1);
+      s.checkpoint=1;s.checkpointTick=s.ticks;cue(s,'lantern-lift',level.checkpoint.x,p.y,1.05,1.1);
     }
     if(!s.nicheFound && p.grounded && p.y===level.niche.y && Math.abs(p.x-level.niche.relicX)<=16) {
       s.nicheFound=true; cue(s,'bell-greeting',level.niche.relicX,level.niche.y-20,.72,1.45);
     }
     if(!s.practiceToad && s.checkpoint<2 && p.grounded && p.x>=belfry.checkpoint.x){
-      s.checkpoint=2;cue(s,'lantern-lift',belfry.checkpoint.x,belfry.checkpoint.y,1.08,.92);
+      s.checkpoint=2;s.checkpointTick=s.ticks;cue(s,'lantern-lift',belfry.checkpoint.x,belfry.checkpoint.y,1.08,.92);
     }
     if(!s.tokenFound && p.grounded && p.y===belfry.token.y && Math.abs(p.x-belfry.token.x)<=18){
       s.tokenFound=true;cue(s,'bell-greeting',belfry.token.x,belfry.token.y-22,.85,1.52);
+    }
+    if(!s.loftReached && p.grounded && p.y===loadingBay.loft.y && inside(p.x,loadingBay.loft)){
+      s.loftReached=true;cue(s,'bell-greeting',p.x,p.y,.74,1.42);
     }
     const finish=(s.practiceWatch||s.practiceTorch)?watch.exit:s.practiceToad?belfry.checkpoint:level.finish;
     if(p.grounded && p.x>=finish.x) {
@@ -538,5 +567,5 @@
     return rats;
   }
   const cameraX = s => clamp(s.player.x-380,0,(s.practiceToad?toadSpan.x2:level.width)-1280);
-  globalThis.VesperPlay=Object.freeze({create,step,critters,level,cameraX,bridgeSurface,torchLight,lightAt,clearSight,opaqueStone,hz});
+  globalThis.VesperPlay=Object.freeze({create,step,critters,level,cameraX,bridgeSurface,crateSurface,torchLight,lightAt,clearSight,opaqueStone,hz});
 })();

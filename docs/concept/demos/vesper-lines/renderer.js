@@ -173,9 +173,9 @@
       if(used+6>vertices.length){const next=new Float32Array(vertices.length*2);next.set(vertices);vertices=next;}
       vertices[used++]=x;vertices[used++]=y;vertices[used++]=c[0];vertices[used++]=c[1];vertices[used++]=c[2];vertices[used++]=a;
     }
-    function poly(points,hex,a=1) {
+    function poly(points,hex,a=1,opacity) {
       const n=points.length;if(n<3||a<=0)return;const c=rgb(hex);
-      function tri(i,j,k){for(const v of [points[i],points[j],points[k]])put(v[0],v[1],c,a);}
+      function tri(i,j,k){for(const idx of [i,j,k])put(points[idx][0],points[idx][1],c,opacity?a*opacity[idx]:a);}
       let area=0; for(let i=0,j=n-1;i<n;j=i++)area+=points[j][0]*points[i][1]-points[i][0]*points[j][1];
       const side=Math.sign(area); if(!side)return;
       if(points.every((v,i)=>side*cross(points[(i+n-1)%n],v,points[(i+1)%n])>=-1e-5)){

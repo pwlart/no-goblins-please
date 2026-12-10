@@ -73,6 +73,12 @@ There is one gargoyle and at most one dive per attempt. **Retry the dive** reset
 
 ### Cross Belfry Reach
 
+The current checkpoint shines green and lights the stone at its foot. Crossing it also puts **Checkpoint active** and its number on the playfield. Once you reach the next checkpoint, the previous one returns to gold. This light marks where you will respawn; it does not change the candle guard’s sight.
+
+**Try the loading bay.** Choose **Start at Belfry Reach**. Just right of the checkpoint, jump onto the left end of the raised timber platform. Walk into the side of the crate to push it along its rails. Push it all the way right to cover the missing planks, then jump onto its lid. Walk across the lid and down onto the far sill, or jump again to reach the rigger’s loft. A lit torch that lands on the lid travels with the crate. An uncovered gap drops you safely to the road below. You can also walk underneath the entire puzzle. A checkpoint retry keeps the crate where you left it. **Restart Belfry Reach** puts it back.
+
+![The courier stands on a crate beneath the rigger’s loft. The active Belfry bell casts green light onto the road below.](../../../screenshots/vesper-loading-bay.png)
+
 Follow the causeway east or choose [Start at Belfry Reach](index.html#belfry) to begin at the second checkpoint. At the wide gap, look for a bronze chime hanging at throwing height. Face it and throw a knife or spear from solid ground. The deck unfolds from your bank and stays open, even after a fall. Its moving edge shows how far you can safely walk. With sound enabled, the impact and the mechanism use the existing MAM effects.
 
 ![The courier and the counterweighted bridge at Belfry Reach.](../../../screenshots/vesper-belfry.png)
