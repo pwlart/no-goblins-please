@@ -2,6 +2,16 @@
 
 The TypeScript first level at 1.1.0 supplies the reference behaviour for the C++ room. Record each native iteration against its commit and the browser replay it reproduces. [Development cycle](../CONTRIBUTING.md)
 
+## Current vector playtest
+
+Open the [candle watch](concept/demos/vesper-lines/README.md#pass-the-candle-watch) with sound off. Cross the gallery at a run, retry and take the same route holding Shift. Ask **“When could you tell that the guard had noticed you?”** Record the revision, input device and the player’s words. On a fresh attempt, throw each weapon at the overhead ring, then crouch and throw along the boards. Check that the release direction feels predictable while moving. The maintainer approved the preceding Belfry Reach build. [All prototype start commands](../prototypes/README.md)
+
+## Frame performance across playable prototypes
+
+The [Vesper Crossing meter](concept/demos/vesper-lines/README.md#read-the-frame-meter) is the first live readout. For each later port, show delivered frame rate and frame interval separately from the fixed simulation rate. During a playtest record the display refresh rate, resolution and the same scene before comparing builds. Headless CI measures correctness. Use real hardware for performance results.
+
+For the TypeScript first level, reuse the existing [frame pacing measurements](../prototypes/first-level/README.md#performance). For Godot, reuse the [benchmark’s mean and p95 frame times](../prototypes/godot-2_5d/scripts/bench.gd). In the native host, follow up with optional **process CPU time** over elapsed time, specifying whether 100% means one logical core. Keep that figure separate from graphics submission, GPU time and system-wide pressure. This iteration changes only the Vesper WebGL prototype.
+
 ## Test the browser candidate
 
 From `prototypes/first-level/` with Node 22, run the following. Record the OS and outcome for each command. CI runs both builds and unit tests on Windows and Linux. Run them on macOS locally or use the optional hosted macOS job. Its browser job covers Chromium, Firefox and WebKit on Linux. [CI workflow](../.github/workflows/first-level.yml)

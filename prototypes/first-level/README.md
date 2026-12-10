@@ -1,5 +1,7 @@
 # No Goblins Please - first-level prototype
 
+[Play the published first level](https://www.pwl.art/no-goblins-please/play/) · [Run this checkout](#how-to-play) · [Compare the playable prototypes](../README.md)
+
 A browser prototype of the first level of a small gothic action platformer in the spirit of the old arcade classics: a hero in a linen shirt, armour that is one pickup away, and a spear that sticks in walls. The level has six parts (graveyard gate, cloister ruins with a hidden niche and more hidden places, shrine checkpoint, cliff path, storm bridge, boss arena) and a boss, the Bell Warden. It is made with TypeScript, Vite and WebGL2, with its own synthesizer for sound and music and no runtime dependencies. The design is in [docs/design.md](docs/design.md), the build plan in [docs/plan.md](docs/plan.md).
 
 The title screen shows the version from [package.json](package.json). Sprites sit on a 320×180 pixel grid (or 640×360), with light, shadows, fog, rain and post-processing drawn on top. [Release history](CHANGELOG.md)

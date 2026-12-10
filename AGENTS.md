@@ -4,7 +4,7 @@ These ground rules apply to every human contributor and coding agent, including 
 
 ## Artwork
 
-When generating or reviewing game art, follow the [art style and animation guide](docs/art-style-prompt.md). The [art study](https://github.com/pwlart/no-goblins-please/tree/8b42da74b7b53a79352e4506856ec191b3c0ac31/prototypes/godot-2_5d) contains the guide’s candle and wisp examples and the matching processing and preview tools.
+When generating or reviewing game art, use the [art style and animation guide](docs/art-style-prompt.md) to find the rules for the chosen direction. The [art study](https://github.com/pwlart/no-goblins-please/tree/8b42da74b7b53a79352e4506856ec191b3c0ac31/prototypes/godot-2_5d) contains the guide’s candle and wisp examples and the matching processing and preview tools.
 
 ## Playtest handover
 

@@ -47,6 +47,11 @@ jobs:
           cp -R docs/. _site/
           cp prototypes/first-level/dist-single/no-goblins-please-first-level.html _site/play/index.html
           cp prototypes/first-level/docs/stills/bridge.png _site/play/cover.png
+          # In a checkout the gallery points to tracked sources. Pages includes its own browser game.
+          sed -E -e 's@href="https://www[.]pwl[.]art/no-goblins-please/play/"@href="play/"@' \
+              -e 's@src="[.][.]/prototypes/first-level/docs/stills/bridge[.]png"@src="play/cover.png"@' \
+              -e "s@href=\"[.][.]/(prototypes|native)/@href=\"https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/\1/@g" \
+              docs/index.html > _site/index.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
