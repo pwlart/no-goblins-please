@@ -1,7 +1,7 @@
 // Fixed design coordinates, seconds and colour are the only inputs needed to redraw a frame.
 (() => {
   'use strict';
-  const duration = 24, defaults = Object.freeze({starDensity:.65, orbit:.55, decalLimit:24});
+  const duration = 24, defaults = Object.freeze({starDensity:.65, orbit:.55, decalLimit:24, critterDensity:.5});
   function bounded(value, max, fallback) {
     return Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : fallback;
   }
@@ -11,15 +11,17 @@
     return {
       starDensity:bounded(input.starDensity, 1, defaults.starDensity),
       orbit:bounded(input.orbit, 1, defaults.orbit),
-      decalLimit:normaliseDecalLimit(input.decalLimit)
+      decalLimit:normaliseDecalLimit(input.decalLimit),
+      critterDensity:bounded(input.critterDensity, 1, defaults.critterDensity)
     };
   }
-  function viewAt(seconds, {depth = true, glow = true, mode = 'greeting', settings} = {}) {
+  function viewAt(seconds, {depth = true, glow = true, mode = 'greeting', settings, playState} = {}) {
     const t = seconds - Math.floor(seconds / duration) * duration, phase = t / duration;
-    const travel = 150 * (1 - Math.cos(phase * 2 * Math.PI));
-    return {t, phase, depth, glow, mode, settings:normaliseSettings(settings), offset: factor => travel * (depth ? factor : 1)};
+    const travel = mode === 'play' ? VesperPlay.cameraX(playState) : 150 * (1 - Math.cos(phase * 2 * Math.PI));
+    return {t, phase, depth, glow, mode, playState, settings:normaliseSettings(settings), offset: factor => travel * (depth ? factor : 1)};
   }
   function render(draw, view) {
+    if (view.mode === 'play') return globalThis.VesperPlayArt.draw(draw, view);
     globalThis.VesperScenery(draw, view);
     if (view.mode === 'action') return globalThis.VesperAction.draw(draw, view);
     globalThis.VesperCast(draw, view);

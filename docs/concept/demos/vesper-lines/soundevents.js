@@ -10,16 +10,21 @@
     'lantern-lift':[.39,2], 'bell-greeting':[.61,3]
   };
 
+  function spatial(cue,screenX,velocity=1,rate=1){
+    const outside=Math.max(0,-screenX,screenX-1280);
+    if(outside>=80 || !levels[cue]) return;
+    const [level,priority]=levels[cue];
+    const pan=.76*Math.max(-1,Math.min(1,(screenX-640)/640));
+    const gain=level*velocity*(1-outside/80);
+    return {cue,gain,pan,rate,priority};
+  }
+
   function collect(visit) {
     const events=[];
     function emit(time,cue,worldX,velocity=1,rate=1) {
       const screenX=worldX-VesperScene.viewAt(time).offset(1);
-      const outside=Math.max(0,-screenX,screenX-1280);
-      if(outside>=80 || time>=VesperScene.duration) return;
-      const [level,priority]=levels[cue];
-      const pan=.76*Math.max(-1,Math.min(1,(screenX-640)/640));
-      const gain=level*velocity*(1-outside/80);
-      events.push(Object.freeze({time,cue,gain,pan,rate,priority}));
+      const e=spatial(cue,screenX,velocity,rate);
+      if(e && time<VesperScene.duration)events.push(Object.freeze({time,...e}));
     }
 
     // A monotonic leg of the journey has one touchdown per half-stride in either direction.
@@ -43,5 +48,5 @@
   }
   const action=collect(VesperAction.visitSounds), greeting=collect(VesperCast.visitSounds);
   const empty=Object.freeze([]);
-  globalThis.VesperSoundEvents=Object.freeze({forMode:mode=>mode==='action'?action:mode==='greeting'?greeting:empty});
+  globalThis.VesperSoundEvents=Object.freeze({spatial,forMode:mode=>mode==='action'?action:mode==='greeting'?greeting:empty});
 })();

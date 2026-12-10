@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const source = path.resolve(__dirname, '../../demos/vesper-lines');
 const box = vm.createContext({});
-for (const name of ['scene', 'action', 'cast']) {
+for (const name of ['scene', 'action', 'cast', 'play']) {
   const file = path.join(source, name + '.js');
   vm.runInContext(fs.readFileSync(file, 'utf8'), box, { filename: file });
 }
@@ -26,6 +26,17 @@ test('headless callers and the controls share the same bounded scene settings', 
   const input = Object.freeze({ starDensity: .123, orbit: .234, decalLimit: 12.1 });
   assert.deepEqual(settings(input), [.123, .234, 12]);
   assert.deepEqual(settings({ decalLimit: 12.6 }), [.65, .55, 13]);
+});
+
+test('rear critter density in the playable scene has a bounded, shared default', () => {
+  const density = critterDensity => scene.viewAt(0, { mode: 'play', playState: box.VesperPlay.create(), settings: { critterDensity } }).settings.critterDensity;
+  assert.equal(density(undefined), .5);
+  assert.equal(density(NaN), .5);
+  assert.equal(density(Infinity), .5);
+  assert.equal(density(-2), 0);
+  assert.equal(density(0), 0);
+  assert.equal(density(.34), .34);
+  assert.equal(density(2), 1);
 });
 
 test('the impact cue keeps the newest visible marks on the paving, up to the chosen budget', () => {

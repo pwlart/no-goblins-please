@@ -28,7 +28,7 @@ module.exports=async function checkSound(context,target){
         stats.starts.push(this.buffer?.length);return start.apply(this,args);
       };
     });
-    await page.goto(target);
+    await page.goto(target + '#action');
     const button=page.locator('#sound-enable'), play=page.locator('#play');
     assert.equal(await button.getAttribute('aria-pressed'),'false');
     assert.ok(await page.evaluate(()=>[...document.querySelectorAll('audio')].every(e=>e.paused) && !vesperAudioProbe.meter),'no autoplay');

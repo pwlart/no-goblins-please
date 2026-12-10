@@ -3,7 +3,12 @@
   const id = name => document.getElementById(name);
   const canvas=id('stage'),play=id('play'),slider=id('scrub'),depth=id('depth'),glow=id('glow');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)'), duration=VesperScene.duration;
+  const keys=VesperInput.create();
+  let world=null, fraction=0, throws=0;
+  const isPlaying=()=>mode==='play';
+  const focusStage=()=>canvas.focus({preventScroll:true});
   const scenes={
+    play:{intro:'Reach the evening bell across four broken spans. The candle on the causeway has other ideas.',stage:'Playable vector platformer. The courier, the candle and the pale stone edges share the walkable plane. Small creatures scurry along a recessed ledge.',opponent:'Candle patrol'},
     action:{intro:'A courier races along the viaduct as the night watch breaks into sparks.',stage:'A cyan courier runs and throws knives, a spear and a grenade at airborne enemies.',opponent:'Night watch'},
     greeting:{intro:'At the evening bell, a courier crosses the viaduct to greet its keeper.',stage:'A cyan courier and an amber bell-keeper greet each other on a stone viaduct.',opponent:'Bell-keeper'}
   };
@@ -25,7 +30,7 @@
   const status=id('sound-status');
   const playbackSpeed=()=>slow.getAttribute('aria-pressed')==='true' ? .25 : 1;
   function syncSound(discontinuity=false){
-    if(mode)sound.sync({t,mode,playing:running&&!document.hidden&&Boolean(paint),speed:playbackSpeed(),discontinuity});
+    if(mode)sound.sync({t,mode,playing:running&&!document.hidden&&Boolean(paint),speed:isPlaying()?1:playbackSpeed(),discontinuity});
   }
   function applyLevels(){
     sound.setMix({effects:Number(effectsLevel.value)/100,music:Number(musicLevel.value)/100});
@@ -66,6 +71,7 @@
     try{return await unlocking;}finally{unlocking=null;}
   }
   soundSwitch.addEventListener('click',()=>{
+    if(isPlaying()&&running)focusStage();
     if(!sound.enabled){void enableSound();return;}
     sound.disable();status.textContent='';showSound();
   });
@@ -76,7 +82,7 @@
     }
   });
   const tuning=id('tuning'), panelCanvas=id('tuning-canvas'), numerical=id('numeric-settings');
-  const fields={starDensity:[id('star-density'),100],orbit:[id('orbital-drift'),100],decalLimit:[id('decal-limit'),1]};
+  const fields={starDensity:[id('star-density'),100],orbit:[id('orbital-drift'),100],decalLimit:[id('decal-limit'),1],critterDensity:[id('critter-density'),100]};
   let settings=VesperScene.defaults, panel, opening, liveMarks=0;
   function showMarkCount(){
     if(!tuning.open)return;
@@ -100,6 +106,7 @@
   id('reset-settings').addEventListener('click',()=>applySettings(VesperScene.defaults));
   tuning.addEventListener('toggle',async()=>{
     if(!tuning.open)return;
+    if(isPlaying()&&running)setRunning(false);
     showMarkCount();
     if(panel){panel.refresh();return;}
     if(opening)return;
@@ -118,23 +125,42 @@
   });
   showSettings();
   function selectScene(name){
-    mode=name;const scene=scenes[name], action=name==='action';
-    t=action?VesperAction.cues.find(c=>c.kind===(reduce.matches?'knife':'run')).time:6;
-    id('score-title').textContent=tracks[name].dataset.title;status.textContent='';
+    const previous=mode;
+    mode=name;const scene=scenes[name], action=name==='action', field=isPlaying();
+    if(field||previous==='play')running=!reduce.matches;
+    keys.clear();fraction=0;
+    world=field?VesperPlay.create():null;throws=0;
+    id('field-controls').hidden=id('restart-crossing').hidden=id('course-status').hidden=!field;
+    canvas.setAttribute('aria-describedby',field?'field-controls hint':'hint');
+    id('film-clock').hidden=slow.hidden=field;
+    id('hint').textContent=field?'Focus the scene to use the keyboard or a standard gamepad. Reach the bell to finish.':'Focus the scene and press Space to pause or resume. Drag the timeline to study a pose.';
+    if(field)focusStage();
+    else for(const key of ['playerX','playerY','grounded','checkpoint','throws','finished','retries'])delete canvas.dataset[key];
+    t=field?0:action?VesperAction.cues.find(c=>c.kind===(reduce.matches?'knife':'run')).time:6;
+    id('score-title').textContent=tracks[field?'action':name].dataset.title;status.textContent='';
     id('synopsis').textContent=scene.intro;canvas.setAttribute('aria-label',scene.stage);
-    id('opponent').textContent=scene.opponent;id('opponent-colour').className='thread '+(action?'wisp':'gold');
+    id('opponent').textContent=scene.opponent;id('opponent-colour').className='thread '+(name==='greeting'?'gold':'wisp');
     cues.hidden=!action;
     for(const m of modes)id('mode-'+m).setAttribute('aria-pressed',String(m===name));
     showState();redraw();schedule(true);
   }
-  function route(){const desired=location.hash==='#greeting'?'greeting':'action';if(mode!==desired)selectScene(desired);}
+  function route(){const hash=location.hash.slice(1), desired=modes.includes(hash)?hash:'play';if(mode!==desired)selectScene(desired);}
   window.addEventListener('hashchange',route);
   for(const m of modes)id('mode-'+m).addEventListener('click',()=>{
-    if(mode!==m){selectScene(m);location.hash=m;}
+    if(mode!==m){selectScene(m);location.hash=m;}else if(isPlaying())focusStage();
   });
   function showState(){
-    play.querySelector('.verb').textContent=running?'Pause':'Play';
+    play.querySelector('.verb').textContent=world?.finished?'Cross again':running?'Pause':'Play';
     play.querySelector('.symbol').textContent=running?'Ⅱ':'▶';
+    if(isPlaying()){
+      const p=world.player;
+      Object.assign(canvas.dataset,{playerX:p.x,playerY:p.y,grounded:p.grounded,checkpoint:world.checkpoint,
+        throws,finished:world.finished,retries:world.retries});
+      const goal=world.finished?'Evening bell rung. Crossing complete.':world.checkpoint?'Lantern lit · reach the bell.':'Reach the checkpoint lantern.';
+      const note=goal+(world.retries?' · Retries '+world.retries:'');
+      if(id('course-status').textContent!==note)id('course-status').textContent=note;
+      return;
+    }
     slider.value=String(t);
     const stamp='00:'+t.toFixed(2).padStart(5,'0');
     id('time').textContent=stamp;slider.setAttribute('aria-valuetext',stamp);
@@ -147,19 +173,43 @@
   function redraw(){
     if(!paint)return;
     resize();
-    liveMarks=paint(VesperScene.viewAt(t,{mode,settings,depth:depth.getAttribute('aria-pressed')==='true',glow:glow.getAttribute('aria-pressed')==='true'}));
+    liveMarks=paint(VesperScene.viewAt(t,{mode,playState:world,settings,depth:depth.getAttribute('aria-pressed')==='true',glow:glow.getAttribute('aria-pressed')==='true'}));
     showMarkCount();showState();
   }
-  function resetClock(){cancelAnimationFrame(raf);raf=0;last=null;}
+  function resetClock(){cancelAnimationFrame(raf);raf=0;last=null;fraction=0;}
+  function consumeEvents(){
+    for(const e of world.events){
+      if(e.id==='throw-knife')throws++;
+      sound.live(VesperSoundEvents.spatial(e.id,e.x-VesperPlay.cameraX(world),e.velocity,e.rate));
+    }
+  }
   function frame(now){
     raf=0;if(!running||document.hidden||!paint)return;
     const speed=playbackSpeed();
-    if(last!==null)t=(t+speed*(now-last)/1000)%duration;
-    last=now;syncSound();redraw();raf=requestAnimationFrame(frame);
+    if(last!==null && isPlaying()){
+      // Limit catch-up to six ticks. Restoring a tab must never walk the player into a gap.
+      fraction+=Math.min(.1,Math.max(0,(now-last)/1000))*VesperPlay.hz;
+      let pad;
+      if(document.activeElement===canvas){
+        try{pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected&&p.mapping==='standard');}
+        catch{/* Some file URL and embedded contexts disable the Gamepad API. */}
+      }
+      while(fraction>=1){
+        fraction-=1;
+        VesperPlay.step(world,keys.sample(pad));
+        consumeEvents();
+        if(world.finished){
+          running=false;keys.clear();sound.finishLive();break;
+        }
+      }
+      t=world.ticks/VesperPlay.hz;
+    }else if(last!==null)t=(t+speed*(now-last)/1000)%duration;
+    last=now;syncSound();redraw();
+    if(!isPlaying()||!world.finished)raf=requestAnimationFrame(frame);
   }
   function schedule(discontinuity=false){resetClock();syncSound(discontinuity);if(running&&paint&&!document.hidden)raf=requestAnimationFrame(frame);}
-  function setRunning(value){running=value;status.textContent='';showState();schedule();}
-  function toggle(){if(paint)setRunning(!running);}
+  function setRunning(value){if(isPlaying()){keys.clear();if(value)focusStage();}running=value;status.textContent='';showState();schedule();}
+  function toggle(){if(!paint)return;if(world?.finished)restartCrossing();else setRunning(!running);}
   play.addEventListener('click',toggle);
   slow.addEventListener('click',()=>{slow.setAttribute('aria-pressed',String(slow.getAttribute('aria-pressed')!=='true'));schedule();});
   function seek(seconds){t=seconds;running=false;status.textContent='';showState();schedule(true);redraw();}
@@ -168,16 +218,51 @@
     btn.setAttribute('aria-pressed',String(btn.getAttribute('aria-pressed')!=='true'));redraw();
   });
   document.addEventListener('keydown',e=>{
+    if(isPlaying()){
+      if(e.target!==canvas||e.altKey||e.ctrlKey||e.metaKey)return;
+      if(e.code==='KeyP'||e.code==='Escape'){
+        e.preventDefault();if(!e.repeat)toggle();return;
+      }
+      if(VesperInput.keys[e.code]){
+        e.preventDefault();if(running&&paint&&!e.repeat)keys.press(e.code);
+      }
+      return;
+    }
     if(e.code==='Space'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.target.closest?.('button,input,textarea,select,summary,a,#tuning,[contenteditable=true]')){
       if(!paint)return;e.preventDefault();toggle();
     }
   });
-  document.addEventListener('visibilitychange',()=>schedule());
+  document.addEventListener('keyup',e=>keys.release(e.code));
+  canvas.addEventListener('blur',()=>keys.clear());
+  canvas.addEventListener('pointerdown',()=>{if(isPlaying())focusStage();});
+  for(const button of document.querySelectorAll('[data-move]')){
+    button.addEventListener('pointerdown',e=>{
+      if(!isPlaying()||!running||!paint||e.button!==0)return;
+      e.preventDefault();focusStage();button.setPointerCapture(e.pointerId);
+      keys.press('touch:'+e.pointerId,button.dataset.move);
+    });
+    const up=e=>keys.release('touch:'+e.pointerId);
+    for(const ev of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(ev,up);
+    // Assistive technology can activate a button without synthesising pointer events.
+    button.addEventListener('click',e=>{
+      if(e.detail||!isPlaying()||!running||!paint)return;
+      focusStage();keys.tap(button.dataset.move);
+    });
+  }
+  function restartCrossing(){
+    if(!isPlaying()||!paint)return;
+    world=VesperPlay.create();throws=0;t=0;keys.clear();running=true;focusStage();
+    redraw();schedule(true);
+  }
+  id('restart-crossing').addEventListener('click',restartCrossing);
+  function background(){if(isPlaying()&&running)setRunning(false);else keys.clear();}
+  window.addEventListener('blur',background);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)background();schedule();});
   window.addEventListener('pagehide',()=>{sound.disable();showSound();});
   reduce.addEventListener('change',()=>{if(reduce.matches)setRunning(false);});
   window.addEventListener('resize',redraw);
   function unavailable(message){
-    paint=null;resetClock();syncSound();id('reason').textContent=message;
+    keys.clear();paint=null;resetClock();syncSound();id('reason').textContent=message;
     id('fallback').hidden=false;controls.forEach(c=>c.disabled=true);
   }
   function initialise(){

@@ -8,13 +8,14 @@
 
 namespace {
 EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context;
-float density, orbit;
-int decals;
-float bounds[3][4];
+enum Row { Density, Orbit, Decals, Critters, Rows };
+constexpr const char* labels[Rows]{"Star density", "Orbital drift", "Impact decal limit", "Rear critter density (play)"};
+int values[Rows];
+float bounds[Rows][4];
 int selected = 0;
 bool keyboardFocus = false;
 float pointerY;
-constexpr const char* labels[]{"Star density", "Orbital drift", "Impact decal limit"};
+constexpr int limit(int row) {return row==Decals ? 96 : 100;}
 void colour(ImGuiCol id, float r, float g, float b) {
     ImGui::GetStyle().Colors[id] = ImVec4(r,g,b,1);
 }
@@ -47,14 +48,17 @@ int panel_init() {
     colour(ImGuiCol_SliderGrabActive,.63f,.94f,.84f);
     return 1;
 }
-void panel_set(float d,float o,int n) {density=d*100; orbit=o*100; decals=n;}
-float panel_value(int row) {return row==0 ? density*.01f : row==1 ? orbit*.01f : float(decals);}
+void panel_set(float d,float o,int n,float c) {
+    values[Density]=std::lround(d*100); values[Orbit]=std::lround(o*100);
+    values[Decals]=n; values[Critters]=std::lround(c*100);
+}
+float panel_value(int row) {return row==Decals ? float(values[row]) : values[row]*.01f;}
 float panel_bound(int row,int component) {return bounds[row][component];}
 void panel_move(float x,float y) {pointerY=y;ImGui::GetIO().AddMousePosEvent(x,y);}
 void panel_press(int down) {
     if(down) {
         keyboardFocus=false;
-        for(int i=0;i<3;i++) if(pointerY>=bounds[i][1] && pointerY<=bounds[i][3]) selected=i;
+        for(int i=0;i<Rows;i++) if(pointerY>=bounds[i][1] && pointerY<=bounds[i][3]) selected=i;
     }
     ImGui::GetIO().AddMouseButtonEvent(0,down!=0);
 }
@@ -62,13 +66,11 @@ void panel_press(int down) {
 int panel_key(int key) {
     keyboardFocus=true;
     if(key==0) selected=std::max(0,selected-1);
-    else if(key==1) selected=std::min(2,selected+1);
+    else if(key==1) selected=std::min(int(Rows)-1,selected+1);
     else {
-        const float hi=selected==2?96:100;
-        float value=selected==0?density:selected==1?orbit:float(decals);
-        float next=key==4?0:key==5?hi:std::clamp(std::round(value)+(key==3?1.f:-1.f),0.f,hi);
-        if(selected==0) density=next; else if(selected==1) orbit=next; else decals=int(next);
-        return value!=next;
+        const int hi=limit(selected), old=values[selected];
+        values[selected]=key==4 ? 0 : key==5 ? hi : std::clamp(old+(key==3 ? 1 : -1),0,hi);
+        return old!=values[selected];
     }
     return 0;
 }
@@ -81,15 +83,14 @@ int panel_frame(float w,float h,float sx,float sy) {
     ImGui::Begin("Observatory", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
     bool changed=false;
-    for(int i=0;i<3;i++) {
+    for(int i=0;i<Rows;i++) {
         ImGui::PushID(i);
         ImGui::SetCursorPos({14,9.f+i*54.f});
         ImGui::TextColored({.66f,.81f,.76f,1}, "%s",labels[i]);
         ImGui::SetCursorPos({14,26.f+i*54.f});
         ImGui::SetNextItemWidth(std::max(20.f,w-28));
         const auto flags=ImGuiSliderFlags_NoInput|ImGuiSliderFlags_AlwaysClamp;
-        if(i==2) changed|=ImGui::SliderInt("##value",&decals,0,96,"%d",flags);
-        else changed|=ImGui::SliderFloat("##value",i==0?&density:&orbit,0,100,"%.0f%%",flags);
+        changed|=ImGui::SliderInt("##value",&values[i],0,limit(i),i==Decals ? "%d" : "%d%%",flags);
         const auto a=ImGui::GetItemRectMin(), b=ImGui::GetItemRectMax();
         bounds[i][0]=a.x;bounds[i][1]=a.y;bounds[i][2]=b.x;bounds[i][3]=b.y;
         if(keyboardFocus && i==selected) ImGui::GetWindowDrawList()->AddRect({a.x-2,a.y-2},{b.x+2,b.y+2},IM_COL32(242,192,114,255),4);

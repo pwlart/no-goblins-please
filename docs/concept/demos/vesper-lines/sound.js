@@ -47,7 +47,7 @@
       wantsScore=false;scoreBlocked=false;
     }
     function updateScore(align){
-      const el=scores[state.mode];
+      const el=scores[state.mode==='play'?'action':state.mode];
       if(!el||!on){stopScore();return;}
       if(score!==el){stopScore();score=el;align=true;el.loop=true;el.playbackRate=1;}
       if(align)positionScore(el,state.t);
@@ -115,7 +115,7 @@
       if(jump||prev.playing!==state.playing||prev.speed!==speed){
         silence();updateScore(jump);return;
       }
-      if(!playing||ctx.state==='suspended'||ctx.state==='interrupted')return;
+      if(mode==='play'||!playing||ctx.state==='suspended'||ctx.state==='interrupted')return;
       const elapsed=state.t-prev.t;
       const distance=elapsed<0?elapsed+duration:elapsed;
       if(distance>.3*speed){silence();updateScore(true);return;} // a seek or a missed background frame
@@ -158,7 +158,15 @@
       if(disposed)return;
       disable();disposed=true;bus?.disconnect();ctx?.close?.()?.catch(()=>{});clips=null;
     }
-    return {enable,disable,dispose,sync,setMix,audition,get enabled(){return ready;}};
+    // Live input has no score sheet. Only a new simulation event may start a voice.
+    function live(event){
+      return !!(event&&ready&&state.mode==='play'&&state.playing&&ctx.state==='running'&&play(event));
+    }
+    function finishLive(){
+      if(state.mode!=='play')return;
+      state={...state,playing:false};updateScore(false);
+    }
+    return {enable,disable,dispose,sync,setMix,audition,live,finishLive,get enabled(){return ready;}};
   }
   globalThis.VesperAudio=Object.freeze({create,mix,maxVoices});
 })();

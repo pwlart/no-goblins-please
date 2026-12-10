@@ -8,7 +8,9 @@
   function layer(depth, paint) {
     const shapes = [];
     function add(kind, path, colour, width, opacity) {
-      shapes.push({kind, path, colour, width, opacity,
+      // A paired swatch allows a film landmark to recede behind the playable plane.
+      const [film, play] = Array.isArray(colour) ? colour : [colour, colour];
+      shapes.push({kind, path, colour:film, playColour:play, width, opacity,
         left: Math.min(...path.map(p => p[0])), right: Math.max(...path.map(p => p[0])),
         screen: path.map(([x, y]) => [x, y])});
     }
@@ -27,8 +29,9 @@
           const p = s.path[i];
           s.screen[i][0] = p[0] - cam - (p[2] || 0) * relief;
         }
-        if (s.kind === 'poly') draw.poly(s.screen, s.colour, s.opacity);
-        else draw[s.kind](s.screen, s.colour, s.width, s.opacity);
+        const tone = v.mode === 'play' ? s.playColour : s.colour;
+        if (s.kind === 'poly') draw.poly(s.screen, tone, s.opacity);
+        else draw[s.kind](s.screen, tone, s.width, s.opacity);
       }
     });
   }
@@ -63,7 +66,7 @@
   layer(.13,g=>{
     const ridge=[[-340,300],[-150,240],[20,293],[148,215],[210,231],[341,151],
       [400,186],[449,170],[526,231],[597,194],[681,207],[782,138],[843,183],
-      [948,156],[1073,236],[1159,198],[1238,215],[1383,151],[1582,230],[1800,183]];
+      [948,156],[1073,236],[1159,198],[1238,215],[1383,151],[1582,230],[1800,183],[1914,220],[2050,154],[2120,201],[2260,236],[2330,198]];
     bank(g,ridge,418,['#343b59']);
     const faces=[
       [[148,215],[171,251],[105,282]],[[341,151],[328,181],[292,211],[210,231]],
@@ -81,7 +84,7 @@
   layer(.24,g=>{
     const ridge=[[-300,309],[-124,270],[82,286],[144,269],[226,282],[337,252],[461,274],
       [541,253],[694,282],[762,255],[856,266],[960,236],[1044,266],[1123,250],
-      [1217,267],[1384,226],[1510,244],[1700,220]];
+      [1217,267],[1384,226],[1510,244],[1700,220],[1920,265],[2090,242],[2330,263]];
     bank(g,ridge,432,['#2d374f']);
     [[-124,270,82,286],[337,252,461,274],[541,253,694,282],
       [960,236,1044,266],[1384,226,1510,244]].forEach(([x,y,u,w])=>{
@@ -92,7 +95,7 @@
   // The host monastery across the water. Roofs break the ridge in groups.
   layer(.37,g=>{
     bank(g,[[-320,346],[-100,316],[135,339],[300,321],[451,347],[678,319],[788,333],
-      [1000,308],[1190,338],[1420,314],[1710,326]],461,['#283547']);
+      [1000,308],[1190,338],[1420,314],[1710,326],[1910,314],[2080,333],[2330,321]],461,['#283547']);
     function house(x,y,w,h) {
       const e=y-h, crown=e-w*.24;
       g.p([[x,e],[x+w*.49,crown],[x+w,e],[x+w,y],[x,y]],'#263143');
@@ -115,16 +118,18 @@
     house(1150,335,103,34); spire(1245,340,19,83);
     // The distant shore casts a narrow slice of light across the estuary.
     bank(g,[[-300,351],[10,335],[180,351],[333,342],[521,360],[767,342],[952,354],
-      [1160,337],[1321,348],[1520,332],[1690,351]],455,['#202e41']);
+      [1160,337],[1321,348],[1520,332],[1690,351],[1900,337],[2100,349],[2330,340]],455,['#202e41']);
   });
   // Clouds reflected in the water; most of these are visible through the arcade.
   layer(.43,g=>{
     g.box(-340,375,2150,204,'#1c3443');
+    g.box(1810,375,520,204,'#1c3443');
     const waterRidges = [
       {y:389,c:'#284453'}, {y:433,c:'#233f4d'}, {y:463,c:'#1a3040'}, {y:514,c:'#152a38'}
     ];
     for (const [k,v] of waterRidges.entries()) {
       g.p([[-320,v.y], [1700,v.y-14-k*2],[1700,570],[-320,570]],v.c);
+      g.p([[1700,v.y-14-k*2],[2330,v.y-17-k*2],[2330,570],[1700,570]],v.c);
     }
     for (let i=0;i<55;++i) {
       const x=-150+(i*197)%1810, y=396+(i*53)%166, w=6+(i*31)%89;
@@ -160,17 +165,17 @@
     // Bell cradle, yoke and clapper. The bronze is subdued alongside the figures.
     const bx=73, by=75;
     edge([[18,38,1],[119,38,1]],'#5a5463',4);
-    edge([[bx,37],[bx,by-9]],'#ad7b66',2);
-    f([[bx-16,by-9],[bx+16,by-9],[bx+15,by-4],[bx-15,by-4]],'#b2856f');
+    edge([[bx,37],[bx,by-9]],['#ad7b66','#737a79'],2);
+    f([[bx-16,by-9],[bx+16,by-9],[bx+15,by-4],[bx-15,by-4]],['#b2856f','#798280']);
     // Draw the bell in horizontal sections to preserve its flared silhouette.
     const widths=[[0,8],[6,14],[25,17],[34,21],[41,29],[46,32]];
     for(let i=1;i<widths.length;i++) {
       const [a,wa]=widths[i-1], [b,wb]=widths[i];
-      f([[bx-wa,by+a],[bx+wa,by+a],[bx+wb,by+b],[bx-wb,by+b]],i===5?'#b18e79':'#927366');
-      f([[bx,by+a],[bx+wa,by+a],[bx+wb,by+b],[bx+wb*.23,by+b]],i===5?'#7b6970':'#665968');
+      f([[bx-wa,by+a],[bx+wa,by+a],[bx+wb,by+b],[bx-wb,by+b]],i===5?['#b18e79','#7c8481']:['#927366','#646c70']);
+      f([[bx,by+a],[bx+wa,by+a],[bx+wb,by+b],[bx+wb*.23,by+b]],i===5?['#7b6970','#5d656d']:['#665968','#515969']);
     }
-    edge([[bx-30,by+43],[bx+29,by+43]],'#e0ad87',1.2);
-    f([[bx-3,by+46],[bx+3,by+46],[bx+4,by+51],[bx,by+55],[bx-4,by+51]],'#ba9279');
+    edge([[bx-30,by+43],[bx+29,by+43]],['#e0ad87','#92a09a'],1.2);
+    f([[bx-3,by+46],[bx+3,by+46],[bx+4,by+51],[bx,by+55],[bx-4,by+51]],['#ba9279','#818782']);
     // Front opening consists of two tapered piers and pointed spandrels.
     f([[0,16],[19,16],[19,140],[13,152],[0,156]],'#5a5264');
     f([[19,52],[19,141],[25,137],[25,52]],'#343348');
@@ -220,6 +225,7 @@
 
   // A low wall, fragments of a parapet and a different return colour give the
   // playable deck depth. Keep the centre clear at the height of the figures.
+  const backdropCount = layers.length;
   layer(1,g=>{
     const span=163;
     for(let i=-3;i<12;++i) {
@@ -267,6 +273,8 @@
   });
 
   globalThis.VesperScenery = function scenery(draw, view) {
-    for (const render of layers) render(draw,view);
+    // Play owns its floor geometry. The two films keep the continuous viaduct.
+    const count = view.mode === 'play' ? backdropCount : layers.length;
+    for (let i=0; i<count; i++) layers[i](draw,view);
   };
 })();

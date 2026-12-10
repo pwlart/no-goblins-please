@@ -1,7 +1,7 @@
 // The WebGL study never waits for the optional Dear ImGui context or its font atlas.
 (() => {
   'use strict';
-  const keys=['starDensity','orbit','decalLimit'];
+  const keys=['starDensity','orbit','decalLimit','critterDensity'];
   const nav=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'];
   globalThis.mountVesperPanel=async function(canvas,settings,onChange) {
     if(canvas.hasAttribute('data-vesper-imgui')) throw new Error('The panel is already mounted.');
@@ -14,8 +14,7 @@
     const listeners=new AbortController(), options={signal:listeners.signal};
     let closed=false,lost=false,pressed=null,rects=[],paintedSize='';
     function values() {
-      return {starDensity:Math.round(api._panel_value(0)*100)/100,
-        orbit:Math.round(api._panel_value(1)*100)/100,decalLimit:api._panel_value(2)};
+      return Object.fromEntries(keys.map((key,i)=>[key,Math.round(api._panel_value(i)*100)/100]));
     }
     function render(changed=false) {
       if(closed||lost)return;
@@ -40,7 +39,7 @@
     function set(v) {
       settings={...v};
       if(closed||lost)return;
-      api._panel_set(v.starDensity,v.orbit,v.decalLimit);render();
+      api._panel_set(...keys.map(k=>v[k]));render();
     }
     function move(e){const r=canvas.getBoundingClientRect();api._panel_move(e.clientX-r.left,e.clientY-r.top);}
     function release(e){

@@ -21,7 +21,7 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
     page.on('pageerror', e => errors.push(e.message));
     page.setDefaultTimeout(5000);
-    await page.goto(target);
+    await page.goto(target + '#action');
     const stage = page.locator('#stage'), scrub = page.locator('#scrub');
     const paint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const time = async () => Number(await scrub.inputValue());
@@ -107,11 +107,16 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
     assert.equal(await numberFrom(orbit),100,'keyboard reaches the maximum of the selected slider');
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Home');await page.keyboard.press('ArrowRight');
     assert.equal(await numberFrom(cap),1,'one keyboard step adds one mark');
+    const critters=page.locator('#critter-density');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('End');
+    assert.equal(await numberFrom(critters),100,'keyboard reaches the wildlife row');
+    await moveSlider('critterDensity',0);
+    assert.equal(await numberFrom(critters),0,'pointer can remove every decorative critter');
     const holdTime=await time();await page.keyboard.press('Space');await page.waitForTimeout(100);
     assert.equal(await time(), holdTime,'panel keys leave playback paused');
     await drawer.click(); await drawer.click(); assert.equal(await numberFrom(cap),1);
     await page.locator('#reset-settings').click();await paint();
-    assert.deepEqual(await Promise.all([density,orbit,cap].map(numberFrom)),[65,55,24]);
+    assert.deepEqual(await Promise.all([density,orbit,cap,critters].map(numberFrom)),[65,55,24,50]);
     assert.ok((await marks()).startsWith('24 / 24'));
     if(values.screenshot)await page.locator('#tuning').screenshot({path:path.join(path.dirname(values.screenshot),'scene-settings.png')});
     await drawer.click();

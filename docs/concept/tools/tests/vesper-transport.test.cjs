@@ -122,3 +122,26 @@ test('quarter speed changes cue spacing but keeps the score and transients at th
   f.tick(5.048,{speed:.25});assert.equal(f.started.length,2);
   f.player.dispose();
 });
+
+test('live sounds belong to simulation events alone, reuse the score, and stop with the game', async()=>{
+  const f=fixture([event(1,'throw-knife')]), cue=event(0,'throw-knife');
+  const live=(t,playing=true)=>f.tick(t,{mode:'play',playing});
+  live(0);assert.equal(f.player.live(cue),false);
+  await f.player.enable();live(.05);assert.equal(f.music.action.paused,false);
+  assert.equal(f.player.live(cue),true);assert.equal(f.started.length,1);
+  live(.09);assert.equal(f.started.length,1,'redraws do not fire game events');
+  live(.1,false);assert.equal(f.player.live(cue),false);
+  assert.ok(f.started[0].stopCalls);assert.ok(f.music.action.paused);
+  f.tick(.12);assert.equal(f.player.live(cue),false,'the film selects its own cues');
+  f.player.dispose();
+});
+
+test('finishing lets the final bell decay after the score stops', async()=>{
+  const bell=event(0,'bell-greeting'), f=fixture([bell]);
+  f.tick(0,{mode:'play'});await f.player.enable();
+  assert.ok(f.player.live(bell));f.player.finishLive();
+  assert.equal(f.music.action.paused,true);
+  assert.equal(f.started.at(-1).stopCalls,0,'the last note rings out');
+  assert.equal(f.player.live(bell),false,'a completed run cannot ring twice');
+  f.player.dispose();
+});

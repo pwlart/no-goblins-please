@@ -1,12 +1,32 @@
 # The Vesper Crossing
 
-Two 24-second WebGL loops explore how fine luminous figures read against a faceted stone viaduct. They are animated studies with a timeline and no player-controlled combat.
+A short playable WebGL platformer and two 24-second films share the same luminous courier, faceted stonework and MAM sound library. [Open the crossing](index.html#play) from a checkout in a WebGL-capable browser. No installation or server is needed.
+
+## Play the crossing
+
+Reach the bell beyond three gaps. Try a short hop, then hold Jump to land on the narrow shelf. Press Down to drop through the boards. The lantern on the second span is your checkpoint. On the following span, jump the candle or hit it with two knives. Falling or touching the candle returns you to the last lantern, with unlimited retries.
+
+| Action | Keyboard | Standard gamepad |
+|---|---|---|
+| Move | ← → or A D | D-pad or left stick |
+| Jump | Space or Z, hold for height | Bottom face button |
+| Throw a knife | X or J | Right or left face button |
+| Jump and throw together | C, or press both actions | Hold both buttons |
+| Drop through the shelf | ↓ or S | D-pad or stick down |
+
+Click the scene for keyboard or gamepad control. **P** or **Escape** pauses. The touch buttons accept more than one finger. Opening the settings pauses play, and reduced motion starts the course paused. **Restart crossing** returns to the beginning. **Enable sound** adds the score and cues for your own steps, releases, hits, landings and the bell.
+
+**Read the stone.** The pale top edges, broken ends and their shadows describe the surfaces your boots can reach. The courier, the knives, the candle and the lantern share this plane. Rats run on a smaller, fenced service ledge behind it. The ledge scrolls more slowly and has no collision surface. Try throwing through a rat’s silhouette or turning rear critter density down to zero. Neither changes the jump.
+
+### Where these ideas come from
+
+The [Godot prototype](../../../../prototypes/godot-2_5d/README.md) supplies the jump feel, the short grace period for a late take-off or an early landing press, the drop-through shelf and the candle patrol. The [first-level prototype](../../../../prototypes/first-level/README.md) supplies the checkpoint retry and the one-key jump-and-throw alternative. The vector course is a small JavaScript adaptation with a fixed 60 Hz simulation. It does not yet run the shared C++20 core.
+
+For the next playtest, try the first-level prototype’s **wall-stuck spear** as a temporary step to an optional niche. It gives the player a new use for a familiar weapon and a clear test of what counts as a platform. The Godot **toad gargoyle** is a good second encounter once a player can read the candle and the gaps reliably.
 
 ## Watch the crossing
 
-Open [index.html](index.html) from a checkout in a WebGL-capable browser. No installation or server is needed.
-
-- **[Causeway run](index.html#action)** opens first. The courier sprints across the bridge, hurls spinning knives, casts a long spear and lobs a grenade. Airborne enemies break into fragments where each throw lands. The final blast catches more than one enemy.
+- **[Causeway run](index.html#action)** opens the action film. The courier sprints across the bridge, hurls spinning knives, casts a long spear and lobs a grenade. Airborne enemies break into fragments where each throw lands. The final blast catches more than one enemy.
 - **[Evening greeting](index.html#greeting)** keeps the quiet encounter. The courier approaches with a forked staff and the bell-keeper raises a lantern.
 
 In the run, **Hold a frame** has five buttons. Each pauses on a running pose, a weapon in flight or an impact. Press **Play** to continue, choose **¼ speed** to study a throw, or drag the timeline to rewind. **Space** pauses or resumes when the canvas has focus. **Parallax** changes how the scenery scrolls. **Afterglow** switches the light around bright strokes. With reduced motion enabled, both scenes open paused.
@@ -21,13 +41,14 @@ The browser plays lossless renders from the MAM C++20 core. [Sound recipes and r
 
 ## Tune the sky and the paving
 
-Open **Scene settings** beneath the timeline. Both scenes share the same settings until the page is reloaded. You can make a change on a paused frame or use **Reset settings** to return to the original values.
+Open **Scene settings** beneath the timeline. All three modes share the same settings until the page is reloaded. You can make a change on a paused frame or use **Reset settings** to return to the original values.
 
 | Dear ImGui slider | What to look for |
 |---|---|
 | Star density · 0–100%, initially 65% | Look above the crescent. At zero, the points of light disappear and the galactic dust lane remains. |
 | Orbital drift · 0–100%, initially 55% | During playback, nearby stars describe wider arcs than the distant star clouds. Zero holds the starfield still while the courier runs. The orbit follows the 24-second scene clock. |
 | Impact decal limit · 0–96, initially 24 | Choose **Impact**. At 18.40 seconds, 53 fragments have left marks on the paving. A limit of 8 keeps the eight newest marks. Zero clears the stone and leaves the airborne sparks intact. |
+| Rear critter density · 0–100%, initially 50% | In play, sets the number of rats across the recessed arcade from 0 to 24. Existing rats keep their positions as their neighbours appear or disappear. |
 
 On the settings canvas, use ↑ and ↓ to choose a slider, ← and → for fine adjustments, and Home or End to reach either limit. The **Numeric controls** work with a keyboard or screen reader. The scene and its settings panel work offline.
 
@@ -57,4 +78,4 @@ The starfield is an imagined view from within the Milky Way. The moon hides star
 
 `scene.js` takes time in seconds and the display options. The cast and scenery emit polygons, strokes and discs in a fixed 1280 × 560 coordinate system. A native experiment could feed those poses and camera offsets from the shared C++20 simulation, leaving browser controls and WebGL in the web build. This study does not change the game core.
 
-The settings panel already uses Dear ImGui compiled to WebAssembly from [a pinned upstream revision](https://github.com/ocornut/imgui/tree/f5befd2d29e66809cd1110a152e375a7f1981f06). Its [C++ source](../../tools/vesper-panel/panel.cpp), [build script](../../tools/vesper-panel/build.sh) and [licence notices](../../tools/vesper-panel/NOTICES.txt) accompany the study. Only rebuilding the panel requires Emscripten. The compiled panel and its default font are included in the offline HTML.
+The settings panel uses Dear ImGui compiled to WebAssembly from [a pinned upstream revision](https://github.com/ocornut/imgui/tree/f5befd2d29e66809cd1110a152e375a7f1981f06). Its [C++ source](../../tools/vesper-panel/panel.cpp), [build script](../../tools/vesper-panel/build.sh) and [licence notices](../../tools/vesper-panel/NOTICES.txt) accompany the study. Only rebuilding the panel requires Emscripten. The compiled panel and its default font are included in the offline HTML.

@@ -133,12 +133,13 @@
     const camera = view.offset(1), x = r.x - camera, ground = r.y;
     const phase = r.phase, angle = TAU * phase;
     // The centre of mass sinks after landing and peaks between the footfalls.
-    const lift = 2.5 - 3.2 * Math.cos(2 * angle - .9);
-    const cy = ground - lift, lean = .28 + .2 * r.throwPose;
-    contact(d, x, 20 - .6 * lift, ground);
+    const lift = r.airborne || r.idle ? 0 : 2.5 - 3.2 * Math.cos(2 * angle - .9);
+    const cy = ground - lift, lean = (r.idle ? .02 : .28) + .2 * r.throwPose;
+    if (!r.airborne) contact(d, x, 20 - .6 * lift, ground);
     for (let side = 0; side < 2; side++) {
       const q = (phase + side / 2) % 1;
-      const [fx, fy] = runFoot(q, r.stride);
+      const [fx, fy] = r.airborne ? (side ? [13, -12 - 7*r.tuck] : [-15,-2]) :
+        r.idle ? (side ? [4,0] : [-8,-1]) : runFoot(q, r.stride);
       const hip = [x + (side ? 2 : -2), cy - 39];
       const heel = [x + fx, ground - 3 + fy];
       const toe = [heel[0]+8+fy*.11, heel[1]+2.4-fy*.24];

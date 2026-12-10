@@ -45,6 +45,10 @@ jobs:
         run: |
           node docs/concept/tools/vesper-web-smoke.cjs
           node docs/concept/tools/vesper-web-smoke.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-crossing.png
+      - name: Play the crossing offline from a checkout and a single file
+        run: |
+          node docs/concept/tools/vesper-play-check.cjs
+          node docs/concept/tools/vesper-play-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-play.png
       - name: Extract the reusable lossless sound library
         run: |
           node audio/vesper/pack-bank.cjs extract docs/concept/demos/vesper-lines/soundbank.js build/vesper-sfx

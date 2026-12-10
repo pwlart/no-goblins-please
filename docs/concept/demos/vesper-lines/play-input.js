@@ -1,0 +1,34 @@
+// Merge input by physical source. Latch short action taps until the next physics tick.
+(() => {
+  'use strict';
+  const keys=Object.freeze({
+    ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowDown:'down',KeyS:'down',
+    Space:'jump',KeyZ:'jump',KeyJ:'throw',KeyX:'throw',KeyC:'both'
+  });
+  const actions=['left','right','down','jump','throw'];
+  function create(){
+    const held=new Map(),edges=new Set();
+    function press(source,action=keys[source]){
+      if(!action||held.has(source))return;
+      held.set(source,action);
+      if(action==='both'||action==='jump')edges.add('jump');
+      if(action==='both'||action==='throw')edges.add('throw');
+      if(action==='down')edges.add('down');
+    }
+    function sample(pad){
+      const on=new Set([...held.values(),...edges]);edges.clear();
+      if(on.has('both')){on.add('jump');on.add('throw');}
+      if(pad?.mapping==='standard'){
+        const button=n=>pad.buttons[n]?.pressed;
+        if(button(14)||pad.axes[0]<-.35)on.add('left');
+        if(button(15)||pad.axes[0]>.35)on.add('right');
+        if(button(13)||pad.axes[1]>.55)on.add('down');
+        if(button(0))on.add('jump');
+        if(button(1)||button(2))on.add('throw');
+      }
+      return Object.fromEntries(actions.map(a=>[a,on.has(a)]));
+    }
+    return {press,sample,tap:action=>edges.add(action),release:source=>held.delete(source),clear(){held.clear();edges.clear();}};
+  }
+  globalThis.VesperInput={keys,create};
+})();

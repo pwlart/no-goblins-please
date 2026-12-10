@@ -36,9 +36,9 @@ This early [playable art test](docs/concept/demos/test-scene.html) lets you swit
 
 ### The Vesper Crossing
 
-[![The courier runs towards a cluster of airborne enemies breaking into sparks beside the belfry.](docs/screenshots/vesper-action.png)](docs/concept/demos/vesper-lines/README.md)
+[![The courier jumps towards the candle patrol on the near causeway. Small rats cross the recessed gallery behind them.](docs/screenshots/vesper-play.png)](docs/concept/demos/vesper-lines/README.md#play-the-crossing)
 
-Open the [Causeway run](docs/concept/demos/vesper-lines/index.html#action) from a checkout. Pause on a running stride, a spinning knife, a flying spear, a grenade or a burst of fragments. Open **Scene settings** to adjust the drifting starfield and the marks on the paving. Choose the [evening greeting](docs/concept/demos/vesper-lines/index.html#greeting) for the quieter version. Choose **Enable sound** for the MAM score and effects, or audition a single throw or impact. Each successful [study build](https://github.com/pwlart/no-goblins-please/actions/workflows/vesper-lines.yml) includes both scenes in one offline HTML file, an MP4 with stereo sound and the [reusable WAV library](audio/vesper/README.md). [Drawing rules and export instructions](docs/concept/demos/vesper-lines/README.md)
+[Play the crossing](docs/concept/demos/vesper-lines/index.html#play) from a checkout. Jump the gaps, light the checkpoint and ring the evening bell. A two-hit candle patrols the walkable stone. Rats scurry along a fenced ledge in the background. Adjust their density under **Scene settings**. The [Causeway run](docs/concept/demos/vesper-lines/index.html#action) and [Evening greeting](docs/concept/demos/vesper-lines/index.html#greeting) remain available as films. Each [study build](https://github.com/pwlart/no-goblins-please/actions/workflows/vesper-lines.yml) includes all three modes in one offline HTML file, an MP4 with stereo sound and the [MAM effects library](audio/vesper/README.md). [Controls, drawing rules and export instructions](docs/concept/demos/vesper-lines/README.md)
 
 ## Look around
 
