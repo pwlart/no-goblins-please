@@ -215,7 +215,7 @@ test('kit is frozen, not a card, and every instance starts from kit.base', () =>
   assert.ok(Object.isFrozen(kit()));
   const m = kit().base({ id: 'a', type: 'probe', x: 5, y: 6, delay: 3, delayRight: 4, triggerDx: 7, triggerDy: 8 });
   assert.deepEqual(m, { id: 'a', card: 'probe', x: 5, y: 6, homeX: 5, homeY: 6, face: 1, hp: 1, hurtTicks: 0, deadTicks: 0,
-    triggerTick: null, delay: 3, delayRight: 4, triggerDx: 7, triggerDy: 8 });
+    triggerTick: null, triggerWait: null, delay: 3, delayRight: 4, triggerDx: 7, triggerDy: 8 });
   assert.deepEqual(kit().anchor(m), { x: 12, y: 14 });
   assert.deepEqual(kit().anchor(kit().base({ id: 'b', type: 'probe', x: 5, y: 6 })), { x: 5, y: 6 });
   assert.deepEqual(JSON.parse(JSON.stringify(m)), m, 'plain data');
@@ -278,3 +278,20 @@ test('placeCourier respawns the monsters at rest with full hp', () => {
   assert.deepEqual([s.monsters[0].hp, s.monsters[0].x], [2, 550]);
   assert.equal(s.candle, s.monsters.find(m => m.card === 'candle'));
 });
+
+test('kit.base sets delayRight only when the entity has one', () => {
+  assert.ok(!('delayRight' in kit().base({ id: 'a', type: 'probe', x: 1, y: 2 })));
+  assert.equal(kit().base({ id: 'a', type: 'probe', x: 1, y: 2, delayRight: 6 }).delayRight, 6);
+});
+
+test('an instance keeps one shape: a JSON round trip equals it when fresh, latched and after rest', () => withProbe(() => {
+  const s = game.create({ level: probeLevel({ delay: 10 }) });
+  const m = s.monsters[0], same = label => assert.deepEqual(JSON.parse(JSON.stringify(m)), m, label);
+  same('fresh');
+  stand(s, 1000); game.step(s, idle);
+  assert.notEqual(m.triggerTick, null);
+  same('latched');
+  kit().rest(m);
+  assert.deepEqual([m.triggerTick, m.triggerWait], [null, null]);
+  same('after rest');
+}));

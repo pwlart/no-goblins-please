@@ -182,9 +182,9 @@
       }
       return s.ticks - m.triggerTick === m.triggerWait;
     },
-    rest(m) {m.triggerTick = null; delete m.triggerWait;},
+    rest(m) {m.triggerTick = null; m.triggerWait = null;},
     base: e => ({id: e.id, card: e.type, x: e.x, y: e.y, homeX: e.x, homeY: e.y, face: e.face ?? 1, hp: 1, hurtTicks: 0, deadTicks: 0,
-      triggerTick: null, delay: e.delay ?? 0, delayRight: e.delayRight, triggerDx: e.triggerDx ?? 0, triggerDy: e.triggerDy ?? 0}),
+      triggerTick: null, triggerWait: null, delay: e.delay ?? 0, ...(e.delayRight === undefined ? {} : {delayRight: e.delayRight}), triggerDx: e.triggerDx ?? 0, triggerDy: e.triggerDy ?? 0}),
   });
   globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
