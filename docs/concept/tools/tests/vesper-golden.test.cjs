@@ -61,6 +61,13 @@ const scenarios = {
   'fall-respawn':{ticks:392,script:[
     [0,'r'],[103,''],[143,'r'],[201,'jr'],[229,'r'],[264,''],[274,'r'],[352,''],
   ]},
+  'candle-contact':{ticks:308,script:[
+    [0,'r'],[58,'jr'],[86,'r'],[152,'jr'],[180,'r'],[268,''],
+  ]},
+  'gargoyle-hits':{ticks:381,script:[
+    [0,'r'],[5,''],[121,'t'],[122,'r'],[159,''],[178,'j'],[187,'jt'],[188,'j'],[198,''],
+    [221,'j'],[230,'jt'],[231,'j'],[241,''],
+  ]},
 };
 
 function inputAt(script, tick) {
@@ -80,6 +87,7 @@ function sample(s) {
 const options = {
   crossing: {}, 'grace-jump': {}, 'crouch-throws': { practiceWatch: true }, 'fall-respawn': {}, 'watch-sneak': { practiceWatch: true }, 'watch-run': { practiceWatch: true },
   'watch-chime': { practiceWatch: true }, dive: { practiceToad: true }, belfry: { practiceBelfry: true },
+  'candle-contact': {}, 'gargoyle-hits': { practiceToad: true },
 };
 
 // Play a scenario and keep what a later goal check needs next to the trace.
@@ -88,9 +96,10 @@ function play(name) {
   const s = game.create(options[name]);
   const rows = [], events = [], seen = {
     alerts: new Set(), crouched: false, phases: new Set(), groundedY: new Set(), respawns: [], droppedFromFirstShelf: false,
+    respawnCues: [], toadHits: [],
   };
   const shelf = game.level.shelves[0];
-  let retries = 0, onShelf = false;
+  let retries = 0, onShelf = false, toadHp = s.toad.hp;
   for (let i = 0; i < ticks; ++i) {
     game.step(s, inputAt(script, i));
     for (const e of s.events) events.push([s.ticks, e.id]);
@@ -102,7 +111,18 @@ function play(name) {
     if (p.grounded) seen.groundedY.add(p.y);
     if (p.grounded && p.y === shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) onShelf = true;
     if (onShelf && !p.grounded && p.y > shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) seen.droppedFromFirstShelf = true;
-    if (s.retries > retries) { retries = s.retries; seen.respawns.push({ x: p.x, y: p.y }); }
+    if (s.retries > retries) {
+      retries = s.retries;
+      seen.respawns.push({ x: p.x, y: p.y });
+      seen.respawnCues.push(s.events.map(e => e.id)); // a contact kill sounds 'hit-censer', a fall is silent
+    }
+    if (s.toad.hp < toadHp) {
+      // Record the phase it switched to, and whether the courier's body overlapped it on that very tick.
+      const b = s.toad, touching = Math.abs(p.x - b.x) < game.level.bodyHalfWidth + 20 &&
+        p.y > b.y - 15 && p.y - p.bodyHeight < b.y + 15;
+      seen.toadHits.push({ hp: b.hp, phase: b.phase, touching, retries: s.retries });
+      toadHp = b.hp;
+    }
   }
   const final = {
     ticks: s.ticks, x: s.player.x, y: s.player.y, retries: s.retries, checkpoint: s.checkpoint,
@@ -186,6 +206,28 @@ const goals = {
     assert.equal(final.retries, 0);
     assert.equal(final.finished, false);
   },
+  'candle-contact'(run) {
+    const { final, seen } = run;
+    assert.equal(final.retries, 1);
+    assert.equal(final.candleHp, 2, 'the candle was never struck');
+    assert.deepEqual(seen.respawns, [{ x: game.level.checkpoint.x, y: game.level.checkpoint.y }],
+      'sent back to the checkpoint, which the courier had already passed');
+    assert.ok(seen.respawnCues[0].includes('hit-censer'), 'killed by touching the candle, not by falling');
+  },
+  'gargoyle-hits'(run) {
+    const { final, seen } = run, hits = seen.toadHits;
+    assert.equal(final.retries, 0);
+    assert.deepEqual(hits.map(h => h.hp), [2, 1, 0], 'three hits take the three hit points');
+    assert.equal(hits[0].phase, 'recover', 'a hit during the dive ends it');
+    assert.ok(hits[0].touching && hits[0].retries === 0,
+      'the courier overlapped the diving body on that tick and was spared by its hurt time');
+    assert.equal(hits[1].phase, 'spent');
+    assert.equal(hits[2].phase, 'dead');
+    for (const phase of ['dive', 'recover', 'rise', 'spent', 'dead']) assert.ok(seen.phases.has(phase), phase);
+    assert.equal(final.toadPhase, 'dead');
+    assert.equal(run.state.toad.hp, 0);
+    assert.equal(count(run, 'break-scarab'), 1, 'the last hit breaks the stone');
+  },
   'fall-respawn'(run) {
     const { final, seen } = run;
     assert.equal(final.retries, 2);
@@ -196,13 +238,13 @@ const goals = {
   },
 };
 
-function describe(value) { return typeof value === 'string' ? JSON.stringify(value) : String(value); }
+function formatValue(value) { return typeof value === 'string' ? JSON.stringify(value) : String(value); }
 function compare(name, actual, expected) {
   assert.equal(actual.rows.length, expected.rows.length, name + ': number of samples');
   actual.rows.forEach((row, n) => row.forEach((value, i) => {
     if (value !== expected.rows[n][i]) {
-      assert.fail(name + ' tick ' + row[0] + ' ' + columns[i] + ': expected ' + describe(expected.rows[n][i]) +
-        ', got ' + describe(value));
+      assert.fail(name + ' tick ' + row[0] + ' ' + columns[i] + ': expected ' + formatValue(expected.rows[n][i]) +
+        ', got ' + formatValue(value));
     }
   }));
   const shared = Math.min(actual.events.length, expected.events.length);
