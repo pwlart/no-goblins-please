@@ -53,7 +53,8 @@
       returnTicks:0,coyote:grace,buffer:0,dropFromY:null,heldAscent:false,blockedFace:0};
   }
   // Monsters are plain data; the card that steps and draws one is looked up by its `card` id.
-  const spawn = (compiled,level) => compiled.monsters.map(e=>VesperMonsters[e.type].create(e,level));
+  // `from` is a copy of the entity the instance was made from, so rebuild() can tell an edited monster from an untouched one.
+  const spawn = (compiled,level) => compiled.monsters.map(e=>({...VesperMonsters[e.type].create(e,level),from:{...e}}));
   // `state.candle` is a legacy name for the first candle. It is the same object as that entry of
   // `state.monsters` and step() links it again, so a JSON copy of a state cannot leave it stale.
   const candleOf = s => s.monsters.find(m=>m.card==='candle');
@@ -377,6 +378,51 @@
     return s;
   }
 
+  // ---- applying an edited level to a running state (the builder) ----
+  // Is this stone around the courier's body? The same overlap test as the ceiling and fitsStanding.
+  const insideStone = (p,half,f) => overCap(p.x,f,half) && p.y>f.y && p.y-p.bodyHeight<f.bottom;
+  // A courier inside stone (a block moved onto him) is lifted onto the top of it, the highest one first.
+  function liftOutOfStone(s) {
+    const p=s.player, half=s.level.bodyHalfWidth;
+    for(const _ of s.compiled.solids) {
+      const around=s.compiled.solids.filter(f=>insideStone(p,half,f));
+      if(!around.length) return;
+      p.y=Math.min(...around.map(f=>f.y)); p.vy=0; p.grounded=true; p.heldAscent=false; p.coyote=grace;
+    }
+  }
+  // Is there something under his feet, as the landing in move() would see it?
+  function standsOnSomething(s) {
+    const p=s.player, half=s.level.bodyHalfWidth;
+    return s.compiled.walkable[s.bridgeTicks].concat(s.stuck).some(f=>f.y===p.y && (f.oneWay?inside(p.x,f):overCap(p.x,f,half)));
+  }
+  const sameData = (a,b) => Object.keys(a).length===Object.keys(b).length && Object.keys(a).every(key=>a[key]===b[key]);
+  // After an edit: `s.level` is the new level. Recompile it and bring the state along without a reset. The courier, the
+  // retries, the events and the found badges stay. A monster whose entity is unchanged keeps its state; a new or edited one
+  // starts at its entity. Checkpoints count lanterns, so the count is cut to the lanterns that are left. A sleeping gargoyle
+  // follows its perch. A courier who is inside stone ends on top of it, one whose floor is gone falls.
+  function rebuild(s) {
+    const before=s.monsters;
+    s.compiled=compile(s.level);
+    s.monsters=s.compiled.monsters.map(e=>before.find(m=>m.id===e.id && m.from && sameData(m.from,e)) ?? spawn({monsters:[e]},s.level)[0]);
+    s.candle=candleOf(s);
+    if(s.toad.phase==='statue' || s.toad.phase==='spent') s.toad=gargoyle(s.compiled.roost,s.toad.phase==='spent');
+    s.checkpoint=Math.min(s.checkpoint,s.compiled.lanterns.length);
+    liftOutOfStone(s);
+    if(s.player.grounded && !standsOnSomething(s)) s.player.grounded=false;
+    return s;
+  }
+  // "Test from here": stand the courier on the nearest surface at or below the point. With nothing below, he is put at the
+  // point and falls. Stone around the spot lifts him onto its top. Nothing else about the run changes.
+  function placeCourier(s,point) {
+    const p=s.player, level=s.level, half=level.bodyHalfWidth, x=clamp(point.x,half,level.width-half);
+    const floor=s.compiled.walkable[s.bridgeTicks].filter(f=>(f.oneWay?inside(x,f):overCap(x,f,half)) && f.y>=point.y)
+      .reduce((low,f)=>!low||f.y<low.y?f:low,null);
+    Object.assign(p,{x,y:floor?floor.y:point.y,vx:0,vy:0,grounded:!!floor,crouched:false,sneaking:false,bodyHeight:level.bodyHeight,
+      buffer:0,coyote:floor?grace:0,dropFromY:null,heldAscent:false,blockedFace:0});
+    liftOutOfStone(s);
+    return s;
+  }
+
   // A low-discrepancy ordering keeps the first few rats spread along the rear arcade.
   // Lowering density removes individuals without rearranging the rest.
   function critters(seconds,density,level=VesperLevels.crossing) {
@@ -409,5 +455,5 @@
       checkpoint:freeze(lanterns[0]),finish:freeze(bells[0]),niche:freeze({...level.niche,relicX:level.niche.badge?.x}),
       belfry:freeze({...level.belfry,checkpoint:freeze(lanterns.find(l=>l.id===level.belfry.lantern)),token:freeze(badges.find(b=>b.look==='ringer'))})});
   };
-  globalThis.VesperPlay=Object.freeze({create,compile,shelvesOf,partsOf,layerOf,onPath,step,critters,level:legacyView(VesperLevels.crossing),cameraX,bridgeSurface,hz});
+  globalThis.VesperPlay=Object.freeze({create,compile,shelvesOf,partsOf,layerOf,onPath,step,rebuild,placeCourier,critters,level:legacyView(VesperLevels.crossing),cameraX,bridgeSurface,hz});
 })();
