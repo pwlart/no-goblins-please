@@ -55,6 +55,8 @@
   function paving(d,p,cam,joinedLeft,joinedRight) {
     const left=p.x1-cam,right=p.x2-cam,y=p.y,base=y+14;
     if(right<0||left>1280)return;
+    // A ground above the base stage is a ledge: its piers reach ledgeDepth below its top and end in a broken edge.
+    const ledge=y<0,floor=ledge?y+ledgeDepth:562;
     const bays=Math.max(1,Math.round((right-left)/148)), w=(right-left)/bays;
     for(let i=0;i<bays;i++) {
       const x=left+i*w;
@@ -67,8 +69,13 @@
         d.poly([a,b,[b[0]+5,b[1]-3],[a[0]+5,a[1]-3]],'#222e3d');
         d.poly([a,b,outer(b),outer(a)],(i+j)%3?'#545261':'#605c67');
       }
-      d.poly([[x,base+100],[x+8,base+91],[x+8,562],[x,562]],'#343847');
-      d.poly([[x+w-8,base+89],[x+w,base+94],[x+w,562],[x+w-8,562]],'#383a4b');
+      if(ledge){
+        d.poly([[x,base+100],[x+8,base+91],[x+8,floor],[x+5,floor-7],[x+3,floor-1],[x,floor-6]],'#343847');
+        d.poly([[x+w-8,base+89],[x+w,base+94],[x+w,floor-6],[x+w-3,floor-1],[x+w-5,floor-7],[x+w-8,floor]],'#383a4b');
+      }else{
+        d.poly([[x,base+100],[x+8,base+91],[x+8,562],[x,562]],'#343847');
+        d.poly([[x+w-8,base+89],[x+w,base+94],[x+w,562],[x+w-8,562]],'#383a4b');
+      }
       d.poly([[x+w*.5-5,base+15],[x+w*.5+5,base+15],[x+w*.5+3,base+28],[x+w*.5,base+32],[x+w*.5-3,base+28]],'#837785');
     }
     // A continuous pale cut edge and upright end caps put the collision boundaries on the stone.
@@ -93,7 +100,8 @@
     if(end<0||x>1280)return;
     const base=floors(level).find(f=>p.x1>=f.x1 && p.x2<=f.x2);
     const short=end-x<64;
-    if(base)for(const pier of short?[(x+end)/2]:[x+18,end-16]){
+    // A shelf above the base stage has no post to a floor that lies a tower away.
+    if(base&&(y>=0||base.y-y<=towerPost))for(const pier of short?[(x+end)/2]:[x+18,end-16]){
       d.line([[pier,y+3],[pier,base.y-7]],'#424753',3);
       d.line([[pier-11,y+4],[pier,y+18],[pier+13,y+4]],'#64616b',1.45);
     }
@@ -178,10 +186,11 @@
   // Parts drawn generically. Path parts are stone with a pale top edge. Back parts are darker scenery behind the
   // path, without a top edge. Front parts are partly transparent scenery over the courier.
   // The watch gallery, the bell gallery and the niche keep their own drawing in their own place.
-  const floorY=562, frontAlpha=.5;
+  const floorY=562, frontAlpha=.5, ledgeDepth=160, towerPost=320;
   const tints={path:'#4a86ff',back:'#a0a0a0',front:'#b070f0'}, tintAlpha=.4;
   // Where the drawn stone of a part starts and ends: ground reaches the floor of the stage, a block its own bottom.
-  const reach=(p,level)=>p.kind==='shelf'?[p.y,p.y+7]:[p.y,p.kind==='block'?p.bottom??p.y+level.capDepth:floorY];
+  // A ground whose top is above the base stage (y < 0) is a ledge and reaches ledgeDepth below its top, not the floor.
+  const reach=(p,level)=>p.kind==='shelf'?[p.y,p.y+7]:[p.y,p.kind==='block'?p.bottom??p.y+level.capDepth:p.y<0?p.y+ledgeDepth:floorY];
   const special=(level,p)=>p===level.niche||p===level.watch?.gallery||!!level.belfry?.gallery.includes(p);
   function stoneBlock(d,p,cam,level) {
     const left=p.x1-cam,right=p.x2-cam,y=p.y,bottom=reach(p,level)[1];
@@ -217,9 +226,9 @@
     d.line([[left,bottom],[left,top],[right,top],[right,bottom]],'#b3b0c8',1.5,frontAlpha);
   }
   // The tint lies over the parts of one layer, over the stone they draw. Path stone includes its pale top edge.
-  function tintParts(d,level,layer,cam) {
+  function tintParts(d,level,layer,cam,keep=()=>true) {
     for(const p of VesperPlay.partsOf(level)){
-      if(VesperPlay.layerOf(p)!==layer)continue;
+      if(VesperPlay.layerOf(p)!==layer||!keep(p))continue;
       const left=p.x1-cam,right=p.x2-cam,[top,bottom]=reach(p,level),edge=layer==='path'?p.kind==='shelf'?6:8:0;
       if(right>=0&&left<=1280)d.poly([[left,top-edge],[right,top-edge],[right,bottom],[left,bottom]],tints[layer],tintAlpha);
     }
@@ -547,20 +556,29 @@
   function draw(d,view) {
     const s=view.playState, scene=s.level, cam=view.offset(1),rear=view.offset(.72),t=s.ticks/60;
     const scenery=layer=>VesperPlay.partsOf(scene).filter(p=>VesperPlay.layerOf(p)===layer&&!special(scene,p));
+    // The vertical camera. A layer takes its share (view.offsetY), set before it is drawn; a view with a camera of 0 calls nothing.
+    // On a level with a top, parts whose stone lies wholly above or below the view are skipped. A level without one draws every part as it always did.
+    const raise=f=>{const dy=view.offsetY?-view.offsetY(f):0;if(dy)d.shift(dy);};
+    const tallLevel=VesperPlay.topOf(scene)<0;
+    const keep=f=>p=>{if(!tallLevel)return true;const dy=view.offsetY?view.offsetY(f):0;const [top,bottom]=reach(p,scene);return bottom-dy>=-40&&top-8-dy<=600;};
     VesperScenery(d,view);
+    raise(.72);
     gutter(d,view,s);
     // Back parts stand behind the path and move with the rear gallery.
-    for(const p of scenery('back'))backPart(d,p,rear,scene);
-    if(view.tint)tintParts(d,scene,'back',rear);
+    for(const p of scenery('back').filter(keep(.72)))backPart(d,p,rear,scene);
+    if(view.tint)tintParts(d,scene,'back',rear,keep(.72));
+    raise(1);
+    const onView=keep(1);
     const grounds=scene.platforms.filter(p=>p.kind==='ground'&&VesperPlay.layerOf(p)==='path');
     for(const p of VesperPlay.onPath(scene.platforms)){
-      if(s.practiceToad&&p.x1>=s.compiled.toadSpan.x2)continue;
+      if(s.practiceToad&&p.x1>=s.compiled.toadSpan.x2||!onView(p))continue;
       if(p.kind==='block'){stoneBlock(d,p,cam,scene);continue;}
       const i=grounds.indexOf(p),a=grounds[i-1],b=grounds[i+1];
       paving(d,p,cam,a?.x2===p.x1&&a.y===p.y,
         b?.x1===p.x2&&b.y===p.y&&!(s.practiceToad&&p.id===scene.roost.span));
     }
     for(const p of VesperPlay.shelvesOf(scene)){
+      if(!onView(p))continue;
       if(p===scene.watch?.gallery)watchWalk(d,scene.watch,cam,s);
       else if(scene.belfry?.gallery.includes(p))bellGallery(d,p,cam,scene);
       else if(VesperPlay.layerOf(p)==='path')shelf(d,p,cam,scene);
@@ -572,7 +590,7 @@
       else if(b.id!==scene.niche?.badge?.id&&!found&&visible(b.x-cam,35))pilgrimBadge(d,b.x-cam,b.y-23+Math.sin(t*2.7)*1.3);
     }
     if(scene.niche)niche(d,scene.niche,cam,s.found.includes(scene.niche.badge?.id),t,scene);
-    if(view.tint)tintParts(d,scene,'path',cam);
+    if(view.tint)tintParts(d,scene,'path',cam,onView);
     for(const shaft of s.stuck)stuckSpear(d,shaft,cam);
     for(const ring of scene.entities.filter(e=>e.type==='ring'))targetRing(d,ring,cam,t);
     for(const [i,l] of s.compiled.lanterns.entries())
@@ -589,8 +607,8 @@
     }
     courier(d,s,cam,t);
     // Front parts are scenery over the courier.
-    for(const p of scenery('front'))frontPart(d,p,cam,scene);
-    if(view.tint)tintParts(d,scene,'front',cam);
+    for(const p of scenery('front').filter(onView))frontPart(d,p,cam,scene);
+    if(view.tint)tintParts(d,scene,'front',cam,onView);
     for(const shot of s.shots)if(visible(shot.x-cam,50)){
       const x=shot.x-cam,f=shot.face;
       const spear=shot.kind==='spear',turn=shot.up?-Math.PI/2:f<0?Math.PI:0;
@@ -599,6 +617,7 @@
       d.line([[x-f*(spear?51:28),shot.y+1],[x-f*(spear?29:7),shot.y]],'#92c4c6',1,.65);
       VesperAction.weapon(d,shot.kind,x,shot.y,turn+(spear?0:f*shot.age*.23));
     }
+    if(view.cameraY)d.shift(0);
     return 0;
   }
   // The drawing helpers the monster cards share.

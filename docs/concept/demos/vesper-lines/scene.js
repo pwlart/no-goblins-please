@@ -16,10 +16,14 @@
     };
   }
   // `tint` colours the layers of the playable level: path blue, back grey, front violet.
-  function viewAt(seconds, {depth = true, glow = true, mode = 'greeting', settings, playState, tint = false} = {}) {
+  // `cameraY` is the height of the top of the view in the level: the page passes its eased value, a bare view takes the courier's target.
+  function viewAt(seconds, {depth = true, glow = true, mode = 'greeting', settings, playState, tint = false, cameraY} = {}) {
     const t = seconds - Math.floor(seconds / duration) * duration, phase = t / duration;
     const travel = mode === 'play' ? VesperPlay.cameraX(playState) : 150 * (1 - Math.cos(phase * 2 * Math.PI));
-    return {t, phase, depth, glow, tint:!!tint, mode, playState, settings:normaliseSettings(settings), offset: factor => travel * (depth ? factor : 1)};
+    // Each layer takes the same share of the vertical camera as of the horizontal one. The sky pass takes none. Only a playable level has any.
+    const lift = mode === 'play' ? cameraY ?? VesperPlay.cameraY(playState) : 0;
+    return {t, phase, depth, glow, tint:!!tint, mode, playState, settings:normaliseSettings(settings), offset: factor => travel * (depth ? factor : 1),
+      cameraY: lift, offsetY: factor => lift * (depth ? factor : 1)};
   }
   function render(draw, view) {
     if (view.mode === 'play') return globalThis.VesperPlayArt.draw(draw, view);

@@ -73,6 +73,10 @@ jobs:
         run: |
           node docs/concept/tools/vesper-builder-check.cjs
           node docs/concept/tools/vesper-builder-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-builder.png
+      - name: Build and play upwards on a level four stages high offline
+        run: |
+          node docs/concept/tools/vesper-height-check.cjs
+          node docs/concept/tools/vesper-height-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-height.png
       - name: Play the monster yard from the start to its bell offline
         run: |
           node docs/concept/tools/vesper-monster-check.cjs

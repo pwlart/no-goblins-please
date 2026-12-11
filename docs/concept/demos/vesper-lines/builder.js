@@ -16,7 +16,7 @@
 // step from VesperReach (reach.js), which finds them by running the simulation; load that before using it.
 (() => {
   'use strict';
-  const grid = 10, minSize = 10, stageFloor = 562, layers = ['path', 'back', 'front'];
+  const grid = 10, minSize = 10, stageFloor = 562, ledgeDepth = 160, layers = ['path', 'back', 'front'];
   // How far above and below a shelf's top edge a click still counts as the board.
   const boardAbove = 6, boardBelow = 10;
   const play = () => globalThis.VesperPlay, cards = () => globalThis.VesperMonsters, formations = () => globalThis.VesperFormations;
@@ -49,9 +49,10 @@
   const layerOf = part => part.layer ?? 'path';
 
   // The area a click hits. Ground fills down to the floor of the stage, a block to its bottom, a shelf is a thin board.
+  // A ground whose top is above the base stage (y < 0) is a ledge: it reaches ledgeDepth below its top, as the art draws it.
   function bodyOf(level, part) {
     const {x1, x2, y} = part;
-    if (part.kind === 'ground') return {x1, x2, y1: y, y2: Math.max(stageFloor, y + level.capDepth)};
+    if (part.kind === 'ground') return {x1, x2, y1: y, y2: y < 0 ? y + ledgeDepth : Math.max(stageFloor, y + level.capDepth)};
     if (part.kind === 'block') return {x1, x2, y1: y, y2: part.bottom ?? y + level.capDepth};
     return {x1, x2, y1: y - boardAbove, y2: y + boardBelow};
   }

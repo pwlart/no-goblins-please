@@ -272,3 +272,108 @@ test('the art draws the practice yard all along, with its ring, though it has no
     }
   }
 });
+
+// ---- the vertical camera ----
+const crypto = require('node:crypto');
+// The whole draw list of the three built-in levels, in the states below, as one hash. It was taken on the code before the
+// vertical camera existed: a level without `top` must draw exactly the same list.
+function drawListHash() {
+  const box = artBox(), hash = crypto.createHash('sha256');
+  const L = box.VesperLevels;
+  for (const [level, x, y] of [[L.crossing, 470, 409], [L.crossing, 2000, 389], [L.practiceYard, 1000, 409], [L.monsterYard, 600, 409]]) {
+    for (const tint of [false, true]) {
+      const s = created(box, level, x, y);
+      for (const ticks of [0, 37]) {
+        s.ticks = ticks;
+        for (const o of frame(box, s, tint)) hash.update(o.op + '|' + o.alpha + ';');
+      }
+    }
+  }
+  return hash.digest('hex');
+}
+test('a level without top draws the same list as before the vertical camera', () => {
+  assert.equal(drawListHash(), '2c9b3467da3aeba9b0dddcedd30e4d19487a58d203ff4a6e7b63021d93b6ad57');
+});
+
+// A fake draw that also takes the stateful vertical shift. `shifts` lists every value it was given, in order.
+function frameWithShift(box, s, { depth = true, tint = false } = {}) {
+  const ops = [], shifts = [];
+  const draw = Object.fromEntries(['poly', 'line', 'beam', 'disc'].map(kind => [kind, (...args) => {
+    const circle = kind === 'disc', points = circle ? [[args[0], args[1]]] : args[0];
+    for (const xy of points) assert.ok(xy.every(Number.isFinite), 'finite ' + kind);
+    ops.push({ kind, args: JSON.parse(JSON.stringify(args)), shift: shifts.at(-1) ?? 0 });
+  }]));
+  draw.shift = dy => shifts.push(dy);
+  const view = box.VesperScene.viewAt(s.ticks / 60, { mode: 'play', playState: s, settings: box.VesperScene.defaults, depth, glow: true, tint });
+  box.VesperScene.render(draw, view);
+  return { ops, shifts, view };
+}
+const tall = (top = -1120, parts = [], shelves = []) => {
+  const level = yard(parts, shelves); level.top = top;
+  return level;
+};
+
+test('a level without top never calls shift and its view has no vertical camera', () => {
+  const box = artBox();
+  for (const level of [box.VesperLevels.crossing, box.VesperLevels.practiceYard, yard()]) {
+    const { shifts, view } = frameWithShift(box, created(box, level, 470, 409));
+    assert.deepEqual(shifts, [], 'shift is not called at all');
+    assert.equal(view.cameraY, 0);
+    assert.ok(Object.is(view.offsetY(0.72), 0));
+  }
+});
+
+test('on a tall level each layer is drawn with its own fraction of the vertical camera, the sky pass stays out of it', () => {
+  const box = artBox(), s = created(box, tall(), 470, -700);
+  const c = box.VesperPlay.cameraY(s);
+  assert.equal(c, -700 - 373);
+  const { shifts, ops } = frameWithShift(box, s);
+  assert.ok(shifts.length > 6, 'every backdrop layer, the gutter and the path set the shift');
+  // The backdrop layers (the sun-moon, the scree, the hills, the monastery, the water) at their own depths, in order.
+  const fractions = shifts.map(v => v === 0 ? 0 : v / -c);
+  assert.deepEqual(fractions.slice(0, 5).map(f => +f.toFixed(3)), [.045, .13, .24, .37, .43]);
+  assert.ok(fractions.some(f => Math.abs(f - .72) < 1e-9), 'the gutter and back parts at .72');
+  assert.ok(fractions.includes(1), 'the path, the courier, the monsters and the front parts at 1');
+  assert.equal(shifts.at(-1), 0, 'the shift is put back at the end');
+  // The submitted points are still world points: the courier's feet are at their own y.
+  const courier = ops.filter(o => o.shift === -c);
+  assert.ok(courier.length > 0);
+  const ys = courier.filter(o => o.kind === 'line').flatMap(o => o.args[0].map(p => p[1]));
+  assert.ok(ys.some(y => y < -690 && y > -800), 'drawn at world y, not at screen y');
+});
+
+test('with the parallax switched off every layer takes the whole vertical camera, as it takes the whole horizontal one', () => {
+  const box = artBox(), s = created(box, tall(), 470, -700), c = box.VesperPlay.cameraY(s);
+  const { shifts } = frameWithShift(box, s, { depth: false });
+  assert.ok(shifts.length > 0 && shifts.slice(0, -1).every(v => v === -c));
+});
+
+test('a ground part above the base stage is a ledge, 160 px deep with a broken lower edge; one at the base keeps the stage floor', () => {
+  const box = artBox(), s0 = created(box, tall(-1120, [ground('ledge', 300.5, 700.5, -300)]), 470, -300);
+  const { ops } = frameWithShift(box, s0);
+  const stone = ops.filter(o => o.kind === 'poly' && o.args[0].every(p => p[0] >= 300 - 1 && p[0] <= 701 + 1 && p[1] < -100));
+  assert.ok(stone.length > 0, 'the ledge is drawn');
+  const bottoms = stone.flatMap(o => o.args[0].map(p => p[1]));
+  assert.equal(Math.max(...bottoms), -300 + 160, 'its piers end 160 px below the top');
+  const base = frameWithShift(box, created(box, tall(-1120, [ground('hill', 300.5, 700.5, 250)]), 470, 409)).ops;
+  const baseBottoms = base.filter(o => o.kind === 'poly').flatMap(o => o.args[0].map(p => p[1]));
+  assert.ok(Math.max(...baseBottoms) >= 560, 'a ground at the base stage still reaches the floor');
+});
+
+test('parts far above or below the view are not drawn on a tall level', () => {
+  const box = artBox();
+  const withParts = (parts, y) => frameWithShift(box, created(box, tall(-1120, parts), 470, y)).ops.length;
+  // The courier on the floor: the view is the base stage; a ledge at -900 is out of it.
+  const plain = withParts([], 409);
+  assert.equal(withParts([ground('far', 300.5, 700.5, -900)], 409), plain, 'above the view: nothing drawn');
+  // The courier high up: the same ledge is in view now, and the floor is far below it.
+  assert.ok(withParts([ground('far', 300.5, 700.5, -900)], -900) > withParts([], -900), 'in view: drawn');
+});
+
+test('the tint of a ledge follows its own body', () => {
+  const box = artBox(), s = created(box, tall(-1120, [ground('ledge', 300.5, 700.5, -300)]), 470, -300);
+  const { ops } = frameWithShift(box, s, { tint: true });
+  const blue = ops.filter(o => o.kind === 'poly' && o.args[1] === '#4a86ff' && o.args[0].every(p => p[1] < 0));
+  assert.ok(blue.length > 0);
+  assert.equal(Math.max(...blue.flatMap(o => o.args[0].map(p => p[1]))), -140);
+});

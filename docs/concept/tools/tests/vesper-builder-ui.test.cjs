@@ -28,16 +28,16 @@ const run = (s, ticks, input = {}) => { for (let i = 0; i < ticks; i++) game.ste
 
 test('the pointer maps to the world through the camera at any CSS size', () => {
   const rect = { left: 40, top: 300, width: 1162, height: 508.4 };
-  assert.deepEqual(UI.toWorld(rect, 0, 40, 300), { x: 0, y: 0 });
-  assert.deepEqual(UI.toWorld(rect, 380, 40 + 1162, 300 + 508.4), { x: 380 + 1280, y: 560 });
+  assert.deepEqual(UI.toWorld(rect, 0, 0, 40, 300), { x: 0, y: 0 });
+  assert.deepEqual(UI.toWorld(rect, 380, 0, 40 + 1162, 300 + 508.4), { x: 380 + 1280, y: 560 });
   for (const size of [{ width: 640, height: 280 }, { width: 1000, height: 437.5 }, { width: 2560, height: 1120 }]) {
     const r = { left: 13.5, top: 77.25, ...size };
     for (const cam of [0, 380, 3580]) for (const w of [p(0, 0), p(100, 409), p(1279, 559), p(2500, 300)]) {
-      const c = UI.toClient(r, cam, w), back = UI.toWorld(r, cam, c.x, c.y);
+      const c = UI.toClient(r, cam, 0, w), back = UI.toWorld(r, cam, 0, c.x, c.y);
       assert.ok(Math.abs(back.x - w.x) < 1e-9 && Math.abs(back.y - w.y) < 1e-9, 'round trip ' + JSON.stringify([size, cam, w]));
     }
   }
-  const half = UI.toWorld({ left: 0, top: 0, width: 640, height: 280 }, 100, 320, 140);
+  const half = UI.toWorld({ left: 0, top: 0, width: 640, height: 280 }, 100, 0, 320, 140);
   assert.deepEqual(half, { x: 740, y: 280 }, 'the middle of a half-size stage is the middle of the design stage');
 });
 
@@ -1548,4 +1548,75 @@ test('the "nothing is being saved" line goes away after a write works again', ()
   store.setItem = good;
   drawGround(ed, p(700, 398), p(780, 398)); t.fire();
   assert.equal(ed.storageNote(), '');
+});
+
+// ---- the vertical camera ----
+test('toWorld and toClient invert each other with the camera at y -500, at any CSS size', () => {
+  const rect = { left: 40, top: 300, width: 1162, height: 508.4 };
+  assert.deepEqual(UI.toWorld(rect, 0, -500, 40, 300), { x: 0, y: -500 }, 'the top of the stage is the camera y');
+  assert.deepEqual(UI.toWorld(rect, 380, -500, 40 + 1162, 300 + 508.4), { x: 380 + 1280, y: 60 });
+  for (const size of [{ width: 640, height: 280 }, { width: 1000, height: 437.5 }, { width: 2560, height: 1120 }]) {
+    const r = { left: 13.5, top: 77.25, ...size };
+    for (const [cam, camY] of [[0, -500], [380, -500], [3580, -1120], [0, 0], [200, -1]]) for (const w of [p(0, -400), p(100, -500), p(1279, -100), p(2500, 30), p(1500, 559)]) {
+      const c = UI.toClient(r, cam, camY, w), back = UI.toWorld(r, cam, camY, c.x, c.y);
+      assert.ok(Math.abs(back.x - w.x) < 1e-9 && Math.abs(back.y - w.y) < 1e-9, 'round trip ' + JSON.stringify([size, cam, camY, w]));
+    }
+  }
+  const mid = UI.toClient({ left: 0, top: 0, width: 640, height: 280 }, 100, -500, p(740, -220));
+  assert.deepEqual(mid, { x: 320, y: 140 }, 'a world point at the middle of the view is the middle of the canvas');
+});
+
+test('a part drawn high up lands at the world height under the pointer', () => {
+  const level = structuredClone(crossing); level.top = -1120;
+  const { s, ed } = setup(level);
+  ed.setTool('shelf');
+  drag(ed, p(533, -602), p(607, -598));
+  const made = s.level.shelves.at(-1);
+  assert.deepEqual([made.x1, made.x2, made.y], [530, 610, -600]);
+});
+
+test('Show, the minimap view, Test from here and Back to courier each tell the page the view jumped', () => {
+  const s = game.create({ level: structuredClone(crossing) }); s.god = true;
+  let jumps = 0;
+  const ed = UI.create({ world: () => s, changed: () => {}, jumped: () => { jumps++; } });
+  ed.show({ id: 'x', severity: 'info', text: 'x', x: 905, y: 224 }); assert.equal(jumps, 1);
+  ed.setView(3000); assert.equal(jumps, 2);
+  ed.testFrom(p(1000, 300)); assert.equal(jumps, 3);
+  ed.backToCourier(); assert.equal(jumps, 4);
+  ed.backToCourier(); assert.equal(jumps, 4, 'nothing to go back from');
+});
+
+test('a Show on a tall level puts the warning into the view at the courier\'s own line, and a short level keeps its view', () => {
+  const tall = structuredClone(crossing); tall.top = -1680;
+  const a = setup(tall);
+  a.ed.show({ id: 'x', severity: 'info', text: 'x', x: 905, y: -900 });
+  assert.equal(game.cameraY(a.s), -900 - 373);
+  const flat = setup(), keep = game.cameraY(flat.s);
+  flat.ed.show({ id: 'x', severity: 'info', text: 'x', x: 905, y: 224 });
+  assert.ok(Object.is(game.cameraY(flat.s), keep) && keep === 0);
+});
+
+test('a paste lands under the pointer of the view, however high the view is', () => {
+  const level = structuredClone(crossing); level.top = -1680;
+  const pasteAt = (feet, pointer) => {
+    const { s, ed, st } = setup(structuredClone(level));
+    st.selection = ['west-bank']; assert.equal(ed.copy(), true);
+    s.player.y = feet;
+    const camY = game.cameraY(s);
+    if (pointer) ed.move(p(700, camY + pointer));
+    assert.equal(ed.paste(), true);
+    return { camY, y: part(s, st.selection[0]).y };
+  };
+  const low = pasteAt(409, 200), high = pasteAt(-1207, 200);
+  assert.equal(low.camY, 0);
+  assert.equal(high.camY, -1580);
+  assert.equal(high.y - low.y, -1580, 'the same place on the screen, 1580 px higher in the world');
+  const lowMid = pasteAt(409), highMid = pasteAt(-1207);
+  assert.equal(highMid.y - lowMid.y, -1580, 'with no pointer, the middle of the view');
+});
+
+test('the snapshot tells the camera y', () => {
+  const { s, st } = setup();
+  assert.equal(UI.snapshot(s, st, { camera: 12, cameraY: -300, tint: false, active: true }).cameraY, -300);
+  assert.equal(UI.snapshot(s, st, { camera: 12, tint: false, active: true }).cameraY, 0);
 });

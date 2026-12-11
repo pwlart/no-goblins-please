@@ -123,10 +123,11 @@
     const skyPos=gl.getAttribLocation(sky,'pos'), orbitOffset=gl.getUniformLocation(sky,'orbitOffset');
     const skySettings=gl.getUniformLocation(sky,'skySettings');
     const pos=gl.getAttribLocation(geom,'pos'), tint=gl.getAttribLocation(geom,'colour');
-    let vertices=new Float32Array(6*16384), used=0, glow=true, gpuBytes=0;
+    // The vertical camera: every vertex of the stream is moved by `shiftY`, set by the layer being drawn. At exactly 0 the vertex is untouched.
+    let vertices=new Float32Array(6*16384), used=0, glow=true, gpuBytes=0, shiftY=0;
     function put(x,y,c,a) {
       if(used+6>vertices.length){const next=new Float32Array(vertices.length*2);next.set(vertices);vertices=next;}
-      vertices[used++]=x;vertices[used++]=y;vertices[used++]=c[0];vertices[used++]=c[1];vertices[used++]=c[2];vertices[used++]=a;
+      vertices[used++]=x;vertices[used++]=shiftY?y+shiftY:y;vertices[used++]=c[0];vertices[used++]=c[1];vertices[used++]=c[2];vertices[used++]=a;
     }
     function poly(points,hex,a=1) {
       const n=points.length;if(n<3||a<=0)return;const c=rgb(hex);
@@ -171,6 +172,7 @@
       }
     }
     const draw={poly,
+      shift(dy){shiftY=dy;},
       line:(p,c,w=1,a=1)=>ribbon(p,rgb(c),w,a),
       beam(p,hex,w=1,a=1){
         const c=rgb(hex);
@@ -197,7 +199,7 @@
       gl.uniform3f(skySettings,starDensity,(320-view.offset(.045))/560,1/gl.drawingBufferHeight);
       gl.drawArrays(gl.TRIANGLES,0,3);
       gl.disableVertexAttribArray(skyPos);
-      used=0;glow=view.glow;const decalCount=globalThis.VesperScene.render(draw,view);
+      used=0;shiftY=0;glow=view.glow;const decalCount=globalThis.VesperScene.render(draw,view);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(geom);gl.bindBuffer(gl.ARRAY_BUFFER,mesh);
       if(vertices.byteLength>gpuBytes){gpuBytes=vertices.byteLength;gl.bufferData(gl.ARRAY_BUFFER,gpuBytes,gl.DYNAMIC_DRAW);}

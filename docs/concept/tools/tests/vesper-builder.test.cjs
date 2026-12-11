@@ -1328,3 +1328,20 @@ test('final fix wave: a saved formation goes through the same check as one in a 
   const r = B.loadFormations(fakeStorage({ [B.formationKey]: JSON.stringify({ 'saved-1': { ...ok, label: "Bob's group" } }) }));
   assert.equal(r.formations['saved-1'].label, 'Bob-s group', 'an odd label is cleaned, not lost');
 });
+
+test('a ground at the base stage reaches the floor of the stage, a ledge above it 160 px below its top', () => {
+  const level = yard([ground('low', 100, 300, 300), ground('ledge', 400, 600, -300), ground('edge', 700, 800, 0), ground('near', 900, 1000, -1)]);
+  const box = id => B.boundsOf(level, id);
+  assert.equal(box('low').y2, 562, 'a ground at y 300 still reaches 562');
+  assert.equal(box('edge').y2, 562, 'a top at 0 keeps today\'s rule');
+  assert.equal(box('ledge').y2, -140, 'a ground at y -300 reaches -140');
+  assert.equal(box('near').y2, 159, 'one pixel above the base stage is a ledge');
+  assert.equal(box('ledge').y1, -300);
+  // A click inside a ledge hits it; one below it does not, and settles on the floor under it.
+  assert.equal(B.hitTest(level, { x: 500, y: -200 }).id, 'ledge');
+  assert.equal(B.hitTest(level, { x: 500, y: -100 })?.id, undefined, 'below a high ledge there is nothing to hit');
+  assert.equal(B.hitTest(level, { x: 1500, y: 450 }).id, 'floor', 'the floor under the base ground, as before');
+  // A box that encloses a ledge selects it.
+  assert.ok(B.itemsIn(level, { x1: 390, y1: -320, x2: 610, y2: -130 }).includes('ledge'));
+  assert.ok(!B.itemsIn(level, { x1: 390, y1: -320, x2: 610, y2: -150 }).includes('ledge'), 'a box that stops short of its bottom does not');
+});

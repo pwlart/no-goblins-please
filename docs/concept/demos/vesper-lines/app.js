@@ -4,6 +4,8 @@
   const canvas=id('stage'),play=id('play-toggle'),slider=id('scrub'),depth=id('depth'),glow=id('glow');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)'), duration=VesperScene.duration;
   const keys=VesperInput.create();
+  // The view's own camera height, eased while it follows the courier. Not part of the state: the page steps it.
+  const camera=VesperPlay.cameraRig();
   let world=null, fraction=0, throws=0, builderOn=false;
   const isPlaying=()=>mode==='play';
   const activeChoice=()=>builderOn?'builder':world?.practiceWatch?'watch':world?.practiceBelfry?'belfry':world?.practiceToad?'toad':mode;
@@ -31,7 +33,7 @@
   let mode,t=0,running=!reduce.matches,last=null,raf=0,paint=null;
   const frameHud=VesperFrameHUD.create(id,()=>{if(isPlaying()&&running)focusStage();});
   const resetMeter=()=>frameHud.reset(isPlaying(),!!paint,running&&!document.hidden);
-  const builder=VesperBuilderUI.mount({id,canvas,world:()=>world,run:startRun,changed:()=>{if(!running)redraw();}});
+  const builder=VesperBuilderUI.mount({id,canvas,world:()=>world,run:startRun,changed:()=>{if(!running)redraw();},jumped:()=>camera.snap()});
   const tracks={action:id('music-action'),greeting:id('music-greeting')};
   const sound=VesperAudio.create({music:tracks,onMusicError:()=>{
     id('sound-status').textContent='The score could not play. The sound effects are still available.';
@@ -251,11 +253,18 @@
     const w=Math.max(1,Math.round(r.width*scale)),h=Math.max(1,Math.round(r.height*scale));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   }
+  // The height of the top of the view: the eased camera while the game runs, the target itself when it is paused.
+  function viewY(){
+    if(!isPlaying()||!world)return 0;
+    camera.follow(world);
+    return running?camera.y:camera.snap();
+  }
   function redraw(){
     if(!paint)return;
     resize();
-    liveMarks=paint(VesperScene.viewAt(t,{mode,playState:world,settings,depth:depth.getAttribute('aria-pressed')==='true',glow:glow.getAttribute('aria-pressed')==='true',tint:builderOn&&builder.tint()}));
-    if(builderOn)builder.draw();
+    const cameraY=viewY();
+    liveMarks=paint(VesperScene.viewAt(t,{mode,playState:world,settings,depth:depth.getAttribute('aria-pressed')==='true',glow:glow.getAttribute('aria-pressed')==='true',tint:builderOn&&builder.tint(),cameraY}));
+    if(builderOn)builder.draw(cameraY);
     showMarkCount();showState();
   }
   function resetClock(){cancelAnimationFrame(raf);raf=0;last=null;fraction=0;resetMeter();}
@@ -286,6 +295,7 @@
         }
       }
       if(builderOn)builder.tick();
+      camera.follow(world);camera.ease();
       t=world.ticks/VesperPlay.hz;
     }else if(last!==null)t=(t+speed*(now-last)/1000)%duration;
     last=now;syncSound();redraw();

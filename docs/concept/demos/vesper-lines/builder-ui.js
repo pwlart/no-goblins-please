@@ -12,9 +12,9 @@
   const markTime = 2000;              // how long the ring around a spot from the level check stays, in ms
   const layerColour = {path: '#4a86ff', back: '#a0a0a0', front: '#b070f0'};
 
-  // The stage canvas shows world x from `cam` across 1280 design pixels and y from 0 across 560, whatever its CSS size.
-  const toWorld = (rect, cam, clientX, clientY) => ({x: (clientX - rect.left) / rect.width * W + cam, y: (clientY - rect.top) / rect.height * H});
-  const toClient = (rect, cam, p) => ({x: rect.left + (p.x - cam) / W * rect.width, y: rect.top + p.y / H * rect.height});
+  // The stage canvas shows world x from `cam` across 1280 design pixels and world y from `camY` (0 or negative) across 560, whatever its CSS size.
+  const toWorld = (rect, cam, camY, clientX, clientY) => ({x: (clientX - rect.left) / rect.width * W + cam, y: (clientY - rect.top) / rect.height * H + camY});
+  const toClient = (rect, cam, camY, p) => ({x: rect.left + (p.x - cam) / W * rect.width, y: rect.top + (p.y - camY) / H * rect.height});
   const needsRoom = (level, player) => level.width - player.x < nearEnd;
   // Points from a to b, at most 8 px apart, so a fast eraser stroke leaves no gaps. a itself is left out.
   function along(a, b) {
@@ -37,9 +37,9 @@
   const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const contentOf = ({id, label, explain, ...rest}) => JSON.stringify(rest);   // what makes two saved formations or stamps the same
   // A small read-only view of an editor and its world for the browser checks. `s` is null until a world exists.
-  function snapshot(s, st, {camera, tint, active, reachDrawn = null, warnings = [], marked = !!st.mark}) {
+  function snapshot(s, st, {camera, cameraY = 0, tint, active, reachDrawn = null, warnings = [], marked = !!st.mark}) {
     return clone({level: s?.level ?? null, player: s ? {x: s.player.x, y: s.player.y, grounded: s.player.grounded} : null,
-      retries: s?.retries ?? 0, ticks: s?.ticks ?? 0, speed: st.speed, camera, monsters: s ? s.monsters.map(m => ({id: m.id, x: m.x, y: m.y})) : [],
+      retries: s?.retries ?? 0, ticks: s?.ticks ?? 0, speed: st.speed, camera, cameraY, monsters: s ? s.monsters.map(m => ({id: m.id, x: m.x, y: m.y})) : [],
       levelKey: st.levelKey, confirm: st.confirm?.kind ?? null, tool: st.tool, layer: st.layer, god: st.god, selection: st.selection, clip: st.clip ? st.clip.parts.length + st.clip.entities.length : 0, undoDepth: st.history.records.length, tint,
       note: st.note, active, reach: st.reach, reachDrawn, warnings: warnings.map(w => w.id),
       look: s?.look ? {x: s.look.x} : null, mark: st.mark && marked ? {id: st.mark.id, x: st.mark.x, y: st.mark.y} : null});
@@ -50,15 +50,16 @@
   // `storage` is where everything is kept (a localStorage-like object, or none for this session only); `open({key, level})` is
   // called when another level is opened and the page has to start a run on it; `schedule(fn, ms)` and `unschedule(handle)` time the autosave.
   // All level changes go through VesperBuilder and VesperPlay.rebuild; the courier is never reset.
-  function create({world, changed = () => {}, hovered = changed, now = () => performance.now(), storage = null, open = () => {}, schedule = defer, unschedule = clearTimeout}) {
+  function create({world, changed = () => {}, hovered = changed, now = () => performance.now(), storage = null, open = () => {}, schedule = defer, unschedule = clearTimeout, jumped = () => {}}) {
     // `selection` is the list of selected ids, parts and entities, in the order they were picked; empty when nothing is selected.
     // `clip` is what Copy took (this page only, no system clipboard); `pointer` is the last place the pointer was on the stage, kept as
-    // its distance from the left edge of the view, so a paste lands under it even when the view has moved since.
+    // its distance from the left and top edges of the view, so a paste lands under it even when the view has moved since.
+    // `jumped()` tells the page that the view is sent somewhere (Test from here, Show, the minimap, Back to courier): it snaps there.
     const ed = {levelKey: 'crossing', confirm: null, renaming: null, tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: [], clip: null, pointer: null, note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null, speed: 1};
     const selectedIds = () => [...ed.selection];
     // Drop selected ids the level no longer has (after an undo).
     function prune() { ed.selection = ed.selection.filter(id => B().boundsOf(level(), id)); }
-    const rememberPointer = p => { const s = world(); if (s) ed.pointer = {dx: p.x - P().cameraX(s), y: p.y}; };
+    const rememberPointer = p => { const s = world(); if (s) ed.pointer = {dx: p.x - P().cameraX(s), y: p.y - P().cameraY(s)}; };
     const L = () => globalThis.VesperLevelFile, file = L().store(storage), keys = L().keys;
     // The keys whose last write failed: the "nothing is saved" line shows while any is left, and goes when a write of it works again.
     const failedKeys = new Set();
@@ -358,8 +359,8 @@
     // ---- copy, paste, duplicate: inside this page only ----
     // Where a paste goes: under the last place the pointer was on the stage, else the centre of the view.
     function pastePoint() {
-      const s = world(), cam = P().cameraX(s);
-      return ed.pointer ? {x: cam + ed.pointer.dx, y: ed.pointer.y} : {x: cam + W / 2, y: H / 2};
+      const s = world(), cam = P().cameraX(s), camY = P().cameraY(s);
+      return ed.pointer ? {x: cam + ed.pointer.dx, y: camY + ed.pointer.y} : {x: cam + W / 2, y: camY + H / 2};
     }
     const say = text => { ed.note = text; changed(); };
     function copy() {
@@ -396,7 +397,7 @@
     const speeds = [1, 0.5, 0.25];
     const cycleSpeed = () => {ed.speed = speeds[(speeds.indexOf(ed.speed) + 1) % speeds.length]; changed(); return ed.speed;};
     const resetSpeed = () => {ed.speed = 1;};
-    function testFrom(p) {P().placeCourier(world(), p); changed();}
+    function testFrom(p) {P().placeCourier(world(), p); jumped(); changed();}
     // Called once per frame while the game runs: the world grows to the right as the courier nears its end.
     // A drag in progress goes on from the grown level, so its next step does not give the old width back.
     // A view sent to a warning goes back to the courier as soon as he moves.
@@ -418,16 +419,17 @@
     // Put the camera on a warning and ring the spot. The view stays until the courier moves or "Back to courier".
     function showWarning(w) {
       const s = world();
-      s.look = {x: w.x, fromX: s.player.x, fromY: s.player.y};
+      // The warning goes where the courier's own feet would be: two thirds down the stage (the camera clamps it to the level).
+      s.look = {x: w.x, y: w.y - 373, fromX: s.player.x, fromY: s.player.y};
       ed.mark = {id: w.id, x: w.x, y: w.y, at: now()};
-      changed();
+      jumped(); changed();
     }
     // A view set from the minimap: centred on a world x, and held. The courier moving does not end it; "Back to courier" or a movement key does.
     function setView(x) {
       const s = world();
       if (!s || !Number.isFinite(x)) return;
       s.look = {x: Math.min(Math.max(x, 0), s.level.width), held: true};
-      changed();
+      jumped(); changed();
     }
     const movementKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'KeyZ']);
     function movementKey(code) {
@@ -435,7 +437,7 @@
     }
     function backToCourier() {
       const s = world();
-      if (s?.look) {delete s.look; changed();}
+      if (s?.look) {delete s.look; jumped(); changed();}
     }
     const markAge = () => ed.mark ? now() - ed.mark.at : Infinity;
     const marked = () => markAge() < markTime;
@@ -603,12 +605,12 @@
 
   // Wire an editor to the page. `world()` is the running state; `run(state)` starts a run on a new state; `changed()`
   // asks for a repaint when the game is not running by itself.
-  function mount({id, canvas, world, run, changed}) {
+  function mount({id, canvas, world, run, changed, jumped = () => {}}) {
     const bar = id('builder-bar'), palette = id('builder-palette'), overlay = id('stage-overlay'), ctx = overlay.getContext('2d');
-    let active = false, last = null, tint = false, cam = 0, drawn = null;
+    let active = false, last = null, tint = false, cam = 0, camY = 0, drawn = null;
     const storage = (() => {try {return globalThis.localStorage ?? null;} catch {return null;}})(); // reading it can throw where storage is blocked
     // Opening a level (from the level choice, a reset, a deletion or an import) starts a run on it.
-    const editor = create({world, changed: () => {sync(); changed();}, hovered: changed, storage,
+    const editor = create({world, changed: () => {sync(); changed();}, hovered: changed, storage, jumped,
       open: ({level}) => {last = null; run(newWorld(level)); sync();}}), st = editor.state;
     const checkBox = id('level-check'), checkList = id('check-list'), checkSummary = id('check-summary'), lookBack = id('look-back');
     // The first world of the builder is the level that was open last, with the edits kept for it; after that, the level as it was left.
@@ -846,11 +848,12 @@
     }
 
     // ---- the overlay: what the editor shows on top of the stage, in world coordinates shifted by the camera ----
-    function draw() {
+    // `viewY` is the height of the top of the view the page is showing (its eased camera); without it, the target of the camera.
+    function draw(viewY) {
       if (!active) return;
       const s = world(), level = s.level, boxes = editor.selectedIds().map(sel => B().boundsOf(level, sel)).filter(Boolean);
       const box = boxes.length === 1 ? boxes[0] : null, others = box ? [] : boxes;
-      cam = P().cameraX(s);
+      cam = P().cameraX(s); camY = viewY ?? P().cameraY(s);
       if (overlay.width !== canvas.width || overlay.height !== canvas.height) {overlay.width = canvas.width; overlay.height = canvas.height;}
       ctx.setTransform(overlay.width / W, 0, 0, overlay.height / H, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -863,6 +866,8 @@
         ctx.setLineDash([]); ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'right';
         ctx.fillText('World end', Math.min(end, W - 2) - 8, 18);
       }
+      // Everything from here on is in world coordinates: the view's top is at camY.
+      ctx.translate(0, -camY);
       drawReach(s, line);
       if (box) {
         const x1 = box.x1 - cam, x2 = box.x2 - cam, y2 = Math.min(box.y2, H);
@@ -893,7 +898,8 @@
           ctx.globalAlpha = .3; ctx.fillRect(x1, y1, w, h); ctx.globalAlpha = 1;
           ctx.setLineDash([6, 4]); ctx.strokeRect(x1, y1, w, h);
         } else if (st.tool === 'ground') {
-          ctx.globalAlpha = .18; ctx.fillRect(x1, d.from.y, w, H - d.from.y); ctx.globalAlpha = 1;
+          // A ground at the base stage fills down to the floor of the stage; one above it is a ledge, 160 px deep.
+          ctx.globalAlpha = .18; ctx.fillRect(x1, d.from.y, w, d.from.y < 0 ? 160 : H - d.from.y); ctx.globalAlpha = 1;
           ctx.lineWidth = 3; line(x1, d.from.y, x1 + w, d.from.y);
         } else ctx.fillRect(x1, d.from.y - 2, w, 5);
         ctx.setLineDash([]);
@@ -935,7 +941,7 @@
     strip.addEventListener('lostpointercapture', () => {looking = false;});
 
     // ---- the page ----
-    const at = e => toWorld(canvas.getBoundingClientRect(), cam, e.clientX, e.clientY);
+    const at = e => toWorld(canvas.getBoundingClientRect(), cam, camY, e.clientX, e.clientY);
     canvas.addEventListener('pointerdown', e => {
       if (active && e.button === 0 && editor.down(at(e), {shift: e.shiftKey})) canvas.setPointerCapture?.(e.pointerId);
     });
@@ -1035,7 +1041,7 @@
 
     // A small read-only view of the builder for the browser checks.
     globalThis.__builder = Object.freeze({
-      state: () => snapshot(world(), st, {camera: cam, tint, active, reachDrawn: drawn, warnings: world() ? editor.warnings() : [], marked: editor.marked()}),
+      state: () => snapshot(world(), st, {camera: cam, cameraY: camY, tint, active, reachDrawn: drawn, warnings: world() ? editor.warnings() : [], marked: editor.marked()}),
     });
     const visible = on => {
       active = on;
@@ -1045,7 +1051,7 @@
     };
     return {
       newWorld, draw, tick: editor.tick, tint: () => tint, speed: editor.speed,
-      enter() {editor.resetSpeed(); visible(true); cam = P().cameraX(world()); renderChecks(); sync();},
+      enter() {editor.resetSpeed(); visible(true); cam = P().cameraX(world()); camY = P().cameraY(world()); renderChecks(); sync();},
       leave(s) {editor.flush(); editor.resetSpeed(); last = s.level; st.drag = st.hover = null; visible(false);},
     };
   }
