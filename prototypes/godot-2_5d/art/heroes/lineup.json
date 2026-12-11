@@ -1,0 +1,27 @@
+{
+ "order": [
+  "korbin",
+  "wicky",
+  "bruder-malz",
+  "nib",
+  "schwester-distel",
+  "grosse-berta",
+  "pip",
+  "sir-klapper"
+ ],
+ "height": {
+  "korbin": 180,
+  "wicky": 176,
+  "bruder-malz": 168,
+  "nib": 135,
+  "schwester-distel": 178,
+  "grosse-berta": 200,
+  "pip": 184,
+  "sir-klapper": 182
+ },
+ "size": [
+  280,
+  250
+ ],
+ "foot_y": 230
+}
