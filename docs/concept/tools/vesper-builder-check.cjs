@@ -338,6 +338,7 @@ async function check(browser, file) {
     assert.equal(await strip.isVisible(), true, 'the minimap is above the level check');
     const stripAt = async share => { const b = await strip.boundingBox(); await page.mouse.click(b.x + b.width * share, b.y + b.height / 2); };
     await stripAt(0.95);
+    assert.equal(await onStage(), true, 'a click on the minimap leaves the keyboard on the stage');
     await page.waitForFunction(() => { const b = __builder.state(); return b.look && b.look.x > b.level.width * 0.9 && b.camera > b.level.width * 0.6; });
     s = await state();
     assert.equal(s.camera, s.level.width - 1280, 'the view is clamped to the end of the level');

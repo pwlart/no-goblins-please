@@ -85,6 +85,16 @@ test('a level that grew gives a new scale and the same strip', () => {
   assert.equal(kinds(b, 'view')[0].w, 1280 * 0.1);
 });
 
+test('a strip of no width gives no NaN or Infinity', () => {
+  for (const width of [0, -5, NaN]) {
+    const model = Map.model(level(), state(), options({ width, height: 0 }));
+    assert.ok(model.scale > 0 && Number.isFinite(model.scale));
+    for (const i of model.items) for (const n of [i.x, i.y, i.w, i.h]) assert.ok(Number.isFinite(n));
+    assert.ok(Number.isFinite(Map.toWorldX(model, 10)));
+  }
+  assert.equal(Map.toWorldX({ scale: 0, levelWidth: 4000 }, 10), 0);
+});
+
 test('the crossing fits the strip, and the model does not change its input', () => {
   const before = JSON.stringify(crossing);
   const model = Map.model(crossing, { player: { x: 132, y: 409 }, monsters: [] }, options());

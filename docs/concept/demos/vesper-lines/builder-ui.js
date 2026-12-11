@@ -915,6 +915,8 @@
       editor.setView(globalThis.VesperMinimap.toWorldX(stripModel(s), (e.clientX - rect.left) * strip.width / rect.width));
     }
     let looking = false;
+    // A press on the strip must not take the keyboard away from the courier, as with the Show buttons.
+    strip.addEventListener('mousedown', e => e.preventDefault());
     strip.addEventListener('pointerdown', e => {if (e.button !== 0) return; looking = true; strip.setPointerCapture?.(e.pointerId); lookFromStrip(e);});
     strip.addEventListener('pointermove', e => {if (looking) lookFromStrip(e);});
     strip.addEventListener('pointerup', () => {looking = false;});
@@ -940,7 +942,7 @@
     });
     // A movement key ends a view set from the minimap (not while typing in a field, nor with a command modifier).
     document.addEventListener('keydown', e => {
-      if (active && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, textarea, select')) editor.movementKey(e.code);
+      if (active && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.target.closest?.('input, textarea, select')) editor.movementKey(e.code);
     });
     document.addEventListener('keydown', e => {
       const command = active && keyCommand(e);

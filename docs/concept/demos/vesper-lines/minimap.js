@@ -9,6 +9,7 @@
   const pathParts = level => [...(level.platforms ?? []), ...(level.shelves ?? []), ...(level.watch?.gallery ? [level.watch.gallery] : []),
     ...(level.belfry?.gallery ?? []), ...(level.niche ? [level.niche] : [])].filter(part => (part.layer ?? 'path') === 'path');
   function model(level, state, {width, height, camera = 0, viewWidth = 1280}) {
+    width = Math.max(1, finite(width, 1)); height = Math.max(1, finite(height, 1));
     const levelWidth = Math.max(1, finite(level.width, 1)), scale = width / levelWidth, items = [];
     const put = (kind, x, y, w, h) => {
       const x1 = clamp(x, 0, width), x2 = clamp(x + w, 0, width), y1 = clamp(y, 0, height), y2 = clamp(y + h, 0, height);
@@ -28,6 +29,6 @@
     return {scale, levelWidth, width, height, items};
   }
   // A pixel on the strip to a world x, kept inside the level.
-  const toWorldX = (m, px) => clamp(px / m.scale, 0, m.levelWidth);
+  const toWorldX = (m, px) => m.scale > 0 && Number.isFinite(px) ? clamp(px / m.scale, 0, m.levelWidth) : 0;
   globalThis.VesperMinimap = Object.freeze({model, toWorldX});
 })();
