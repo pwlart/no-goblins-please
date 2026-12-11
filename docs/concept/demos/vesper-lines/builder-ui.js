@@ -367,6 +367,8 @@
       id('level-crossing').setAttribute('aria-pressed', String(levelKey === 'crossing'));
       id('level-yard').setAttribute('aria-pressed', String(levelKey === 'yard'));
       id('level-yard').disabled = !levels().practiceYard;
+      id('level-monsters').setAttribute('aria-pressed', String(levelKey === 'monsters'));
+      id('level-monsters').disabled = !levels().monsterYard;
       if (id('builder-note').textContent !== st.note) id('builder-note').textContent = st.note;
     }
 
@@ -541,7 +543,7 @@
     id('reach-toggle').addEventListener('click', () => editor.setReach(!st.reach));
     lookBack.addEventListener('click', () => editor.backToCourier());
     function pick(key) {
-      const base = key === 'yard' ? levels().practiceYard : levels().crossing;
+      const base = {yard: levels().practiceYard, monsters: levels().monsterYard}[key] ?? levels().crossing;
       if (!base) return;
       levelKey = key; last = null; editor.reset();
       run(newWorld(clone(base)));
@@ -549,6 +551,7 @@
     }
     id('level-crossing').addEventListener('click', () => pick('crossing'));
     id('level-yard').addEventListener('click', () => pick('yard'));
+    id('level-monsters').addEventListener('click', () => pick('monsters'));
     id('level-reset').addEventListener('click', () => pick(levelKey));
 
     // A small read-only view of the builder for the browser checks.

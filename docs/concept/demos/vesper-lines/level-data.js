@@ -117,5 +117,54 @@
       {id:'yard-bell', type:'bell', x:3410, y:389},
     ],
   };
-  globalThis.VesperLevels = deepFreeze({crossing, practiceYard});
+  // The monster yard shows the three monsters of the second stage, one stretch each, on one long floor. A lantern comes before
+  // every stretch, so a fall or a catch sends the courier back to the start of the stretch it is trying. From west to east:
+  //   the lintel    a bellbat hangs under a block over the way. It drops when the courier comes near and swoops at him: duck
+  //                 (hold Down) when it passes and throw straight up at it from the crouch, or stand and throw as it drops
+  //   the censer    a thurible hovers over the flat floor on a fixed beat. Walk under it while it is closed; it opens, and a cloud
+  //                 of smoke falls, once every 2.5 seconds. Throw up at it from below to break it
+  //   the moth      a moth sits in the air over a long stretch. It is slower than the courier: back off while it flutters after
+  //                 you and throw at it as it comes
+  //   the ceiling   four bellbats in a row under one stretch of stone: the Bat ceiling formation, which wakes the nearest first
+  //   the trio      three moths in a loose arc: the Moth trio formation, over a stretch with room to back off
+  //   the bell      the finish bell
+  // Level data only: plain parts and entities, none of the crossing's set pieces. The two formations are placed as the builder
+  // places them, as entities that share a group; their `triggerDx` and `triggerDy` point at the one spot that wakes them.
+  const monsterYard = {
+    id:'monster-yard', width:5900, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304,
+    fallY:630,
+    start:{x:132, y:409},
+    platforms:[
+      ground('yard-floor', 0, 5900, 409),
+      block('bat-lintel', 800, 1100, 250, 276), block('bat-ceiling', 3930, 4270, 250, 276),
+      // Scenery: arcades stand behind the path at the lintel and the ceiling, a column in front of the courier at the censer.
+      block('lintel-post-1', 810, 840, 276, 409, 'back'), block('lintel-post-2', 1060, 1090, 276, 409, 'back'),
+      block('ceiling-post-1', 3940, 3970, 276, 409, 'back'), block('ceiling-post-2', 4230, 4260, 276, 409, 'back'),
+      block('censer-arch', 1560, 1840, 132, 156, 'back'), block('censer-column', 1620, 1650, 156, 409, 'back'),
+      block('censer-column-2', 1750, 1780, 156, 409, 'back'),
+      block('trio-column', 4980, 5030, 120, 409, 'front'),
+    ],
+    shelves:[],
+    entities:[
+      {id:'yard-lantern-1', type:'lantern', x:400, y:409},
+      {id:'yard-bat', type:'bellbat', x:950, y:276, face:1},
+      {id:'yard-lantern-2', type:'lantern', x:1300, y:409},
+      {id:'yard-thurible', type:'thurible', x:1700, y:300, face:1},
+      {id:'yard-lantern-3', type:'lantern', x:2150, y:409},
+      {id:'yard-moth', type:'moth', x:2900, y:340, face:-1},
+      {id:'yard-lantern-4', type:'lantern', x:3500, y:409},
+      // Bat ceiling: four bats around the spot (4100, 330), as placeFormation writes them.
+      {id:'bat-ceiling-bat-1', type:'bellbat', x:3995, y:276, face:1, delayRight:36, group:'bat-ceiling-1', triggerDx:105, triggerDy:54},
+      {id:'bat-ceiling-bat-2', type:'bellbat', x:4065, y:276, face:1, delay:12, delayRight:24, group:'bat-ceiling-1', triggerDx:35, triggerDy:54},
+      {id:'bat-ceiling-bat-3', type:'bellbat', x:4135, y:276, face:1, delay:24, delayRight:12, group:'bat-ceiling-1', triggerDx:-35, triggerDy:54},
+      {id:'bat-ceiling-bat-4', type:'bellbat', x:4205, y:276, face:1, delay:36, delayRight:0, group:'bat-ceiling-1', triggerDx:-105, triggerDy:54},
+      {id:'yard-lantern-5', type:'lantern', x:4500, y:409},
+      // Moth trio: three moths around the spot (5050, 300).
+      {id:'moth-trio-moth-1', type:'moth', x:4986, y:314, face:1, group:'moth-trio-1', triggerDx:64, triggerDy:-14},
+      {id:'moth-trio-moth-2', type:'moth', x:5050, y:273, face:1, delay:27, group:'moth-trio-1', triggerDx:0, triggerDy:27},
+      {id:'moth-trio-moth-3', type:'moth', x:5113, y:327, face:1, delay:45, group:'moth-trio-1', triggerDx:-63, triggerDy:-27},
+      {id:'yard-bell', type:'bell', x:5700, y:409},
+    ],
+  };
+  globalThis.VesperLevels = deepFreeze({crossing, practiceYard, monsterYard});
 })();

@@ -83,6 +83,19 @@ const scenarios = {
     [799,'jr'],[802,'r'],[817,''],[819,'w'],[820,''],[823,'t'],[824,''],[828,'j'],[834,''],
     [870,'jr'],[884,'j'],[888,''],[902,'r'],[947,'jr'],[957,'r'],
   ]},
+  // The monster yard, from the start to the bell with god mode off: crouched at the lintel while the bellbat passes at the low point
+  // of its swing and a throw straight up from the crouch, a wait before the thurible until its cloud has fallen and gone and then a
+  // walk under it while it is closed, knives at the moth, the bat ceiling met crouched with four throws straight up, a volley at
+  // the moth trio and the walk to the bell.
+  'monster-yard':{ticks:1700,script:[
+    [0,'r'],[100,'d'],[200,'dut'],[201,'d'],[215,'r'],[382,''],[520,'r'],[710,''],
+    [722,'t'],[723,''],[734,'t'],[735,''],[746,'t'],[747,''],[760,'r'],
+    [970,'d'],[1066,'dut'],[1067,'d'],[1080,'dut'],[1081,'d'],[1094,'dut'],[1095,'d'],[1108,'dut'],[1109,'d'],
+    [1122,'dut'],[1123,'d'],[1136,'dut'],[1137,'d'],[1175,'r'],[1357,''],
+    [1360,'t'],[1361,''],[1370,'t'],[1371,''],[1380,'t'],[1381,''],[1390,'t'],[1391,''],[1400,'t'],[1401,''],
+    [1410,'t'],[1411,''],[1420,'t'],[1421,''],[1430,'t'],[1431,''],[1440,'t'],[1441,''],[1450,'t'],[1451,''],
+    [1460,'t'],[1461,''],[1470,'t'],[1471,''],[1480,'t'],[1481,''],[1490,'t'],[1491,''],[1505,'r'],
+  ]},
 };
 
 function inputAt(script, tick) {
@@ -91,8 +104,10 @@ function inputAt(script, tick) {
   return Object.fromEntries([...keys].map(k => [keyNames[k], true]));
 }
 const flag = v => (v ? 1 : 0);
+// A level without a candle has none of the candle columns: they are null.
+const noCandle = { x: null, alert: null, hp: null, awareness: null };
 function sample(s) {
-  const p = s.player, c = s.candle, b = s.toad;
+  const p = s.player, c = s.candle ?? noCandle, b = s.toad;
   return [s.ticks, p.x, p.y, flag(p.grounded), flag(p.crouched), c.x, c.alert, c.hp,
     b.phase, b.x, b.y, s.checkpoint, s.bridgeTicks, flag(s.finished), s.retries,
     s.shots.length, s.shots.length ? s.shots[0].x : null, s.shots.length ? s.shots[0].y : null, s.stuck.length,
@@ -102,7 +117,7 @@ function sample(s) {
 const options = {
   crossing: {}, 'grace-jump': {}, 'crouch-throws': { practiceWatch: true }, 'fall-respawn': {}, 'watch-sneak': { practiceWatch: true }, 'watch-run': { practiceWatch: true },
   'watch-chime': { practiceWatch: true }, dive: { practiceToad: true }, belfry: { practiceBelfry: true },
-  'candle-contact': {}, 'gargoyle-hits': { practiceToad: true }, yard: { level: box.VesperLevels.practiceYard },
+  'candle-contact': {}, 'gargoyle-hits': { practiceToad: true }, yard: { level: box.VesperLevels.practiceYard }, 'monster-yard': { level: box.VesperLevels.monsterYard },
 };
 
 // Play a scenario and keep what a later goal check needs next to the trace.
@@ -112,16 +127,28 @@ function play(name) {
   const rows = [], events = [], seen = {
     alerts: new Set(), crouched: false, phases: new Set(), groundedY: new Set(), respawns: [], droppedFromFirstShelf: false,
     respawnCues: [], toadHits: [], alertsOf: {}, lowThrows: 0, upThrows: [], underBlock: false,
+    // The monster yard: the tick each monster was put out, and what the thurible and the bellbats were doing around the courier.
+    killedAt: {}, ducked: false, cloudSeen: false, underCensers: [],
   };
-  const level = s.level, shelf = level.shelves[0];
+  const level = s.level, shelf = level.shelves[0] ?? null;
   let retries = 0, onShelf = false, toadHp = s.toad.hp;
   for (let i = 0; i < ticks; ++i) {
     game.step(s, inputAt(script, i));
     for (const e of s.events) events.push([s.ticks, e.id]);
     if (s.ticks % every === 0 || i === ticks - 1) rows.push(sample(s));
     const p = s.player;
-    seen.alerts.add(s.candle.alert);
+    if (s.candle) seen.alerts.add(s.candle.alert);
     for (const m of s.monsters) (seen.alertsOf[m.id] ??= new Set()).add(m.alert);
+    for (const m of s.monsters) {
+      if (m.hp <= 0 && seen.killedAt[m.id] === undefined) seen.killedAt[m.id] = s.ticks;
+      // Ducking: crouched with a bat on him at a height that a standing courier's head would meet.
+      if (m.card === 'bellbat' && m.hp > 0 && p.crouched && Math.abs(m.x - p.x) < 25 && m.y > p.y - level.bodyHeight) seen.ducked = true;
+      if (m.card === 'thurible' && m.hp > 0) {
+        if (m.cloud && m.cloud.fadeTicks === 0) seen.cloudSeen = true;
+        // The courier within reach of the body or the smoke: the thurible must be closed and carry no cloud.
+        if (Math.abs(p.x - m.x) < 44) seen.underCensers.push({ open: m.open, cloud: !!m.cloud });
+      }
+    }
     if (p.crouched) seen.crouched = true;
     if (p.throwTicks === 12 && p.throwAim === 'low') seen.lowThrows++;
     for (const shot of s.shots) if (shot.up) seen.upThrows.push([shot.x, shot.y]);
@@ -130,8 +157,8 @@ function play(name) {
       f.y < p.y && f.bottom > p.y - level.bodyHeight && f.bottom <= p.y - level.crouchHeight)) seen.underBlock = true;
     seen.phases.add(s.toad.phase);
     if (p.grounded) seen.groundedY.add(p.y);
-    if (p.grounded && p.y === shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) onShelf = true;
-    if (onShelf && !p.grounded && p.y > shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) seen.droppedFromFirstShelf = true;
+    if (shelf && p.grounded && p.y === shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) onShelf = true;
+    if (shelf && onShelf && !p.grounded && p.y > shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) seen.droppedFromFirstShelf = true;
     if (s.retries > retries) {
       retries = s.retries;
       seen.respawns.push({ x: p.x, y: p.y });
@@ -148,7 +175,7 @@ function play(name) {
   const final = {
     ticks: s.ticks, x: s.player.x, y: s.player.y, retries: s.retries, checkpoint: s.checkpoint,
     finished: s.finished, weapon: s.weapon, nicheFound: s.nicheFound, tokenFound: s.tokenFound,
-    bridgeTicks: s.bridgeTicks, candleHp: s.candle.hp, toadPhase: s.toad.phase,
+    bridgeTicks: s.bridgeTicks, candleHp: s.candle ? s.candle.hp : null, toadPhase: s.toad.phase,
     watchSpotted: s.watchSpotted,
   };
   return { rows, events, final, seen, state: s };
@@ -266,6 +293,23 @@ const goals = {
     assert.equal(pair.length, 2);
     for (const e of pair) assert.deepEqual([...seen.alertsOf[e.id]], ['unaware'], e.id + ' stayed unaware');
     assert.equal(run.state.monsters.filter(m => m.hp > 0).length, 2, 'only the guard behind the block was put out');
+  },
+  'monster-yard'(run) {
+    const { final, seen } = run, yard = box.VesperLevels.monsterYard, bell = yard.entities.find(e => e.type === 'bell');
+    const killed = prefix => Object.keys(seen.killedAt).filter(id => id.startsWith(prefix)), s = run.state;
+    assert.ok(final.finished && final.x >= bell.x && has(run, 'bell-greeting'), 'rang the finish bell');
+    assert.equal(final.retries, 0, 'never caught, never fell, god mode off');
+    assert.ok(!s.god);
+    assert.equal(final.checkpoint, yard.entities.filter(e => e.type === 'lantern').length, 'every lantern was lit');
+    assert.ok(seen.ducked, 'crouched while the single bellbat passed at the height that a standing courier would meet');
+    assert.deepEqual(killed('yard-bat'), ['yard-bat'], 'the single bellbat fell to a throw straight up from the crouch');
+    assert.ok(seen.cloudSeen, 'the cloud of the thurible was watched falling before the walk');
+    assert.ok(seen.underCensers.length > 0 && seen.underCensers.every(c => !c.open && !c.cloud), 'passed under the thurible while it was closed');
+    assert.equal(s.monsters.find(m => m.id === 'yard-thurible').hp, 2, 'the thurible was passed, not broken');
+    assert.deepEqual(killed('yard-moth'), ['yard-moth'], 'the single moth was put out');
+    assert.ok(killed('bat-ceiling-bat').length >= 2, 'two bats of the ceiling or more were put out');
+    assert.ok(killed('moth-trio-moth').length >= 1, 'a moth of the trio was put out');
+    assert.ok(count(run, 'hit-moth') >= 1 + 1 + killed('bat-ceiling-bat').length + killed('moth-trio-moth').length, 'every kill sounded');
   },
   'fall-respawn'(run) {
     const { final, seen } = run;
