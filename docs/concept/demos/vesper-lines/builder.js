@@ -124,8 +124,20 @@
   // ---- making edits ----
   const noop = level => ({level, undo: null});
   // The edit changed the level or it did not: an edit that leaves the data as it was has nothing to undo.
+  // An edit that adds parts or entities past what a level file can hold is refused: {level: before, undo: null, refused: reason}.
+  const countOf = (level, key) => key === 'parts' ? level.platforms.length + level.shelves.length : level.entities.length;
+  function overLimit(before, after) {
+    const limits = globalThis.VesperLevelFile?.limits;
+    if (!limits) return null;
+    for (const key of ['parts', 'entities']) {
+      if (countOf(after, key) > limits[key] && countOf(after, key) > countOf(before, key)) return 'A level can have at most ' + limits[key] + ' ' + key + ', so nothing was added.';
+    }
+    return null;
+  }
   function finish(op, label, before, after, extra = {}) {
-    return json(before) === json(after) ? noop(before) : {level: after, undo: {op, label, before}, ...extra};
+    if (json(before) === json(after)) return noop(before);
+    const refused = overLimit(before, after);
+    return refused ? {...noop(before), refused} : {level: after, undo: {op, label, before}, ...extra};
   }
   // A fresh id for a part, entity or group: base-1, base-2, ... whichever is still free.
   function freshId(level, base) {
@@ -374,8 +386,11 @@
     if (!data) return {formations: {}, note: 'Saved formations could not be read and were ignored.'};
     const formationsOut = {};
     let skipped = 0;
+    const L = globalThis.VesperLevelFile;
     for (const [key, f] of Object.entries(data)) {
-      if (goodFormation(f) && f.id === key) formationsOut[key] = {id: f.id, label: f.label, explain: typeof f.explain === 'string' ? f.explain : '', members: f.members};
+      // The same check as a formation in a file (limits included); a label with odd characters is cleaned, not lost.
+      const checked = f && typeof f === 'object' ? L.checkFormation({...f, label: typeof f.label === 'string' ? L.cleanName(f.label, 'Formation') : f.label}, key) : {ok: false};
+      if (checked.ok && goodFormation(checked.formation)) formationsOut[key] = checked.formation;
       else skipped++;
     }
     return {formations: formationsOut, note: skipped ? skipped + (skipped === 1 ? ' saved formation was' : ' saved formations were') + ' skipped: not usable here.' : ''};
@@ -409,7 +424,7 @@
   function extendRight(level, amount) {
     if (!finite(amount) || !(amount > 0)) return noop(level);
     const next = clone(level);
-    next.width += amount;
+    next.width = Math.min(next.width + amount, maxWidth);
     return finish('extendRight', 'Extend the world', level, next);
   }
 
@@ -537,7 +552,9 @@
       const [type, reason] = what.split(': ');
       return 'Left out ' + n + ' ' + type + (n === 1 ? '' : 's') + ': ' + reason + '.';
     });
-    return ids.length ? finish('paste', label, level, next, {ids, notes}) : none(notes);
+    if (!ids.length) return none(notes);
+    const done = finish('paste', label, level, next, {ids, notes});
+    return done.refused ? none([done.refused]) : done;
   }
 
   // ---- the level check ----

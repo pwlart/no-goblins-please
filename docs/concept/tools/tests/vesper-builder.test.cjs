@@ -1293,3 +1293,38 @@ test('the drop gap: too wide to jump, crossed on the shelf, a drop through it la
   for (let i = 0; i < 80; i++) { game.step(s, { left: true, jump: i < 30 }); top = Math.min(top, s.player.y); }
   assert.ok(top <= 409, 'a running jump from the ledge reaches the level of the banks and the shelf');
 });
+
+test('final fix wave: the world is capped, and edits past the parts or entities limit are refused with a reason', () => {
+  const lim = globalThis.VesperLevelFile.limits;
+  const wide = { ...yard(), width: lim.width - 100 };
+  assert.equal(B.extendRight(wide, 600).level.width, lim.width);
+  assert.equal(B.extendRight({ ...wide, width: lim.width }, 600).undo, null);
+  const base = structuredClone(yard());
+  while (base.platforms.length + base.shelves.length < lim.parts) base.shelves.push(shelf('pad-' + base.shelves.length, 0, 10, 10, 'back'));
+  const full = deepFreeze(base);
+  const added = B.addPart(full, { kind: 'ground', x1: 100, x2: 200, y: 409 });
+  assert.equal(added.undo, null);
+  assert.match(added.refused, new RegExp(String(lim.parts)));
+  const crowd = structuredClone(yard());
+  while (crowd.entities.length < lim.entities) crowd.entities.push({ id: 'pad-' + crowd.entities.length, type: 'moth', x: 100, y: 100 });
+  deepFreeze(crowd);
+  const placed = B.placeEntity(crowd, 'moth', { x: 300, y: 200 });
+  assert.equal(placed.undo, null);
+  assert.match(placed.refused, new RegExp(String(lim.entities)));
+  const pasted = B.pasteItems(crowd, { width: 40, height: 40, parts: [], entities: [{ id: 'm', type: 'moth', x: 10, y: 10 }] }, { x: 300, y: 200 });
+  assert.equal(pasted.undo, null);
+  assert.match(pasted.notes.join(' '), new RegExp(String(lim.entities)));
+  const form = B.placeFormation(crowd, 'moth-trio', { x: 300, y: 300 });
+  assert.equal(form.undo, null);
+});
+
+test('final fix wave: a saved formation goes through the same check as one in a file', () => {
+  const ok = { id: 'saved-1', label: 'Fine', explain: '', members: [{ card: 'moth', dx: 0, dy: 0, delay: 10, extra: 1 }] };
+  const checked = globalThis.VesperLevelFile.checkFormation(ok, 'saved-1');
+  assert.equal(checked.ok, true);
+  assert.deepEqual(checked.formation.members[0], { card: 'moth', dx: 0, dy: 0, delay: 10 }, 'unknown member fields are dropped');
+  assert.equal(globalThis.VesperLevelFile.checkFormation({ ...ok, id: 'other' }, 'saved-1').ok, false);
+  assert.equal(globalThis.VesperLevelFile.checkFormation({ ...ok, members: [{ card: 'moth', dx: 0, dy: 0, delay: 1e9 }] }, 'saved-1').ok, false);
+  const r = B.loadFormations(fakeStorage({ [B.formationKey]: JSON.stringify({ 'saved-1': { ...ok, label: "Bob's group" } }) }));
+  assert.equal(r.formations['saved-1'].label, 'Bob-s group', 'an odd label is cleaned, not lost');
+});

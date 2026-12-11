@@ -291,6 +291,13 @@
       return out;
     })};
   }
+  // A formation out of the builder's own storage goes through the same check as one in a file: {ok, formation} or {ok: false}.
+  function checkFormation(raw, key) {
+    try { return {ok: true, formation: formation(raw, key)}; } catch (error) {
+      if (error instanceof Refusal) return {ok: false};
+      throw error;
+    }
+  }
   function stamp(raw, key) {
     plain(raw, 'a stamp');
     if (raw.id !== key) refuse('a stamp is filed under another id.');
@@ -398,5 +405,5 @@
     });
   }
 
-  globalThis.VesperLevelFile = Object.freeze({version, maxBytes, limits, keys, toFile, parse, checkLevel, checkClip, store, cleanName});
+  globalThis.VesperLevelFile = Object.freeze({version, maxBytes, limits, keys, toFile, parse, checkLevel, checkClip, checkFormation, store, cleanName});
 })();

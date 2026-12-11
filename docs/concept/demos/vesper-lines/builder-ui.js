@@ -60,8 +60,9 @@
     function prune() { ed.selection = ed.selection.filter(id => B().boundsOf(level(), id)); }
     const rememberPointer = p => { const s = world(); if (s) ed.pointer = {dx: p.x - P().cameraX(s), y: p.y}; };
     const L = () => globalThis.VesperLevelFile, file = L().store(storage), keys = L().keys;
-    let writeFailed = false;
-    const put = (key, value) => { if (!file.write(key, value)) writeFailed = true; };
+    // The keys whose last write failed: the "nothing is saved" line shows while any is left, and goes when a write of it works again.
+    const failedKeys = new Set();
+    const put = (key, value) => { if (file.write(key, value)) failedKeys.delete(key); else failedKeys.add(key); };
     // Saved formations: {id: formation}, read once from storage. `formNote` is the one line the bar shows about them.
     const loaded = B().loadFormations(file);
     let saved = loaded.formations, formNote = loaded.note;
@@ -80,18 +81,21 @@
     const entriesOf = raw => isObject(raw) ? Object.entries(raw) : [];
     const auto = new Map(entriesOf(file.read(keys.autosave)));
     const own = new Map(), stamps = new Map();
+    // Entries that fail the check (a level from a newer builder, one past today's limits) are kept as they were and written back with the rest.
+    const skippedRaw = {levels: {}, stamps: {}};
     let skippedOwn = 0;
     for (const [id, entry] of entriesOf(file.read(keys.levels))) {
       const checked = ownId.test(id) && isObject(entry) && typeof entry.name === 'string' && L().checkLevel(entry.level);
       if (checked?.ok) own.set(id, {name: clean(entry.name, 'My level'), level: checked.level, saved: Number.isFinite(entry.saved) ? entry.saved : 0});
-      else skippedOwn++;
+      else { skippedOwn++; skippedRaw.levels[id] = entry; }
     }
     for (const [id, entry] of entriesOf(file.read(keys.stamps))) {
       const checked = ownId.test(id) && !Object.hasOwn(globalThis.VesperLevels?.stamps ?? {}, id) && isObject(entry) && entry.id === id && L().checkClip(entry);
       if (checked?.ok && typeof entry.label === 'string') stamps.set(id, {id, label: clean(entry.label, 'Stamp'), explain: typeof entry.explain === 'string' ? entry.explain.slice(0, 300) : '', ...checked.clip});
+      else skippedRaw.stamps[id] = entry;
     }
-    const writeOwn = () => put(keys.levels, Object.fromEntries(own));
-    const writeStamps = () => put(keys.stamps, Object.fromEntries(stamps));
+    const writeOwn = () => put(keys.levels, {...skippedRaw.levels, ...Object.fromEntries(own)});
+    const writeStamps = () => put(keys.stamps, {...skippedRaw.stamps, ...Object.fromEntries(stamps)});
     const writeAuto = () => put(keys.autosave, Object.fromEntries(auto));
     const ownKey = id => 'own:' + id;
     const ownOf = key => typeof key === 'string' && key.startsWith('own:') && own.has(key.slice(4)) ? key.slice(4) : null;
@@ -106,7 +110,7 @@
         if (!taken(candidate, except)) return candidate;
       }
     }
-    const freeId = (map, prefix) => { for (let n = 1; ; n++) if (!map.has(prefix + n)) return prefix + n; };
+    const freeId = (map, prefix, aside) => { for (let n = 1; ; n++) if (!map.has(prefix + n) && !Object.hasOwn(aside, prefix + n)) return prefix + n; };
 
     // Autosave: the current level is written 500 ms after the last edit, and when the builder is left. A built-in level goes under its
     // key in the autosave table; an own level into its own entry. Nothing is written when nothing changed.
@@ -126,7 +130,7 @@
       timer = schedule(() => { timer = null; flush(); }, autosaveDelay);
     }
     // The line the bar shows when nothing is being kept: storage that is missing or blocked, or a write that failed.
-    const storageNote = () => file.available && !writeFailed ? '' : 'Nothing is being saved in this browser. Export your level to keep it.';
+    const storageNote = () => file.available && !failedKeys.size ? '' : 'Nothing is being saved in this browser. Export your level to keep it.';
     // The world only grows: a level from before keeps the width the courier has already reached.
     const keepWidth = back => back.width < level().width ? {...back, width: level().width} : back;
     function show(next) { // put an edited level on the state
@@ -169,7 +173,7 @@
       if (item.kind === 'stamp') { placeStamp(item, at); return; }
       const result = item.kind === 'formation' ? B().placeFormation(level(), item.formation ?? item.id, at) : B().placeEntity(level(), item.type, at);
       if (edit(result)) {ed.selection = [result.id ?? result.ids[0]]; ed.note = '';}
-      else ed.note = 'Nothing to stand on there. Click on or above a path surface.';
+      else ed.note = result.refused ?? 'Nothing to stand on there. Click on or above a path surface.';
       changed();
     }
 
@@ -229,7 +233,8 @@
       move(p);
       if (d.kind === 'draw') {
         const {from, to} = d, spec = ed.tool === 'block' ? {kind: 'block', x1: from.x, x2: to.x, y: from.y, bottom: to.y} : {kind: ed.tool, x1: from.x, x2: to.x, y: from.y};
-        if (!edit(B().addPart(level(), {...spec, layer: ed.layer}))) ed.note = 'Drag a little further to draw a part.';
+        const result = B().addPart(level(), {...spec, layer: ed.layer});
+        if (!edit(result)) ed.note = result.refused ?? 'Drag a little further to draw a part.';
       } else if (d.kind === 'box') {
         // A click on empty stage selects nothing (with Shift it changes nothing); a box takes what lies fully inside it.
         const big = Math.abs(d.to.x - d.from.x) >= clickSize || Math.abs(d.to.y - d.from.y) >= clickSize;
@@ -284,9 +289,10 @@
     }
     // ---- saved formations ----
     const formationId = {id: '_', label: '_'};
-    const canSaveFormation = () => ed.god && !!B().formationFrom(level(), selectedIds(), formationId);
+    const canSaveFormation = () => ed.god && Object.keys(saved).length < L().limits.formations && !!B().formationFrom(level(), selectedIds(), formationId);
     // Save the selected monsters as a formation under this name (see VesperBuilder.nameFormation for the fallbacks). Not an edit of the level.
     function saveFormation(name) {
+      if (ed.god && Object.keys(saved).length >= L().limits.formations) { say('There is room for ' + L().limits.formations + ' saved formations. Remove one first.'); return null; }
       if (!canSaveFormation()) return null;
       const formation = B().formationFrom(level(), selectedIds(), B().nameFormation(saved, name));
       saved = {...saved, [formation.id]: formation};
@@ -294,7 +300,7 @@
       ed.note = ''; changed();
       return formation;
     }
-    const persist = () => {if (B().saveFormations(file, saved)) formNote = ''; else { writeFailed = true; formNote = B().loadFormations(null).note; }};
+    const persist = () => {if (B().saveFormations(file, saved)) { formNote = ''; failedKeys.delete(B().formationKey); } else { failedKeys.add(B().formationKey); formNote = B().loadFormations(null).note; }};
     function removeFormation(id) {
       if (!Object.hasOwn(saved, id)) return false;
       const {[id]: gone, ...rest} = saved;
@@ -331,7 +337,7 @@
       let label = base;
       for (let n = 2; labels.has(label.toLowerCase()); n++) label = base.slice(0, 56).trim() + ' ' + n;
       const count = clip.parts.length + clip.entities.length;
-      const stamp = {id: freeId(stamps, 'stamp-'), label, explain: 'Your selection: ' + count + (count === 1 ? ' item.' : ' items.'), ...checked.clip};
+      const stamp = {id: freeId(stamps, 'stamp-', skippedRaw.stamps), label, explain: 'Your selection: ' + count + (count === 1 ? ' item.' : ' items.'), ...checked.clip};
       stamps.set(stamp.id, stamp); writeStamps();
       say('Saved the stamp "' + label + '".');
       return stamp;
@@ -396,7 +402,7 @@
     // A view sent to a warning goes back to the courier as soon as he moves.
     function tick() {
       const s = world();
-      if (needsRoom(s.level, s.player)) {
+      if (needsRoom(s.level, s.player) && s.level.width < L().limits.width) {
         show(B().extendRight(s.level, growBy).level);
         if (ed.drag?.start) ed.drag.start = {...ed.drag.start, width: level().width};
       }
@@ -450,7 +456,6 @@
       if (!fresh && auto.has(key)) {
         const checked = L().checkLevel(auto.get(key));
         if (checked.ok) return {level: checked.level, note: ''};
-        auto.delete(key); writeAuto();
         return {level: clone(entry.base), note: 'The saved edits of ' + entry.label + ' could not be read and were left out.'};
       }
       return {level: clone(entry.base), note: ''};
@@ -509,7 +514,7 @@
     function saveAs(name) {
       if (!world()) return null;
       flush();
-      const id = freeId(own, 'l'), label = freeName(name);
+      const id = freeId(own, 'l', skippedRaw.levels), label = freeName(name);
       own.set(id, {name: label, level: clone(level()), saved: Date.now()}); writeOwn();
       reset();
       ed.levelKey = ownKey(id); put(keys.last, {key: ed.levelKey});
@@ -559,7 +564,7 @@
       for (const [, t] of Object.entries(imported)) {
         if ([...stamps.values()].some(have => contentOf(have) === contentOf(t))) continue;
         if (stamps.size >= L().limits.stamps) { skippedStamps++; continue; }
-        const id = freeId(stamps, 'stamp-'), labels = new Set(stampList().map(have => have.label.toLowerCase()));
+        const id = freeId(stamps, 'stamp-', skippedRaw.stamps), labels = new Set(stampList().map(have => have.label.toLowerCase()));
         let label = t.label;
         for (let n = 2; labels.has(label.toLowerCase()); n++) label = t.label.slice(0, 56).trim() + ' ' + n;
         stamps.set(id, {...t, id, label}); changedStamps = true;
@@ -575,7 +580,7 @@
       const got = L().parse(text);
       if (!got.ok) { ed.note = got.error; changed(); return false; }
       flush();
-      const id = freeId(own, 'l'), label = freeName(got.name);
+      const id = freeId(own, 'l', skippedRaw.levels), label = freeName(got.name);
       own.set(id, {name: label, level: got.level, saved: Date.now()}); writeOwn();
       const notes = [...got.notes, ...mergeExtras(got.formations, got.stamps)];
       return openLevel(ownKey(id), {note: notes.length ? notes.join(' ') : 'Opened "' + label + '".'});
@@ -927,6 +932,7 @@
     strip.addEventListener('pointermove', e => {if (looking) lookFromStrip(e);});
     strip.addEventListener('pointerup', () => {looking = false;});
     strip.addEventListener('pointercancel', () => {looking = false;});
+    strip.addEventListener('lostpointercapture', () => {looking = false;});
 
     // ---- the page ----
     const at = e => toWorld(canvas.getBoundingClientRect(), cam, e.clientX, e.clientY);
@@ -1019,6 +1025,7 @@
         if (picked.size > globalThis.VesperLevelFile.maxBytes) {editor.say('This file is larger than 2 MB, so it was not opened.'); return;}
         let text;
         try {text = await picked.text();} catch {editor.say('This file could not be read.'); return;}
+        if (!active) return;
         editor.importText(text);
       } finally {importFile.value = '';}
     });

@@ -1459,3 +1459,93 @@ test('the speed changes nothing in the game: a tick is the same step at any spee
   assert.equal(a.s.ticks, 60);
   assert.equal(game.hz, 60);
 });
+
+// ---- final fix wave: nothing saved is lost, nothing past the limits is made ----
+test('an own level or stamp that fails the check stays in storage untouched when others are written; new ids avoid it', () => {
+  const badStamp = { id: 'stamp-1', label: 'Odd', parts: 'no' };
+  const store = fakeStore({ [key.levels]: JSON.stringify({ l1: { name: 'Newer', level: { future: true } } }), [key.stamps]: JSON.stringify({ 'stamp-1': badStamp }) });
+  const { ed } = withShelf(store);
+  const saved = ed.saveAs('Fresh');
+  assert.notEqual(saved.id, 'l1', 'a new id never takes the id of a level kept aside');
+  assert.deepEqual(stored(store, key.levels).l1, { name: 'Newer', level: { future: true } }, 'the unreadable level is written back as it was');
+  ed.rename(saved.id, 'Renamed');
+  ed.askDelete(saved.id); ed.answerYes();
+  assert.deepEqual(stored(store, key.levels).l1, { name: 'Newer', level: { future: true } }, 'through rename and delete too');
+  ed.setTool('select'); drag(ed, p(280, 200), p(420, 345));
+  const stamp = ed.saveStamp('Mine');
+  assert.notEqual(stamp.id, 'stamp-1');
+  assert.deepEqual(stored(store, key.stamps)['stamp-1'], badStamp, 'the unreadable stamp is written back as it was');
+});
+
+test('the unreadable autosave of a built-in level is kept until the user resets that level', () => {
+  const store = fakeStore({ [key.autosave]: JSON.stringify({ crossing: { width: 'wide' } }) });
+  const { ed } = on(store);
+  ed.start();
+  ed.flush();
+  assert.deepEqual(stored(store, key.autosave).crossing, { width: 'wide' }, 'opening does not delete it');
+  ed.askReset(); ed.answerYes();
+  assert.equal(stored(store, key.autosave).crossing, undefined, 'a reset does');
+});
+
+test('the world stops growing at the widest level a file can hold', () => {
+  const { s, ed } = setup();
+  const max = globalThis.VesperLevelFile.limits.width;
+  s.level = { ...s.level, width: max - 100 };
+  s.player.x = max - 150;
+  ed.tick();
+  assert.equal(s.level.width, max);
+  const kept = s.level;
+  s.player.x = max - 50; ed.tick(); ed.tick();
+  assert.equal(s.level.width, max);
+  assert.equal(s.level, kept, 'and nothing is rebuilt once it is there');
+});
+
+test('an edit that would take the level past the parts or entities limit is refused with a note', () => {
+  const lim = globalThis.VesperLevelFile.limits;
+  const full = structuredClone(crossing);
+  while (full.platforms.length + full.shelves.length < lim.parts) full.shelves.push({ id: 'pad-' + full.shelves.length, kind: 'shelf', layer: 'back', x1: 0, x2: 10, y: 10 });
+  const a = setup(full);
+  a.ed.setTool('ground'); drag(a.ed, p(533, 398), p(607, 402));
+  assert.equal(a.s.level.platforms.length + a.s.level.shelves.length, lim.parts);
+  assert.match(a.st.note, new RegExp(String(lim.parts)));
+  assert.equal(a.st.history.records.length, 0);
+  const crowd = structuredClone(crossing);
+  while (crowd.entities.length < lim.entities) crowd.entities.push({ id: 'pad-' + crowd.entities.length, type: 'moth', x: 100, y: 100 });
+  const b = setup(crowd);
+  b.ed.setItem({ kind: 'entity', type: 'moth' }); click(b.ed, p(350, 250));
+  assert.equal(b.s.level.entities.length, lim.entities);
+  assert.match(b.st.note, new RegExp(String(lim.entities)));
+  b.ed.setTool('select'); click(b.ed, p(100, 100));
+  b.ed.copy();
+  assert.equal(b.ed.paste(p(500, 250)), false);
+  assert.equal(b.s.level.entities.length, lim.entities);
+  assert.match(b.st.note, new RegExp(String(lim.entities)));
+});
+
+test('saved formations that are too long, too big or past the count limit are not loaded, placed or saved', () => {
+  const member = { card: 'moth', dx: 0, dy: 0 };
+  const f = (id, extra) => ({ id, label: id, explain: '', members: [member, { ...member, dx: 40 }], ...extra });
+  const store = fakeStore({ [key.formations]: JSON.stringify({ 'saved-1': f('saved-1'), 'saved-2': f('saved-2', { members: [{ ...member, delay: 1e9 }] }),
+    'saved-3': f('saved-3', { members: Array.from({ length: 51 }, () => member) }), 'saved-4': f('saved-4', { label: 5 }) }) });
+  const { ed } = withMonsters(store);
+  assert.deepEqual(ed.formations().filter(x => x.saved).map(x => x.id), ['saved-1']);
+  const crowded = fakeStore({ [key.formations]: JSON.stringify(Object.fromEntries(Array.from({ length: File.limits.formations }, (_, i) => ['saved-' + (i + 1), f('saved-' + (i + 1))]))) });
+  const r = withMonsters(crowded);
+  click(r.ed, p(300, 380)); shiftClick(r.ed, p(340, 250));
+  assert.equal(r.ed.canSaveFormation(), false, 'the 101st formation would make every export fail');
+  assert.equal(r.ed.saveFormation('More'), null);
+  assert.match(r.st.note, /100/);
+  assert.equal(Object.keys(stored(crowded, key.formations)).length, File.limits.formations);
+});
+
+test('the "nothing is being saved" line goes away after a write works again', () => {
+  const store = fakeStore();
+  const { ed, t } = on(store);
+  const good = store.setItem;
+  store.setItem = () => { throw new Error('quota'); };
+  drawGround(ed); t.fire();
+  assert.match(ed.storageNote(), /Nothing is being saved/);
+  store.setItem = good;
+  drawGround(ed, p(700, 398), p(780, 398)); t.fire();
+  assert.equal(ed.storageNote(), '');
+});
