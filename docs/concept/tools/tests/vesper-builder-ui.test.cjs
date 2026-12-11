@@ -455,3 +455,41 @@ test('Show moves the camera to a warning and marks the spot for about two second
   assert.equal(game.cameraX(s), s.level.width - 1280);
   ed.backToCourier();
 });
+
+test('Ungroup takes the selected piece out of its formation, is one undo step, and is locked without a group or god mode', () => {
+  const { s, ed, st } = setup();
+  ed.setItem({ kind: 'formation', id: 'candle-watch' });
+  ed.down(p(300, 380)); ed.up(p(300, 380));
+  const [first, second] = s.level.entities.filter(e => e.group);
+  assert.equal(st.selection, first.id, 'the first member is selected');
+  assert.equal(ed.canUngroup(), true);
+  const before = json(s.level), depth = st.history.records.length;
+  assert.equal(ed.ungroup(), true);
+  assert.equal(s.level.entities.some(e => e.group === first.group), false, 'the group id is gone from every member');
+  assert.equal(st.history.records.length, depth + 1, 'one undo step');
+  assert.equal(ed.canUngroup(), false, 'nothing left to ungroup');
+  assert.equal(ed.ungroup(), false);
+  assert.equal(st.history.records.length, depth + 1, 'a refused ungroup leaves no record');
+  // A piece that was never grouped has nothing to ungroup.
+  ed.setTool('select'); ed.down(p(1570, 380)); ed.up(p(1570, 380));
+  assert.equal(st.selection, 'candle-watch');
+  assert.equal(ed.canUngroup(), false);
+  assert.equal(ed.ungroup(), false);
+  // Undo gives the group back, exactly.
+  assert.equal(ed.undo(), true);
+  assert.equal(json(s.level), before);
+  assert.equal(s.level.entities.find(e => e.id === second.id).group, first.group);
+  // With god mode off the tool is locked.
+  st.selection = first.id; ed.setGod(false);
+  assert.equal(ed.canUngroup(), false);
+  assert.equal(ed.ungroup(), false);
+  assert.equal(json(s.level), before);
+});
+
+test('a refused delete says it is a set piece of the level, in the crossing and in any other level', () => {
+  const { st, ed } = setup();
+  ed.setTool('select'); ed.down(p(905, 260)); ed.up(p(905, 260));
+  assert.equal(ed.remove(), false);
+  assert.equal(st.note, 'This piece is a set piece of the level and cannot be deleted.');
+  assert.doesNotMatch(st.note, /crossing/i);
+});

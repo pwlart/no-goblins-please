@@ -84,7 +84,7 @@
   //   the court       the first lantern; a low block that only a crouched courier passes, with a candle behind it that
   //                   a low throw reaches under the block; a back-layer arcade and a front-layer column for the look
   //   the rise        a step up that wants a held jump
-  //   the watch       a bronze ring above the end of the rise (aim up and throw), then a gallery over two candles with
+  //   the watch       a bronze ring marker above the end of the rise (placement only: nothing reacts to it yet), then a gallery over two candles with
   //                   opposite patrols. Walk the gallery slowly (Sneak) and they never notice
   //   the spear yard  a wall too high to jump: throw the spear from the step, climb it to the pilgrim's badge
   //   the last bank   the finish bell
@@ -108,7 +108,7 @@
       // A guard behind the low block: the block is a wall for it, so it stays in its pocket of the court.
       {id:'guard-candle', type:'candle', x:1240, y:409, face:-1, min:1190, max:1280},
       {id:'yard-lantern', type:'lantern', x:840, y:409},
-      // The ring is a target for the upward throw. It hangs over the east end of the rise, where the gallery begins.
+      // The ring is a target marker for the upward throw, which nothing reacts to yet. It hangs over the east end of the rise, where the gallery begins.
       {id:'yard-ring', type:'ring', x:1590, y:176},
       // The candle watch formation: two candles of one group, facing away from each other, on one stretch.
       {id:'candle-1', type:'candle', x:1990, y:409, face:-1, min:1900, max:2250, group:'candle-watch-1'},

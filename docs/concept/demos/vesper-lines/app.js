@@ -176,6 +176,8 @@
   function atBelfry(s){const i=s.compiled.lanterns.findIndex(l=>l.id===s.level.belfry?.lantern);return i>=0&&s.checkpoint>i;}
   // The candles within earshot, nearest first. A level may hold none, one or several.
   const nearGuards=s=>s.monsters.filter(m=>m.card==='candle'&&Math.abs(s.player.x-m.x)<280).sort((a,b)=>Math.abs(s.player.x-a.x)-Math.abs(s.player.x-b.x));
+  // The crossing keeps its own words; every other level (the practice yard, a level of your own) speaks of the run and the lantern.
+  const isCrossing=s=>s.level.id==='crossing';
   function courseGoal(s,showChime){
     if(s.practiceWatch){
       if(s.finished&&!s.candle?.hp)return 'Past the watch. The candle was defeated.';
@@ -188,7 +190,7 @@
     if(s.finished){
       if(s.practiceToad)return 'Evening bell rung. Dive practice complete.';
       const keepsakes=[s.nicheFound?'pilgrim’s badge':'',s.tokenFound?'ringer’s token':''].filter(Boolean);
-      return 'Last bell rung. Crossing complete.'+(keepsakes.length?' Collected the '+keepsakes.join(' and the ')+'.':'');
+      return 'Last bell rung. '+(isCrossing(s)?'Crossing':'Run')+' complete.'+(keepsakes.length?' Collected the '+keepsakes.join(' and the ')+'.':'');
     }
     if(atBelfry(s)){
       if(showChime)return chimeHint.textContent;
@@ -211,6 +213,7 @@
     if(s.practiceToad)return 'Walk right to wake the toad.';
     if(s.nicheFound)return 'Badge found · reach the bell.';
     if(s.checkpoint)return s.level.niche?'Lantern lit · try the spear niche, or carry on to the bell.':'Lantern lit · carry on to the bell.';
+    if(!isCrossing(s))return s.compiled.lanterns.length?'Reach the lantern.':'Reach the bell.';
     return 'Reach the checkpoint lantern.';
   }
   function showState(){

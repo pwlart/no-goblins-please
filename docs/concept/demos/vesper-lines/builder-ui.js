@@ -165,9 +165,18 @@
     function remove() {
       if (!ed.god || !ed.selection) return false;
       const result = B().removeItem(level(), ed.selection);
-      if (edit(result)) ed.selection = null; else ed.note = 'That part belongs to the crossing and cannot be deleted.';
+      if (edit(result)) ed.selection = null; else ed.note = 'This piece is a set piece of the level and cannot be deleted.';
       changed();
       return !!result.undo;
+    }
+    // The group of the selected entity, if it has one. Ungroup lets the members of a formation be moved and deleted one by one.
+    const groupOfSelection = () => level().entities.find(e => e.id === ed.selection)?.group;
+    const canUngroup = () => ed.god && !!ed.selection && groupOfSelection() !== undefined;
+    function ungroup() {
+      if (!canUngroup()) return false;
+      const done = edit(B().ungroup(level(), groupOfSelection()));
+      ed.note = ''; changed();
+      return done;
     }
     // The Layer buttons: the layer of new parts, and of the selected part if there is one.
     function setLayer(layer) {
@@ -214,14 +223,14 @@
       const handle = handleAt(p);
       return handle === 'width' ? 'ew-resize' : handle === 'height' ? 'ns-resize' : B().hitTest(level(), p) ? 'move' : '';
     }
-    return {state: ed, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, testFrom, tick, cursor, handleAt,
+    return {state: ed, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, canUngroup, ungroup, testFrom, tick, cursor, handleAt,
       warnings, show: showWarning, backToCourier, markAge, marked};
   }
 
   // Palette items beyond the monster cards and formations, which come from their registries.
   const goodies = [
     {kind: 'entity', type: 'badge', label: 'Pilgrim’s badge', explain: 'A keepsake the courier collects on foot. It is counted at the finish bell.'},
-    {kind: 'entity', type: 'ring', label: 'Bronze ring', explain: 'Hangs in the air as a target for the upward throw.'},
+    {kind: 'entity', type: 'ring', label: 'Bronze ring', explain: 'A target marker that hangs in the air where you put it. It does not react to a throw yet.'},
   ];
   const markers = [
     {kind: 'entity', type: 'lantern', label: 'Lantern', explain: 'A checkpoint. Once the courier has passed it, a fall or a hit brings him back here.'},
@@ -271,6 +280,7 @@
       for (const {button, item} of items) {button.setAttribute('aria-pressed', String(st.item === item)); button.disabled = !on;}
       id('undo-edit').disabled = !on || !st.history.records.length;
       id('delete-item').disabled = !on || !st.selection;
+      id('ungroup-item').disabled = !editor.canUngroup();
       id('god-mode').setAttribute('aria-pressed', String(on));
       id('tint-layers').setAttribute('aria-pressed', String(tint));
       id('reach-toggle').setAttribute('aria-pressed', String(st.reach));
@@ -434,6 +444,7 @@
     for (const b of bar.querySelectorAll('[data-layer]')) b.addEventListener('click', () => editor.setLayer(b.dataset.layer));
     id('undo-edit').addEventListener('click', () => editor.undo());
     id('delete-item').addEventListener('click', () => editor.remove());
+    id('ungroup-item').addEventListener('click', () => editor.ungroup());
     id('god-mode').addEventListener('click', () => editor.setGod(!st.god));
     id('tint-layers').addEventListener('click', () => {tint = !tint; sync(); changed();});
     id('reach-toggle').addEventListener('click', () => editor.setReach(!st.reach));

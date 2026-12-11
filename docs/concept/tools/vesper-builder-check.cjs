@@ -4,6 +4,7 @@
 // and that the keyboard keeps driving the courier while the mouse edits. It also puts a badge out of reach and follows the
 // level check (the warning, its Show button, the camera and the ring) and the Reach overlay switch. The page's small read-only view, `__builder.state()`,
 // supplies the level and the courier for the assertions; every edit is made with the mouse.
+// Ungroup takes the pieces of a formation apart, and undo puts them back.
 // It finishes with the practice yard: choose it, look along it, edit it and Reset level.
 //   --screenshot <png>       save the builder (toolbar, stage, palette and level check) after the last edit of the crossing
 //   --yard-screenshot <png>  save the builder with the practice yard chosen
@@ -176,6 +177,30 @@ async function check(browser, file) {
     s = await state();
     assert.ok(s.level.niche && /cannot be deleted/.test(s.note), 'a set piece stays and says why');
 
+    // Ungroup: the Candle watch is two candles of one group. Ungroup is locked until a grouped piece is selected, takes the
+    // group id away from both with one undo step, and undo brings it back.
+    assert.equal(await page.locator('#ungroup-item').isDisabled(), true, 'Ungroup is locked while a set piece without a group is selected');
+    const beforeGroup = (await state()).level, groupDepth = (await state()).undoDepth;
+    await press('palette-candle-watch');
+    await click(300, 380);
+    s = await state();
+    const members = s.level.entities.filter(e => e.group);
+    assert.equal(members.length, 2, 'the formation placed two candles in one group');
+    assert.equal(s.selection, members[0].id);
+    assert.equal(await page.locator('#ungroup-item').isDisabled(), false, 'Ungroup is on for a grouped piece');
+    assert.equal(await page.getByRole('button', { name: 'Ungroup', exact: true }).count(), 1, 'the button is named Ungroup');
+    await press('ungroup-item');
+    s = await state();
+    assert.equal(s.level.entities.some(e => e.group), false, 'the group id is gone from both candles');
+    assert.equal(s.undoDepth, groupDepth + 2, 'one undo step for the ungroup');
+    assert.equal(await page.locator('#ungroup-item').isDisabled(), true, 'nothing left to ungroup');
+    assert.equal(await onStage(), true, 'a button press leaves the keyboard on the stage');
+    await press('undo-edit');
+    s = await state();
+    assert.deepEqual(s.level.entities.filter(e => e.group).map(e => e.group), [members[0].group, members[1].group], 'undo brings the group back');
+    await press('undo-edit');
+    assert.deepEqual((await state()).level, beforeGroup, 'and one more takes the formation away');
+
     // Layers: a back ground and a front block, then the tint legend and the selection handles in the picture.
     await click(40, 100); // an empty spot: nothing selected, so the Layer buttons only choose the layer of new parts
     assert.equal((await state()).selection, null);
@@ -274,6 +299,7 @@ async function check(browser, file) {
     assert.deepEqual([s.player.x, s.player.y, s.retries, s.god], [132, 409, 0, true]);
     assert.deepEqual(s.level, start.level, 'the crossing is as it was');
     assert.equal(await onStage(), true);
+    await page.waitForFunction(() => document.getElementById('course-status').textContent === 'Knife · Reach the checkpoint lantern.');
 
     // Practice yard: choosing it swaps the level and restarts the run; its level check shows only the note about the spear step.
     await press('level-yard');
@@ -289,6 +315,7 @@ async function check(browser, file) {
     assert.deepEqual((await state()).warnings, ['spear:yard-badge'], 'no warning, only the note about the badge that needs a spear step');
     assert.equal(await page.locator('#check-summary').innerText(), '1 note.');
     assert.equal(await page.locator('#check-list li', { hasText: 'out of reach' }).count(), 0);
+    await page.waitForFunction(() => document.getElementById('course-status').textContent === 'Knife · Reach the lantern.');
     if (values['yard-screenshot']) {
       const bar = await page.locator('#builder-bar').boundingBox(), palette = await page.locator('#level-check').boundingBox();
       await fs.mkdir(path.dirname(path.resolve(values['yard-screenshot'])), { recursive: true });
@@ -302,6 +329,13 @@ async function check(browser, file) {
       await frames(); await frames();
     }
     assert.ok((await state()).player.x > yard.width - 700, 'test from here reached the far end of the yard: ' + (await state()).player.x);
+    // The bell of the yard ends the run in the yard's own words, not the crossing's.
+    await click(yard.entities.find(e => e.id === 'yard-bell').x - 120, 300, 'right');
+    await frames(); await atRest();
+    await page.keyboard.down('ArrowRight');
+    await page.waitForFunction(() => /complete/.test(document.getElementById('course-status').textContent));
+    await page.keyboard.up('ArrowRight');
+    assert.equal(await page.locator('#course-status').textContent(), 'Knife · Last bell rung. Run complete.');
     await press('tool-select');
     await click(yard.entities.find(e => e.id === 'yard-bell').x, 340);
     assert.equal((await state()).selection, 'yard-bell', 'the finish bell of the yard can be picked');
