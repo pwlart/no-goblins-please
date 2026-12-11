@@ -19,6 +19,8 @@
   const clone = value => structuredClone(value);
   const json = value => JSON.stringify(value);
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+  // Every number an edit reads must be a real number; anything else (NaN, Infinity, a string) refuses the edit.
+  const finite = (...numbers) => numbers.every(Number.isFinite);
   const snapValue = n => Math.round(n / grid) * grid + 0; // + 0 turns -0 into 0
   const snap = point => ({x: snapValue(point.x), y: snapValue(point.y)});
 
@@ -65,6 +67,7 @@
   // What a click selects: entities first, then front parts, path parts and back parts. Within a layer, the part
   // that is drawn later wins. Returns {what:'entity'|'part', id, item} or null; `item` is the level's own object, read only.
   function hitTest(level, point) {
+    if (!finite(point.x, point.y)) return null;
     const entity = entityEntries(level).reverse().find(({entity: e}) => within(boxOf(level, e), point));
     if (entity) return {what: 'entity', id: entity.entity.id, item: entity.entity};
     const entries = partEntries(level).reverse();
@@ -114,8 +117,9 @@
   function addPart(level, spec) {
     const {kind} = spec, layer = spec.layer ?? 'path';
     if (!['ground', 'shelf', 'block'].includes(kind) || !layers.includes(layer)) return noop(level);
+    if (!finite(spec.x1, spec.x2, spec.y) || (spec.bottom !== undefined && !finite(spec.bottom))) return noop(level);
     const x1 = clamp(Math.min(spec.x1, spec.x2), 0, level.width), x2 = clamp(Math.max(spec.x1, spec.x2), 0, level.width);
-    if (!(x2 - x1 >= minSize) || !Number.isFinite(spec.y)) return noop(level);
+    if (!(x2 - x1 >= minSize)) return noop(level);
     const part = {id: null, kind, layer, x1, x2, y: spec.y};
     if (kind === 'block') {
       const edges = [spec.y, spec.bottom ?? spec.y + level.capDepth];
@@ -149,6 +153,7 @@
   // The eraser. Entities under it go first, and only they. Otherwise every part it touches is cut in two where its centre
   // is inside the part, and removed whole where only its edge reaches.
   function erase(level, point, radius) {
+    if (!finite(point.x, point.y, radius)) return noop(level);
     const next = clone(level), reach = Math.max(0, radius);
     const entities = entityEntries(next).filter(({entity}) => distance(boxOf(next, entity), point) <= reach);
     if (entities.length) entities.forEach(entry => removeEntity(next, entry));
@@ -178,6 +183,7 @@
   // Move an entity by a delta: a standing one lands on the stone under its new place, or the move is refused;
   // an air one stays where it is put. A grouped entity moves its whole group, all or none. A candle's own patrol limits go with it.
   function movePart(level, id, dx, dy) {
+    if (!finite(dx, dy)) return noop(level);
     const next = clone(level), entry = findPart(next, id);
     if (entry) {
       const {part} = entry, moveX = clamp(dx, -part.x1, next.width - part.x2);
@@ -201,6 +207,7 @@
   // Change the width of any part and the depth of a block: `{width, height}`, either one optional. Never narrower than a
   // grid cell, never past the end of the world.
   function resizePart(level, id, size) {
+    if ((size.width !== undefined && !finite(size.width)) || (size.height !== undefined && !finite(size.height))) return noop(level);
     const next = clone(level), entry = findPart(next, id);
     if (!entry) return noop(level);
     const {part} = entry;
@@ -249,7 +256,7 @@
   }
 
   function extendRight(level, amount) {
-    if (!(amount > 0)) return noop(level);
+    if (!finite(amount) || !(amount > 0)) return noop(level);
     const next = clone(level);
     next.width += amount;
     return finish('extendRight', 'Extend the world', level, next);
@@ -258,11 +265,14 @@
   // ---- undo ----
   // A history is plain data: {limit, records}. All its functions return a new history.
   const history = (limit = 100) => ({limit, records: []});
-  // Add the undo record of an edit. A refused edit (null) is not recorded. With `join`, the edit continues the one
-  // before (a drag), so a single undo takes them all back.
-  function record(h, rec, {join = false} = {}) {
-    if (!rec || (join && h.records.length)) return h;
-    return {...h, records: [...h.records, rec].slice(-h.limit)};
+  // Add the undo record of an edit. A refused edit (null) is not recorded and changes nothing. Edits of one gesture (a drag,
+  // an erase stroke) pass the same `gesture` id: an edit joins the last record only if that record carries the same id,
+  // so one undo takes the whole gesture back, and a refused edit can never make a later edit join an older gesture.
+  function record(h, rec, {gesture} = {}) {
+    if (!rec) return h;
+    if (gesture !== undefined && h.records.at(-1)?.gesture === gesture) return h;
+    const entry = gesture === undefined ? rec : {...rec, gesture};
+    return {...h, records: [...h.records, entry].slice(-h.limit)};
   }
   // The last edit taken back: {history, level, record}, or null when there is nothing to undo.
   function undo(h) {

@@ -69,10 +69,12 @@
     const compiled=compile(level), belfryLantern=compiled.lanterns.find(l=>l.id===level.belfry.lantern);
     const at=practiceToad?compiled.practiceStart:practiceBelfry?belfryLantern:practiceWatch?level.watch.start:level.start;
     const monsters=spawn(compiled,level);
-    return {level,compiled,player:runner(level,at),practiceToad,practiceBelfry,practiceWatch,watchChimeTick:null,watchSpotted:false,monsters,candle:monsters.find(m=>m.card==='candle'),toad:gargoyle(compiled.roost,practiceBelfry),
+    const s={level,compiled,player:runner(level,at),practiceToad,practiceBelfry,practiceWatch,watchChimeTick:null,watchSpotted:false,monsters,candle:monsters.find(m=>m.card==='candle'),toad:gargoyle(compiled.roost,practiceBelfry),
       shots:[],stuck:[],weapon:'knife',found:[],nicheFound:false,tokenFound:false,bridgeTicks:0,
       ticks:0,checkpoint:practiceBelfry?compiled.lanterns.indexOf(belfryLantern)+1:0,retries:0,
       finished:false,events:[],previous:{jump:false,throw:false,drop:false,swap:false},cooldown:0};
+    liftOutOfStone(s); // a start that an edit has put inside stone is lifted onto it; no change for a clear start
+    return s;
   }
   const cue = (s,id,x,y,velocity=1,rate=1) => s.events.push({id,x,y,velocity,rate});
   // How close the courier must stand to take a badge, and how it sounds.
@@ -84,6 +86,7 @@
     s.retries++;
     s.player = runner(level,at);
     s.player.returnTicks = 26;
+    liftOutOfStone(s); // as in create(): never respawn inside stone
     s.monsters = spawn(s.compiled,level); s.candle = candleOf(s); s.toad = gargoyle(s.compiled.roost,lanternReached(s,level.belfry.lantern));
     s.shots = []; s.stuck = [];
     s.cooldown = 0; s.watchSpotted=false; s.watchChimeTick=null;

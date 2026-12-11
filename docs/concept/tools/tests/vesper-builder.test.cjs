@@ -341,7 +341,7 @@ test('history: records undo in order and a drag joins its edits into one step', 
   assert.equal(B.record(B.history(), null).records.length, 0);
   // A drag: three moves, one undo.
   let drag = B.history(); let cur = start;
-  for (const first of [true, false, false]) { const r = B.movePart(cur, 'hill', 10, 0); drag = B.record(drag, r.undo, { join: !first }); cur = r.level; }
+  for (let i = 0; i < 3; ++i) { const r = B.movePart(cur, 'hill', 10, 0); drag = B.record(drag, r.undo, { gesture: 'drag-1' }); cur = r.level; }
   assert.equal(drag.records.length, 1);
   assert.deepEqual(B.undo(drag).level, start);
   assert.deepEqual(drag.records.length, 1, 'the history itself is not changed by undo');
@@ -371,6 +371,73 @@ test('every edit works on the crossing, undoes exactly, and the edited level sti
   for (const edit of edits) { const r = edit(level); h = B.record(h, r.undo); level = r.level; }
   for (let u; (u = B.undo(h)); h = u.history, level = u.level);
   assert.deepEqual(level, crossing);
+});
+
+test('a gesture joins only its own edits: a refused first edit never merges two gestures', () => {
+  const start = yard([ground('hill', 600, 1000, 350), ground('far', 1200, 1400, 350)]);
+  let h = B.history(), level = start;
+  const apply = (edit, gesture) => { const r = edit(level); h = B.record(h, r.undo, { gesture }); level = r.level; return r; };
+  apply(l => B.movePart(l, 'hill', 10, 0), 'A');
+  apply(l => B.movePart(l, 'hill', 10, 0), 'A');
+  const afterA = structuredClone(level);
+  assert.equal(h.records.length, 1, 'gesture A is one record');
+  assert.equal(apply(l => B.movePart(l, 'nothing', 10, 0), 'B').undo, null, 'the first edit of B is refused');
+  assert.equal(h.records.length, 1, 'a refused edit records nothing');
+  apply(l => B.movePart(l, 'far', 10, 0), 'B');
+  assert.equal(h.records.length, 2, 'B is its own record, not merged into A');
+  apply(l => B.movePart(l, 'far', 10, 0), 'B');
+  assert.equal(h.records.length, 2);
+  const first = B.undo(h);
+  assert.deepEqual(first.level, afterA, 'the first undo takes back only B');
+  const second = B.undo(first.history);
+  assert.deepEqual(second.level, start, 'the second undo takes back A');
+  assert.equal(B.undo(second.history), null);
+  // Edits without a gesture id never join, even next to a gesture.
+  const plain = B.record(B.record(B.history(), B.movePart(start, 'hill', 10, 0).undo), B.movePart(start, 'hill', 20, 0).undo);
+  assert.equal(plain.records.length, 2);
+});
+
+test('edits refuse numbers that are not finite', () => {
+  const level = yard([ground('hill', 600, 1000, 350), block('b', 100, 200, 300, 340)], [], [{ id: 'c1', type: 'candle', x: 800, y: 350, face: 1 }]);
+  const bad = [NaN, Infinity, -Infinity, '10', undefined, null];
+  const refused = (r, what) => { assert.equal(r.undo, null, what); assert.equal(r.level, level, what); };
+  for (const n of bad.slice(0, 5)) {
+    refused(B.movePart(level, 'hill', n, 0), 'movePart dx ' + n);
+    refused(B.movePart(level, 'hill', 0, n), 'movePart dy ' + n);
+    refused(B.movePart(level, 'c1', n, 0), 'move entity ' + n);
+    refused(B.extendRight(level, n), 'extendRight ' + n);
+    refused(B.addPart(level, { kind: 'ground', x1: n, x2: 300, y: 100 }), 'addPart x1 ' + n);
+    refused(B.addPart(level, { kind: 'ground', x1: 100, x2: n, y: 100 }), 'addPart x2 ' + n);
+    refused(B.addPart(level, { kind: 'ground', x1: 100, x2: 300, y: n }), 'addPart y ' + n);
+    refused(B.erase(level, { x: 150, y: n }, 10), 'erase point ' + n);
+    refused(B.erase(level, { x: 150, y: 320 }, n), 'erase radius ' + n);
+    refused(B.placeEntity(level, 'candle', { x: n, y: 300 }), 'placeEntity x ' + n);
+    refused(B.placeEntity(level, 'ring', { x: 300, y: n }), 'placeEntity ring y ' + n);
+    refused(B.placeFormation(level, 'candle-watch', { x: 800, y: n }), 'placeFormation ' + n);
+  }
+  for (const n of [NaN, Infinity, -Infinity, '10']) {
+    refused(B.resizePart(level, 'hill', { width: n }), 'resize width ' + n);
+    refused(B.resizePart(level, 'b', { height: n }), 'resize height ' + n);
+    refused(B.addPart(level, { kind: 'block', x1: 100, x2: 300, y: 100, bottom: n }), 'addPart bottom ' + n);
+    assert.equal(B.hitTest(level, { x: n, y: 300 }), null);
+  }
+});
+
+test('respawn and create never put the courier inside stone', () => {
+  // A block over the first lantern: the courier respawns there after a fall.
+  const level = B.addPart(crossing, { kind: 'block', x1: 760, x2: 840, y: 340, bottom: 400 }).level;
+  const s = game.create({ level });
+  s.checkpoint = 1; s.player.y = level.fallY + 5; run(s, 2);
+  assert.equal(s.retries, 1);
+  assert.equal(inStone(s), false, 'not inside the block');
+  assert.deepEqual([s.player.x, s.player.y, s.player.grounded], [795, 340, true], 'standing on top of the block');
+  run(s, 60, idle, () => assert.equal(inStone(s), false));
+  // The start itself, covered by a block, and the plain crossing, which is left alone.
+  const covered = game.create({ level: B.addPart(crossing, { kind: 'block', x1: 100, x2: 200, y: 380, bottom: 420 }).level });
+  assert.equal(inStone(covered), false);
+  assert.equal(covered.player.y, 380);
+  const plain = game.create({ level: crossing });
+  assert.deepEqual([plain.player.x, plain.player.y, plain.player.grounded], [132, 409, true]);
 });
 
 // ---- play.js: rebuild and placeCourier ----
