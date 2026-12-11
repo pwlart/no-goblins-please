@@ -5,32 +5,34 @@
   // The level is plain data (level-data.js). compile() derives what the simulation reads from it.
   // Every collision record is a plain copy, so a state and its compiled lists can be cloned together.
   const byId = (parts,id) => parts.find(f=>f.id===id);
+  // The typed features (watch, belfry, niche, roost) are optional: a level made of plain parts and entities has none.
   // All shelves in drawing and collision order: the loose ones, then the watch gallery, then the belfry gallery.
-  const shelvesOf = level => [...level.shelves,level.watch.gallery,...level.belfry.gallery];
+  const shelvesOf = level => [...level.shelves,...(level.watch?[level.watch.gallery]:[]),...(level.belfry?level.belfry.gallery:[])];
   // Every part of the level, whatever its layer. Only path parts are stone for the simulation; back and
   // front parts are scenery the courier and the monsters pass through.
-  const partsOf = level => [...level.platforms,...shelvesOf(level),level.niche];
+  const partsOf = level => [...level.platforms,...shelvesOf(level),...(level.niche?[level.niche]:[])];
   const layerOf = part => part.layer??'path';
   const onPath = parts => parts.filter(part=>layerOf(part)==='path');
   // Every entity of the level, including the badge that lives inside the niche.
-  const entitiesOf = level => [...level.entities,...(level.niche.badge?[level.niche.badge]:[])];
+  const entitiesOf = level => [...level.entities,...(level.niche?.badge?[level.niche.badge]:[])];
   const byX = (a,b) => a.x-b.x;
   // The monster cards are read through `VesperMonsters`, so monsters.js must be loaded first.
   function compile(level) {
     const solid=f=>({x1:f.x1,x2:f.x2,y:f.y,bottom:f.bottom??f.y+level.capDepth});
     const board=f=>({x1:f.x1,x2:f.x2,y:f.y,oneWay:true});
-    const {bridge,openTicks}=level.belfry, perch=byId(shelvesOf(level),level.roost.perch);
-    const toadSpan=solid(byId(level.platforms,level.roost.span));
+    const {bridge,openTicks}=level.belfry??{}, {roost}=level;
+    const perch=roost&&byId(shelvesOf(level),roost.perch), toadSpan=roost&&solid(byId(level.platforms,roost.span));
     // Rendering and collision read the same deck edge. There is no support beyond its leading board.
-    const decks=Array.from({length:openTicks+1},(_,i)=>i?board({x1:bridge.x1,
-      x2:bridge.x1+(bridge.x2-bridge.x1)*i/openTicks,y:bridge.y}):null);
-    const solids=onPath([...level.platforms,level.niche]).map(solid);
+    // Without a drawbridge the only deck is none at all.
+    const decks=bridge?Array.from({length:openTicks+1},(_,i)=>i?board({x1:bridge.x1,
+      x2:bridge.x1+(bridge.x2-bridge.x1)*i/openTicks,y:bridge.y}):null):[null];
+    const solids=onPath([...level.platforms,...(level.niche?[level.niche]:[])]).map(solid);
     const shelves=onPath(shelvesOf(level)).map(board);
     const surfaces=[...shelves,...solids];
     // Lanterns and bells count in order of x. Monsters keep the order of the entity list.
     const entities=entitiesOf(level).map(e=>({...e})), ofType=type=>entities.filter(e=>e.type===type);
     return {solids,shelves,surfaces,decks,walkable:decks.map(deck=>deck?[...surfaces,deck]:surfaces),
-      toadSpan,roost:{x:(perch.x1+perch.x2)/2,y:perch.y-18},practiceStart:{x:level.roost.practiceX,y:toadSpan.y},
+      toadSpan,roost:roost?{x:(perch.x1+perch.x2)/2,y:perch.y-18}:null,practiceStart:roost?{x:roost.practiceX,y:toadSpan.y}:null,
       lanterns:ofType('lantern').sort(byX),badges:ofType('badge'),bells:ofType('bell').sort(byX),
       monsters:entities.filter(e=>Object.hasOwn(VesperMonsters,e.type))};
   }
@@ -62,14 +64,16 @@
     return {phase:spent?'spent':'statue',ticks:0,hp:3,x:home.x,y:home.y,face:-1,hurtTicks:0,
       fromX:home.x,fromY:home.y,targetX:null,targetY:null};
   }
+  // A level without a roost keeps an inert statue with no hit points: it never wakes and nothing can strike it.
+  const toadOf = (compiled,spent) => compiled.roost?gargoyle(compiled.roost,spent):{...gargoyle({x:0,y:0}),hp:0};
   // The state keeps its level and the lists compiled from it. After an edit, `s.compiled=compile(s.level)`.
   function create({level=VesperLevels.crossing,practiceToad=false,practiceBelfry=false,practiceWatch=false}={}) {
     practiceWatch=practiceWatch&&!practiceToad&&!practiceBelfry;
     practiceBelfry=practiceBelfry&&!practiceToad;
-    const compiled=compile(level), belfryLantern=compiled.lanterns.find(l=>l.id===level.belfry.lantern);
+    const compiled=compile(level), belfryLantern=compiled.lanterns.find(l=>l.id===level.belfry?.lantern);
     const at=practiceToad?compiled.practiceStart:practiceBelfry?belfryLantern:practiceWatch?level.watch.start:level.start;
     const monsters=spawn(compiled,level);
-    const s={level,compiled,player:runner(level,at),practiceToad,practiceBelfry,practiceWatch,watchChimeTick:null,watchSpotted:false,monsters,candle:monsters.find(m=>m.card==='candle'),toad:gargoyle(compiled.roost,practiceBelfry),
+    const s={level,compiled,player:runner(level,at),practiceToad,practiceBelfry,practiceWatch,watchChimeTick:null,watchSpotted:false,monsters,candle:monsters.find(m=>m.card==='candle'),toad:toadOf(compiled,practiceBelfry),
       shots:[],stuck:[],weapon:'knife',found:[],nicheFound:false,tokenFound:false,bridgeTicks:0,
       ticks:0,checkpoint:practiceBelfry?compiled.lanterns.indexOf(belfryLantern)+1:0,retries:0,
       finished:false,events:[],previous:{jump:false,throw:false,drop:false,swap:false},cooldown:0};
@@ -87,7 +91,7 @@
     s.player = runner(level,at);
     s.player.returnTicks = 26;
     liftOutOfStone(s); // as in create(): never respawn inside stone
-    s.monsters = spawn(s.compiled,level); s.candle = candleOf(s); s.toad = gargoyle(s.compiled.roost,lanternReached(s,level.belfry.lantern));
+    s.monsters = spawn(s.compiled,level); s.candle = candleOf(s); s.toad = toadOf(s.compiled,lanternReached(s,level.belfry?.lantern));
     s.shots = []; s.stuck = [];
     s.cooldown = 0; s.watchSpotted=false; s.watchChimeTick=null;
     cue(s,'lantern-lift',at.x,at.y,.70,.84);
@@ -216,6 +220,7 @@
   const ease=u=>u*u*(3-2*u);
   function advanceGargoyle(s){
     const b=s.toad,p=s.player,roost=s.level.roost,home=s.compiled.roost,toadSpan=s.compiled.toadSpan;
+    if(!roost)return false;
     if(b.hurtTicks)b.hurtTicks--;
     if(b.phase==='statue'){
       if(p.grounded && p.y===toadSpan.y && inside(p.x,toadSpan) && p.x>=roost.triggerX){
@@ -302,8 +307,8 @@
       function chime(kind,ch){
         consider(kind,ch.x-ch.halfWidth,ch.y-ch.halfHeight,ch.x+ch.halfWidth,ch.y+ch.halfHeight);
       }
-      if(!s.bridgeTicks)chime('bridge',belfry.chime);
-      chime('watch',watch.chime);
+      if(belfry&&!s.bridgeTicks)chime('bridge',belfry.chime);
+      if(watch)chime('watch',watch.chime);
       if(hit==='watch'||hit==='bridge'){
         const atWatch=hit==='watch',ch=atWatch?watch.chime:belfry.chime;
         if(atWatch)s.watchChimeTick=s.ticks;else s.bridgeTicks=1;
@@ -409,7 +414,7 @@
     s.compiled=compile(s.level);
     s.monsters=s.compiled.monsters.map(e=>before.find(m=>m.id===e.id && m.from && sameData(m.from,e)) ?? spawn({monsters:[e]},s.level)[0]);
     s.candle=candleOf(s);
-    if(s.toad.phase==='statue' || s.toad.phase==='spent') s.toad=gargoyle(s.compiled.roost,s.toad.phase==='spent');
+    if(s.toad.phase==='statue' || s.toad.phase==='spent') s.toad=toadOf(s.compiled,s.toad.phase==='spent');
     s.checkpoint=Math.min(s.checkpoint,s.compiled.lanterns.length);
     liftOutOfStone(s);
     if(s.player.grounded && !standsOnSomething(s)) s.player.grounded=false;

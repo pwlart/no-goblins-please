@@ -7,7 +7,8 @@
 // would change nothing (or is refused) returns the same level and `undo: null`.
 //
 // Items are found by id. Parts (ground, shelf, block) and entities share one id space, so the same calls
-// move or delete either. The set pieces of the crossing are parts and entities too, with limits:
+// move or delete either. The set pieces of the crossing (a level may have none of them, like the practice yard)
+// are parts and entities too, with limits:
 // the niche, the watch gallery and the belfry gallery can be moved, resized and recoloured but not cut or deleted,
 // and the roost's span and perch can be cut but never deleted, so the level always compiles.
 //
@@ -33,18 +34,18 @@
   const partEntries = level => [
     ...level.platforms.map(part => ({part, list: level.platforms})),
     ...level.shelves.map(part => ({part, list: level.shelves})),
-    {part: level.watch.gallery, list: null},
-    ...level.belfry.gallery.map(part => ({part, list: null})),
-    {part: level.niche, list: null},
+    ...(level.watch ? [{part: level.watch.gallery, list: null}] : []),
+    ...(level.belfry ? level.belfry.gallery : []).map(part => ({part, list: null})),
+    ...(level.niche ? [{part: level.niche, list: null}] : []),
   ];
   const entityEntries = level => [
     ...level.entities.map(entity => ({entity, list: level.entities})),
-    ...(level.niche.badge ? [{entity: level.niche.badge, list: null}] : []),
+    ...(level.niche?.badge ? [{entity: level.niche.badge, list: null}] : []),
   ];
   const findPart = (level, id) => partEntries(level).find(e => e.part.id === id);
   const findEntity = (level, id) => entityEntries(level).find(e => e.entity.id === id);
   // The roost needs its span and its perch, so they may be cut but not removed.
-  const keepsWhole = (level, part) => part.id === level.roost.span || part.id === level.roost.perch;
+  const keepsWhole = (level, part) => part.id === level.roost?.span || part.id === level.roost?.perch;
   const layerOf = part => part.layer ?? 'path';
 
   // The area a click hits. Ground fills down to the floor of the stage, a block to its bottom, a shelf is a thin board.

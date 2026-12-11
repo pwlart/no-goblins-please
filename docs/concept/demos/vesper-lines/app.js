@@ -173,7 +173,7 @@
     return '';
   }
   // Is the courier past the checkpoint lantern of Belfry Reach, wherever the level puts it?
-  function atBelfry(s){const i=s.compiled.lanterns.findIndex(l=>l.id===s.level.belfry.lantern);return i>=0&&s.checkpoint>i;}
+  function atBelfry(s){const i=s.compiled.lanterns.findIndex(l=>l.id===s.level.belfry?.lantern);return i>=0&&s.checkpoint>i;}
   // The candles within earshot, nearest first. A level may hold none, one or several.
   const nearGuards=s=>s.monsters.filter(m=>m.card==='candle'&&Math.abs(s.player.x-m.x)<280).sort((a,b)=>Math.abs(s.player.x-a.x)-Math.abs(s.player.x-b.x));
   function courseGoal(s,showChime){
@@ -210,7 +210,7 @@
     }
     if(s.practiceToad)return 'Walk right to wake the toad.';
     if(s.nicheFound)return 'Badge found · reach the bell.';
-    if(s.checkpoint)return 'Lantern lit · try the spear niche, or carry on to the bell.';
+    if(s.checkpoint)return s.level.niche?'Lantern lit · try the spear niche, or carry on to the bell.':'Lantern lit · carry on to the bell.';
     return 'Reach the checkpoint lantern.';
   }
   function showState(){
@@ -229,7 +229,7 @@
       else if('toadTargetX' in canvas.dataset){delete canvas.dataset.toadTargetX;delete canvas.dataset.toadTargetY;}
       const warning=id('dive-warning'), hide=toad.phase!=='windup';
       if(warning.hidden!==hide)warning.hidden=hide;
-      const nearBank=world.level.belfry.bridge.x1;
+      const nearBank=world.level.belfry?.bridge.x1??0;
       const showChime=atBelfry(world) && !world.bridgeTicks && p.x>=nearBank-170 && p.x<=nearBank+12;
       if(chimeHint.hidden===showChime)chimeHint.hidden=!showChime;
       for(const key in facts){

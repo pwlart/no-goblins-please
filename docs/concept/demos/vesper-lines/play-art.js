@@ -151,6 +151,19 @@
     g.line([[cx-7,-3],[cx-4,-6],[cx+4,-6],[cx+7,-3]],'#79716b',1.25);
     if(!found)pilgrimBadge(d,n.badge.x-cam,y+cy);
   }
+  // The bronze ring of the upward throw hangs in the air by a short chain. Nothing in the simulation reacts to it yet; it
+  // is a target, centred on the entity's own x and y.
+  function targetRing(d,pos,cam,t) {
+    if(!visible(pos.x-cam,40))return;
+    const g=local(d,pos.x-cam,pos.y,1,1,Math.sin(t*1.6+pos.x)*.05), bronze='#c39977', gilt='#e9be80';
+    const rim=Array.from({length:16},(_,i)=>[14*Math.cos(i*tau/16),14*Math.sin(i*tau/16)]);
+    g.line([[0,-14],[0,-60]],'#927975',1.4);
+    for(const v of [-24,-34,-44,-54])g.line([[-1.6,v+3],[0,v-3],[1.6,v+3]],'#b99a7c',1.3);
+    g.line([[-5,-60],[0,-64],[5,-60]],'#7d6f70',2);
+    g.line(closed(rim),'#3a2f38',5.2);
+    g.line(closed(rim),bronze,3.2);
+    g.line(rim.slice(9,15),gilt,1.4);
+  }
   function pilgrimBadge(d,x,y) {
     const badge=local(d,x,y), gold='#eac27a';
     const petal=[[0,-2],[-3,-7],[0,-12],[3,-7],[0,-2]];
@@ -169,7 +182,7 @@
   const tints={path:'#4a86ff',back:'#a0a0a0',front:'#b070f0'}, tintAlpha=.4;
   // Where the drawn stone of a part starts and ends: ground reaches the floor of the stage, a block its own bottom.
   const reach=(p,level)=>p.kind==='shelf'?[p.y,p.y+7]:[p.y,p.kind==='block'?p.bottom??p.y+level.capDepth:floorY];
-  const special=(level,p)=>p===level.niche||p===level.watch?.gallery||level.belfry.gallery.includes(p);
+  const special=(level,p)=>p===level.niche||p===level.watch?.gallery||!!level.belfry?.gallery.includes(p);
   function stoneBlock(d,p,cam,level) {
     const left=p.x1-cam,right=p.x2-cam,y=p.y,bottom=reach(p,level)[1];
     if(right<0||left>1280)return;
@@ -549,23 +562,24 @@
     }
     for(const p of VesperPlay.shelvesOf(scene)){
       if(p===scene.watch?.gallery)watchWalk(d,scene.watch,cam,s);
-      else if(scene.belfry.gallery.includes(p))bellGallery(d,p,cam,scene);
+      else if(scene.belfry?.gallery.includes(p))bellGallery(d,p,cam,scene);
       else if(VesperPlay.layerOf(p)==='path')shelf(d,p,cam,scene);
     }
-    bridgeWorks(d,cam,s,scene.belfry);
+    if(scene.belfry)bridgeWorks(d,cam,s,scene.belfry);
     for(const b of s.compiled.badges){
       const found=s.found.includes(b.id);
       if(b.look==='ringer')bellToken(d,b,cam,found,t);
-      else if(b.id!==scene.niche.badge?.id&&!found&&visible(b.x-cam,35))pilgrimBadge(d,b.x-cam,b.y-23+Math.sin(t*2.7)*1.3);
+      else if(b.id!==scene.niche?.badge?.id&&!found&&visible(b.x-cam,35))pilgrimBadge(d,b.x-cam,b.y-23+Math.sin(t*2.7)*1.3);
     }
-    niche(d,scene.niche,cam,s.found.includes(scene.niche.badge?.id),t,scene);
+    if(scene.niche)niche(d,scene.niche,cam,s.found.includes(scene.niche.badge?.id),t,scene);
     if(view.tint)tintParts(d,scene,'path',cam);
     for(const shaft of s.stuck)stuckSpear(d,shaft,cam);
+    for(const ring of scene.entities.filter(e=>e.type==='ring'))targetRing(d,ring,cam,t);
     for(const [i,l] of s.compiled.lanterns.entries())
-      beacon(d,l,cam,s.checkpoint>i||(s.finished&&l.id===scene.belfry.lantern),l.look==='bell',t);
+      beacon(d,l,cam,s.checkpoint>i||(s.finished&&l.id===scene.belfry?.lantern),l.look==='bell',t);
     for(const bell of s.compiled.bells)carillon(d,bell,cam,s.finished,t);
     for(const m of s.monsters)VesperMonsters[m.card].draw(d,m,cam,t);
-    diveMark(d,s.toad,cam,scene);gargoyle(d,s.toad,cam,t,scene.roost);
+    if(scene.roost){diveMark(d,s.toad,cam,scene);gargoyle(d,s.toad,cam,t,scene.roost);}
     if(!s.player.grounded){
       const deck=VesperPlay.bridgeSurface(s);
       const p=[...VesperPlay.onPath(VesperPlay.partsOf(scene)),...s.stuck,...(deck?[deck]:[])].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
