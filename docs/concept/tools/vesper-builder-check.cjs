@@ -1,0 +1,235 @@
+// Use the level builder in an offline browser with real mouse and keyboard events on the stage.
+// It draws ground, a block and a shelf, places a candle from the palette, erases, undoes, moves and resizes a part, tests from
+// a spot with the right mouse button, checks that god mode really takes no damage and that the tools lock when it is off,
+// and that the keyboard keeps driving the courier while the mouse edits. The page's small read-only view, `__builder.state()`,
+// supplies the level and the courier for the assertions; every edit is made with the mouse.
+//   --screenshot <png>  save the builder (toolbar, stage and palette) after the last edit
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+const { pathToFileURL } = require('node:url');
+const { parseArgs } = require('node:util');
+const { chromium } = createRequire(path.resolve(__dirname, '../../../prototypes/first-level/package.json'))('playwright');
+const { values } = parseArgs({ options: { file: { type: 'string' }, screenshot: { type: 'string' } } });
+
+async function check(browser, file) {
+  const target = pathToFileURL(path.resolve(file)).href;
+  const context = await browser.newContext({ offline: true, reducedMotion: 'no-preference', viewport: { width: 1280, height: 900 } });
+  const errors = [], external = [];
+  context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
+  try {
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.setDefaultTimeout(7000);
+    const stage = page.locator('#stage');
+    const state = () => page.evaluate(() => __builder.state());
+    const guard = async () => (await state()).monsters.find(m => m.id === 'candle-1');
+    const part = (s, id) => [...s.level.platforms, ...s.level.shelves].find(p => p.id === id);
+    const press = name => page.locator('#' + name).click();
+    // Where a world point is on screen: the canvas shows 1280 design pixels from the camera, whatever its CSS size.
+    const screen = async (x, y, s) => {
+      const box = await stage.boundingBox(), { camera } = s || await state();
+      return { x: box.x + (x - camera) / 1280 * box.width, y: box.y + y / 560 * box.height };
+    };
+    const drag = async (from, to) => {
+      const s = await state(), a = await screen(from[0], from[1], s), b = await screen(to[0], to[1], s);
+      await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up();
+    };
+    const click = async (x, y, button = 'left') => { const p = await screen(x, y); await page.mouse.click(p.x, p.y, { button }); };
+    const atRest = () => page.waitForFunction(() => document.getElementById('stage').dataset.grounded === 'true');
+    const frames = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    // Back on the west bank at x, wherever the courier ran to: the first click lands inside the view, the second at x.
+    const home = async (x = 240) => { await click((await state()).camera + 20, 300, 'right'); await frames(); await click(x, 300, 'right'); await frames(); await atRest(); };
+    const onStage = () => stage.evaluate(s => document.activeElement === s);
+
+    await page.goto(target + '#builder');
+    await atRest();
+    // The tile comes first and the builder is shown; the plain game stays as it was.
+    assert.equal(await page.locator('.studies .choice').first().innerText(), 'Level builder', 'the tile comes first in the scene row');
+    assert.equal(await page.locator('#mode-builder').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#builder-bar').isVisible(), true);
+    assert.equal(await page.locator('#god-mode').getAttribute('aria-pressed'), 'true', 'god mode starts on');
+    assert.equal(await page.locator('#level-yard').isDisabled(), true, 'the practice yard waits until it exists');
+    assert.equal(await onStage(), true, 'the stage has the keyboard');
+    const start = await state();
+    assert.equal(start.level.id, 'crossing');
+    assert.equal(start.level.platforms.length, 8);
+
+    // Ground: a horizontal line over the gap between the west bank and the raised span.
+    await press('tool-ground');
+    await drag([530, 400], [610, 400]);
+    let s = await state();
+    assert.deepEqual(part(s, 'ground-1'), { id: 'ground-1', kind: 'ground', layer: 'path', x1: 530, x2: 610, y: 400 }, 'the mouse maps to the world through the camera');
+    assert.equal(s.undoDepth, 1);
+    // Block: a rectangle floating over the raised span.
+    await press('tool-block');
+    await drag([650, 300], [720, 340]);
+    s = await state();
+    assert.deepEqual(part(s, 'block-1'), { id: 'block-1', kind: 'block', layer: 'path', x1: 650, x2: 720, y: 300, bottom: 340 });
+    // Palette: a candle, put on the stone under the click.
+    await press('palette-candle');
+    assert.equal(await page.locator('#palette-candle').getAttribute('aria-pressed'), 'true');
+    await click(300, 380);
+    s = await state();
+    const candle = s.level.entities.find(e => e.id === 'candle-1');
+    assert.deepEqual([candle.x, candle.y, candle.type], [300, 409, 'candle'], 'a standing item snaps onto the path surface under the click');
+    assert.equal(s.selection, 'candle-1');
+    // Eraser: one stroke along the underside of the block takes it away, and the stroke is one undo step.
+    const beforeErase = s.level, depth = s.undoDepth;
+    await press('tool-eraser');
+    await drag([670, 350], [700, 350]);
+    s = await state();
+    assert.equal(part(s, 'block-1'), undefined, 'the eraser removed the block');
+    assert.equal(s.undoDepth, depth + 1, 'one stroke is one undo step');
+    // Undo, from the button and with Ctrl+Z.
+    await press('undo-edit');
+    s = await state();
+    assert.deepEqual(s.level, beforeErase, 'undo gives the level back exactly');
+    assert.equal(await onStage(), true, 'a button press leaves the keyboard on the stage');
+    await page.keyboard.press('Control+z');
+    s = await state();
+    assert.equal(s.level.entities.some(e => e.id === 'candle-1'), false, 'Ctrl+Z took the candle back');
+    assert.ok(part(s, 'block-1'), 'and left the block');
+
+    // Right-click: test from here. The courier stands on the surface below the click.
+    await click(760, 300, 'right');
+    await frames(); await atRest();
+    s = await state();
+    assert.ok(Math.abs(s.player.x - 760) < 3 && s.player.y === 379, 'the courier moved to the raised span, under the click');
+    assert.equal(await onStage(), true);
+
+    // The keyboard keeps playing while the mouse edits: hold the right arrow, draw a shelf, and the courier still runs.
+    // He starts on the west bank and the ground line stands in his way, so a slow machine cannot run him off an edge.
+    await home(60);
+    const x0 = (await state()).player.x;
+    await press('tool-shelf');
+    await page.keyboard.down('ArrowRight');
+    await page.waitForFunction(x => Number(document.getElementById('stage').dataset.playerX) > x + 20, x0);
+    const shelfFrom = await state(), a = await screen(shelfFrom.camera + 300, 250, shelfFrom);
+    await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 80, a.y, { steps: 6 }); await page.mouse.up();
+    await page.waitForFunction(x => Number(document.getElementById('stage').dataset.playerX) > x + 50, x0);
+    await page.keyboard.up('ArrowRight');
+    s = await state();
+    assert.ok(s.player.x > x0 + 50, 'the courier ran while the mouse drew');
+    assert.equal(s.level.shelves.length, start.level.shelves.length + 1, 'and the shelf was drawn');
+    assert.equal(await onStage(), true, 'mouse editing never took the keyboard from the stage');
+
+    // God mode takes no damage: a candle walks into a standing courier and nothing happens.
+    await home();
+    await press('palette-candle');
+    await click(300, 380);
+    await click(420, 300, 'right');
+    await page.waitForFunction(() => { const { monsters, player } = __builder.state(); return Math.abs(monsters.find(m => m.id === 'candle-1').x - player.x) < 20; });
+    await page.waitForTimeout(250);
+    assert.equal((await state()).retries, 0, 'god mode: touching the candle does no harm');
+    // God mode off: the tools lock, the edit does not happen, and the candle now catches the courier.
+    await press('tool-block');
+    await press('god-mode');
+    s = await state();
+    assert.equal(s.god, false);
+    assert.equal(await page.locator('#god-mode').getAttribute('aria-pressed'), 'false');
+    for (const name of ['tool-select', 'tool-ground', 'tool-shelf', 'tool-block', 'tool-eraser', 'layer-back', 'palette-candle', 'undo-edit']) {
+      assert.equal(await page.locator('#' + name).isDisabled(), true, name + ' is locked');
+    }
+    const locked = s.level;
+    await drag([100, 200], [200, 260]);
+    await click(300, 300);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual((await state()).level, locked, 'with god mode off the mouse and Ctrl+Z change nothing');
+    await click((await guard()).x, 300, 'right');
+    await page.waitForFunction(() => __builder.state().retries >= 1);
+    // God mode on again: the tools are back and the candle placement can be taken back.
+    await press('god-mode');
+    assert.equal(await page.locator('#tool-ground').isDisabled(), false);
+    await press('undo-edit');
+    assert.equal((await state()).level.entities.some(e => e.id === 'candle-1'), false);
+
+    // Select: pick the ground line, resize its right edge, move it, delete it, and undo the delete.
+    await home();
+    await press('tool-select');
+    await click(570, 450);
+    assert.equal((await state()).selection, 'ground-1');
+    {
+      const d = (await state()).undoDepth;
+      await drag([610, 450], [650, 450]);
+      s = await state();
+      assert.equal(part(s, 'ground-1').x2, 650, 'the right edge resizes the width');
+      assert.equal(s.undoDepth, d + 1, 'one drag is one undo step');
+      await drag([560, 470], [560, 450]);
+      s = await state();
+      assert.deepEqual([part(s, 'ground-1').x1, part(s, 'ground-1').x2, part(s, 'ground-1').y], [530, 650, 380], 'dragging the body moves the part');
+      assert.equal(s.undoDepth, d + 2);
+    }
+    await page.keyboard.press('Delete');
+    assert.equal(part(await state(), 'ground-1'), undefined, 'Delete removes the selection');
+    await page.keyboard.press('Control+z');
+    assert.ok(part(await state(), 'ground-1'), 'and undo brings it back');
+    // The niche belongs to the crossing: selectable, never deletable.
+    await click(905, 260);
+    assert.equal((await state()).selection, 'niche');
+    await page.keyboard.press('Delete');
+    s = await state();
+    assert.ok(s.level.niche && /cannot be deleted/.test(s.note), 'a set piece stays and says why');
+
+    // Layers: a back ground and a front block, then the tint legend and the selection handles in the picture.
+    await click(40, 100); // an empty spot: nothing selected, so the Layer buttons only choose the layer of new parts
+    assert.equal((await state()).selection, null);
+    await press('layer-back'); await press('tool-ground');
+    await drag([260, 250], [480, 250]);
+    await press('layer-front'); await press('tool-block');
+    await drag([380, 330], [470, 409]);
+    await press('tint-layers');
+    await press('palette-badge'); await click(150, 380);
+    await press('tool-select'); await click(420, 370);
+    s = await state();
+    assert.deepEqual(s.level.platforms.slice(-2).map(p => p.layer), ['back', 'front']);
+    assert.equal(s.tint, true);
+    assert.equal(s.selection, s.level.platforms.at(-1).id, 'the front block is selected');
+    assert.equal(await page.locator('#layer-front').getAttribute('aria-pressed'), 'true');
+    await page.mouse.move(5, 5);
+    if (values.screenshot) {
+      const bar = await page.locator('#builder-bar').boundingBox(), palette = await page.locator('#builder-palette').boundingBox();
+      await fs.mkdir(path.dirname(path.resolve(values.screenshot)), { recursive: true });
+      await page.screenshot({ path: values.screenshot, fullPage: true,
+        clip: { x: 0, y: bar.y - 12, width: 1280, height: palette.y + palette.height - bar.y + 24 } });
+    }
+
+    // At another CSS size the same mouse position still means the same world position.
+    await click(40, 100);
+    await page.setViewportSize({ width: 760, height: 900 });
+    await page.waitForFunction(() => document.getElementById('stage').getBoundingClientRect().width < 720);
+    await press('layer-path'); await press('tool-ground');
+    await drag([110, 480], [190, 480]);
+    s = await state();
+    assert.deepEqual(part(s, 'ground-3'), { id: 'ground-3', kind: 'ground', layer: 'path', x1: 110, x2: 190, y: 480 }, 'the mapping follows the CSS size');
+
+    // Reset level starts the chosen level again: the edits and the undo steps are gone, the courier is at the start.
+    await press('level-reset');
+    await page.waitForFunction(() => __builder.state().level.platforms.length === 8 && __builder.state().undoDepth === 0);
+    s = await state();
+    assert.deepEqual([s.player.x, s.player.y, s.retries, s.god], [132, 409, 0, true]);
+    assert.deepEqual(s.level, start.level, 'the crossing is as it was');
+    assert.equal(await onStage(), true);
+
+    assert.deepEqual(errors, [], 'no uncaught page errors');
+    assert.deepEqual(external, [], 'all resources are available offline');
+    console.log('Verified the level builder: draw, place, erase, undo, select, move, resize, delete, layers, test from here, god mode and the keyboard.');
+  } finally { await context.close(); }
+}
+
+(async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
+    args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader']
+  });
+  try { await check(browser, values.file || path.join(__dirname, '../demos/vesper-lines/index.html')); }
+  finally { await browser.close(); }
+})().catch(err => {
+  if (process.env.GITHUB_ACTIONS) {
+    const message = String(err.stack || err).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    console.error('::error title=Vesper builder check::' + message);
+  }
+  console.error(err); process.exitCode = 1;
+});
