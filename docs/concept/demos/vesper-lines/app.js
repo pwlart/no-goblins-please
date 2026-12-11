@@ -271,7 +271,7 @@
     const speed=playbackSpeed();
     if(last!==null && isPlaying()){
       // Limit catch-up to six ticks. Restoring a tab must never walk the player into a gap.
-      fraction+=Math.min(.1,Math.max(0,(now-last)/1000))*VesperPlay.hz;
+      fraction+=Math.min(.1,Math.max(0,(now-last)/1000))*VesperPlay.hz*(builderOn?builder.speed():1);
       let pad;
       if(document.activeElement===canvas){
         try{pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected&&p.mapping==='standard');}

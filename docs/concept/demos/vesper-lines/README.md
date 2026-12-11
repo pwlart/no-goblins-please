@@ -70,21 +70,60 @@ Open [the level builder](index.html#builder), the first tile in the scene row, t
 
 | To do this | Use |
 |---|---|
-| Choose a level | **The crossing** is an editable copy of the course above. **Practice yard** is a short level with a lesson in every stretch, and **Monster yard** a long floor with one stretch for each monster (both below). **Reset level** starts the chosen level again and forgets your edits. |
+| Choose a level | **The crossing** is an editable copy of the course above. **Practice yard** is a short level with a lesson in every stretch, and **Monster yard** a long floor with one stretch for each monster (both below). **Reset level** asks once, in the bar, and then returns a built-in level to the way it ships, throwing away the edits kept for it. Your own levels have no Reset (see [Keep and share your levels](#keep-and-share-your-levels)). |
 | Play with or without risk | **God mode** is on at first: the courier takes no damage, and edits apply at once. Switch it off and the level plays as it would for anyone else, with the edit tools locked. |
 | Draw stone | **Ground** drags a horizontal line at any height, and stone fills down to the floor of the stage. **Shelf** draws a thin one-way board. **Block** drags a rectangle that is solid on every side and may float. Lines and corners snap to a 10 px grid. |
 | Erase | **Eraser** trims what it passes over. A stroke along a line cuts one stretch out of it. A monster, badge or marker under the eraser goes first, and only it. |
-| Move and resize | **Select** picks a part or item with a click. Drag it to move it, drag the right edge of a part to change its width and the bottom edge of a block to change its height. **Delete** or Backspace removes the selection. **Shift**-click a monster, badge or marker to add it to the selection, or to take it out again: a drag then moves all of them, and Delete removes all of them, each as one undo step. The pieces of a formation such as the **Candle watch** move together until you select one and choose **Ungroup**. A few pieces of the crossing (the niche and the two galleries) can be moved and resized but not deleted. |
+| Move and resize | **Select** picks a part or item with a click. Drag it to move it, drag the right edge of a part to change its width and the bottom edge of a block to change its height. **Delete** or Backspace removes the selection. **Shift**-click a part, monster, badge or marker to add it to the selection, or to take it out again: a drag then moves all of them, and Delete removes all of them, each as one undo step. A drag on empty stage draws a box instead; see [Select an area, copy and paste](#select-an-area-copy-and-paste). The pieces of a formation such as the **Candle watch** move together until you select one and choose **Ungroup**. A few pieces of the crossing (the niche and the two galleries) can be moved and resized but not deleted. |
 | Give a part a layer | **Path** is solid stone for the courier and the monsters, with a pale top edge. **Back** is darker scenery behind the path, and **Front** is partly transparent scenery over the courier. Neither blocks anyone. The buttons set the layer of new parts and of the selected part. **Tint layers** colours path blue, back grey and front violet. |
 | Place things | Click an item in the palette, then click the stage. The **Candle guard**, **Pilgrim’s badge**, **Lantern** and **Finish bell** stand on the stone under the click, and the **Bronze ring** stays where you put it. The ring is a target marker for now: it is drawn, but nothing reacts to a throw at it yet. The **Bellbat** hangs from the underside of a block or shelf above the click. The **Thurible** and the **Moth** stay in the air where you put them. The **Candle watch**, **Moth trio** and **Bat ceiling** formations place two candles with opposite patrols, three moths in a loose arc and four bats in a row as one group each. Every item has a line of explanation. |
-| Keep a group of your own | Shift-click two or more monsters, type a name if you like, and choose **Save as formation** (or press Enter in the name field). The group, with the distances between its members, appears under **Formations** in the palette with a **Remove** button, and you can place it as often as you like. It is kept in this browser, so it is there after a reload. If the browser blocks storage, the bar says that saved formations last for this session only. |
+| Keep a group of your own | Shift-click two or more monsters, type a name if you like, and choose **Save as formation** (or press Enter in the name field). The group, with the distances between its members, appears under **Formations** in the palette with a **Remove** button, and you can place it as often as you like. It is kept in this browser, so it is there after a reload. If the browser blocks storage, the bar says that nothing is being saved. |
 | See what a jump reaches | **Reach** is on at first. From the courier’s feet it shows where a jump can land and, as a dashed line, the highest point a spear thrown at the top of a jump gives a foothold. The game’s own rules work it out. |
 | Check the level | The **Level check** under the stage lists a missing finish bell, a gap wider than a running jump, a standing item with no stone beneath it, a badge out of reach, and a note for a badge that needs a spear step. It also finds a bellbat with no stone above it, a thurible or moth inside stone, and (as a note) a thurible too high for any throw to reach. **Show** moves the camera to a warning and rings the spot. **Back to courier**, or any move of the courier, returns the view. It does not see walls or ceilings in the way, and it says so. |
-| Take an edit back | **Undo** or Ctrl+Z (Cmd+Z). A drag and an eraser stroke each count as one step. |
+| Take an edit back | **Undo** or Ctrl+Z (Cmd+Z). A drag, an eraser stroke and a paste each count as one step. |
 | Test from a spot | Right-click the stage. The courier stands on the stone below the click, and the run goes on. |
+| Slow the game down | **Speed** in the bar cycles the game speed through 1, 1/2 and 1/4, so a jump or a monster can be watched. See [Slow motion](#slow-motion). |
 | Build further | The world grows to the right. When the courier comes within about 350 px of its end, it widens by 600 px. A dashed line marks the current end. |
 
-The builder keeps no level: reload the page and you are back at the shipped levels. Saved formations are the one thing it remembers. [The offline copy](#share-an-offline-copy) contains the builder. Open `the-vesper-crossing.html#builder` from the extracted ZIP.
+[The offline copy](#share-an-offline-copy) contains the builder. Open `the-vesper-crossing.html#builder` from the extracted ZIP.
+
+### Keep and share your levels
+
+**Autosave.** Every edit of the level you are building is kept in this browser a moment after you make it, and the builder opens the level you left when you come back. **Reset level** on a built-in level asks once and then throws away its saved edits. **My levels** appears under the level choice once you have one. **Save as** keeps a copy of the level you are on under a name you type (or a default), and opens the copy. Each own level can be opened, **Rename**d and **Delete**d (after one question). An edit of an own level goes into its own entry; the built-in level you saved it from stays as it was.
+
+**Export and Import.** **Export** downloads the current level as one `.vesper.json` file, together with the formations and stamps saved in this browser. **Import** reads such a file and adds the level to My levels. The formations and stamps in it are added to the ones you have, and anything you already have is not added twice. A file that is damaged, over 2 MB or from a newer version is refused with a sentence that says why, and nothing changes. A file that names a monster this build does not know loads without it and says so. Only checked data is taken from a file, never code.
+
+**Where your levels live.** Your own levels stay in your browser (its local storage) and in the files you export. They are not sent anywhere and are not part of this repository. Two points follow from how browsers keep storage:
+
+- Two tabs on one address share the same storage. If you build in both, each one writes its own copy of a level over the other's, and the last write wins. Build in one tab at a time.
+- Firefox keeps storage per file on pages opened from disk (`file://`), so the checkout copy and the offline copy of the page, and even two copies in different folders, do not see each other's levels. Export a level and import it where you need it.
+
+Clearing the site data of the browser clears the saved levels, so export the ones you want to keep.
+
+### Select an area, copy and paste
+
+With **Select**, drag on empty stage to draw a box. Every part and item that lies fully inside it is selected. Shift-click adds or removes single things. The selection moves, changes layer and is deleted as one.
+
+| Command | Keys |
+|---|---|
+| Copy the selection | Ctrl+C (Cmd+C), or **Copy** |
+| Paste it | Ctrl+V (Cmd+V), or **Paste**: it lands where the pointer last was on the stage, or in the middle of the view, and becomes the selection |
+| Duplicate it, 40 px to the right | Ctrl+D (Cmd+D), or **Duplicate** |
+| Undo, remove | Ctrl+Z (Cmd+Z), Delete or Backspace |
+
+Copy and paste work inside the builder page. They do not use the system clipboard, so a copy is gone when you reload. The keys do nothing while the cursor is in a name field.
+
+### Stamps
+
+A stamp is a piece of level, parts and monsters together, that you place like an item. The palette has a **Stamps** group with three built-in ones: **Stair** (three steps up), **Shelf ladder** (three shelves, each reached through the one below) and **Drop gap** (two banks, a gap and a shelf across it with a ledge to catch a drop). Placing a stamp sets its base line on the stone under the pointer. To make your own, select some parts and monsters, type a name if you like, and choose **Save as stamp**. Saved stamps stay in this browser, appear in the palette with a **Remove** button, and travel inside exported files.
+
+### The minimap
+
+The strip above the level check shows the whole level: path stone, monsters, markers, the finish bell, the courier and the part of the level the stage shows. Click or drag on it to look there. The view stays where you put it, even while the courier falls or runs. **Back to courier**, or a movement key, returns it.
+
+### Slow motion
+
+**Speed** in the bar cycles the game speed 1, 1/2, 1/4. At 1/2 the game steps every second frame and at 1/4 every fourth, so a jump or a swooping bat can be watched. The simulation itself is the same fixed 60 Hz step at any speed. Slow motion works only in the builder: leaving it sets the speed back to 1, and the other scenes never change speed.
 
 ### Try the practice yard
 

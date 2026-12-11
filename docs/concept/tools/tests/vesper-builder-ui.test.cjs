@@ -1436,3 +1436,26 @@ test('a view set from the minimap holds while the courier moves and ends on Back
   run(s, 3, { right: true }); ed.tick();
   assert.equal(s.look, undefined);
 });
+
+test('slow motion cycles 1, 1/2, 1/4, back to 1, asks for a redraw and starts at 1', () => {
+  const { ed, calls, st } = setup();
+  assert.equal(ed.speed(), 1);
+  const seen = [];
+  const before = calls.changed;
+  for (let i = 0; i < 4; i++) seen.push(ed.cycleSpeed());
+  assert.deepEqual(seen, [0.5, 0.25, 1, 0.5]);
+  assert.equal(calls.changed, before + 4);
+  assert.equal(UI.snapshot(null, st, { camera: 0, tint: false, active: true }).speed, 0.5);
+  ed.resetSpeed();
+  assert.equal(ed.speed(), 1);
+  assert.equal(UI.snapshot(null, st, { camera: 0, tint: false, active: true }).speed, 1);
+});
+
+test('the speed changes nothing in the game: a tick is the same step at any speed', () => {
+  const a = setup(), b = setup();
+  b.ed.cycleSpeed(); b.ed.cycleSpeed();
+  run(a.s, 60); run(b.s, 60);
+  assert.equal(json(a.s.player), json(b.s.player));
+  assert.equal(a.s.ticks, 60);
+  assert.equal(game.hz, 60);
+});

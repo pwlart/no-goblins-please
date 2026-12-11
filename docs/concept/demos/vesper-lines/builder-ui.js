@@ -39,7 +39,7 @@
   // A small read-only view of an editor and its world for the browser checks. `s` is null until a world exists.
   function snapshot(s, st, {camera, tint, active, reachDrawn = null, warnings = [], marked = !!st.mark}) {
     return clone({level: s?.level ?? null, player: s ? {x: s.player.x, y: s.player.y, grounded: s.player.grounded} : null,
-      retries: s?.retries ?? 0, camera, monsters: s ? s.monsters.map(m => ({id: m.id, x: m.x, y: m.y})) : [],
+      retries: s?.retries ?? 0, ticks: s?.ticks ?? 0, speed: st.speed, camera, monsters: s ? s.monsters.map(m => ({id: m.id, x: m.x, y: m.y})) : [],
       levelKey: st.levelKey, confirm: st.confirm?.kind ?? null, tool: st.tool, layer: st.layer, god: st.god, selection: st.selection, clip: st.clip ? st.clip.parts.length + st.clip.entities.length : 0, undoDepth: st.history.records.length, tint,
       note: st.note, active, reach: st.reach, reachDrawn, warnings: warnings.map(w => w.id),
       look: s?.look ? {x: s.look.x} : null, mark: st.mark && marked ? {id: st.mark.id, x: st.mark.x, y: st.mark.y} : null});
@@ -54,7 +54,7 @@
     // `selection` is the list of selected ids, parts and entities, in the order they were picked; empty when nothing is selected.
     // `clip` is what Copy took (this page only, no system clipboard); `pointer` is the last place the pointer was on the stage, kept as
     // its distance from the left edge of the view, so a paste lands under it even when the view has moved since.
-    const ed = {levelKey: 'crossing', confirm: null, renaming: null, tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: [], clip: null, pointer: null, note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null};
+    const ed = {levelKey: 'crossing', confirm: null, renaming: null, tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: [], clip: null, pointer: null, note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null, speed: 1};
     const selectedIds = () => [...ed.selection];
     // Drop selected ids the level no longer has (after an undo).
     function prune() { ed.selection = ed.selection.filter(id => B().boundsOf(level(), id)); }
@@ -385,6 +385,11 @@
       return putClip(clip, {x: corner.x + 40, y: corner.y}, 'Duplicate');
     }
     // "Test from here": the courier stands on the surface below the point. The run goes on as it was.
+    // Slow motion: the game speed of the builder, 1, 1/2 or 1/4. The simulation keeps its fixed 60 Hz step; the page feeds the step loop
+    // `speed` of each frame's time, so every second or fourth frame steps once. Leaving the builder sets it back to 1.
+    const speeds = [1, 0.5, 0.25];
+    const cycleSpeed = () => {ed.speed = speeds[(speeds.indexOf(ed.speed) + 1) % speeds.length]; changed(); return ed.speed;};
+    const resetSpeed = () => {ed.speed = 1;};
     function testFrom(p) {P().placeCourier(world(), p); changed();}
     // Called once per frame while the game runs: the world grows to the right as the courier nears its end.
     // A drag in progress goes on from the grown level, so its next step does not give the old width back.
@@ -577,7 +582,7 @@
     }
     return {state: ed, start, openLevel, choices, canReset, askReset, askDelete, confirmText, cancelConfirm, answerYes, saveAs, startRename, stopRename, rename,
       exportFile, importText, say, flush, storageNote, savedStamps: () => Object.fromEntries(stamps), levelName, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, canUngroup, ungroup,
-      selectedIds, copy, paste, duplicate, canSaveFormation, saveFormation, removeFormation, formations, stamps: stampList, canSaveStamp, saveStamp, removeStamp, formationNote: () => formNote, testFrom, tick, cursor, handleAt,
+      selectedIds, copy, paste, duplicate, canSaveFormation, saveFormation, removeFormation, formations, stamps: stampList, canSaveStamp, saveStamp, removeStamp, formationNote: () => formNote, testFrom, tick, cycleSpeed, resetSpeed, speed: () => ed.speed, cursor, handleAt,
       warnings, show: showWarning, setView, movementKey, backToCourier, markAge, marked};
   }
 
@@ -742,6 +747,7 @@
       id('save-stamp').disabled = !editor.canSaveStamp();
       id('ungroup-item').disabled = !editor.canUngroup();
       id('god-mode').setAttribute('aria-pressed', String(on));
+      const slowBtn = id('slow-motion'); slowBtn.setAttribute('aria-pressed', String(st.speed !== 1)); slowBtn.textContent = 'Speed ' + (st.speed === 1 ? '1' : st.speed === 0.5 ? '1/2' : '1/4');
       id('tint-layers').setAttribute('aria-pressed', String(tint));
       id('reach-toggle').setAttribute('aria-pressed', String(st.reach));
       lookBack.hidden = !world()?.look;
@@ -978,6 +984,7 @@
     id('save-stamp').addEventListener('click', saveStamp);
     stampField.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); saveStamp();}});
     id('god-mode').addEventListener('click', () => editor.setGod(!st.god));
+    id('slow-motion').addEventListener('click', () => {editor.cycleSpeed(); canvas.focus();});
     id('tint-layers').addEventListener('click', () => {tint = !tint; sync(); changed();});
     id('reach-toggle').addEventListener('click', () => editor.setReach(!st.reach));
     lookBack.addEventListener('click', () => editor.backToCourier());
@@ -1030,9 +1037,9 @@
       canvas.style.cursor = '';
     };
     return {
-      newWorld, draw, tick: editor.tick, tint: () => tint,
-      enter() {visible(true); cam = P().cameraX(world()); renderChecks(); sync();},
-      leave(s) {editor.flush(); last = s.level; st.drag = st.hover = null; visible(false);},
+      newWorld, draw, tick: editor.tick, tint: () => tint, speed: editor.speed,
+      enter() {editor.resetSpeed(); visible(true); cam = P().cameraX(world()); renderChecks(); sync();},
+      leave(s) {editor.flush(); editor.resetSpeed(); last = s.level; st.drag = st.hover = null; visible(false);},
     };
   }
 

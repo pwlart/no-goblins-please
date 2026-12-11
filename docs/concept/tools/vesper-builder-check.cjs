@@ -787,6 +787,62 @@ async function persistence(browser, file) {
   } finally { await context.close(); await fs.rm(dir, { recursive: true, force: true }); }
 }
 
+// Slow motion: the page's animation frames are driven by hand, one 60 Hz frame at a time, so the counts are exact.
+async function slowMotion(browser, file) {
+  const target = pathToFileURL(path.resolve(file)).href;
+  const context = await browser.newContext({ offline: true, reducedMotion: 'no-preference', viewport: { width: 1280, height: 1100 } });
+  const errors = [];
+  try {
+    await context.addInitScript(() => {
+      let queue = [], now = 0, nextId = 1;
+      window.requestAnimationFrame = cb => { const id = nextId++; queue.push([id, cb]); return id; };
+      window.cancelAnimationFrame = id => { queue = queue.filter(q => q[0] !== id); };
+      window.__pump = n => { for (let i = 0; i < n; i++) { now += 1000 / 60; const run = queue; queue = []; for (const [, cb] of run) cb(now); } };
+    });
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    page.setDefaultTimeout(7000);
+    const state = () => page.evaluate(() => __builder.state());
+    const pump = n => page.evaluate(n => window.__pump(n), n);
+    // The page adds up frame times as floating point, so a count may be one off the exact figure.
+    const near = (got, want, why) => assert.ok(Math.abs(got - want) <= 1, why + ': ' + got);
+    const ticksIn = async frames => { const a = (await state()).ticks; await pump(frames); return (await state()).ticks - a; };
+    await page.goto(target + '#builder');
+    await pump(5);
+    const button = page.locator('#slow-motion');
+    assert.equal(await button.textContent(), 'Speed 1');
+    near(await ticksIn(240), 240, 'at speed 1 the builder steps every frame');
+    await button.click();
+    assert.equal(await button.textContent(), 'Speed 1/2');
+    assert.equal((await state()).speed, 0.5);
+    near(await ticksIn(240), 120, 'at speed 1/2 it steps every second frame');
+    await button.click();
+    assert.equal(await button.textContent(), 'Speed 1/4');
+    near(await ticksIn(240), 60, 'at speed 1/4, 240 frames advance 60 ticks');
+    // Leave and come back: the speed is 1 again.
+    await page.locator('#mode-play').click();
+    await pump(2);
+    // The play scene steps once per frame still: holding Right for 120 frames puts the courier where 120 ticks of the game's own step put him.
+    await pump(2);
+    await page.locator('#stage').focus();
+    const x0 = Number(await page.locator('#stage').getAttribute('data-player-x'));
+    await page.keyboard.down('ArrowRight');
+    await pump(120);
+    await page.keyboard.up('ArrowRight');
+    const x1 = Number(await page.locator('#stage').getAttribute('data-player-x'));
+    const want = await page.evaluate(() => { const s = VesperPlay.create(), x = [s.player.x]; for (let i = 1; i <= 121; i++) { VesperPlay.step(s, { right: true }); x.push(s.player.x); } return x; });
+    assert.ok(x1 > x0 + 50, 'the courier ran in the play scene: ' + x0 + ' to ' + x1);
+    assert.ok(x1 - x0 >= want[119] - want[0] - 0.01 && x1 - x0 <= want[121] - want[0] + 0.01, 'the play scene steps 120 ticks in 120 frames: ' + (x1 - x0) + ' against ' + (want[120] - want[0]));
+    await page.locator('#mode-builder').click();
+    await pump(2);
+    assert.equal((await state()).speed, 1, 'entering the builder starts at speed 1');
+    assert.equal(await button.textContent(), 'Speed 1');
+    near(await ticksIn(240), 240, 'back at speed 1');
+    assert.deepEqual(errors, [], 'no uncaught page errors');
+    console.log('Verified slow motion: 1, 1/2 and 1/4 step every, every second and every fourth frame; leaving resets it; the play scene is unchanged.');
+  } finally { await context.close(); }
+}
+
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
@@ -797,6 +853,7 @@ async function persistence(browser, file) {
     await check(browser, file);
     await persistence(browser, file);
     await stamps(browser, file);
+    await slowMotion(browser, file);
   }
   finally { await browser.close(); }
 })().catch(err => {
