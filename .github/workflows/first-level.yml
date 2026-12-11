@@ -71,11 +71,13 @@ jobs:
           cache-dependency-path: prototypes/first-level/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps firefox
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libgl1-mesa-dri libegl-mesa0 libegl1 libgl1 xvfb
       - run: npm run build
       - run: |
           npx vite preview --port 4173 --strictPort &
           for i in $(seq 1 30); do curl -sf http://localhost:4173 >/dev/null && break; sleep 2; done
           node tools/ci-firefox-probe.mjs http://localhost:4173/?lab
+          xvfb-run -a node tools/ci-firefox-probe.mjs --headed http://localhost:4173/?lab
 
   e2e:
     runs-on: ubuntu-latest

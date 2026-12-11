@@ -1,46 +1,37 @@
-// Temporary CI diagnosis: why does the game not start in Firefox on the CI runner?
-// Opens the built game in Firefox with and without forced WebGL and prints the page's console,
-// page errors with their stacks, and what WebGL the page gets. Remove once Firefox passes.
+// Temporary CI diagnosis: which Firefox setup gets WebGL2 on the CI runner (no GPU)?
+// Tries several launch variants against the built game and prints, for each, the WebGL renderer
+// and whether the game starts. Pass --headed when running under xvfb-run. Remove once Firefox passes.
 import { firefox } from '@playwright/test';
 
-const url = process.argv[2] ?? 'http://localhost:4173/?lab';
+const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:4173/?lab';
+const headed = process.argv.includes('--headed');
+const force = { 'webgl.force-enabled': true, 'webgl.disabled': false };
+const soft = { LIBGL_ALWAYS_SOFTWARE: '1' };
 const variants = [
-  ['default prefs', {}],
-  ['webgl.force-enabled', { 'webgl.force-enabled': true, 'webgl.disabled': false }],
+  ['force', force, {}],
+  ['force + LIBGL_ALWAYS_SOFTWARE', force, soft],
+  ['force + software + MOZ_WEBRENDER=0', force, { ...soft, MOZ_WEBRENDER: '0' }],
+  ['force + software + X11 EGL', force, { ...soft, MOZ_X11_EGL: '1' }],
 ];
 
-for (const [label, prefs] of variants) {
-  console.log(`\n===== Firefox, ${label} =====`);
-  const browser = await firefox.launch({ firefoxUserPrefs: prefs });
-  console.log('version', browser.version());
+for (const [label, prefs, env] of variants) {
+  console.log(`\n===== Firefox ${headed ? 'headed (xvfb)' : 'headless'}, ${label} =====`);
+  const browser = await firefox.launch({ headless: !headed, firefoxUserPrefs: prefs, env: { ...process.env, ...env } });
   const page = await browser.newPage();
-  page.on('console', (m) => console.log(`[console.${m.type()}]`, m.text()));
-  page.on('pageerror', (e) => {
-    console.log('[pageerror] name:', e.name, '| message:', JSON.stringify(e.message));
-    console.log('[pageerror] stack:', e.stack);
+  page.on('console', (m) => {
+    if (/webgl/i.test(m.text())) console.log(`[console.${m.type()}]`, m.text().replace(/\s+/g, ' ').slice(0, 300));
   });
-  page.on('requestfailed', (r) => console.log('[requestfailed]', r.url(), r.failure()?.errorText));
   const gl = await page.evaluate(() => {
-    const c = document.createElement('canvas');
-    const g2 = c.getContext('webgl2');
-    const g1 = document.createElement('canvas').getContext('webgl');
-    const info = (g) => {
-      if (!g) return null;
-      const ext = g.getExtension('WEBGL_debug_renderer_info');
-      return {
-        renderer: g.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : g.RENDERER),
-        version: g.getParameter(g.VERSION),
-        maxTexture: g.getParameter(g.MAX_TEXTURE_SIZE),
-      };
-    };
-    return { webgl2: info(g2), webgl1: info(g1) };
+    const g = document.createElement('canvas').getContext('webgl2');
+    if (!g) return null;
+    const ext = g.getExtension('WEBGL_debug_renderer_info');
+    return g.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : g.RENDERER);
   });
-  console.log('[gl on about:blank]', JSON.stringify(gl));
+  console.log('[webgl2 renderer]', gl);
   await page.goto(url);
   const started = await page
     .waitForFunction(() => window.lab !== undefined, null, { timeout: 20_000 })
     .then(() => true, () => false);
   console.log('[lab started]', started);
-  if (!started) console.log('[body text]', (await page.evaluate(() => document.body?.innerText ?? '')).slice(0, 500));
   await browser.close();
 }
