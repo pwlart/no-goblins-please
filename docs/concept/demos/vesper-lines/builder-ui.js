@@ -303,7 +303,7 @@
         return item;
       }));
       const warns = list.filter(w => w.severity === 'warn').length, notes = list.length - warns;
-      checkSummary.textContent = !list.length ? 'No problems found.' :
+      checkSummary.textContent = !list.length ? 'No problems found by these checks.' :
         [warns && warns + (warns === 1 ? ' warning' : ' warnings'), notes && notes + (notes === 1 ? ' note' : ' notes')].filter(Boolean).join(', ') + '.';
     }
     function scheduleChecks() {

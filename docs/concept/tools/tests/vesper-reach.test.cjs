@@ -170,6 +170,14 @@ test('the result is cached until the courier stands somewhere else or the level 
   s.level = structuredClone(s.level); s.compiled = game.compile(s.level);
   assert.equal(R.valid(s), false);
   assert.notEqual(R.reach(s), b);
+  // A spear planted (or gone) changes what he can reach from here: it is part of the key.
+  s.stuck.push({ x1: 1040, x2: 1110, y: 360, face: 1, oneWay: true, life: 100 });
+  assert.equal(R.valid(s), false, 'a spear in the wall');
+  const withSpear = R.reach(s);
+  assert.notEqual(withSpear, b);
+  assert.equal(R.reach(s), withSpear);
+  s.stuck.length = 0;
+  assert.equal(R.valid(s), false, 'and when it is gone again');
   // No ground under him and nothing cached: nothing to show.
   const lost = game.create({ level: blank([ground('floor', 0, 3000, 409)]) });
   lost.player.grounded = false;

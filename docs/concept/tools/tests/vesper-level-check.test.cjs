@@ -169,3 +169,37 @@ test('one check of the crossing is fast', () => {
   console.log('checkLevel of the crossing: ' + ms.toFixed(2) + ' ms');
   assert.ok(ms < 25, 'cheap enough to run after every edit: ' + ms);
 });
+
+test('a level of 150 surfaces gives the same answer as before the jump numbers were memoised, and is not slow', () => {
+  // A deterministic scatter of shelves above a floor, with a badge on every 12th one. The expected lists were taken from
+  // the check before it memoised the jump width per height difference and the wall test per surface.
+  function sprawl(count, slots, step) {
+    const l = structuredClone(crossing);
+    [...l.platforms, ...l.shelves, l.watch.gallery, ...l.belfry.gallery, l.niche].forEach(p => { p.layer = 'back'; });
+    delete l.niche.badge;
+    l.belfry.bridge = { x1: 0, x2: 1, y: 409 };
+    l.platforms.push(ground('floor', 0, 600, 409));
+    let seed = 7;
+    const r = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    l.shelves = l.shelves.filter(s => s.id === 'perch');
+    for (let i = 0; i < count - 1; i++) {
+      const x = Math.floor(r() * slots) * step;
+      l.shelves.push(shelf('s' + i, x, x + 30 + Math.floor(r() * 40), Math.floor(60 + r() * 340)));
+    }
+    l.entities = [bell];
+    for (let i = 0; i < 12; i++) { const s = l.shelves[i * 12 + 1]; l.entities.push({ id: 'b' + i, type: 'badge', x: s.x1 + 5, y: s.y }); }
+    l.belfry.lantern = 'none'; l.start = { x: 100, y: 409 };
+    return deepFreeze(l);
+  }
+  const summary = l => B.checkLevel(l).map(w => [w.id, w.severity, w.x, w.y]);
+  const sparse = sprawl(150, 400, 20), dense = sprawl(150, 160, 25);
+  assert.equal(game.compile(sparse).surfaces.length, 150, 'the floor and 149 shelves');
+  assert.deepEqual(summary(sparse), [['unreachable:b0', 'warn', 4765, 244], ['unreachable:b4', 'warn', 5145, 370], ['unreachable:b7', 'warn', 7325, 358],
+    ['unreachable:b2', 'warn', 7445, 223], ['unreachable:b10', 'warn', 7585, 119], ['unreachable:b11', 'warn', 7645, 292]]);
+  assert.deepEqual(summary(dense), []);
+  const t0 = process.hrtime.bigint();
+  B.checkLevel(sparse);
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  console.log('checkLevel of 150 surfaces: ' + ms.toFixed(1) + ' ms');
+  assert.ok(ms < 2000, 'it completes');
+});

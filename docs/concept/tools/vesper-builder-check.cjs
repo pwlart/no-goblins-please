@@ -190,8 +190,11 @@ async function check(browser, file) {
     assert.equal(s.selection, s.level.platforms.at(-1).id, 'the front block is selected');
     assert.equal(await page.locator('#layer-front').getAttribute('aria-pressed'), 'true');
     await page.mouse.move(5, 5);
+    await page.waitForFunction(() => document.getElementById('check-summary').textContent !== '');
+    if (!(await state()).warnings.length) {
+      assert.equal(await page.locator('#check-summary').innerText(), 'No problems found by these checks.', 'the all-clear says what it covers');
+    }
     if (values.screenshot) {
-      await page.waitForFunction(() => document.getElementById('check-summary').textContent !== '');
       const bar = await page.locator('#builder-bar').boundingBox(), palette = await page.locator('#level-check').boundingBox();
       await fs.mkdir(path.dirname(path.resolve(values.screenshot)), { recursive: true });
       await page.screenshot({ path: values.screenshot, fullPage: true,
@@ -212,6 +215,8 @@ async function check(browser, file) {
     s = await state();
     assert.equal(s.reach, true, 'the reach overlay starts on');
     await page.waitForFunction(() => __builder.state().reachDrawn?.spans > 0);
+    assert.match(await page.locator('#check-scope').innerText(), /do not see walls or ceilings/, 'the limits of the check are always on view');
+    assert.equal(await page.locator('#check-scope').isVisible(), true);
     assert.equal(await page.locator('#reach-toggle').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.getByRole('button', { name: 'Reach', exact: true }).count(), 1, 'the switch is a button named Reach');
     assert.equal(await page.locator('#level-check').isVisible(), true, 'the level check list is under the stage');
@@ -256,6 +261,9 @@ async function check(browser, file) {
     await press('undo-edit'); await press('undo-edit');
     await page.waitForFunction(() => !__builder.state().warnings.some(id => id.startsWith('unreachable:')));
     await page.locator('#check-list li', { hasText: 'out of reach' }).waitFor({ state: 'detached' });
+    if (!(await state()).warnings.length) {
+      await page.waitForFunction(() => document.getElementById('check-summary').textContent === 'No problems found by these checks.');
+    }
 
     // Reset level starts the chosen level again: the edits and the undo steps are gone, the courier is at the start.
     await press('level-reset');

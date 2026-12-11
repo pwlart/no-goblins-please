@@ -2,7 +2,7 @@
 // read off VesperPlay.step() running scripted jumps on a throwaway copy of a state. Load it after play.js.
 //
 //   reach(s)       from the courier's feet: where scripted jumps land, the full jump's arcs and the highest foothold
-//                  a spear step gives. Cached until he stands somewhere else or the level changes.
+//                  a spear step gives. Cached until he stands somewhere else, the level changes or a spear is planted or gone.
 //   envelope()     the same scripts on an empty stage: the longest flat jump, the widest gap, the height of a jump
 //                  and of a spear step. It does not depend on a level, so it is computed once.
 //   gapAt(env, dy) the widest gap a running jump crosses to stone `dy` px lower (negative: higher), or null.
@@ -130,7 +130,10 @@
     return out.sort((a, b) => a.y - b.y || a.x1 - b.x1);
   }
 
-  const validFor = (c, s) => !!c && c.level === s.level && c.x === s.player.x && c.y === s.player.y && c.bridge === s.bridgeTicks;
+  // A short signature of the planted spears: where they are, not how long they have left. They are footholds too.
+  const plantedOf = s => s.stuck.map(f => f.x1 + ',' + f.x2 + ',' + f.y).join(';');
+  const validFor = (c, s) => !!c && c.level === s.level && c.x === s.player.x && c.y === s.player.y && c.bridge === s.bridgeTicks &&
+    c.planted === plantedOf(s);
   // True if the cached answer is still the one for where the courier stands.
   const valid = s => validFor(caches.get(s), s);
   // The last answer, whether or not it is still the right one, or null.
@@ -141,7 +144,7 @@
     if (!p.grounded) return c && c.level === s.level ? c.result : null;
     if (validFor(c, s)) return c.result;
     const result = compute(s);
-    caches.set(s, {level: s.level, x: p.x, y: p.y, bridge: s.bridgeTicks, result});
+    caches.set(s, {level: s.level, x: p.x, y: p.y, bridge: s.bridgeTicks, planted: plantedOf(s), result});
     return result;
   }
 

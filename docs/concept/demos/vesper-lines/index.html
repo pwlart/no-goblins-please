@@ -58,6 +58,7 @@
     .check-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
     .check-item{display:flex;align-items:center;gap:10px;border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:6px 8px 6px 10px;font:500 .84rem/1.4 system-ui,sans-serif}
     .check-item .text{flex:1}.check-item .sev{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:700 .78rem/1 ui-monospace,monospace;border:1.5px solid currentColor}
+    .check-scope{margin:8px 0 0;color:var(--dim);font:400 .76rem/1.4 system-ui,sans-serif}
     .check-item .warn{color:var(--gold)}.check-item .info{color:var(--mint)}
     .palette{display:flex;flex-wrap:wrap;gap:10px 28px;margin:12px 0;align-items:flex-start}.palette-group{display:grid;gap:6px;flex:1 1 230px;max-width:340px}.palette-group .eyebrow{margin:0 0 2px}
     .palette-item{display:grid;gap:3px;text-align:left;border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:7px 11px;color:var(--paper)}
@@ -131,6 +132,7 @@
       <button class="choice" type="button" id="look-back" hidden>Back to courier</button>
     </div>
     <ul class="check-list" id="check-list"></ul>
+    <p class="check-scope" id="check-scope">These checks cover gaps, floating items, the finish bell and badge reach. They do not see walls or ceilings in the way.</p>
   </section>
   <noscript><p class="noscript">Enable JavaScript to see the animated study.</p></noscript>
   <div class="deck" role="group" aria-label="Scene controls">

@@ -286,7 +286,14 @@
   // stable (the same problem keeps its id when something else is edited). Every number about jumps comes from the
   // reach envelope, which the simulation produced; pass {envelope} to use another one.
   // Surfaces are the path stone the courier can stand on, and the open drawbridge, which the crossing's chime lowers.
-  const gapAt = (env, dy) => globalThis.VesperReach.gapAt(env, dy);
+  // The widest jump to stone `dy` lower, worked out once for each height difference within one check: many surfaces share heights.
+  const gapMemo = env => {
+    const known = new Map();
+    return dy => {
+      if (!known.has(dy)) known.set(dy, globalThis.VesperReach.gapAt(env, dy));
+      return known.get(dy);
+    };
+  };
   const standsOn = (surfaces, e) => surfaces.some(f => f.y === e.y && e.x >= f.x1 && e.x <= f.x2);
   const markerNames = {lantern: 'A lantern', badge: 'A badge', bell: 'The finish bell'};
   const warning = (id, severity, text, x, y) => ({id, severity, text, x, y});
@@ -304,21 +311,28 @@
   // Which surfaces can the courier get to from his start? `foot` by walking and jumping, `spear` also with a spear step.
   // A surface can be reached from another when the jump's reach at their height difference spans the horizontal distance
   // between them. A spear step needs a wall for the spear to stick in, about as high as its foothold, near the stone he starts from.
-  function reachable(level, compiled, surfaces, env) {
+  // LIMITS: this is a graph over surfaces, not a simulated path. Walls and ceilings in the way of a jump are not seen, so
+  // it can only err towards "reachable"; a far stone higher than any jump is simply not linked. The level check says so.
+  function reachable(level, compiled, surfaces, env, gapAt) {
     const {x, y} = level.start, floors = surfaces.filter(f => x >= f.x1 && x <= f.x2 && f.y >= y);
     const start = floors.reduce((best, f) => !best || f.y < best.y ? f : best, null);
     if (!start) return null;
     const apart = (a, b) => Math.max(0, a.x1 - b.x2, b.x1 - a.x2);
     const foothold = env.spear?.foothold ?? 0;
-    const wall = (a, b) => env.spear && compiled.solids.some(f => {
-      const at = a.y - foothold;
-      return at >= f.y - 12 && at <= f.bottom + 12 && [f.x1, f.x2].some(face => face >= a.x1 - 60 && face <= a.x2 + 60);
-    });
+    // Whether a wall can hold the spear depends on the stone he starts from only.
+    const walls = new Map();
+    const wall = a => {
+      if (!walls.has(a)) walls.set(a, !!env.spear && compiled.solids.some(f => {
+        const at = a.y - foothold;
+        return at >= f.y - 12 && at <= f.bottom + 12 && [f.x1, f.x2].some(face => face >= a.x1 - 60 && face <= a.x2 + 60);
+      }));
+      return walls.get(a);
+    };
     const steps = (a, b, withSpear) => {
-      const dy = b.y - a.y, d = apart(a, b), foot = gapAt(env, dy);
+      const dy = b.y - a.y, d = apart(a, b), foot = gapAt(dy);
       if (foot !== null && d <= foot) return true;
-      if (!withSpear || !wall(a, b)) return false;
-      const up = gapAt(env, dy + foothold);
+      if (!withSpear || !wall(a)) return false;
+      const up = gapAt(dy + foothold);
       return up !== null && d <= up;
     };
     const search = withSpear => {
@@ -333,7 +347,7 @@
   }
 
   function checkLevel(level, {envelope = globalThis.VesperReach.envelope()} = {}) {
-    const compiled = play().compile(level), found = [];
+    const compiled = play().compile(level), found = [], gapAt = gapMemo(envelope);
     const surfaces = [...compiled.surfaces, ...compiled.decks.slice(-1).filter(Boolean)];
     const entities = entityEntries(level).map(e => e.entity);
     if (!entities.some(e => e.type === 'bell')) {
@@ -350,14 +364,14 @@
     }
     for (const gap of gapsOf(surfaces)) {
       const width = gap.x2 - gap.x1;
-      const allowed = gap.left.flatMap(l => gap.right.map(r => gapAt(envelope, r.y - l.y))).filter(n => n !== null);
+      const allowed = gap.left.flatMap(l => gap.right.map(r => gapAt(r.y - l.y))).filter(n => n !== null);
       if (allowed.length && width > Math.max(...allowed)) {
         found.push(warning('gap:' + Math.round(gap.x1), 'warn',
           'A gap of ' + Math.round(width) + ' px is wider than a running jump (' + Math.floor(Math.max(...allowed)) + ' px at most).',
           (gap.x1 + gap.x2) / 2, gap.left[0].y));
       }
     }
-    const badges = entities.filter(e => e.type === 'badge' && standsOn(surfaces, e)), got = badges.length && reachable(level, compiled, surfaces, envelope);
+    const badges = entities.filter(e => e.type === 'badge' && standsOn(surfaces, e)), got = badges.length && reachable(level, compiled, surfaces, envelope, gapAt);
     for (const b of got ? badges : []) {
       const on = surfaces.filter(f => f.y === b.y && b.x >= f.x1 && b.x <= f.x2);
       if (on.some(f => got.foot.has(f))) continue;
