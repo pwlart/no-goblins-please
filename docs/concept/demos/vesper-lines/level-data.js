@@ -8,6 +8,14 @@
 //   block   solid on every side from y down to bottom
 // Every part has a layer. Only 'path' parts exist for the simulation so far.
 // Typed features keep the unique set pieces of the crossing. They refer to parts by id.
+//
+// Entities are things that stand on the stone, each {id, type, x, y, ...props} with y at the feet:
+//   candle   a monster card (see monsters.js); face, and min/max for its patrol (default: the stone it stands on)
+//   lantern  a checkpoint. Reaching one makes it the respawn point; they count in order of x.
+//            span (optional) is a part id: the courier must stand on that part. look 'bell' draws the tall bell frame.
+//   badge    a keepsake the courier collects on foot at its y. look 'pilgrim' (default) or 'ringer'.
+//   bell     the finish. The first one rung ends the run.
+//   ring     reserved for the bronze target ring of the upward throw; nothing simulates it yet.
 (() => {
   'use strict';
   const ground = (id, x1, x2, y) => ({id, kind:'ground', layer:'path', x1, x2, y});
@@ -24,10 +32,6 @@
     // The courier falling below this line is lost and respawns.
     fallY:630,
     start:{x:132, y:409},
-    // The finish bell stands on the last bank.
-    finish:{x:4790, y:389},
-    // The first lantern. The courier reaches it by standing on `span` at or beyond x.
-    checkpoint:{x:795, y:379, span:'raised-span'},
     platforms:[
       ground('west-bank', 0, 520, 409), ground('raised-span', 614, 1040, 379), ground('watch-span', 1140, 1700, 409),
       ground('toad-span', 1793, 2690, 389), ground('lower-span', 2690, 3060, 389), ground('far-span', 3450, 3835, 389),
@@ -35,10 +39,20 @@
     ],
     // Loose shelves. The watch gallery and the belfry gallery belong to their features below.
     shelves:[shelf('first-shelf', 235, 399, 341), shelf('casting-step', 803, 838, 344), shelf('perch', 2168, 2232, 284)],
-    // The candle starts on `span` at x and patrols between min and max.
-    candle:{x:1570, face:-1, span:'watch-span', min:1490, max:1655},
+    entities:[
+      // The candle starts on the watch span and patrols between min and max.
+      {id:'candle-watch', type:'candle', x:1570, y:409, face:-1, min:1490, max:1655},
+      // The first lantern is reached by standing on its span at or beyond x. The second needs no span.
+      {id:'lantern-raised', type:'lantern', x:795, y:379, span:'raised-span'},
+      {id:'lantern-belfry', type:'lantern', x:2640, y:389, look:'bell'},
+      // The ringer's token waits on the top gallery of the belfry.
+      {id:'ringer-token', type:'badge', x:3980, y:208, look:'ringer'},
+      // The finish bell stands on the last bank.
+      {id:'finish-bell', type:'bell', x:4790, y:389},
+    ],
     // A cantilevered block with a pilgrim's badge. It is solid like a platform.
-    niche:{id:'niche', kind:'block', layer:'path', x1:867, x2:943, y:224, bottom:302, relicX:905},
+    niche:{id:'niche', kind:'block', layer:'path', x1:867, x2:943, y:224, bottom:302,
+      badge:{id:'niche-badge', type:'badge', x:905, y:224}},
     // The candle watch practice: a gallery above the candle's lane with a chime over its west end.
     watch:{
       gallery:shelf('watch-gallery', 1320, 1688, 322), start:{x:1326, y:322}, exit:{x:1665, y:322},
@@ -50,12 +64,12 @@
       wakeTicks:24, windupTicks:54, diveTicks:54, recoverTicks:24, riseTicks:32,
     },
     // The drawbridge unfolds from `bridge.x1` once the chime is struck. Its deck is never a part.
+    // `lantern` names the checkpoint where the belfry practice starts and the toad practice ends.
     belfry:{
-      checkpoint:{x:2640, y:389}, chime:{x:3130, y:343, halfWidth:15, halfHeight:19},
+      lantern:'lantern-belfry', chime:{x:3130, y:343, halfWidth:15, halfHeight:19},
       bridge:{x1:3060, x2:3450, y:389}, openTicks:48,
       gallery:[shelf('bell-gallery-1', 3550, 3650, 314), shelf('bell-gallery-2', 3730, 3840, 245),
         shelf('bell-gallery-3', 3920, 4050, 208)],
-      token:{x:3980, y:208},
     },
   };
   globalThis.VesperLevels = deepFreeze({crossing, practiceYard:null});

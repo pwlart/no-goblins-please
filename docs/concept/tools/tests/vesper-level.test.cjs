@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 require('../../demos/vesper-lines/level-data.js');
+require('../../demos/vesper-lines/monsters.js');
 require('../../demos/vesper-lines/play.js');
 const game = globalThis.VesperPlay;
 const crossing = globalThis.VesperLevels.crossing;
@@ -43,7 +44,7 @@ test('the state stays plain data: a clone steps exactly like the original', () =
   for (const state of [original, viaStructured, viaJson]) run(state, 200);
   for (const copy of [viaStructured, viaJson]) {
     assert.deepEqual(copy.player, original.player);
-    assert.deepEqual(copy.candle, original.candle);
+    assert.deepEqual(copy.monsters, original.monsters);
     assert.equal(copy.ticks, original.ticks);
   }
 });
@@ -51,7 +52,7 @@ test('the state stays plain data: a clone steps exactly like the original', () =
 test('an edited level takes effect once it is compiled again', () => {
   const edited = structuredClone(crossing);
   edited.platforms[0].x2 = 700; // close the first gap
-  edited.candle.x = 1500;
+  edited.entities.find(e => e.type === 'candle').x = 1500;
   const s = game.create({ level: edited });
   assert.equal(s.candle.x, 1500);
   assert.equal(s.compiled.solids[0].x2, 700);

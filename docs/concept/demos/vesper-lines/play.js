@@ -7,6 +7,9 @@
   const byId = (parts,id) => parts.find(f=>f.id===id);
   // All shelves in drawing and collision order: the loose ones, then the watch gallery, then the belfry gallery.
   const shelvesOf = level => [...level.shelves,level.watch.gallery,...level.belfry.gallery];
+  // Every entity of the level, including the badge that lives inside the niche.
+  const entitiesOf = level => [...level.entities,...(level.niche.badge?[level.niche.badge]:[])];
+  const byX = (a,b) => a.x-b.x;
   function compile(level) {
     const solid=f=>({x1:f.x1,x2:f.x2,y:f.y,bottom:f.bottom??f.y+level.capDepth});
     const board=f=>({x1:f.x1,x2:f.x2,y:f.y,oneWay:true});
@@ -18,8 +21,12 @@
     const solids=[...level.platforms,level.niche].map(solid);
     const shelves=shelvesOf(level).map(board);
     const surfaces=[...shelves,...solids];
+    // Lanterns and bells count in order of x. Monsters keep the order of the entity list.
+    const entities=entitiesOf(level).map(e=>({...e})), ofType=type=>entities.filter(e=>e.type===type);
     return {solids,shelves,surfaces,decks,walkable:decks.map(deck=>deck?[...surfaces,deck]:surfaces),
-      toadSpan,roost:{x:(perch.x1+perch.x2)/2,y:perch.y-18},practiceStart:{x:level.roost.practiceX,y:toadSpan.y}};
+      toadSpan,roost:{x:(perch.x1+perch.x2)/2,y:perch.y-18},practiceStart:{x:level.roost.practiceX,y:toadSpan.y},
+      lanterns:ofType('lantern').sort(byX),badges:ofType('badge'),bells:ofType('bell').sort(byX),
+      monsters:entities.filter(e=>Object.hasOwn(VesperMonsters,e.type))};
   }
   const bridgeSurface=s=>s.compiled.decks[s.bridgeTicks];
   // The study draws a 74 px spear centred on the grip. Bury its tip four pixels into stone.
@@ -37,11 +44,11 @@
       bodyHeight:level.bodyHeight,crouched:false,sneaking:false,aimUp:false,throwAim:'level',noise:0,
       returnTicks:0,coyote:grace,buffer:0,dropFromY:null,heldAscent:false,blockedFace:0};
   }
-  function guard(level) {
-    const {x,face,span}=level.candle;
-    return {x,y:byId(level.platforms,span).y,face,hp:2,hurtTicks:0,deadTicks:0,chasing:false,
-      alert:'unaware',awareness:0,sense:null,listenTicks:0,lastKnownX:null};
-  }
+  // Monsters are plain data; the card that steps and draws one is looked up by its `card` id.
+  const spawn = (compiled,level) => compiled.monsters.map(e=>VesperMonsters[e.type].create(e,level));
+  // `state.candle` is a legacy name for the first candle. It is the same object as that entry of
+  // `state.monsters` and step() links it again, so a JSON copy of a state cannot leave it stale.
+  const candleOf = s => s.monsters.find(m=>m.card==='candle');
   function gargoyle(home,spent=false){
     return {phase:spent?'spent':'statue',ticks:0,hp:3,x:home.x,y:home.y,face:-1,hurtTicks:0,
       fromX:home.x,fromY:home.y,targetX:null,targetY:null};
@@ -50,22 +57,25 @@
   function create({level=VesperLevels.crossing,practiceToad=false,practiceBelfry=false,practiceWatch=false}={}) {
     practiceWatch=practiceWatch&&!practiceToad&&!practiceBelfry;
     practiceBelfry=practiceBelfry&&!practiceToad;
-    const compiled=compile(level);
-    const at=practiceToad?compiled.practiceStart:practiceBelfry?level.belfry.checkpoint:practiceWatch?level.watch.start:level.start;
-    return {level,compiled,player:runner(level,at),practiceToad,practiceBelfry,practiceWatch,watchChimeTick:null,watchSpotted:false,candle:guard(level),toad:gargoyle(compiled.roost,practiceBelfry),
-      shots:[],stuck:[],weapon:'knife',nicheFound:false,tokenFound:false,bridgeTicks:0,
-      ticks:0,checkpoint:practiceBelfry?2:0,retries:0,
+    const compiled=compile(level), belfryLantern=compiled.lanterns.find(l=>l.id===level.belfry.lantern);
+    const at=practiceToad?compiled.practiceStart:practiceBelfry?belfryLantern:practiceWatch?level.watch.start:level.start;
+    const monsters=spawn(compiled,level);
+    return {level,compiled,player:runner(level,at),practiceToad,practiceBelfry,practiceWatch,watchChimeTick:null,watchSpotted:false,monsters,candle:monsters.find(m=>m.card==='candle'),toad:gargoyle(compiled.roost,practiceBelfry),
+      shots:[],stuck:[],weapon:'knife',found:[],nicheFound:false,tokenFound:false,bridgeTicks:0,
+      ticks:0,checkpoint:practiceBelfry?compiled.lanterns.indexOf(belfryLantern)+1:0,retries:0,
       finished:false,events:[],previous:{jump:false,throw:false,drop:false,swap:false},cooldown:0};
   }
   const cue = (s,id,x,y,velocity=1,rate=1) => s.events.push({id,x,y,velocity,rate});
+  // How close the courier must stand to take a badge, and how it sounds.
+  const keepsakes={pilgrim:{reach:16,lift:20,velocity:.72,rate:1.45},ringer:{reach:18,lift:22,velocity:.85,rate:1.52}};
 
   function respawn(s) {
     const level=s.level;
-    const at = s.practiceWatch ? level.watch.start : s.practiceToad ? s.compiled.practiceStart : s.checkpoint===2 ? level.belfry.checkpoint : s.checkpoint ? level.checkpoint : level.start;
+    const at = s.practiceWatch ? level.watch.start : s.practiceToad ? s.compiled.practiceStart : s.checkpoint ? s.compiled.lanterns[s.checkpoint-1] : level.start;
     s.retries++;
     s.player = runner(level,at);
     s.player.returnTicks = 26;
-    s.candle = guard(level); s.toad = gargoyle(s.compiled.roost,s.checkpoint===2);
+    s.monsters = spawn(s.compiled,level); s.candle = candleOf(s); s.toad = gargoyle(s.compiled.roost,s.checkpoint===2);
     s.shots = []; s.stuck = [];
     s.cooldown = 0; s.watchSpotted=false; s.watchChimeTick=null;
     cue(s,'lantern-lift',at.x,at.y,.70,.84);
@@ -185,41 +195,6 @@
     }
   }
 
-  function patrol(s) {
-    const c=s.candle, p=s.player, watch=s.level.watch, lane=s.level.candle;
-    if(c.hp===0){if(c.deadTicks)c.deadTicks--;c.chasing=false;c.alert='unaware';c.sense=null;c.awareness=0;return;}
-    const dx=p.x-c.x, front=dx*c.face;
-    // The guard sees along its own lane. The loft's timber screens a quiet courier above.
-    const sameLane=Math.abs((p.y-p.bodyHeight/2)-(c.y-34))<=48;
-    const seen=sameLane&&front>=-3&&front<=(p.crouched?108:159);
-    const earY=c.y-34, range=Math.hypot(dx,p.y-12-earY);
-    const noise=p.throwTicks===12?210:p.noise;
-    const chimeHeard=s.watchChimeTick===s.ticks-1 &&
-      Math.hypot(watch.chime.x-c.x,watch.chime.y-earY)<=335;
-    if(c.listenTicks)c.listenTicks--;
-    const heard=noise>0&&range<=noise;
-    if(chimeHeard||heard){
-      c.listenTicks=Math.max(c.listenTicks,chimeHeard?24:noise>=200?18:12);
-      c.lastKnownX=chimeHeard?watch.chime.x:p.x;
-    }
-    if(seen)c.lastKnownX=p.x;
-    c.sense=seen?'seen':c.listenTicks?'heard':null;
-    const before=c.alert;
-    c.awareness=clamp(c.awareness+(seen?.07:c.listenTicks?.045:-.025),0,1);
-    // Waking, losing sight, and going back on patrol have distinct thresholds.
-    if(c.hurtTicks===18){c.awareness=1;c.sense='heard';if(c.lastKnownX===null)c.lastKnownX=c.x-c.face;}
-    c.alert=c.awareness>=.82 || (before==='alert'&&c.awareness>.32)?'alert':
-      c.awareness>=.12?'suspicious':'unaware';
-    c.chasing=c.alert==='alert';
-    if(c.chasing){
-      s.watchSpotted=true;
-      if(before!=='alert')cue(s,'enemy-wake',c.x,c.y,.90);
-      if(c.lastKnownX!==null && Math.abs(c.lastKnownX-c.x)>1)c.face=Math.sign(c.lastKnownX-c.x);
-    }
-    if(c.hurtTicks){c.hurtTicks--;return;}
-    c.x=clamp(c.x+c.face*62/hz,lane.min,lane.max);
-    if(!c.chasing && (c.x===lane.min || c.x===lane.max)) c.face=c.x===lane.min?1:-1;
-  }
   // The Godot toad's quadratic swoop, three hit points and short low glide. This
   // encounter adds a motionless wind-up and ends after the first attack.
   function enter(b,phase){
@@ -288,15 +263,15 @@
   // Sweep one axis from the previous tip to the new tip. On the first tick also
   // sweep the reach of the arm so throwing beside a wall or under a ceiling hits it.
   function missiles(s) {
-    const c=s.candle,b=s.toad,{solids}=s.compiled,{belfry,watch,width}=s.level;
+    const b=s.toad,{solids}=s.compiled,{belfry,watch,width}=s.level;
     s.shots=s.shots.filter(k=>{
       const spear=k.kind==='spear',tip=spear?tipLength:0,first=k.age++===0;
       const axis=k.up?'y':'x',dir=k.up?-1:k.face;
       const from=k[axis]+dir*(first?-27:tip);
       if(!first)k[axis]+=dir*(spear?16:11);
       const travel=(k[axis]+dir*tip-from)*dir,cross=k.up?k.x:k.y;
-      let hit=null,best=Infinity,edge=0;
-      function consider(kind,x1,y1,x2,y2,solid=false){
+      let hit=null,best=Infinity,edge=0,target=null;
+      function consider(kind,x1,y1,x2,y2,solid=false,who=null){
         if(cross<(k.up?x1:y1)||cross>(k.up?x2:y2))return;
         const lo=k.up?y1:x1,hi=k.up?y2:x2,side=dir>0?lo:hi;
         const near=(side-from)*dir,far=near+hi-lo;
@@ -304,10 +279,13 @@
         const dist=Math.max(0,near);
         // Keep the original six-pixel tolerance for actors. Check stone across
         // the same reach so an enemy just beyond the next stone face is occluded.
-        if(dist<=travel+6 && dist<best){hit=kind;best=dist;edge=side;}
+        if(dist<=travel+6 && dist<best){hit=kind;best=dist;edge=side;target=who;}
       }
       for(const f of solids)consider('stone',f.x1,f.y,f.x2,f.bottom,true);
-      if(c.hp>0)consider('candle',c.x-19,c.y-58,c.x+19,c.y);
+      for(const m of s.monsters){
+        const box=VesperMonsters[m.card].hitBox(m);
+        if(box)consider('monster',box.x1,box.y1,box.x2,box.y2,false,m);
+      }
       if(b.hp>0)consider('toad',b.x-22,b.y-17,b.x+22,b.y+17);
       function chime(kind,ch){
         consider(kind,ch.x-ch.halfWidth,ch.y-ch.halfHeight,ch.x+ch.halfWidth,ch.y+ch.halfHeight);
@@ -320,9 +298,8 @@
         cue(s,'bell-greeting',ch.x,ch.y,atWatch ? .8 : 1.08,atWatch ? 1.32 : .82);
         return false;
       }
-      if(hit==='candle'){
-        c.hp--; c.hurtTicks=c.hp?18:0; c.deadTicks=c.hp?0:35;
-        cue(s,c.hp?'hit-censer':'break-scarab',c.x,k.up?c.y:k.y);
+      if(hit==='monster'){
+        VesperMonsters[target.card].hurt(s,target,k);
         return false;
       }
       if(hit==='toad'){
@@ -349,6 +326,7 @@
     s.events.length=0;
     if(s.finished) return s;
     s.ticks++;
+    s.candle=candleOf(s);
     const level=s.level, {belfry,watch}=level;
     // Embedded spears free their flight slot immediately. As in the first level, each
     // remains a one-way surface for 120 simulation ticks; pausing never consumes one.
@@ -357,32 +335,36 @@
       cue(s,'hit-censer',belfry.bridge.x2,belfry.bridge.y,.83,.72);
     move(s,input);
     s.previous.jump=!!input.jump; s.previous.drop=!!input.drop; s.previous.throw=!!input.throw; s.previous.swap=!!input.swap;
-    patrol(s); const diving=advanceGargoyle(s); missiles(s);
-    const p=s.player,c=s.candle,b=s.toad;
+    for(const m of s.monsters)VesperMonsters[m.card].step(s,m);
+    const diving=advanceGargoyle(s); missiles(s);
+    const p=s.player,b=s.toad;
     if(p.y>level.fallY) {respawn(s);return s;}
-    if(c.hp>0 && Math.abs(c.x-p.x)<24 && p.y>c.y-54 && p.y-p.bodyHeight<c.y-3) {
-      cue(s,'hit-censer',p.x,p.y,.85,.82);respawn(s);return s;
-    }
+    if(s.monsters.some(m=>VesperMonsters[m.card].contact(s,m))) {respawn(s);return s;}
     if(diving && b.hp>0 && !b.hurtTicks && Math.abs(p.x-b.x)<level.bodyHalfWidth+20 &&
       p.y>b.y-15 && p.y-p.bodyHeight<b.y+15){
       cue(s,'hit-censer',p.x,b.y,.95,.72);respawn(s);return s;
     }
-    if(!s.checkpoint && p.grounded && p.y===level.checkpoint.y && p.x>=level.checkpoint.x && inside(p.x,byId(level.platforms,level.checkpoint.span))) {
-      s.checkpoint=1;cue(s,'lantern-lift',level.checkpoint.x,p.y,1.05,1.1);
+    // The lantern at x position n sets checkpoint n+1. One with a span also wants the courier on that part at its y.
+    if(!s.practiceToad)s.compiled.lanterns.forEach((l,i)=>{
+      if(s.checkpoint>i || !p.grounded || p.x<l.x)return;
+      if(l.span && (p.y!==l.y || !inside(p.x,byId([...level.platforms,...shelvesOf(level)],l.span))))return;
+      const tall=l.look==='bell';
+      s.checkpoint=i+1;cue(s,'lantern-lift',l.x,l.y,tall?1.08:1.05,tall?.92:1.1);
+    });
+    for(const badge of s.compiled.badges){
+      const keepsake=keepsakes[badge.look??'pilgrim'];
+      if(!s.found.includes(badge.id) && p.grounded && p.y===badge.y && Math.abs(p.x-badge.x)<=keepsake.reach){
+        s.found.push(badge.id);cue(s,'bell-greeting',badge.x,badge.y-keepsake.lift,keepsake.velocity,keepsake.rate);
+      }
     }
-    if(!s.nicheFound && p.grounded && p.y===level.niche.y && Math.abs(p.x-level.niche.relicX)<=16) {
-      s.nicheFound=true; cue(s,'bell-greeting',level.niche.relicX,level.niche.y-20,.72,1.45);
-    }
-    if(!s.practiceToad && s.checkpoint<2 && p.grounded && p.x>=belfry.checkpoint.x){
-      s.checkpoint=2;cue(s,'lantern-lift',belfry.checkpoint.x,belfry.checkpoint.y,1.08,.92);
-    }
-    if(!s.tokenFound && p.grounded && p.y===belfry.token.y && Math.abs(p.x-belfry.token.x)<=18){
-      s.tokenFound=true;cue(s,'bell-greeting',belfry.token.x,belfry.token.y-22,.85,1.52);
-    }
-    const finish=s.practiceWatch?watch.exit:s.practiceToad?belfry.checkpoint:level.finish;
-    if(p.grounded && p.x>=finish.x) {
+    // Flags for callers that predate the list of found badges.
+    s.nicheFound=s.found.includes('niche-badge');s.tokenFound=s.found.includes('ringer-token');
+    // The first bell the courier has reached is rung and ends the run. The practices end at their own marks.
+    const bells=s.practiceWatch?[watch.exit]:s.practiceToad?[s.compiled.lanterns.find(l=>l.id===belfry.lantern)]:s.compiled.bells;
+    const bell=p.grounded && bells.find(f=>p.x>=f.x);
+    if(bell) {
       p.vx=0;s.finished=true;
-      cue(s,'bell-greeting',finish.x,finish.y);
+      cue(s,'bell-greeting',bell.x,bell.y);
     }
     return s;
   }
@@ -410,10 +392,14 @@
   const cameraX = s => clamp(s.player.x-380,0,(s.practiceToad?s.compiled.toadSpan.x2:(s.level||VesperLevels.crossing).width)-1280);
   // Callers that predate level data read the crossing through this view. It adds the old names
   // for the roost (`toad`, `toadSpan`) and the casting step, and lists every shelf. Parts are shared with the data.
+  // It also names the first lantern `checkpoint`, the first bell `finish`, and gives the belfry its `checkpoint` and `token`
+  // and the niche its `relicX`, as they were before entities.
   const legacyView = level => {
-    const compiled=compile(level), shelves=shelvesOf(level);
-    return Object.freeze({...level,shelves,castingStep:byId(shelves,'casting-step'),
-      toadSpan:byId(level.platforms,level.roost.span),toad:Object.freeze({...level.roost,...compiled.roost})});
+    const compiled=compile(level), shelves=shelvesOf(level), {lanterns,bells,badges}=compiled, freeze=Object.freeze;
+    return freeze({...level,shelves,castingStep:byId(shelves,'casting-step'),
+      toadSpan:byId(level.platforms,level.roost.span),toad:freeze({...level.roost,...compiled.roost}),
+      checkpoint:freeze(lanterns[0]),finish:freeze(bells[0]),niche:freeze({...level.niche,relicX:level.niche.badge.x}),
+      belfry:freeze({...level.belfry,checkpoint:freeze(lanterns.find(l=>l.id===level.belfry.lantern)),token:freeze(badges.find(b=>b.look==='ringer'))})});
   };
   globalThis.VesperPlay=Object.freeze({create,compile,shelvesOf,step,critters,level:legacyView(VesperLevels.crossing),cameraX,bridgeSurface,hz});
 })();

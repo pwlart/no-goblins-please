@@ -9,6 +9,8 @@ const source = path.resolve(__dirname, '../../demos/vesper-lines/play.js');
 const box = vm.createContext({});
 const levelSource = path.resolve(__dirname, '../../demos/vesper-lines/level-data.js');
 vm.runInContext(fs.readFileSync(levelSource, 'utf8'), box, { filename: levelSource });
+const monstersSource = path.resolve(__dirname, '../../demos/vesper-lines/monsters.js');
+vm.runInContext(fs.readFileSync(monstersSource, 'utf8'), box, { filename: monstersSource });
 vm.runInContext(fs.readFileSync(source, 'utf8'), box, { filename: source });
 const game = box.VesperPlay;
 
