@@ -218,7 +218,7 @@
       if (m.hp <= 0) {if (m.deadTicks) m.deadTicks--; return;}
       const p = s.player, speed = bat.speed / VesperPlay.hz;
       if (m.state === 'hang') {
-        if (!kit.trigger(s, m, (anchor, courier) => Math.abs(courier.x - anchor.x) <= bat.trigger)) return;
+        if (!kit.trigger(s, m, (anchor, courier) => Math.abs(courier.x - anchor.x) <= bat.trigger && Math.abs(courier.x - m.homeX) <= bat.leash)) return;
         cue(s, 'enemy-wake', m.x, m.y, .9);
         m.state = 'drop'; m.phase = 0; m.fromY = m.y; m.lineY = swingLine(s);
       }
@@ -414,7 +414,7 @@
       const below = play.surfaces.filter(f => box.x2 > f.x1 && box.x1 < f.x2 && f.y >= box.y2);
       if (envelope && below.length && below.every(f => f.y - envelope.rise - censer.upReach > box.y2)) {
         found.push({code: 'out-of-throw', severity: 'info', entity: entity.id, x: entity.x, y: entity.y,
-          message: 'A thurible this high is out of reach of an upward throw, even from a jump.'});
+          message: 'The knife cannot reach a thurible this high from any surface below it, not even from a jump. The swapped spear may.'});
       }
       return found;
     },
@@ -454,7 +454,8 @@
       if (m.hp <= 0) {if (m.deadTicks) m.deadTicks--; return;}
       const p = s.player, chest = p.y - p.bodyHeight / 2, speed = flutter.speed / VesperPlay.hz;
       if (m.state === 'sit') {
-        if (!kit.trigger(s, m, (anchor, courier) => Math.hypot(courier.x - anchor.x, courier.y - courier.bodyHeight / 2 - anchor.y) <= flutter.trigger)) return;
+        if (!kit.trigger(s, m, (anchor, courier) => Math.hypot(courier.x - anchor.x, courier.y - courier.bodyHeight / 2 - anchor.y) <= flutter.trigger &&
+          Math.hypot(courier.x - m.homeX, courier.y - courier.bodyHeight / 2 - m.homeY) <= flutter.leash)) return;
         cue(s, 'enemy-wake', m.x, m.y, 1.09);
         m.state = 'chase';
       }

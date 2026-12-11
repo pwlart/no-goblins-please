@@ -307,8 +307,8 @@ const goals = {
     assert.ok(seen.underCensers.length > 0 && seen.underCensers.every(c => !c.open && !c.cloud), 'passed under the thurible while it was closed');
     assert.equal(s.monsters.find(m => m.id === 'yard-thurible').hp, 2, 'the thurible was passed, not broken');
     assert.deepEqual(killed('yard-moth'), ['yard-moth'], 'the single moth was put out');
-    assert.ok(killed('bat-ceiling-bat').length >= 2, 'two bats of the ceiling or more were put out');
-    assert.ok(killed('moth-trio-moth').length >= 1, 'a moth of the trio was put out');
+    assert.equal(killed('bat-ceiling-bat').length, 4, 'all four bats of the ceiling were put out');
+    assert.equal(killed('moth-trio-moth').length, 3, 'all three moths of the trio were put out');
     assert.ok(count(run, 'hit-moth') >= 1 + 1 + killed('bat-ceiling-bat').length + killed('moth-trio-moth').length, 'every kill sounded');
   },
   'fall-respawn'(run) {

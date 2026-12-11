@@ -423,7 +423,7 @@
     return s;
   }
   // "Test from here": stand the courier on the nearest surface at or below the point. With nothing below, he is put at the
-  // point and falls. Stone around the spot lifts him onto its top. Nothing else about the run changes.
+  // point and falls. Stone around the spot lifts him onto its top. Every monster starts again from its entity; nothing else about the run changes.
   function placeCourier(s,point) {
     const p=s.player, level=s.level, half=level.bodyHalfWidth, x=clamp(point.x,half,level.width-half);
     const floor=s.compiled.walkable[s.bridgeTicks].filter(f=>(f.oneWay?inside(x,f):overCap(x,f,half)) && f.y>=point.y)

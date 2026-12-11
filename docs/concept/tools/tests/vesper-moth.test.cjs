@@ -103,6 +103,16 @@ test('the trigger measures from the formation anchor, not from the body', () => 
   assert.equal(first(s).state, 'chase');
 });
 
+test('a courier inside the trigger of a far anchor but beyond the leash from the moth\'s own home does not wake it', () => {
+  const dx = T.leash + 100;
+  const s = game.create({ level: yard({ entities: [moth({ triggerDx: dx })] }) });
+  stand(s, 800 + dx + T.trigger - 10);
+  let wakes = 0;
+  run(s, 300, idle, st => { wakes += st.events.filter(e => e.id === 'enemy-wake').length; });
+  assert.equal(first(s).state, 'sit');
+  assert.equal(wakes, 0, 'no wake and no return loop');
+});
+
 test('chasing, its distance to a courier who stands shrinks over 120 ticks', () => {
   const s = game.create({ level: yard() });
   s.god = true;

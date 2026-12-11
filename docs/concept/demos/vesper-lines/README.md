@@ -105,7 +105,7 @@ Choose **Monster yard** in the builder, or look at its [level data](level-data.j
 2. **The censer.** A **Thurible** hovers over the flat floor and sways a few pixels. Every two and a half seconds it opens for under a second, and half a second after it opens a cloud of smoke falls from it and catches you if you are in its way until it lands. Watch one cloud come down, then walk under it while it is closed: it never follows you. A throw straight up from below breaks it in two hits.
 3. **The moth.** A **Moth** sits in the air over a long, empty stretch. When you come within about 260 px of it, it flutters after you in a zigzag, through stone if need be, but at 95 px a second against your 330. Back off, turn and throw as it comes. One hit kills it. If you get more than about 520 px from its place, it drifts home and sits again.
 4. **The ceiling.** The **Bat ceiling** formation: four bellbats in a row under one stretch of stone. They wake one after another, the nearest to you first. Duck, let them gather overhead and throw straight up.
-5. **The trio.** The **Moth trio** formation: three moths in a loose arc that wake 0.45 and 0.75 seconds after one another and follow you together. There is room to back off, and every moth is one hit.
+5. **The trio.** The **Moth trio** formation: three moths in a loose arc that wake 0, 0.45 and 0.75 seconds after the trigger and follow you together. There is room to back off, and every moth is one hit.
 6. **The last bank.** Ring the bell.
 
 ![The courier crouches under a swooping bellbat, a throw away from putting it out.](../../../screenshots/vesper-bellbat-swooping.png)

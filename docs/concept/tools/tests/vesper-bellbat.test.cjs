@@ -81,6 +81,16 @@ test('it hangs still for 300 ticks while the courier is beyond the trigger, and 
   assert.ok(s.events.some(e => e.id === 'enemy-wake'), 'it wakes with enemy-wake');
 });
 
+test('bats whose anchor is far from their home do not wake when the courier is beyond the leash from the home', () => {
+  const dx = T.leash - T.trigger + 100;
+  const s = game.create({ level: yard({ entities: [bat({ triggerDx: dx }), bat({ id: 'b2', x: 700, triggerDx: dx + 100 })] }) });
+  stand(s, 800 + dx + T.trigger - 10);
+  let wakes = 0;
+  run(s, 300, idle, st => { wakes += st.events.filter(e => e.id === 'enemy-wake').length; });
+  assert.deepEqual(s.monsters.map(m => m.state), ['hang', 'hang']);
+  assert.equal(wakes, 0, 'no wake loop');
+});
+
 test('the wake follows the entity delay and is not cancelled when the courier leaves', () => {
   const s = game.create({ level: yard({ entities: [bat({ delay: 10 })] }) });
   stand(s, 800 + T.trigger - 1);
