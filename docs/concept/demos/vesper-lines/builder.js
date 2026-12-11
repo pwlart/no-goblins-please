@@ -384,7 +384,7 @@
     }
     for (const e of entities) {
       if (cardOf(e.type)) {
-        for (const w of cardOf(e.type).check(level, e)) found.push(warning(w.code + ':' + w.entity, w.severity ?? 'warn', w.message, w.x, w.y));
+        for (const w of cardOf(e.type).check(level, e, {envelope})) found.push(warning(w.code + ':' + w.entity, w.severity ?? 'warn', w.message, w.x, w.y));
       } else if (placementOf(e.type) === 'ground' && !standsOn(surfaces, e)) {
         found.push(warning('off-surface:' + e.id, 'warn', (markerNames[e.type] ?? 'This item') + ' is not standing on a path surface.', e.x, e.y));
       }

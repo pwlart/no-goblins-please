@@ -301,7 +301,125 @@
         message: 'A bellbat has no stone above it to hang from.'}];
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), kit});
+  // The Thurible: a censer that hangs where it was placed and sways a little. It never follows the courier.
+  // Its rhythm is a function of the world tick, so a respawn does not shift it: `phase` is (ticks + offset) % period.
+  // It is open for the first `openTicks` of a period; `warnTicks` after it opened, a smoke cloud leaves its lower end.
+  //   open   boolean, phase < openTicks          cloud  null or {x, y, startY, fadeTicks}: `y` is the lower edge of the cloud,
+  //   it falls straight down (`cloudSpeed` px/s) until that edge meets a path surface or has fallen `cloudMax`, then it fades
+  //   for `fadeTicks` ticks (fadeTicks is 0 while it falls) and no longer catches. The cloud belongs to the thurible: it dies with it.
+  // `y` is the middle of the body. `upReach` is how far above the feet a standing upward knife throw still strikes the lower
+  // edge of a body (the knife flies 23 steps of 11 px from 73 px above the feet).
+  const thuribleTuning = Object.freeze({period: 150, openTicks: 50, warnTicks: 30, cloudSpeed: 180, cloudMax: 420, cloudWidth: 44,
+    cloudHeight: 36, fadeTicks: 8, sway: 6, swayTicks: 170, width: 32, height: 44, hurtTicks: 18, deathTicks: 30, upReach: 326});
+  const censer = thuribleTuning;
+  const thurible = {
+    id: 'thurible',
+    label: 'Thurible',
+    explain: 'A swinging censer that hovers where it is placed. It opens on a steady beat and lets a cloud of smoke fall that catches the courier. Slip through while it is closed, or throw up at it from below; two hits break it.',
+    placement: 'air',
+    tuning: thuribleTuning,
+    create(entity) {
+      return {...kit.base(entity), hp: 2, period: entity.period ?? censer.period, offset: entity.offset ?? 0, phase: 0, open: false, cloud: null};
+    },
+    step(s, m) {
+      if (m.hp <= 0) {if (m.deadTicks) m.deadTicks--; return;}
+      const a = 2 * Math.PI * s.ticks / censer.swayTicks;
+      m.x = m.homeX + censer.sway * .8 * Math.sin(a);
+      m.y = m.homeY + censer.sway * .5 * Math.sin(a * 1.3 + 1);
+      if (m.hurtTicks) m.hurtTicks--;
+      const cloud = m.cloud;
+      if (cloud && cloud.fadeTicks > 0) {
+        if (--cloud.fadeTicks === 0) m.cloud = null;
+      } else if (cloud) {
+        const before = cloud.y, next = before + censer.cloudSpeed / VesperPlay.hz, limit = cloud.startY + censer.cloudMax;
+        let stop = next >= limit ? limit : null;
+        for (const f of s.compiled.surfaces) {
+          if (f.x1 < cloud.x + censer.cloudWidth / 2 && f.x2 > cloud.x - censer.cloudWidth / 2 && f.y >= before && f.y <= next &&
+            (stop === null || f.y < stop)) stop = f.y;
+        }
+        cloud.y = stop ?? next;
+        if (stop !== null) cloud.fadeTicks = censer.fadeTicks;
+      }
+      m.phase = (s.ticks + m.offset) % m.period;
+      m.open = m.phase < censer.openTicks;
+      if (m.phase === censer.warnTicks && m.open) m.cloud = {x: m.x, y: m.y + censer.height / 2, startY: m.y + censer.height / 2, fadeTicks: 0};
+    },
+    hitBox: m => m.hp > 0 ? {x1: m.x - censer.width / 2, y1: m.y - censer.height / 2, x2: m.x + censer.width / 2, y2: m.y + censer.height / 2} : null,
+    hurt(s, m) {
+      m.hp--;
+      if (m.hp > 0) {m.hurtTicks = censer.hurtTicks; cue(s, 'hit-censer', m.x, m.y); return;}
+      m.hurtTicks = 0; m.deadTicks = censer.deathTicks; m.cloud = null; m.open = false;
+      cue(s, 'break-scarab', m.x, m.y);
+    },
+    contact(s, m) {
+      if (m.hp <= 0) return false;
+      const p = s.player, half = s.level.bodyHalfWidth, c = m.cloud;
+      const body = Math.abs(m.x - p.x) < censer.width / 2 + half && p.y > m.y - censer.height / 2 && p.y - p.bodyHeight < m.y + censer.height / 2;
+      const smoke = !!c && c.fadeTicks === 0 && Math.abs(c.x - p.x) < censer.cloudWidth / 2 + half &&
+        p.y > c.y - censer.cloudHeight && p.y - p.bodyHeight < c.y;
+      if (body || smoke) cue(s, 'hit-censer', p.x, p.y, .85, .82);
+      return body || smoke;
+    },
+    draw(d, m, cam, t) {
+      const {local, visible, closed} = VesperPlayArt.kit;
+      if (!visible(m.x - cam, 70)) return;
+      const ink = '#211d30', lilac = '#c799f1', copper = '#c87f76', rose = '#ff938c', eye = '#fff0bd';
+      const g = local(d, m.x - cam, m.y);
+      if (m.hp <= 0) {
+        if (m.deadTicks <= 0) return;
+        const u = 1 - m.deadTicks / censer.deathTicks;
+        for (let i = 0; i < 11; i++) {
+          const dx = (i - 5) * 9 * u, y = -Math.sin(Math.PI * u) * (14 + (i * 19 % 30)) + 24 * u;
+          g.line([[dx - 2, y], [dx + 2, y + (i % 3) - 1]], i % 2 ? eye : i % 3 ? rose : lilac, 1.7, (1 - u) ** .65);
+        }
+        return;
+      }
+      // The crescents hug the shell while it is closed and part as it opens; the eye brightens through the warning.
+      const phase = m.phase, spread = m.open ? Math.min(1, (phase + 1) / 10) : Math.max(0, 1 - (phase - censer.openTicks + 1) / 10);
+      const glow = m.open ? Math.min(1, (phase + 1) / censer.warnTicks) : 0;
+      const beat = Math.sin(t * 3 + m.homeX) * .5 + .5;
+      const k = .35 + .65 * spread;
+      const shell = [[-15, -9], [-8, -18], [5, -21], [15, -8], [13, 7], [2, 21], [-10, 13]];
+      for (const side of [-1, 1]) {
+        const arc = [[10, -19], [23, -16 - beat * 3 * spread], [30, -4], [24, 13 + beat * 3 * spread], [14, 20]].map(([u, v]) => [(10 + (u - 10) * k) * side, v]);
+        g.line(arc, ink, 5); g.beam(arc, rose, 1.9, m.hurtTicks ? .55 : undefined);
+      }
+      g.poly(shell, ink); g.line(closed(shell), m.hurtTicks ? eye : lilac, 1.8);
+      g.line([[-9, -11], [3, -18], [9, -5], [4, 11], [2, 18]], copper, 1.4);
+      if (m.hp === 1) g.line([[-6, -14], [-1, -6], [-5, -2], [1, 6]], eye, 1.2);
+      g.beam([[-11, -3], [-2, -7], [8, -4]], eye, 1.4 + 1.8 * glow, .4 + .6 * glow);
+      if (glow > .45) g.disc(-1, -5, 2.5 + 3 * glow, eye, .25 * glow);
+      g.line([[0, 19], [-1, 27], [2, 31]], copper, 1.7);
+      g.disc(2, 32, 2.5, eye);
+      const c = m.cloud;
+      if (!c) return;
+      // Smoke is stacked soft strokes, each see-through, widest at the foot and thinning above; no solid fill.
+      const fade = c.fadeTicks > 0 ? c.fadeTicks / censer.fadeTicks : 1;
+      const s = local(d, c.x - cam, c.y), w = censer.cloudWidth / 2, h = censer.cloudHeight;
+      for (let i = 0; i < 6; i++) {
+        const v = -h * (i + .5) / 6, sway = Math.sin(t * 4 + i * 1.7) * 3, r = w * (.55 + .45 * Math.sin(Math.PI * (i + .8) / 6.4));
+        s.line([[-r + sway, v], [r + sway, v - 2]], lilac, 10 - i * .6, .13 * fade);
+        s.line([[-r * .55 + sway, v], [r * .55 + sway, v - 1]], rose, 5, .17 * fade);
+      }
+      for (const [i, x] of [-.5, 0, .5].entries()) {
+        s.line([[x * w + Math.sin(t * 5 + i) * 2, -h], [x * w * .8, -h * .4], [x * w, 0]], eye, 1.2, .22 * fade);
+      }
+    },
+    // A censer needs air, not stone. Info: higher than a jump and an upward throw reach from any path surface below it.
+    check(level, entity, {envelope = globalThis.VesperReach?.envelope()} = {}) {
+      const found = [], box = thurible.hitBox(thurible.create(entity, level)), play = VesperPlay.compile(level);
+      if (play.solids.some(f => box.x2 > f.x1 && box.x1 < f.x2 && box.y2 > f.y && box.y1 < f.bottom)) {
+        found.push({code: 'in-stone', entity: entity.id, x: entity.x, y: entity.y, message: 'A thurible hangs inside stone.'});
+      }
+      const below = play.surfaces.filter(f => box.x2 > f.x1 && box.x1 < f.x2 && f.y >= box.y2);
+      if (envelope && below.length && below.every(f => f.y - envelope.rise - censer.upReach > box.y2)) {
+        found.push({code: 'out-of-throw', severity: 'info', entity: entity.id, x: entity.x, y: entity.y,
+          message: 'A thurible this high is out of reach of an upward throw, even from a jump.'});
+      }
+      return found;
+    },
+  };
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks a member waits before it starts to move; no card uses it yet.
   globalThis.VesperFormations = deepFreeze({
