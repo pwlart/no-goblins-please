@@ -717,3 +717,232 @@ test('candle-watch entities come out as before, plus the two trigger offsets', (
   assert.deepEqual(a, { id: a.id, type: 'candle', x: 740, y: 409, face: -1, group: r.group, triggerDx: 60, triggerDy: -109 });
   assert.deepEqual([b.x, b.triggerDx, b.triggerDy], [860, -60, -109]);
 });
+
+// ---- formations, selecting several, saved formations (Task 5) ----
+const { VesperFormations: builtIn } = globalThis;
+const frozenYard = (roof, entities = []) => yard(roof ? [block('roof', roof[0], roof[1], 100, 200)] : [], [], entities);
+// Walk a courier in by teleporting him a few pixels each tick, and note the tick each monster leaves its resting state.
+function wakeTicks(level, from, to, resting) {
+  const s = game.create({ level: structuredClone(level) }), woke = s.monsters.map(() => null), step = from < to ? 3 : -3;
+  s.god = true; // a monster that reaches the courier must not send him back
+  let entered = null;
+  for (let x = from; (to - x) * step > 0; x += step) {
+    Object.assign(s.player, { x, y: 409, grounded: true, vy: 0 });
+    game.step(s, idle);
+    s.monsters.forEach((m, i) => { if (woke[i] === null && m.state !== resting) woke[i] = s.ticks; });
+    if (entered === null && woke.some(t => t !== null)) entered = Math.min(...woke.filter(t => t !== null));
+    if (woke.every(t => t !== null)) break;
+  }
+  return { woke, entered, s };
+}
+
+test('Bat ceiling: four bellbats 70 px apart, delay 0/12/24/36 left to right and delayRight 36/24/12/0', () => {
+  const f = builtIn['bat-ceiling'];
+  assert.ok(f, 'the formation exists');
+  assert.deepEqual(f.members.map(m => m.card), Array(4).fill('bellbat'));
+  assert.deepEqual(f.members.map(m => m.dx), [-105, -35, 35, 105]);
+  assert.deepEqual(f.members.map(m => m.delay ?? 0), [0, 12, 24, 36]);
+  assert.deepEqual(f.members.map(m => m.delayRight), [36, 24, 12, 0]);
+  assert.ok(f.label && f.explain.length > 10);
+});
+
+test('Bat ceiling under one wide block wakes left to right from the left and right to left from the right, 12 ticks apart', () => {
+  const level = frozenYard([400, 1200]);
+  const r = exact(level, l => B.placeFormation(l, 'bat-ceiling', { x: 800, y: 300 }));
+  const bats = r.ids.map(id => r.level.entities.find(e => e.id === id));
+  assert.deepEqual(bats.map(b => [b.x, b.y]), [[695, 200], [765, 200], [835, 200], [905, 200]]);
+  assert.ok('delayRight' in bats[3] && bats[3].delayRight === 0, 'a delayRight of 0 is written, or the right bat would wait 36 from the right');
+  const left = wakeTicks(r.level, 100, 800, 'hang');
+  assert.ok(left.woke.every(t => t !== null), 'all four woke');
+  assert.deepEqual(left.woke.map(t => t - left.woke[0]), [0, 12, 24, 36], 'left to right from the left');
+  const right = wakeTicks(r.level, 1500, 800, 'hang');
+  assert.deepEqual(right.woke.map(t => t - right.woke[3]), [36, 24, 12, 0], 'right to left from the right');
+});
+
+test('Bat ceiling under a ceiling that covers only three of the four places places nothing', () => {
+  const level = frozenYard([650, 880]);
+  const r = B.placeFormation(level, 'bat-ceiling', { x: 800, y: 300 });
+  assert.equal(r.undo, null);
+  assert.equal(r.level, level);
+  assert.equal(B.placeFormation(frozenYard(null), 'bat-ceiling', { x: 800, y: 300 }).undo, null, 'no ceiling at all');
+});
+
+test('Moth trio: three moths at the relative places of the film, delays 0, 27 and 45', () => {
+  const f = builtIn['moth-trio'];
+  assert.ok(f, 'the formation exists');
+  assert.deepEqual(f.members.map(m => m.card), ['moth', 'moth', 'moth']);
+  const film = [[555, 331], [619, 290], [682, 344]], mx = 619, my = 317; // middle of the film's three moths, rounded
+  assert.deepEqual(f.members.map(m => [m.dx, m.dy]), film.map(([x, y]) => [x - mx, y - my]));
+  assert.deepEqual(f.members.map(m => m.delay ?? 0), [0, 27, 45]);
+  assert.ok(f.label && f.explain.length > 10);
+});
+
+test('Moth trio wakes 0, 27 and 45 ticks after the courier enters the radius of the shared anchor', () => {
+  const r = exact(frozenYard(null), l => B.placeFormation(l, 'moth-trio', { x: 900, y: 300 }));
+  const moths = r.ids.map(id => r.level.entities.find(e => e.id === id));
+  assert.deepEqual(new Set(moths.map(m => m.group)).size, 1);
+  assert.deepEqual(moths.map(m => [m.x + m.triggerDx, m.y + m.triggerDy]), Array(3).fill([900, 300]), 'one shared anchor');
+  const w = wakeTicks(r.level, 300, 900, 'sit');
+  assert.deepEqual(w.woke.map(t => t - w.woke[0]), [0, 27, 45]);
+  // The first wake is the tick the courier enters 260 px (chest height) of the anchor: the courier was outside the tick before.
+  const s = game.create({ level: structuredClone(r.level) });
+  s.god = true;
+  let enter = null;
+  for (let x = 300; enter === null && x < 900; x += 3) {
+    Object.assign(s.player, { x, y: 409, grounded: true, vy: 0 });
+    game.step(s, idle);
+    if (s.monsters.some(m => m.triggerTick !== null)) enter = s.ticks;
+  }
+  assert.equal(enter, w.woke[0], 'the first moth wakes on the tick it is triggered');
+  const near = Math.hypot(s.player.x - 900, s.player.y - s.player.bodyHeight / 2 - 300);
+  assert.ok(near <= 260 && near > 255, 'that tick is the courier entering the radius: ' + near);
+});
+
+test('moveItems moves several entities as one undo step', () => {
+  const level = yard([], [], [{ id: 'candle-1', type: 'candle', x: 300, y: 409, face: 1 }, { id: 'candle-2', type: 'candle', x: 400, y: 409, face: -1 },
+    { id: 'moth-1', type: 'moth', x: 700, y: 250, face: 1 }]);
+  const r = exact(level, l => B.moveItems(l, ['candle-1', 'moth-1'], 100, -20));
+  const at = id => r.level.entities.find(e => e.id === id);
+  assert.deepEqual([at('candle-1').x, at('candle-1').y], [400, 409], 'a standing member settles on stone');
+  assert.deepEqual([at('moth-1').x, at('moth-1').y], [800, 230]);
+  assert.deepEqual([at('candle-2').x, at('candle-2').y], [400, 409], 'the one not selected stays');
+  assert.equal(r.undo.label, 'Move');
+});
+
+test('moveItems refuses as a whole when one member cannot settle', () => {
+  const level = yard([], [], [{ id: 'candle-1', type: 'candle', x: 300, y: 409, face: 1 }, { id: 'moth-1', type: 'moth', x: 700, y: 250, face: 1 }]);
+  for (const [dx, dy] of [[1750, 0], [-400, 0], [NaN, 0], [0, Infinity]]) {
+    const r = B.moveItems(level, ['candle-1', 'moth-1'], dx, dy);
+    assert.equal(r.undo, null, JSON.stringify([dx, dy]));
+    assert.equal(r.level, level, 'nothing changed');
+  }
+  assert.equal(B.moveItems(level, ['candle-1', 'nope'], 10, 0).undo, null, 'an unknown id');
+  assert.equal(B.moveItems(level, [], 10, 0).undo, null);
+});
+
+test('moveItems takes a whole group along, and a bat keeps to a ceiling', () => {
+  const level = frozenYard([400, 1200]), placed = B.placeFormation(level, 'bat-ceiling', { x: 700, y: 300 });
+  const moved = exact(placed.level, l => B.moveItems(l, [placed.ids[1]], 100, 0));
+  assert.deepEqual(moved.level.entities.map(e => e.x), [695, 765, 835, 905], 'one selected member moves its group');
+  assert.equal(B.moveItems(placed.level, [placed.ids[0]], 600, 0).undo, null, 'off the end of the roof: all or none');
+});
+
+test('removeItems removes several as one undo step and refuses as a whole when one cannot go', () => {
+  const level = yard([], [], [{ id: 'candle-1', type: 'candle', x: 300, y: 409, face: 1 }, { id: 'moth-1', type: 'moth', x: 700, y: 250, face: 1 },
+    { id: 'lantern-1', type: 'lantern', x: 500, y: 409 }]);
+  const r = exact(level, l => B.removeItems(l, ['candle-1', 'moth-1']));
+  assert.deepEqual(r.level.entities.map(e => e.id), ['lantern-1']);
+  assert.equal(r.undo.label, 'Delete');
+  assert.equal(B.removeItems(level, ['candle-1', 'nope']).undo, null, 'unknown id');
+  assert.equal(B.removeItems(level, ['candle-1', 'perch']).undo, null, 'the roost perch is a set piece');
+  assert.equal(B.removeItems(level, ['candle-1', 'candle-1']).level.entities.length, 2, 'a repeated id is taken once');
+  assert.equal(B.removeItems(level, []).undo, null);
+});
+
+const sample = () => yard([], [], [{ id: 'candle-1', type: 'candle', x: 300, y: 409, face: -1 }, { id: 'candle-2', type: 'candle', x: 400, y: 409, face: 1 },
+  { id: 'moth-1', type: 'moth', x: 350, y: 200, face: 1, delay: 12, delayRight: 4 }, { id: 'lantern-1', type: 'lantern', x: 500, y: 409 }]);
+
+test('formationFrom lists the monsters with offsets from their middle, or null for fewer than two monsters', () => {
+  const level = sample();
+  const f = B.formationFrom(level, ['candle-1', 'candle-2', 'moth-1', 'lantern-1'], { id: 'saved-1', label: 'Mine' });
+  assert.equal(f.id, 'saved-1'); assert.equal(f.label, 'Mine');
+  assert.ok(typeof f.explain === 'string' && f.explain.length > 5);
+  assert.deepEqual(f.members, [{ card: 'candle', dx: -50, dy: 104.5, delay: 0, face: -1 }, { card: 'candle', dx: 50, dy: 104.5, delay: 0, face: 1 },
+    { card: 'moth', dx: 0, dy: -104.5, delay: 12, delayRight: 4, face: 1 }], 'the lantern is no monster and is left out');
+  assert.equal(B.formationFrom(level, ['candle-1'], { id: 'x', label: 'x' }), null, 'one monster');
+  assert.equal(B.formationFrom(level, ['candle-1', 'lantern-1'], { id: 'x', label: 'x' }), null, 'one monster and a marker');
+  assert.equal(B.formationFrom(level, ['candle-1', 'nope'], { id: 'x', label: 'x' }), null, 'unknown ids do not count');
+  assert.equal(B.formationFrom(level, ['candle-1', 'candle-1'], { id: 'x', label: 'x' }), null, 'one monster listed twice');
+  assert.equal(level.entities.length, 4, 'the level is untouched');
+});
+
+test('formationFrom then placeFormation elsewhere reproduces the relative places, facings and delays in one group', () => {
+  const level = sample(), f = B.formationFrom(level, ['candle-1', 'candle-2', 'moth-1'], { id: 'saved-1', label: 'Mine' });
+  const r = exact(level, l => B.placeFormation(l, f, { x: 1000, y: 350 }));
+  const got = r.ids.map(id => r.level.entities.find(e => e.id === id));
+  assert.deepEqual(got.map(e => e.type), ['candle', 'candle', 'moth']);
+  assert.deepEqual(got.map(e => [e.x - 1000, e.y]), [[-50, 409], [50, 409], [0, 350 - 104.5]]);
+  assert.deepEqual(got.map(e => e.face), [-1, 1, 1]);
+  assert.deepEqual([got[2].delay, got[2].delayRight, got[0].delay], [12, 4, undefined]);
+  assert.equal(new Set(got.map(e => e.group)).size, 1, 'one group');
+  assert.ok(got[0].group, 'a group exists');
+  assert.deepEqual(got.map(e => [e.x + e.triggerDx, e.y + e.triggerDy]), Array(3).fill([1000, 350]), 'a shared anchor');
+  assert.equal(r.level.entities.length, 7);
+  // A second placement is a second group.
+  const again = B.placeFormation(r.level, f, { x: 1500, y: 350 });
+  assert.notEqual(again.group, r.group);
+});
+
+test('placeFormation takes a built-in id or a formation object, and refuses a broken object', () => {
+  const level = yard();
+  assert.ok(B.placeFormation(level, 'candle-watch', { x: 800, y: 300 }).undo);
+  assert.ok(B.placeFormation(level, builtIn['candle-watch'], { x: 800, y: 300 }).undo);
+  const bad = [null, 5, {}, { id: 'x', label: 'x', members: [] }, { id: 'x', label: 'x', members: [{ card: 'dragon', dx: 0, dy: 0 }] },
+    { id: 'x', label: 'x', members: [{ card: 'moth', dx: NaN, dy: 0 }] }, { id: 'x', label: 'x', members: [{ card: 'kit', dx: 0, dy: 0 }] }];
+  for (const f of bad) assert.equal(B.placeFormation(level, f, { x: 800, y: 300 }).undo, null, JSON.stringify(f));
+});
+
+// ---- saved formations: storage ----
+const fakeStorage = (initial = {}) => {
+  const data = { ...initial }, box = { data, writes: 0 };
+  return Object.assign(box, { getItem: k => (k in data ? data[k] : null), setItem: (k, v) => { box.writes++; data[k] = String(v); }, removeItem: k => { delete data[k]; } });
+};
+const aFormation = (id = 'saved-1', label = 'Mine') => B.formationFrom(sample(), ['candle-1', 'candle-2', 'moth-1'], { id, label });
+
+test('saved formations live under one key as {id: formation} and survive a round trip', () => {
+  assert.equal(B.formationKey, 'vesper-builder-formations');
+  const store = fakeStorage(), map = { 'saved-1': aFormation() };
+  assert.equal(B.saveFormations(store, map), true);
+  assert.deepEqual(JSON.parse(store.data[B.formationKey]), map);
+  const back = B.loadFormations(store);
+  assert.deepEqual(back.formations, map);
+  assert.equal(back.note, '');
+  assert.deepEqual(B.loadFormations(fakeStorage()), { formations: {}, note: '' }, 'nothing saved yet is not a problem');
+});
+
+test('loading survives corrupt JSON, a wrong shape, unknown cards and bad members, and says so in one line', () => {
+  for (const raw of ['{nope', '[1,2]', '5', 'null', '"text"']) {
+    const r = B.loadFormations(fakeStorage({ [B.formationKey]: raw }));
+    assert.deepEqual(r.formations, {}, raw);
+    if (raw !== 'null') assert.match(r.note, /^[^\n]{5,120}$/, raw);
+  }
+  const good = aFormation('saved-1', 'Good');
+  const broken = { id: 'saved-2', label: 'Broken', explain: 'x', members: [{ card: 'dragon', dx: 0, dy: 0, delay: 0, face: 1 }] };
+  const nan = { id: 'saved-3', label: 'Nan', explain: 'x', members: [{ card: 'moth', dx: 'a', dy: 0 }] };
+  const mismatch = { ...aFormation('saved-9', 'Mismatch') };
+  const r = B.loadFormations(fakeStorage({ [B.formationKey]: JSON.stringify({ 'saved-1': good, 'saved-2': broken, 'saved-3': nan, 'saved-4': 7, 'other-key': mismatch }) }));
+  assert.deepEqual(Object.keys(r.formations), ['saved-1'], 'only the usable formation is kept');
+  assert.match(r.note, /skipped|ignored/i);
+  assert.ok(!r.note.includes('\n'));
+});
+
+test('storage that is absent or throws gives a session-only note and never an exception', () => {
+  const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('quota'); } };
+  for (const bad of [null, undefined, throwing]) {
+    const r = B.loadFormations(bad);
+    assert.deepEqual(r.formations, {});
+    assert.match(r.note, /session/i);
+    assert.equal(B.saveFormations(bad, { 'saved-1': aFormation() }), false);
+  }
+  const setThrows = fakeStorage();
+  setThrows.setItem = () => { throw new Error('quota'); };
+  assert.equal(B.saveFormations(setThrows, {}), false);
+  assert.equal(B.loadFormations(setThrows).note, '', 'reading still works');
+});
+
+test('nameFormation: empty names become "Formation N", duplicates get a number, built-in names count', () => {
+  const named = map => Object.values(map).map(f => f.label);
+  const m = {};
+  const add = name => { const n = B.nameFormation(m, name); m[n.id] = { id: n.id, label: n.label }; return n; };
+  assert.equal(add('').label, 'Formation 1');
+  assert.equal(add('   ').label, 'Formation 2');
+  assert.equal(add(undefined).label, 'Formation 3');
+  assert.equal(add('Pair').label, 'Pair');
+  assert.equal(add('Pair').label, 'Pair 2');
+  assert.equal(add(' pair ').label, 'pair 3', 'a name differing in case or spaces is a duplicate');
+  assert.equal(add('Candle watch').label, 'Candle watch 2', 'a built-in name is taken too');
+  assert.equal(new Set(Object.keys(m)).size, named(m).length, 'every id is different');
+  for (const id of Object.keys(m)) assert.ok(!(id in builtIn), 'no id of a built-in formation is reused: ' + id);
+  assert.ok(add('x'.repeat(100)).label.length <= 30, 'a long name is cut');
+  assert.match(B.nameFormation({}, 'A\nB').label, /^A B$/, 'line breaks become spaces');
+});

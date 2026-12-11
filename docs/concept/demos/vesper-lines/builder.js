@@ -229,21 +229,60 @@
     }
     const found = findEntity(next, id);
     if (!found) return noop(level);
-    const {entity} = found, mates = entityEntries(next).map(e => e.entity).filter(e => entity.group ? e.group === entity.group : e === entity);
-    const spots = mates.map(e => settle(next, placementOf(e.type), {x: e.x + dx, y: e.y + dy}));
-    if (spots.includes(null)) return noop(level);
+    if (!moveEntities(next, groupOf(next, found.entity), dx, dy)) return noop(level);
+    return finish('movePart', 'Move', level, next);
+  }
+  // The entity with its group mates (a grouped entity never moves alone).
+  const groupOf = (level, entity) => entityEntries(level).map(e => e.entity).filter(e => entity.group ? e.group === entity.group : e === entity);
+  // Put the entities (already in `level`, a working copy) by a delta, each settling as it would alone. False, with nothing changed, when one cannot.
+  function moveEntities(level, mates, dx, dy) {
+    const spots = mates.map(e => settle(level, placementOf(e.type), {x: e.x + dx, y: e.y + dy}));
+    if (spots.includes(null)) return false;
     // A lantern that names a span follows the stone it lands on; when that is no span (the niche), it names none.
-    const landed = mates.map((e, i) => e.span !== undefined && surfaceUnder(next, spots[i]));
+    const landed = mates.map((e, i) => e.span !== undefined && surfaceUnder(level, spots[i]));
     mates.forEach((e, i) => {
       const along = spots[i].x - e.x;
       for (const key of ['min', 'max']) if (e[key] !== undefined) e[key] += along;
       e.x = spots[i].x; e.y = spots[i].y;
       if (landed[i]) {
-        const entry = findPart(next, landed[i].id);
+        const entry = findPart(level, landed[i].id);
         if (entry?.list) e.span = landed[i].id; else delete e.span;
       }
     });
-    return finish('movePart', 'Move', level, next);
+    return true;
+  }
+  // Move several pieces by one delta as one undo step: parts as movePart does, entities with their groups, all or none.
+  function moveItems(level, ids, dx, dy) {
+    if (!finite(dx, dy) || !Array.isArray(ids) || !ids.length) return noop(level);
+    const next = clone(level), parts = [], mates = new Set();
+    for (const id of new Set(ids)) {
+      const part = findPart(next, id), found = part ? null : findEntity(next, id);
+      if (part) parts.push(part.part);
+      else if (found) groupOf(next, found.entity).forEach(e => mates.add(e));
+      else return noop(level);
+    }
+    for (const part of parts) {
+      const moveX = clamp(dx, -part.x1, next.width - part.x2);
+      shift(part, moveX, dy);
+      if (part === next.niche && part.badge) {part.badge.x += moveX; part.badge.y += dy;}
+    }
+    if (mates.size && !moveEntities(next, [...mates], dx, dy)) return noop(level);
+    return finish('moveItems', 'Move', level, next);
+  }
+  // Delete several pieces as one undo step. A set piece that cannot go, or an unknown id, refuses the whole delete.
+  function removeItems(level, ids) {
+    if (!Array.isArray(ids) || !ids.length) return noop(level);
+    const next = clone(level), uniq = [...new Set(ids)];
+    for (const id of uniq) {
+      const part = findPart(next, id), found = part ? null : findEntity(next, id);
+      if (!part && !found) return noop(level);
+      if (part && (!part.list || keepsWhole(next, part.part))) return noop(level);
+    }
+    for (const id of uniq) {
+      const part = findPart(next, id);
+      if (part) drop(next, part); else removeEntity(next, findEntity(next, id));
+    }
+    return finish('removeItems', 'Delete', level, next);
   }
 
   // Change the width of any part and the depth of a block: `{width, height}`, either one optional. Never narrower than a
@@ -276,21 +315,80 @@
     return finish('placeEntity', 'Place ' + type, level, next, {id});
   }
 
-  // Place the members of a formation as one group around the click. Every member must find stone to stand on, or none is placed.
-  function placeFormation(level, formationId, point) {
-    const formation = formations()[formationId];
-    if (!formation) return noop(level);
+  // A formation is {id, label, explain, members: [{card, dx, dy, delay?, delayRight?, face?}]}. This is the shape a saved one must have to be placed:
+  // every member a known card with a placement, finite offsets, and a non-negative whole number of ticks for each delay.
+  const isTicks = n => n === undefined || (Number.isInteger(n) && n >= 0);
+  const goodMember = m => m && typeof m === 'object' && typeof m.card === 'string' && !!cardOf(m.card)?.placement && finite(m.dx, m.dy)
+    && isTicks(m.delay) && isTicks(m.delayRight) && (m.face === undefined || m.face === 1 || m.face === -1);
+  const goodFormation = f => f && typeof f === 'object' && typeof f.id === 'string' && f.id !== '' && typeof f.label === 'string'
+    && Array.isArray(f.members) && f.members.length > 0 && f.members.every(goodMember);
+  // Place the members of a formation (an object, or the id of a built-in one) as one group around the click. Every member
+  // must find a place to stand or hang, or none is placed. A formation that is not well formed places nothing.
+  function placeFormation(level, which, point) {
+    const formation = typeof which === 'string' ? formations()[which] : which;
+    if (!goodFormation(formation) || !point) return noop(level);
     const spots = formation.members.map(m => settle(level, placementOf(m.card), {x: point.x + m.dx, y: point.y + m.dy}));
     if (spots.includes(null)) return noop(level);
-    const next = clone(level), group = freshId(next, formationId), ids = [];
+    const next = clone(level), group = freshId(next, formation.id), ids = [];
     formation.members.forEach((m, i) => {
       const id = freshId(next, m.card);
       // The trigger offsets point from the placed member to the click, so every member shares the click as its anchor.
+      // A delayRight of 0 is written: without it a member would wait out its `delay` from both sides.
       next.entities.push({...baseEntity(next, m.card, id, spots[i]), face: m.face ?? 1, ...(m.delay ? {delay: m.delay} : {}),
-        ...(m.delayRight ? {delayRight: m.delayRight} : {}), group, triggerDx: point.x - spots[i].x, triggerDy: point.y - spots[i].y});
+        ...(m.delayRight === undefined ? {} : {delayRight: m.delayRight}), group, triggerDx: point.x - spots[i].x, triggerDy: point.y - spots[i].y});
       ids.push(id);
     });
     return finish('placeFormation', 'Place ' + formation.label, level, next, {group, ids});
+  }
+
+  // A formation from the monsters among the given entities, or null for fewer than two. Offsets are from the middle of the members'
+  // bounding box (their x and y), and the group trigger point of the new formation is that middle.
+  function formationFrom(level, ids, {id, label} = {}) {
+    const found = [...new Set(Array.isArray(ids) ? ids : [])].map(i => findEntity(level, i)?.entity).filter(e => e && cardOf(e.type)?.placement);
+    if (found.length < 2 || typeof id !== 'string' || !id) return null;
+    const xs = found.map(e => e.x), ys = found.map(e => e.y);
+    const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+    return {id, label: typeof label === 'string' && label ? label : id, explain: 'Your own group of ' + found.length + ' monsters.',
+      members: found.map(e => ({card: e.type, dx: e.x - mx, dy: e.y - my, delay: e.delay ?? 0, ...(e.delayRight === undefined ? {} : {delayRight: e.delayRight}), face: e.face ?? 1}))};
+  }
+
+  // ---- saved formations: one localStorage key holding {id: formation}. The functions take the storage object, so Node can test them ----
+  const formationKey = 'vesper-builder-formations', maxName = 30;
+  const sessionOnly = 'Saved formations last for this session only.';
+  function loadFormations(storage) {
+    let raw;
+    try {raw = storage.getItem(formationKey);} catch {return {formations: {}, note: sessionOnly};}
+    if (raw === null || raw === undefined) return {formations: {}, note: ''};
+    let data;
+    try {data = JSON.parse(raw);} catch {data = undefined;}
+    if (data === null) return {formations: {}, note: ''};
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return {formations: {}, note: 'Saved formations could not be read and were ignored.'};
+    const formationsOut = {};
+    let skipped = 0;
+    for (const [key, f] of Object.entries(data)) {
+      if (goodFormation(f) && f.id === key) formationsOut[key] = {id: f.id, label: f.label, explain: typeof f.explain === 'string' ? f.explain : '', members: f.members};
+      else skipped++;
+    }
+    return {formations: formationsOut, note: skipped ? skipped + (skipped === 1 ? ' saved formation was' : ' saved formations were') + ' skipped: not usable here.' : ''};
+  }
+  function saveFormations(storage, map) {
+    try {storage.setItem(formationKey, JSON.stringify(map)); return true;} catch {return false;}
+  }
+  // The id and label for a new saved formation. An empty name becomes "Formation N"; a name already taken (by a saved or a built-in
+  // formation, ignoring case and spaces) gets the next free number. A saved formation's id is "saved-N", never a built-in id.
+  function nameFormation(saved, name) {
+    const taken = new Set([...Object.values(saved ?? {}), ...Object.values(formations())].map(f => f.label.trim().toLowerCase()));
+    const clean = (typeof name === 'string' ? name : '').replace(/\s+/g, ' ').trim().slice(0, maxName).trim();
+    const fit = base => {
+      for (let n = 1; ; n++) {
+        const label = clean && n === 1 ? base : base + ' ' + n;
+        if (!taken.has(label.toLowerCase())) return label;
+      }
+    };
+    const label = clean ? fit(clean) : fit('Formation');
+    let n = 1;
+    while ((saved && ('saved-' + n) in saved) || ('saved-' + n) in formations()) n++;
+    return {id: 'saved-' + n, label};
   }
 
   function ungroup(level, group) {
@@ -432,5 +530,5 @@
   }
 
   globalThis.VesperBuilder = Object.freeze({grid, minSize, snap, addPart, erase, hitTest, boundsOf, movePart, resizePart, setLayer, removeItem,
-    settle, placeEntity, placeFormation, ungroup, extendRight, checkLevel, history, record, undo});
+    settle, placeEntity, placeFormation, formationFrom, moveItems, removeItems, formationKey, loadFormations, saveFormations, nameFormation, ungroup, extendRight, checkLevel, history, record, undo});
 })();

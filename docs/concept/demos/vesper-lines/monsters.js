@@ -524,7 +524,7 @@
   };
   globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
-  // `delay` is the number of ticks a member waits before it starts to move; no card uses it yet.
+  // `delay` is the number of ticks between the trigger and the wake of a member; the air monsters honour it, the candle ignores it.
   globalThis.VesperFormations = deepFreeze({
     'candle-watch': {
       id: 'candle-watch',
@@ -533,6 +533,31 @@
       members: [
         {card: 'candle', dx: -60, dy: 0, delay: 0, face: -1},
         {card: 'candle', dx: 60, dy: 0, delay: 0, face: 1},
+      ],
+    },
+    // The three moths of the Vesper film (action.js: moth-one to moth-three) around their middle (619, 317), waking 0, 27 and 45 ticks
+    // after the courier enters the radius of the shared anchor: the film's own arrival times 1.55, 2.00 and 2.30 s at 60 Hz.
+    'moth-trio': {
+      id: 'moth-trio',
+      label: 'Moth trio',
+      explain: 'Three moths hanging in the air in a loose arc. They wake one after another and flutter after the courier together.',
+      members: [
+        {card: 'moth', dx: -64, dy: 14, delay: 0, face: 1},
+        {card: 'moth', dx: 0, dy: -27, delay: 27, face: 1},
+        {card: 'moth', dx: 63, dy: 27, delay: 45, face: 1},
+      ],
+    },
+    // Four bellbats in a row under one ceiling. The one nearest the courier wakes first, from either side: `delay` is for a
+    // courier left of the anchor, `delayRight` for one right of it.
+    'bat-ceiling': {
+      id: 'bat-ceiling',
+      label: 'Bat ceiling',
+      explain: 'Four bellbats hanging in a row under one stretch of stone. They drop one after another, starting with the one nearest the courier.',
+      members: [
+        {card: 'bellbat', dx: -105, dy: 0, delay: 0, delayRight: 36, face: 1},
+        {card: 'bellbat', dx: -35, dy: 0, delay: 12, delayRight: 24, face: 1},
+        {card: 'bellbat', dx: 35, dy: 0, delay: 24, delayRight: 12, face: 1},
+        {card: 'bellbat', dx: 105, dy: 0, delay: 36, delayRight: 0, face: 1},
       ],
     },
   });
