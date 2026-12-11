@@ -612,3 +612,45 @@ test('rebuilding an unchanged level changes nothing', () => {
   assert.deepEqual(json(b.monsters), json(a.monsters));
   assert.deepEqual(json(b.toad), json(a.toad));
 });
+
+// Checkpoints count lanterns in order of x, but an edit can add, delete or move one. rebuild() keeps the lantern the courier
+// has reached (by id), not its number.
+test('rebuild keeps the reached lantern when another lantern is deleted or placed before it', () => {
+  const reached = () => { const s = game.create({ level: crossing }); s.god = true; game.placeCourier(s, { x: 800, y: 300 }); game.step(s, idle); assert.equal(s.checkpoint, 1); return s; };
+  const fall = s => { s.player.y = s.level.fallY + 5; game.step(s, idle); };
+  // The only lit lantern goes: nothing is lit, the courier restarts at the start and the toad is not spent.
+  const gone = reached(); gone.level = B.removeItem(gone.level, 'lantern-raised').level; game.rebuild(gone);
+  assert.equal(gone.checkpoint, 0);
+  fall(gone);
+  assert.deepEqual([gone.player.x, gone.player.y], [crossing.start.x, crossing.start.y]);
+  assert.equal(gone.toad.phase, 'statue', 'the belfry lantern was never reached');
+  // A lantern placed west of the lit one: the lit one is still where he restarts.
+  const west = reached(), lit = crossing.entities.find(e => e.id === 'lantern-raised');
+  const added = B.placeEntity(west.level, 'lantern', { x: 300, y: 300 });
+  west.level = added.level; game.rebuild(west);
+  fall(west);
+  assert.equal(west.player.x, lit.x);
+  assert.equal(west.compiled.lanterns[west.checkpoint - 1].id, 'lantern-raised');
+  // A lantern placed east of the lit one stays unlit.
+  const east = reached(); east.level = B.placeEntity(east.level, 'lantern', { x: 1500, y: 300 }).level; game.rebuild(east);
+  assert.equal(east.checkpoint, 1);
+  // The lit lantern moves past an unlit one: the lit one is still his checkpoint.
+  const moved = game.create({ level: B.placeEntity(crossing, 'lantern', { x: 1500, y: 300 }).level }); moved.god = true;
+  moved.checkpoint = 2; // lantern-raised and the new one
+  moved.level = B.removeItem(moved.level, 'lantern-raised').level; game.rebuild(moved);
+  assert.equal(moved.compiled.lanterns[moved.checkpoint - 1].id, 'lantern-1', 'the one he reached last');
+  // The state stays plain data.
+  assert.deepEqual(JSON.parse(json(west)).checkpoint, west.checkpoint);
+});
+
+test('a lantern that is moved lights where it lands', () => {
+  const r = exact(crossing, l => B.movePart(l, 'lantern-raised', 800, 30));
+  const lamp = r.level.entities.find(e => e.id === 'lantern-raised');
+  assert.equal(lamp.span, 'watch-span', 'the lantern names the stone it landed on');
+  const s = game.create({ level: r.level }); s.god = true; game.placeCourier(s, { x: 1400, y: 380 }); // below the watch gallery
+  run(s, 60, { right: true });
+  assert.equal(s.checkpoint, 1, 'he lights it by walking past');
+  // Moved along its own span, it keeps the span.
+  const along = B.movePart(crossing, 'lantern-raised', 40, 0).level.entities.find(e => e.id === 'lantern-raised');
+  assert.equal(along.span, 'raised-span');
+});

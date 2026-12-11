@@ -203,3 +203,20 @@ test('a level of 150 surfaces gives the same answer as before the jump numbers w
   console.log('checkLevel of 150 surfaces: ' + ms.toFixed(1) + ' ms');
   assert.ok(ms < 2000, 'it completes');
 });
+
+test('a lantern that names a span it cannot light from is told', () => {
+  assert.ok(!B.checkLevel(crossing).some(w => w.id.startsWith('unlit:')), 'the crossing is fine');
+  // A span shorter than the lantern's place leaves a lantern that cannot light.
+  const cut = B.resizePart(crossing, 'raised-span', { width: 100 }).level;
+  const w = B.checkLevel(cut).find(x => x.id === 'unlit:lantern-raised');
+  assert.deepEqual([w.severity, w.x, w.y], ['warn', 795, 379]);
+  assert.match(w.text, /lantern/i);
+  // A lantern at another height than its span, or one whose span is gone.
+  const higher = structuredClone(crossing); higher.entities.find(e => e.id === 'lantern-raised').y = 300;
+  assert.ok(B.checkLevel(higher).some(x => x.id === 'unlit:lantern-raised'));
+  const nameless = structuredClone(crossing); nameless.entities.find(e => e.id === 'lantern-raised').span = 'missing';
+  assert.ok(B.checkLevel(nameless).some(x => x.id === 'unlit:lantern-raised'));
+  // A moved lantern follows its stone, so it is never told for the move itself.
+  const moved = B.movePart(crossing, 'lantern-raised', 800, 30).level;
+  assert.ok(!B.checkLevel(moved).some(x => x.id.startsWith('unlit:')));
+});

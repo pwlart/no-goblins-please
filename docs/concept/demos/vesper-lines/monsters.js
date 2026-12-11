@@ -46,7 +46,7 @@
       const seen = sameLane && front >= -3 && front <= (p.crouched ? 108 : 159);
       const earY = c.y - 34, range = Math.hypot(dx, p.y - 12 - earY);
       const noise = p.throwTicks === 12 ? 210 : p.noise;
-      const chimeHeard = s.watchChimeTick === s.ticks - 1 &&
+      const chimeHeard = !!watch && s.watchChimeTick === s.ticks - 1 &&
         Math.hypot(watch.chime.x - c.x, watch.chime.y - earY) <= 335;
       if (c.listenTicks) c.listenTicks--;
       const heard = noise > 0 && range <= noise;

@@ -180,3 +180,11 @@ test('the candle watch formation is two candles facing opposite ways on one surf
   const s = game.create({ level });
   assert.deepEqual(s.monsters.map(m => m.face), [a.face, b.face]);
 });
+
+test('a candle in a level with no watch hears no chime and does not throw', () => {
+  const level = yard(); delete level.watch;
+  const s = game.create({ level });
+  game.placeCourier(s, { x: 500, y: 300 });
+  for (let i = 0; i < 20; i++) { s.watchChimeTick = s.ticks; game.step(s, idle); }
+  assert.equal(s.monsters.some(m => Number.isNaN(m.lastKnownX)), false, "no chime was heard, so no spot was learned from it");
+});

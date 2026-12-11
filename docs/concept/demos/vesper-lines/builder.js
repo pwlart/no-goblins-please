@@ -216,10 +216,16 @@
     const {entity} = found, mates = entityEntries(next).map(e => e.entity).filter(e => entity.group ? e.group === entity.group : e === entity);
     const spots = mates.map(e => settle(next, placementOf(e.type), {x: e.x + dx, y: e.y + dy}));
     if (spots.includes(null)) return noop(level);
+    // A lantern that names a span follows the stone it lands on; when that is no span (the niche), it names none.
+    const landed = mates.map((e, i) => e.span !== undefined && surfaceUnder(next, spots[i]));
     mates.forEach((e, i) => {
       const along = spots[i].x - e.x;
       for (const key of ['min', 'max']) if (e[key] !== undefined) e[key] += along;
       e.x = spots[i].x; e.y = spots[i].y;
+      if (landed[i]) {
+        const entry = findPart(next, landed[i].id);
+        if (entry?.list) e.span = landed[i].id; else delete e.span;
+      }
     });
     return finish('movePart', 'Move', level, next);
   }
@@ -361,6 +367,11 @@
         for (const w of cards()[e.type].check(level, e)) found.push(warning(w.code + ':' + w.entity, 'warn', w.message, w.x, w.y));
       } else if (placementOf(e.type) === 'ground' && !standsOn(surfaces, e)) {
         found.push(warning('off-surface:' + e.id, 'warn', (markerNames[e.type] ?? 'This item') + ' is not standing on a path surface.', e.x, e.y));
+      }
+      // A lantern that names a span lights only for the courier standing on it, at its height, at or past the lantern.
+      const span = e.span === undefined ? null : [...level.platforms, ...level.shelves].find(p => p.id === e.span);
+      if (e.type === 'lantern' && e.span !== undefined && (!span || span.y !== e.y || e.x > span.x2)) {
+        found.push(warning('unlit:' + e.id, 'warn', 'This lantern can never light: the stone it names is gone, at another height or behind it.', e.x, e.y));
       }
     }
     for (const gap of gapsOf(surfaces)) {

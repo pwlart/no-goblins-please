@@ -407,15 +407,17 @@
   const sameData = (a,b) => Object.keys(a).length===Object.keys(b).length && Object.keys(a).every(key=>a[key]===b[key]);
   // After an edit: `s.level` is the new level. Recompile it and bring the state along without a reset. The courier, the
   // retries, the events and the found badges stay. A monster whose entity is unchanged keeps its state; a new or edited one
-  // starts at its entity. Checkpoints count lanterns, so the count is cut to the lanterns that are left. A sleeping gargoyle
-  // follows its perch. A courier who is inside stone ends on top of it, one whose floor is gone falls.
+  // starts at its entity. A sleeping gargoyle follows its perch. A courier who is inside stone ends on top of it, one whose
+  // floor is gone falls. Checkpoints count lanterns in order of x, so the count follows the lantern the courier reached last:
+  // by its id when it is still there, else by the lanterns that now lie west of where it stood.
   function rebuild(s) {
-    const before=s.monsters;
+    const before=s.monsters, last=s.compiled.lanterns[s.checkpoint-1];
     s.compiled=compile(s.level);
     s.monsters=s.compiled.monsters.map(e=>before.find(m=>m.id===e.id && m.from && sameData(m.from,e)) ?? spawn({monsters:[e]},s.level)[0]);
     s.candle=candleOf(s);
     if(s.toad.phase==='statue' || s.toad.phase==='spent') s.toad=toadOf(s.compiled,s.toad.phase==='spent');
-    s.checkpoint=Math.min(s.checkpoint,s.compiled.lanterns.length);
+    const {lanterns}=s.compiled, now=last?lanterns.findIndex(l=>l.id===last.id):-1;
+    s.checkpoint=!last?Math.min(s.checkpoint,lanterns.length):now>=0?now+1:lanterns.filter(l=>l.x<last.x).length;
     liftOutOfStone(s);
     if(s.player.grounded && !standsOnSomething(s)) s.player.grounded=false;
     return s;
