@@ -59,6 +59,24 @@ jobs:
           python3 tools/package_playtest.py
           python3 tools/package_playtest.py --pwl-site
 
+  # Temporary: diagnoses why the game does not start in Firefox on CI. Remove once Firefox passes.
+  firefox-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototypes/first-level/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps firefox
+      - run: npm run build
+      - run: |
+          npx vite preview --port 4173 --strictPort &
+          for i in $(seq 1 30); do curl -sf http://localhost:4173 >/dev/null && break; sleep 2; done
+          node tools/ci-firefox-probe.mjs http://localhost:4173/?lab
+
   e2e:
     runs-on: ubuntu-latest
     env:
