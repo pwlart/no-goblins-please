@@ -5,6 +5,9 @@
 //   - the courier at the top of the level is on the stage, and is drawn there,
 //   - a click on a part up there selects it, and the builder's handles sit on that part,
 //   - a shelf drawn with the mouse up there lands at the world height under the pointer,
+//   - the level grows upwards by 280 px when the courier's head comes within 200 px of its top, and a part drawn within 200 px of the
+//     top of a level one stage high grows it too, which an undo takes back,
+//   - a click on the minimap looks at that height as well,
 //   - the crossing, drawn by the same page, keeps its camera at exactly 0.
 //   --file <html>        check a packed single file instead of the checkout
 //   --screenshot <png>   save the builder at the top of the tall level
@@ -32,7 +35,8 @@ const tall = {
     { id: 'tall-bell', type: 'bell', x: 690, y: ledgeYs.at(-1) },
   ],
 };
-const topLedge = ledgeYs.at(-1), reachable = Math.max(-1680, topLedge - 373);
+// The top ledge is 160 px under the top of the level, so the courier's head there is within 200 px of it and the level grows by 280.
+const topLedge = ledgeYs.at(-1), grownTop = tall.top - 280, reachable = Math.max(grownTop, topLedge - 373);
 
 // Runs in the page before its own scripts: when level-data.js hands over its frozen table, the monster yard in it is the tall level.
 function swapLevel(level) {
@@ -84,7 +88,7 @@ async function check(browser, file) {
       return { x: box.x + (x - camera) / 1280 * box.width, y: box.y + (y - cameraY) / 560 * box.height };
     };
     const click = async (x, y, button = 'left') => { const p = await screen(x, y); await page.mouse.click(p.x, p.y, { button }); };
-    const feetTarget = y => Math.min(0, Math.max(tall.top, y - 373));
+    const feetTarget = (y, top) => Math.min(0, Math.max(top, y - 373));
 
     await page.goto(target + '#builder');
     await page.waitForFunction(() => document.getElementById('stage').dataset.grounded === 'true');
@@ -94,6 +98,7 @@ async function check(browser, file) {
     assert.equal(s.level.id, 'tall-test', 'the tall level is open');
     assert.equal(s.level.top, -1680);
     assert.equal(s.cameraY, 0, 'the courier on the floor: the base stage');
+    assert.equal(s.look, null);
     assert.equal(s.player.y, 409);
 
     // Up the ledges, one right-click each. The camera snaps for every jump of its target: no frame in between shows a view that is
@@ -104,11 +109,12 @@ async function check(browser, file) {
       await frames(2);
       s = await state();
       assert.equal(s.player.y, y, 'the courier stands on the ledge at ' + y);
-      assert.equal(s.cameraY, feetTarget(y), 'the camera is on its target at once after the jump to ' + y);
+      assert.equal(s.cameraY, feetTarget(y, s.level.top), 'the camera is on its target at once after the jump to ' + y);
       seen++;
     }
     assert.equal(seen, ledgeYs.length);
-    assert.equal(s.cameraY, reachable, 'at the top the camera stops at the top of the level');
+    assert.equal(s.level.top, grownTop, 'his head at the top ledge made the level grow by 280 px');
+    assert.equal(s.cameraY, reachable, 'at the top the camera follows him, and stops at the top of the level');
     const feet = await screen(s.player.x, s.player.y, s), box = await stage.boundingBox();
     assert.ok(feet.y > box.y + 20 && feet.y < box.y + box.height - 20, 'the courier is on the stage: ' + JSON.stringify([feet.y, box.y, box.height]));
 
@@ -148,7 +154,7 @@ async function check(browser, file) {
     // The same frame drawn straight from the page's renderer, with him 300 px along and the view held where it was.
     s = await state();
     const top = await page.evaluate(drawTop, { level: tall, x: s.player.x, y: s.player.y });
-    assert.equal(top.cameraY, reachable);
+    assert.equal(top.cameraY, Math.max(tall.top, topLedge - 373), 'the level handed to the drawing is the tall one as built, not the grown one');
     assert.ok(await changed(top.here, top.aside) > 150, 'the renderer draws him at the top of the level');
 
     // A click on the top ledge's stone selects it, and the handle of its width sits on its right edge.
@@ -180,6 +186,24 @@ async function check(browser, file) {
     s = await state();
     const drawn = s.level.shelves.at(-1);
     assert.deepEqual([drawn.x1, drawn.x2, drawn.y], [800, 900, topLedge - 150], 'the shelf is at the world height under the pointer');
+    // The minimap shows the level at one scale in both directions, so its strip grows with the level; a click high on it looks at that
+    // height, and the view stays until Back to courier.
+    const strip = page.locator('#minimap');
+    await strip.scrollIntoViewIfNeeded();
+    const stripBox = await strip.boundingBox();
+    assert.ok(stripBox.height > 48 * 1.5, 'the strip of a tall level is taller than the one of a level one stage high: ' + stripBox.height);
+    await page.mouse.click(stripBox.x + stripBox.width * 0.3, stripBox.y + stripBox.height * 0.08);
+    await page.waitForFunction(() => __builder.state().look !== null);
+    await frames(2);
+    s = await state();
+    assert.ok(s.look.y !== undefined && s.look.y <= -1700, 'a click near the top of the strip looks near the top of the level: ' + JSON.stringify(s.look));
+    assert.equal(s.cameraY, s.look.y, 'the camera is on that height at once');
+    await page.locator('#look-back').click();
+    await page.waitForFunction(() => __builder.state().look === null);
+    await frames(2);
+    s = await state();
+    assert.equal(s.cameraY, feetTarget(s.player.y, s.level.top), 'Back to courier returns to him');
+    await page.evaluate(() => scrollTo(0, 0));
     if (values.screenshot) {
       await page.locator('#tool-select').click();
       await page.mouse.move(box.x + 5, box.y + 5);
@@ -198,9 +222,21 @@ async function check(browser, file) {
     await click(905, 215, 'right');
     await frames(3);
     assert.ok(Object.is((await state()).cameraY, 0), 'nor on its niche');
+    assert.ok(!('top' in (await state()).level), 'and his head up there did not make it grow');
+    // A shelf drawn with the mouse within 200 px of the top of a level one stage high makes it a tall level; Ctrl+Z takes both back.
+    await page.locator('#tool-shelf').click();
+    s = await state();
+    const g = await screen(s.camera + 600, 100, s), h = await screen(s.camera + 700, 100, s);
+    await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.move(h.x, h.y, { steps: 5 }); await page.mouse.up();
+    s = await state();
+    assert.equal(s.level.top, -280, 'a shelf at 100 gave the level 280 px more');
+    await stage.focus();
+    await page.keyboard.press('Control+z');
+    s = await state();
+    assert.ok(!('top' in s.level), 'undo gives the level its old height back');
     assert.deepEqual(external, [], 'nothing was requested from the network');
     assert.deepEqual(errors, [], 'no uncaught page errors');
-    console.log('Verified the vertical camera on a level four stages high: ' + ledgeYs.length + ' jumps up with a snapping camera, the courier on the stage and drawn, handles and drawing at height, the crossing unchanged.');
+    console.log('Verified the vertical camera on a level four stages high: ' + ledgeYs.length + ' jumps up with a snapping camera, the courier on the stage and drawn, handles and drawing at height, growing upwards by head and by a drawn part, the minimap at height, the crossing unchanged.');
   } finally { await context.close(); }
 }
 

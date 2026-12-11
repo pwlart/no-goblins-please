@@ -149,27 +149,20 @@
   }
 
   // ---- the envelope: the same scripts on an empty stage ----
-  // The crossing's own stage with its set pieces moved far to the right and one floor of the given length at y 409.
-  function stage(floors) {
-    const level = structuredClone(globalThis.VesperLevels.crossing), far = 30000, shift = p => {p.x1 += far; p.x2 += far;};
-    level.width = 60000;
-    [...level.platforms, ...level.shelves, level.watch.gallery, ...level.belfry.gallery, level.niche].forEach(shift);
-    level.niche.badge.x += far;
-    for (const piece of [level.belfry.bridge]) shift(piece);
-    level.belfry.chime.x += far; level.watch.chime.x += far;
-    level.platforms = [...level.platforms, ...floors.map(([id, x2]) => ({id, kind: 'ground', layer: 'path', x1: 0, x2, y: 409}))];
-    level.entities = []; level.belfry.lantern = 'none';
-    return level;
-  }
-  const standOn = (floor, x) => {
-    const s = P().create({level: stage([['floor', floor]])});
-    P().placeCourier(s, {x, y: 409});
-    return fork(s);
-  };
-  let envelopeCache = null;
-  function envelope() {
-    if (envelopeCache) return envelopeCache;
-    const half = globalThis.VesperLevels.crossing.bodyHalfWidth, end = 1000;
+  // The neutral stage the envelope is measured on: a level of one floor at y 409 and nothing else, with the body size, the stone's
+  // depth and the line below which the courier is lost that the crossing has. It names no level of the game, so what the crossing or
+  // any other level holds cannot change what a jump can do.
+  const neutralStage = floors => ({id: 'reach-stage', width: 60000, capDepth: 26, bodyHeight: 69, crouchHeight: 39, bodyHalfWidth: 10,
+    rearFloorY: 304, fallY: 630, start: {x: 132, y: 409}, entities: [], shelves: [],
+    platforms: floors.map(([id, x2]) => ({id, kind: 'ground', layer: 'path', x1: 0, x2, y: 409}))});
+  // The envelope measured on the stage that `stageOf([[id, x2]])` builds: one floor from x 0 to x2 at y 409, nothing else near.
+  function measure(stageOf) {
+    const standOn = (floor, x) => {
+      const s = P().create({level: stageOf([['floor', floor]])});
+      P().placeCourier(s, {x, y: 409});
+      return fork(s);
+    };
+    const half = stageOf([['floor', 1]]).bodyHalfWidth, end = 1000;
     // A full jump on the middle of a long floor: it lands on the floor again.
     const flat = standOn(3000, 1500), trace = [], landed = flight(fork(flat), 1, Infinity, trace);
     const rise = 409 - Math.min(...trace.map(q => q.y));
@@ -189,7 +182,11 @@
       rise, spear: spear && {rise: spear.rise, foothold: spear.foothold},
     };
     env.running.gap = gapAt(env, 0);
-    envelopeCache = deepFreeze(env);
+    return deepFreeze(env);
+  }
+  let envelopeCache = null;
+  function envelope() {
+    envelopeCache ??= measure(neutralStage);
     return envelopeCache;
   }
   // The widest gap between two stones that a jump crosses when the far stone is `dy` px lower than the near one.
@@ -206,5 +203,5 @@
     return best;
   }
 
-  globalThis.VesperReach = Object.freeze({reach, valid, cached, envelope, gapAt});
+  globalThis.VesperReach = Object.freeze({reach, valid, cached, envelope, envelopeOn: measure, gapAt});
 })();

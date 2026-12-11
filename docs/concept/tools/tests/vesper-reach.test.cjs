@@ -195,3 +195,25 @@ test('one computation is cheap enough to run after every edit', () => {
   console.log('reach per computation: ' + ms.toFixed(1) + ' ms');
   assert.ok(ms < 80, 'well under a few frames: ' + ms);
 });
+
+// The envelope is measured on a neutral stage of its own. It must give exactly what the crossing's stage (its set pieces moved far
+// away, one floor at y 409) gives: the same arcs, the same flat jump, the same rise and spear step, field by field. The reference is
+// built here from the crossing, the way the envelope used to be, and measured by the same scripts through `envelopeOn`.
+test('the envelope of the neutral stage equals the envelope of the crossing-derived stage, field by field', () => {
+  const legacy = floors => blank(floors.map(([id, x2]) => ground(id, 0, x2, 409)));
+  const reference = R.envelopeOn(legacy), env = R.envelope();
+  assert.deepEqual(Object.keys(env).sort(), Object.keys(reference).sort());
+  for (const field of Object.keys(reference)) assert.deepEqual(env[field], reference[field], 'envelope.' + field);
+  assert.deepEqual(env, reference);
+  assert.ok(env.running.arc.length > 10 && env.running.edge.length > 10 && env.rise > 0 && env.spear, 'and it is a real envelope, not an empty one');
+});
+
+test('the envelope does not depend on the crossing: a neutral stage has none of its set pieces', () => {
+  // Measured on a stage written out here, with no set pieces at all, it gives the same numbers as the envelope in use.
+  const before = structuredClone(R.envelope());
+  const probe = R.envelopeOn(floors => {
+    return { id: 'probe', width: 60000, capDepth: 26, bodyHeight: 69, crouchHeight: 39, bodyHalfWidth: 10, rearFloorY: 304, fallY: 630, start: { x: 132, y: 409 },
+      platforms: floors.map(([id, x2]) => ground(id, 0, x2, 409)), shelves: [], entities: [] };
+  });
+  assert.deepEqual(probe, before, 'the stage of the practice yard kind (no set pieces) measures the same');
+});

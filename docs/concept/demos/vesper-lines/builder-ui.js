@@ -7,6 +7,7 @@
   const W = 1280, H = 560;            // the stage's design size; the canvas shows it at any pixel size
   const reach = 8, eraser = 12;       // how close to an edge a handle grabs, and the eraser's radius (world px)
   const nearEnd = 350, growBy = 600;  // the world grows by growBy when the courier is nearEnd from its right end
+  const nearTop = 200, growUpBy = 280; // and upwards by growUpBy when his head or a new part comes within nearTop of its top
   const B = () => globalThis.VesperBuilder, P = () => globalThis.VesperPlay;
   const clone = value => structuredClone(value);
   const markTime = 2000;              // how long the ring around a spot from the level check stays, in ms
@@ -16,6 +17,8 @@
   const toWorld = (rect, cam, camY, clientX, clientY) => ({x: (clientX - rect.left) / rect.width * W + cam, y: (clientY - rect.top) / rect.height * H + camY});
   const toClient = (rect, cam, camY, p) => ({x: rect.left + (p.x - cam) / W * rect.width, y: rect.top + (p.y - camY) / H * rect.height});
   const needsRoom = (level, player) => level.width - player.x < nearEnd;
+  // Is his head within nearTop of the top of the level? (`bodyHeight` is his height standing; the feet are at player.y.)
+  const needsHeadroom = (level, player) => Number.isFinite(player?.y) && player.y - (level.bodyHeight ?? 0) < P().topOf(level) + nearTop;
   // Points from a to b, at most 8 px apart, so a fast eraser stroke leaves no gaps. a itself is left out.
   function along(a, b) {
     const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 8));
@@ -42,7 +45,7 @@
       retries: s?.retries ?? 0, ticks: s?.ticks ?? 0, speed: st.speed, camera, cameraY, monsters: s ? s.monsters.map(m => ({id: m.id, x: m.x, y: m.y})) : [],
       levelKey: st.levelKey, confirm: st.confirm?.kind ?? null, tool: st.tool, layer: st.layer, god: st.god, selection: st.selection, clip: st.clip ? st.clip.parts.length + st.clip.entities.length : 0, undoDepth: st.history.records.length, tint,
       note: st.note, active, reach: st.reach, reachDrawn, warnings: warnings.map(w => w.id),
-      look: s?.look ? {x: s.look.x} : null, mark: st.mark && marked ? {id: st.mark.id, x: st.mark.x, y: st.mark.y} : null});
+      look: s?.look ? {x: s.look.x, ...(s.look.y === undefined ? {} : {y: s.look.y})} : null, mark: st.mark && marked ? {id: st.mark.id, x: st.mark.x, y: st.mark.y} : null});
   }
 
   // `world()` returns the running state the editor works on; `changed()` is called after anything the page should redraw,
@@ -55,7 +58,7 @@
     // `clip` is what Copy took (this page only, no system clipboard); `pointer` is the last place the pointer was on the stage, kept as
     // its distance from the left and top edges of the view, so a paste lands under it even when the view has moved since.
     // `jumped()` tells the page that the view is sent somewhere (Test from here, Show, the minimap, Back to courier): it snaps there.
-    const ed = {levelKey: 'crossing', confirm: null, renaming: null, tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: [], clip: null, pointer: null, note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null, speed: 1};
+    const ed = {levelKey: 'crossing', confirm: null, renaming: null, tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: [], clip: null, pointer: null, note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null, speed: 1, headTop: 0};
     const selectedIds = () => [...ed.selection];
     // Drop selected ids the level no longer has (after an undo).
     function prune() { ed.selection = ed.selection.filter(id => B().boundsOf(level(), id)); }
@@ -133,7 +136,33 @@
     // The line the bar shows when nothing is being kept: storage that is missing or blocked, or a write that failed.
     const storageNote = () => file.available && !failedKeys.size ? '' : 'Nothing is being saved in this browser. Export your level to keep it.';
     // The world only grows: a level from before keeps the width the courier has already reached.
-    const keepWidth = back => back.width < level().width ? {...back, width: level().width} : back;
+    // The same goes for the height he has reached: the level never gets lower than where his head made it grow (`headTop`). The height a
+    // drawn part made it grow by goes back with that part, so an edit and its undo are exact.
+    const keepWidth = back => {
+      const top = Math.min(P().topOf(back), ed.headTop);
+      return {...back, ...(back.width < level().width ? {width: level().width} : {}), ...(top < P().topOf(back) ? {top} : {})};
+    };
+    // The level after growing upwards, 280 px at a time, as far as his head needs (`head`) and as far as a part just drawn needs (`part`);
+    // null if it does not need to grow. Parts that are moved, pasted or stamped never ask for height: only the draw tools do. His head asks
+    // only in a level that is already taller than the stage: the top of a level one stage high is the camera's limit, not a wall, and the
+    // crossing's courier on his highest stone must not make the level grow (a part drawn up there does, and from then on his head does too).
+    function grownUp(next, {part = null, head = true} = {}) {
+      const s = world();
+      let level = next;
+      for (;;) {
+        const top = P().topOf(level);
+        if (!((head && top < 0 && needsHeadroom(level, s.player)) || (part && part.y < top + nearTop))) break;
+        const result = B().extendUp(level, growUpBy);
+        if (!result.undo) break;
+        level = result.level;
+      }
+      return level === next ? null : level;
+    }
+    // A drag in progress goes on from the grown level, so its next step does not give the old size back.
+    function showGrown(next) {
+      show(next);
+      if (ed.drag?.start) ed.drag.start = {...ed.drag.start, ...(next.top === undefined ? {} : {top: next.top})};
+    }
     function show(next) { // put an edited level on the state
       const s = world();
       if (s.level === next) return false;
@@ -144,6 +173,10 @@
     // and keep its undo record. Edits of one gesture share an id, so one undo takes the whole gesture back.
     function edit(result, gesture) {
       const moved = show(result.level);
+      if (moved && result.undo?.op === 'addPart') {
+        const grown = grownUp(result.level, {part: P().partsOf(result.level).find(q => q.id === result.id), head: false});
+        if (grown) showGrown(grown);
+      }
       if (result.undo) ed.history = B().record(ed.history, result.undo, {gesture});
       if (moved) { prune(); touch(); changed(); }   // an edit can take selected things away (an eraser stroke, a cut)
       return !!result.undo;
@@ -158,7 +191,7 @@
       changed();
     }
     function setReach(on) {ed.reach = on; changed();}
-    function reset() {ed.history = B().history(); ed.selection = []; ed.pointer = null; ed.drag = null; ed.note = ''; ed.mark = null; ed.confirm = ed.renaming = null;}
+    function reset() {ed.history = B().history(); ed.selection = []; ed.pointer = null; ed.drag = null; ed.note = ''; ed.mark = null; ed.confirm = ed.renaming = null; ed.headTop = 0;}
 
     // The handle of the selected part under the point: its right edge resizes the width, a block's bottom edge its height.
     const soleId = () => ed.selection.length === 1 ? ed.selection[0] : null;
@@ -407,6 +440,8 @@
         show(B().extendRight(s.level, growBy).level);
         if (ed.drag?.start) ed.drag.start = {...ed.drag.start, width: level().width};
       }
+      const up = grownUp(s.level);
+      if (up) { showGrown(up); ed.headTop = Math.min(ed.headTop, P().topOf(up)); }
       if (s.look && !s.look.held && (Math.abs(s.player.x - s.look.fromX) > 2 || Math.abs(s.player.y - s.look.fromY) > 2)) backToCourier();
     }
     // ---- the level check: warnings of the level, and a way to look at one ----
@@ -424,11 +459,14 @@
       ed.mark = {id: w.id, x: w.x, y: w.y, at: now()};
       jumped(); changed();
     }
-    // A view set from the minimap: centred on a world x, and held. The courier moving does not end it; "Back to courier" or a movement key does.
-    function setView(x) {
+    // A view set from the minimap: centred on a world x (and, in a level taller than the stage, on a world y), and held. The courier moving
+    // does not end it; "Back to courier" or a movement key does. A level one stage high has no height to look at, so it gets no y.
+    function setView(x, y) {
       const s = world();
       if (!s || !Number.isFinite(x)) return;
       s.look = {x: Math.min(Math.max(x, 0), s.level.width), held: true};
+      const top = P().topOf(s.level);
+      if (top < 0 && Number.isFinite(y)) s.look.y = Math.min(Math.max(y - H / 2, top), 0);
       jumped(); changed();
     }
     const movementKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'KeyZ']);
@@ -866,6 +904,15 @@
         ctx.setLineDash([]); ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'right';
         ctx.fillText('World end', Math.min(end, W - 2) - 8, 18);
       }
+      // Where a taller level ends at the top. It grows when the courier or a new part comes near; a level one stage high shows no line.
+      const topEdge = P().topOf(level) - camY;
+      if (P().topOf(level) < 0 && topEdge >= 0 && topEdge <= H) {
+        const y = Math.max(topEdge, 1);
+        ctx.strokeStyle = ctx.fillStyle = '#f5d490'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+        line(0, y, W, y);
+        ctx.setLineDash([]); ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'left';
+        ctx.fillText('World top', 8, y + 18);
+      }
       // Everything from here on is in world coordinates: the view's top is at camY.
       ctx.translate(0, -camY);
       drawReach(s, line);
@@ -914,10 +961,20 @@
     // ---- the minimap: the whole level on a strip above the level check; a click or drag looks there ----
     const strip = id('minimap'), stripCtx = strip.getContext('2d');
     const stripColours = {path: '#a89070', monster: '#e0644c', marker: '#8fd0a0', bell: '#f5d490', courier: '#ffffff'};
-    const stripModel = s => globalThis.VesperMinimap.model(s.level, s, {width: strip.width, height: strip.height, camera: cam, viewWidth: W});
+    // A level taller than the stage is drawn at one scale in both directions, so the strip grows taller with it (at most four times as high),
+    // and shows the level at the width it would have had. The canvas is shown at 0.8 of its pixel height, as the one at the base size is.
+    const stripBase = strip.height;
+    function fitStrip(level) {
+      const top = P().topOf(level), want = top < 0 ? Math.min(stripBase * 4, Math.max(stripBase, Math.ceil(strip.width * (630 - top) / Math.max(1, level.width)))) : stripBase;
+      if (strip.height === want) return;
+      strip.height = want;
+      strip.style.height = want === stripBase ? '' : want * 0.8 + 'px';
+    }
+    const stripModel = s => globalThis.VesperMinimap.model(s.level, s, {width: strip.width, height: strip.height, camera: cam, cameraY: camY, viewWidth: W, viewHeight: H});
     function drawMinimap() {
       const s = world();
       if (!s || checkBox.hidden) return;
+      fitStrip(s.level);
       stripCtx.clearRect(0, 0, strip.width, strip.height);
       for (const item of stripModel(s).items) {
         if (item.kind === 'view') {
@@ -929,7 +986,8 @@
     function lookFromStrip(e) {
       const s = world(), rect = strip.getBoundingClientRect();
       if (!s || !rect.width) return;
-      editor.setView(globalThis.VesperMinimap.toWorldX(stripModel(s), (e.clientX - rect.left) * strip.width / rect.width));
+      const at = globalThis.VesperMinimap.toWorld(stripModel(s), (e.clientX - rect.left) * strip.width / rect.width, (e.clientY - rect.top) * strip.height / rect.height);
+      editor.setView(at.x, at.y);
     }
     let looking = false;
     // A press on the strip must not take the keyboard away from the courier, as with the Show buttons.
@@ -1056,5 +1114,5 @@
     };
   }
 
-  globalThis.VesperBuilderUI = Object.freeze({create, mount, toWorld, toClient, needsRoom, keyCommand, snapshot});
+  globalThis.VesperBuilderUI = Object.freeze({create, mount, toWorld, toClient, needsRoom, needsHeadroom, keyCommand, snapshot});
 })();

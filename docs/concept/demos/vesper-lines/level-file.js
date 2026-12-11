@@ -5,13 +5,14 @@
 // indexed with keys that are own keys of a known table. Load it after play.js and monsters.js; the trial run also
 // uses scene.js and play-art.js when they are loaded.
 //
-// File: {format:'vesper-level', version:1, name, level, formations:{id: formation}, stamps:{id: stamp}}.
+// File: {format:'vesper-level', version:1, name, level, formations:{id: formation}, stamps:{id: stamp}}. A level may have `top`, the y of
+// its upper edge (a number from -2240 to 0; absent means 0, a level one stage high).
 // A stamp is a clip with a name: {id, label, explain, width, height, base?, parts:[...], entities:[...]}; the parts and
 // entities of a clip are like those of a level, with coordinates from the clip's top-left corner and an optional id.
 (() => {
   'use strict';
   const version = 1, maxBytes = 2 * 1024 * 1024;
-  const limits = Object.freeze({width: 60000, parts: 2000, entities: 1000, formations: 100, stamps: 100, members: 50, coord: 1e6, depth: 40, ticks: 6000});
+  const limits = Object.freeze({width: 60000, parts: 2000, entities: 1000, formations: 100, stamps: 100, members: 50, coord: 1e6, depth: 40, ticks: 6000, top: -2240});
   const idPattern = /^[A-Za-z0-9 _-]{1,60}$/;
   const forbidden = ['__proto__', 'constructor', 'prototype'];
   const keys = Object.freeze({autosave: 'vesper-builder-autosave', levels: 'vesper-builder-levels', stamps: 'vesper-builder-stamps',
@@ -186,6 +187,12 @@
     for (const key of ['capDepth', 'bodyHeight', 'crouchHeight', 'bodyHalfWidth']) level[key] = num(raw[key], key, 1, 10000);
     level.rearFloorY = num(raw.rearFloorY, 'rearFloorY');
     level.fallY = num(raw.fallY, 'fallY');
+    // The height of the level: the y of its upper edge. Absent (or 0) is one stage high. play.js trusts it in a few places, so a value
+    // that is not a finite number from limits.top to 0 never gets past here, whether it came in a file, an import or storage.
+    if (raw.top !== undefined) {
+      const top = num(raw.top, 'top', limits.top, 0);
+      if (top < 0) level.top = top;
+    }
     plain(raw.start, 'start');
     level.start = {x: num(raw.start.x, 'start.x'), y: num(raw.start.y, 'start.y')};
     const rawPlatforms = list(raw.platforms, 'platforms', limits.parts), rawShelves = list(raw.shelves, 'shelves', limits.parts);

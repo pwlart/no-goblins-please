@@ -121,6 +121,10 @@ A stamp is a piece of level, parts and monsters together, that you place like an
 
 The strip above the level check shows the whole level: path stone, monsters, markers, the finish bell, the courier and the part of the level the stage shows. Click or drag on it to look there. The view stays where you put it, even while the courier falls or runs. **Back to courier**, or a movement key, returns it.
 
+### Building upwards
+
+A level can be taller than the stage, up to five stages high. Draw a shelf, ground or block within 200 px of the top and the level grows by 280 px; once a level is taller than the stage, the courier’s head within 200 px of the top grows it too. A dashed **World top** line marks the top. Undo takes back the height that a drawn part gave; the height that the courier’s head gave stays. The camera follows the courier up and down, and a level taller than the stage shows on a taller minimap, at one scale in both directions, where a click looks at that height too. The level check says **This ledge cannot be reached** for a stone that no jump or spear step from any other stone gets to; a ceiling that hangs over a stone, like the bats’ lintel, is not a ledge. A level file may carry `top`, a number from -2240 to 0; without it the level is one stage high.
+
 ### Slow motion
 
 **Speed** in the bar cycles the game speed 1, 1/2, 1/4. At 1/2 the game steps every second frame and at 1/4 every fourth, so a jump or a swooping bat can be watched. The simulation itself is the same fixed 60 Hz step at any speed. Slow motion works only in the builder: leaving it sets the speed back to 1, and the other scenes never change speed.

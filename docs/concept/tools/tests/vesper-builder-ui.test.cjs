@@ -10,6 +10,7 @@ require('../../demos/vesper-lines/level-file.js');
 require('../../demos/vesper-lines/builder.js');
 require('../../demos/vesper-lines/builder-ui.js');
 const game = globalThis.VesperPlay;
+const B = globalThis.VesperBuilder;
 const UI = globalThis.VesperBuilderUI;
 const crossing = globalThis.VesperLevels.crossing;
 
@@ -1619,4 +1620,162 @@ test('the snapshot tells the camera y', () => {
   const { s, st } = setup();
   assert.equal(UI.snapshot(s, st, { camera: 12, cameraY: -300, tint: false, active: true }).cameraY, -300);
   assert.equal(UI.snapshot(s, st, { camera: 12, tint: false, active: true }).cameraY, 0);
+});
+
+// ---- growing upwards, the minimap at height, and what may come in as `top` ----
+test('the world grows upwards when the courier\'s head is within 200 px of the top, by 280 each time, and only to -2240', () => {
+  const { s, ed, st } = setup(structuredClone(globalThis.VesperLevels.practiceYard));
+  assert.equal(UI.needsHeadroom(s.level, { y: 400 }), false);
+  assert.equal(UI.needsHeadroom(s.level, { y: 270 }), false, 'a head at 201 px under the top: no');
+  assert.equal(UI.needsHeadroom(s.level, { y: 260 }), true, 'a head at 191 px under the top: yes');
+  ed.tick();
+  assert.equal(game.topOf(s.level), 0, 'nothing happens far from the top');
+  s.player.y = 200;                     // his head is at 200 - bodyHeight, well within 200 of the top
+  ed.tick();
+  assert.equal(game.topOf(s.level), 0, 'but a level one stage high does not grow for his head: the crossing\'s niche is that high');
+  s.level = B.extendUp(s.level, 280).level; game.rebuild(s);       // a part drawn up there has made it a tall level
+  assert.equal(s.level.top, -280);
+  assert.equal(st.history.records.length, 0, 'growing is not an edit');
+  ed.tick();
+  assert.equal(s.level.top, -280, 'with 280 px over his head nothing more is needed');
+  s.player.y = -100; ed.tick();
+  assert.equal(s.level.top, -560, 'higher up, higher again');
+  for (let i = 0; i < 20; i++) { s.player.y = s.level.top + 100; ed.tick(); }
+  assert.equal(s.level.top, -2240, 'five stages high at most');
+  s.player.y = -2200; ed.tick();
+  assert.equal(s.level.top, -2240);
+  assert.equal(game.cameraY(Object.assign({}, s, { player: { ...s.player, y: -2200 } })), -2240 , 'and the camera can follow him to the top');
+});
+
+test('a part drawn within 200 px of the top grows the level, and undo takes the height back with it', () => {
+  const { s, ed, st } = setup(structuredClone(globalThis.VesperLevels.practiceYard));
+  ed.setTool('shelf');
+  drag(ed, p(600, 300), p(700, 300));
+  assert.equal(game.topOf(s.level), 0, 'a shelf at 300 is not near the top');
+  ed.setTool('ground');
+  drag(ed, p(800, 150), p(900, 150));
+  assert.equal(s.level.top, -280, 'a ground at 150 is');
+  assert.equal(st.history.records.length, 2);
+  ed.undo();
+  assert.equal(s.level.platforms.some(q => q.id === 'ground-1'), false, 'the ground is gone');
+  assert.equal(game.topOf(s.level), 0, 'the height goes back with the part: the edit and its undo are exact');
+  assert.equal('top' in s.level, false);
+  drag(ed, p(800, 150), p(900, 150)); ed.setTool('block');       // redo by hand, as it was
+  assert.equal(s.level.top, -280);
+  drag(ed, p(1000, -40), p(1100, 20));
+  assert.equal(s.level.top, -280, 'a block at -40 has 240 px to the new top: not near');
+  drag(ed, p(1000, -120), p(1100, -80));
+  assert.equal(s.level.top, -560, 'one at -120 is within 200 of -280 and the level grows again');
+  ed.undo();
+  assert.equal(s.level.top, -280, 'one undo takes back that block and its growth only');
+  // What his head made the level grow by stays through an undo: he is up there.
+  s.player.y = -100; ed.tick();
+  assert.equal(s.level.top, -560);
+  ed.undo(); ed.undo();
+  assert.equal(s.level.top, -560, 'the head got it to -560 and no undo takes it lower than that');
+});
+
+test('a drag in progress goes on from the grown level when the courier\'s head makes it grow', () => {
+  const { s, ed } = setup({ ...structuredClone(globalThis.VesperLevels.practiceYard), top: -280 });
+  ed.setTool('ground');
+  ed.down(p(800, 300)); ed.move(p(850, 300));
+  s.player.y = -100; ed.tick();
+  assert.equal(s.level.top, -560);
+  ed.move(p(900, 300)); ed.up(p(900, 300));
+  assert.equal(s.level.top, -560, 'the drag did not hand the old height back');
+  assert.ok(s.level.platforms.some(q => q.x2 === 900));
+});
+
+test('the minimap look-away sets x and y: a tall level is looked at by height too, a level one stage high has no y', () => {
+  const tallLevel = { ...structuredClone(globalThis.VesperLevels.practiceYard), top: -1120 };
+  const a = setup(tallLevel);
+  a.ed.setView(1500, -700);
+  assert.equal(a.s.look.x, 1500);
+  assert.equal(a.s.look.y, -700 - 280, 'centred on the point: the top of the view is half a stage above it');
+  assert.equal(game.cameraY(a.s), -980);
+  a.ed.setView(1500, 600);
+  assert.equal(a.s.look.y, 0, 'clamped to the base stage');
+  a.ed.setView(1500, -5000);
+  assert.equal(a.s.look.y, -1120, 'and to the top');
+  a.ed.setView(1500);
+  assert.equal(a.s.look.y, undefined, 'a click with no height keeps the courier\'s own');
+  a.ed.setView(1500, NaN);
+  assert.equal(a.s.look.y, undefined);
+  const flat = setup();
+  flat.ed.setView(3000, -700);
+  assert.equal(flat.s.look.y, undefined, 'one stage high: there is no height to look at');
+  assert.equal(game.cameraY(flat.s), 0);
+});
+
+test('the autosave keeps the height, and the reopened level has it', () => {
+  const store = fakeStore(), { s, ed, t } = on(store, structuredClone(globalThis.VesperLevels.practiceYard));
+  ed.start();
+  drawGround(ed, p(800, 150), p(900, 150));
+  t.fire();
+  assert.equal(stored(store, key.autosave).crossing.top, -280);
+  const again = on(store);
+  assert.equal(again.ed.openLevel('crossing'), true);
+  assert.equal(again.opened.at(-1).level.top, -280);
+});
+
+// What can come in as `top` from storage, My levels and an import. play.js trusts it (its shot cull accepts NaN, a string or a positive
+// number), so none of those may get past the check into a running state.
+const badTops = [NaN, Infinity, 5, 1, '-100', null, -3000, [], {}, true];
+test('a stored level with a top that is not between -2240 and 0 never reaches play, from the autosave, My levels or an import', () => {
+  const yard = globalThis.VesperLevels.practiceYard;
+  for (const top of badTops) {
+    const raw = JSON.parse(JSON.stringify({ ...structuredClone(yard), top }));    // what storage and a file can hold: NaN and Infinity are null
+    if (top !== top || top === Infinity) assert.equal(raw.top, null);
+    const levels = { l1: { name: 'Tall', level: raw, saved: 1 } };
+    const store = fakeStore({ [key.autosave]: JSON.stringify({ yard: raw }), [key.levels]: JSON.stringify(levels) });
+    const { ed, opened, st } = on(store);
+    ed.start();
+    assert.deepEqual(ed.choices().own, [], 'the saved level with top ' + JSON.stringify(top) + ' is left out');
+    assert.equal(ed.openLevel('yard'), true);
+    assert.equal(game.topOf(opened.at(-1).level), 0, 'the autosave of the yard is not used');
+    assert.equal(opened.at(-1).level.top, undefined);
+    assert.match(st.note, /saved edits of Practice yard could not be read/);
+    // An import.
+    const text = JSON.stringify({ format: 'vesper-level', version: 1, name: 'Tall', level: raw, formations: {}, stamps: {} });
+    const before = opened.length;
+    assert.equal(ed.importText(text), false);
+    assert.match(st.note, /top must be a number between -2240 and 0|The level is not valid: top/);
+    assert.equal(opened.length, before, 'nothing was opened');
+  }
+  // A level object (not JSON) with NaN or Infinity goes through the same check.
+  for (const top of [NaN, Infinity, -Infinity]) {
+    const store = fakeStore({ [key.autosave]: '{}' });
+    assert.equal(File.checkLevel({ ...structuredClone(yard), top }).ok, false);
+    assert.ok(store);
+  }
+});
+
+test('a good top comes in from the autosave, My levels and an import', () => {
+  const yard = globalThis.VesperLevels.practiceYard, raw = { ...structuredClone(yard), top: -840 };
+  const store = fakeStore({ [key.autosave]: JSON.stringify({ yard: raw }), [key.levels]: JSON.stringify({ l1: { name: 'Tall', level: raw, saved: 1 } }) });
+  const { ed, opened } = on(store);
+  ed.start();
+  assert.equal(ed.choices().own.length, 1);
+  ed.openLevel('yard');
+  assert.equal(opened.at(-1).level.top, -840);
+  ed.openLevel('own:l1');
+  assert.equal(opened.at(-1).level.top, -840);
+  assert.equal(ed.importText(JSON.stringify({ format: 'vesper-level', version: 1, name: 'Imported tall', level: raw })), true);
+  assert.equal(opened.at(-1).level.top, -840);
+});
+
+test('stamps and formations carry no height: a `top` in one is dropped, and placing a stamp does not change the level\'s top', () => {
+  const stamp = { id: 'stamp-1', label: 'Step', explain: '', width: 80, height: 40, top: -9999, parts: [{ kind: 'shelf', layer: 'path', x1: 0, x2: 80, y: 20 }], entities: [] };
+  const checked = File.checkClip(stamp);
+  assert.equal(checked.ok, true);
+  assert.equal('top' in checked.clip, false);
+  const store = fakeStore({ [key.stamps]: JSON.stringify({ 'stamp-1': stamp }) });
+  const { s, ed } = on(store, structuredClone(globalThis.VesperLevels.practiceYard));
+  const item = ed.stamps().find(t => t.id === 'stamp-1');
+  assert.ok(item, 'the stamp is loaded');
+  assert.equal('top' in item.clip, false);
+  assert.equal(game.topOf(s.level), 0);
+  const formation = File.checkFormation({ id: 'f1', label: 'F', explain: '', top: -9999, members: [{ card: 'candle', dx: 0, dy: 0 }] }, 'f1');
+  assert.equal(formation.ok, true);
+  assert.equal('top' in formation.formation, false);
 });

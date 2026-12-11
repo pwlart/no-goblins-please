@@ -429,6 +429,16 @@
     return finish('extendRight', 'Extend the world', level, next);
   }
 
+  // The world grows upwards as it grows to the right: `top`, the y of the upper edge (0 or less), goes down by `amount`, but never below
+  // -2240, five stages high in all (the same limit the level file checks). A step that would pass it is cut short; at the limit nothing changes.
+  const minTop = -2240;
+  function extendUp(level, amount) {
+    if (!finite(amount) || !(amount > 0)) return noop(level);
+    const next = clone(level);
+    next.top = Math.max(minTop, play().topOf(level) - amount);
+    return finish('extendUp', 'Extend the world upwards', level, next);
+  }
+
   // ---- selecting an area, copy and paste ----
   // The stage is 560 px high, and a box dragged on it cannot reach the 562 px floor a ground's body is drawn down to, so a
   // body that goes further counts as ending at the bottom of the stage.
@@ -574,6 +584,7 @@
   const standsOn = (surfaces, e) => surfaces.some(f => f.y === e.y && e.x >= f.x1 && e.x <= f.x2);
   const markerNames = {lantern: 'A lantern', badge: 'A badge', bell: 'The finish bell'};
   const warning = (id, severity, text, x, y) => ({id, severity, text, x, y});
+  const ceilingClearance = 240;   // how far above a stone a solid may hang and still be a ceiling, not a ledge
 
   // Stretches of the world with no stone at all, and the stone on either side of each: {x1, x2, left, right}.
   function gapsOf(surfaces) {
@@ -585,12 +596,13 @@
     }
     return gaps;
   }
-  // Which surfaces can the courier get to from his start? `foot` by walking and jumping, `spear` also with a spear step.
-  // A surface can be reached from another when the jump's reach at their height difference spans the horizontal distance
+  // Which surfaces can the courier get to from another? A surface can be reached from another when the jump's reach at their height difference spans the horizontal distance
   // between them. A spear step needs a wall for the spear to stick in, about as high as its foothold, near the stone he starts from.
   // LIMITS: this is a graph over surfaces, not a simulated path. Walls and ceilings in the way of a jump are not seen, so
   // it can only err towards "reachable"; a far stone higher than any jump is simply not linked. The level check says so.
-  function reachable(level, compiled, surfaces, env, gapAt) {
+  // The links between surfaces: `start` is the stone the courier starts on and `steps(a, b, withSpear)` says whether he can get from a to b.
+  // Null when no stone lies under the start.
+  function linksOf(level, compiled, surfaces, env, gapAt) {
     const {x, y} = level.start, floors = surfaces.filter(f => x >= f.x1 && x <= f.x2 && f.y >= y);
     const start = floors.reduce((best, f) => !best || f.y < best.y ? f : best, null);
     if (!start) return null;
@@ -612,6 +624,11 @@
       const up = gapAt(dy + foothold);
       return up !== null && d <= up;
     };
+    return {start, steps};
+  }
+  // Which surfaces can be reached from his start: `foot` by walking and jumping, `spear` also with a spear step.
+  function reachable(links, surfaces) {
+    const {start, steps} = links;
     const search = withSpear => {
       const seen = new Set([start]), queue = [start];
       while (queue.length) {
@@ -644,6 +661,7 @@
         found.push(warning('unlit:' + e.id, 'warn', 'This lantern can never light: the stone it names is gone, at another height or behind it.', e.x, e.y));
       }
     }
+    const told = new Set();   // stone another warning already speaks of: the two sides of a gap, a stone holding a badge out of reach
     for (const gap of gapsOf(surfaces)) {
       const width = gap.x2 - gap.x1;
       const allowed = gap.left.flatMap(l => gap.right.map(r => gapAt(r.y - l.y))).filter(n => n !== null);
@@ -651,14 +669,32 @@
         found.push(warning('gap:' + Math.round(gap.x1), 'warn',
           'A gap of ' + Math.round(width) + ' px is wider than a running jump (' + Math.floor(Math.max(...allowed)) + ' px at most).',
           (gap.x1 + gap.x2) / 2, gap.left[0].y));
+        gap.left.concat(gap.right).forEach(f => told.add(f));
       }
     }
-    const badges = entities.filter(e => e.type === 'badge' && standsOn(surfaces, e)), got = badges.length && reachable(level, compiled, surfaces, envelope, gapAt);
+    const links = linksOf(level, compiled, surfaces, envelope, gapAt);
+    const badges = entities.filter(e => e.type === 'badge' && standsOn(surfaces, e)), got = badges.length && links && reachable(links, surfaces);
     for (const b of got ? badges : []) {
       const on = surfaces.filter(f => f.y === b.y && b.x >= f.x1 && b.x <= f.x2);
       if (on.some(f => got.foot.has(f))) continue;
       if (on.some(f => got.spear.has(f))) found.push(warning('spear:' + b.id, 'info', 'This badge needs a spear step to reach.', b.x, b.y));
-      else found.push(warning('unreachable:' + b.id, 'warn', 'This badge is out of reach, even with a spear step.', b.x, b.y));
+      else { found.push(warning('unreachable:' + b.id, 'warn', 'This badge is out of reach, even with a spear step.', b.x, b.y)); on.forEach(f => told.add(f)); }
+    }
+    // A stone that no other stone reaches, on foot or with a spear step, and that does not hold the start: a ledge nobody can get to.
+    // Whatever stone a jump can come from counts, so a stair of ledges is fine however high; a group of ledges that reach each other
+    // but nothing else is not found here (that is the badge check's business). Left out, because something else says it already or
+    // it is meant: a stone with an unreachable badge (told by the badge), the stone either side of a gap that is too wide (told by
+    // the gap), and a ceiling, a solid whose underside hangs up to 240 px above a stone that lies under it (the bats' lintel).
+    if (links) {
+      const ids = new Set(), overlaps = (a, b) => Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) > 0;
+      const ceiling = f => f.bottom !== undefined && !f.oneWay && surfaces.some(a => a !== f && overlaps(a, f) && a.y > f.bottom && a.y - f.bottom <= ceilingClearance);
+      for (const f of surfaces) {
+        if (f === links.start || told.has(f) || surfaces.some(a => a !== f && links.steps(a, f, true)) || ceiling(f)) continue;
+        const id = 'unreachable-ledge:' + Math.round(f.x1) + '@' + f.y;
+        if (ids.has(id)) continue;
+        ids.add(id);
+        found.push(warning(id, 'warn', 'This ledge cannot be reached: no jump or spear step from any other stone gets up here.', (f.x1 + f.x2) / 2, f.y));
+      }
     }
     return found.sort((a, b) => (a.severity === 'warn' ? 0 : 1) - (b.severity === 'warn' ? 0 : 1) || a.x - b.x);
   }
@@ -682,5 +718,5 @@
   }
 
   globalThis.VesperBuilder = Object.freeze({grid, minSize, snap, addPart, erase, hitTest, boundsOf, movePart, resizePart, setLayer, setLayerOf, removeItem,
-    itemsIn, cornerOf, copyItems, pasteItems, settle, placeEntity, placeFormation, formationFrom, moveItems, removeItems, formationKey, loadFormations, saveFormations, nameFormation, ungroup, extendRight, checkLevel, history, record, undo});
+    itemsIn, cornerOf, copyItems, pasteItems, settle, placeEntity, placeFormation, formationFrom, moveItems, removeItems, formationKey, loadFormations, saveFormations, nameFormation, ungroup, extendRight, extendUp, minTop, checkLevel, history, record, undo});
 })();

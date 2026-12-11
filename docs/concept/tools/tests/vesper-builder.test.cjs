@@ -1345,3 +1345,51 @@ test('a ground at the base stage reaches the floor of the stage, a ledge above i
   assert.ok(B.itemsIn(level, { x1: 390, y1: -320, x2: 610, y2: -130 }).includes('ledge'));
   assert.ok(!B.itemsIn(level, { x1: 390, y1: -320, x2: 610, y2: -150 }).includes('ledge'), 'a box that stops short of its bottom does not');
 });
+
+// ---- growing upwards ----
+test('extendUp lowers top by the amount, is one undo step, and an input that is not a positive number changes nothing', () => {
+  const r = exact(crossing, l => B.extendUp(l, 280));
+  assert.equal(r.level.top, -280);
+  assert.equal(game.topOf(r.level), -280);
+  assert.equal(r.undo.op, 'extendUp');
+  assert.equal('top' in crossing, false, 'the input is untouched');
+  assert.deepEqual(B.undo(B.record(B.history(), r.undo)).level, crossing, 'one undo gives the level back, with no top at all');
+  const again = exact(r.level, l => B.extendUp(l, 280));
+  assert.equal(again.level.top, -560, 'top only goes down');
+  for (const bad of [0, -10, NaN, Infinity, '280', null, undefined]) assert.equal(B.extendUp(crossing, bad).undo, null, String(bad));
+});
+
+test('extendUp stops at -2240: the last step is short and a level at the limit does not change', () => {
+  let level = crossing;
+  const tops = [];
+  for (let i = 0; i < 12; i++) {
+    const r = B.extendUp(level, 280);
+    if (!r.undo) break;
+    level = r.level; tops.push(level.top);
+  }
+  assert.deepEqual(tops, [-280, -560, -840, -1120, -1400, -1680, -1960, -2240]);
+  assert.equal(B.extendUp(level, 280).undo, null, 'nothing above the limit');
+  assert.equal(B.extendUp(level, 280).level, level, 'the same level comes back');
+  const part = exact(crossing, l => B.extendUp(l, 5000));
+  assert.equal(part.level.top, -2240, 'a big step is cut at the limit');
+  const near = B.extendUp({ ...crossing, top: -2100 }, 280);
+  assert.equal(near.level.top, -2240, 'a short step to the limit still counts');
+  assert.equal(B.extendUp({ ...crossing, top: -2240 }, 1).undo, null);
+  assert.equal(globalThis.VesperLevelFile.limits.top, -2240, 'the file format allows what the builder gives');
+});
+
+test('extendUp reads a top that is not a usable number as 0, so a bad value never spreads', () => {
+  for (const top of [NaN, 'x', 5, Infinity, null]) {
+    const r = B.extendUp({ ...crossing, top }, 280);
+    assert.equal(r.level.top, -280, 'a top of ' + String(top) + ' counts as 0 and the result is a clean number');
+  }
+});
+
+test('extendUp goes through the level file check, and its undo record rebuilds on a running state', () => {
+  const r = B.extendUp(crossing, 280);
+  assert.equal(globalThis.VesperLevelFile.checkLevel(r.level).ok, true);
+  const s = game.create({ level: structuredClone(r.level) });
+  game.rebuild(s);
+  assert.equal(game.topOf(s.level), -280);
+  assert.equal(game.cameraY(s), 0, 'the courier is low: the camera stays on the base stage');
+});

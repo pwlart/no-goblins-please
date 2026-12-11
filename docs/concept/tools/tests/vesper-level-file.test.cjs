@@ -433,3 +433,48 @@ test('the built-in stamps are frozen clips with a name, an explanation and a bas
     assert.equal(File.parse(File.toFile({ name: 'x', level: levels.practiceYard, stamps: { [id]: s } })).stamps[id].label, s.label, id + ' travels in a file');
   }
 });
+
+// ---- the height of a level: `top` ----
+// What play.js does with `top` is not checked there (its shot cull accepts NaN, a string or a positive value), so nothing
+// of that kind may come in through a file, an import or a stored level.
+test('top: a file without it parses to a level whose topOf is 0, and a built-in level writes none', () => {
+  const r = File.parse(fileOf());
+  assert.equal(r.ok, true, r.error);
+  assert.equal('top' in r.level, false);
+  assert.equal(globalThis.VesperPlay.topOf(r.level), 0);
+  assert.equal(File.toFile({ name: 'x', level: levels.crossing }).includes('"top"'), false);
+});
+
+test('top: a number from -2240 to 0 is kept, 0 is the same as none, version stays 1', () => {
+  for (const top of [-280, -1120, -2240]) {
+    const text = fileOf(d => { d.level.top = top; });
+    assert.equal(JSON.parse(text).version, 1);
+    const r = File.parse(text);
+    assert.equal(r.ok, true, top + ': ' + r.error);
+    assert.equal(r.level.top, top);
+    assert.equal(globalThis.VesperPlay.topOf(r.level), top);
+    assert.equal(File.parse(File.toFile({ name: 'again', level: r.level })).level.top, top, 'and it writes and reads again');
+  }
+  for (const zero of [0, -0]) assert.equal('top' in File.parse(fileOf(d => { d.level.top = zero; })).level, false, 'a top of ' + Object.is(zero, -0) + ' is no top');
+  assert.equal(File.version, 1);
+});
+
+test('top: -5000, a positive number, NaN-like and non-numbers are refused with a sentence', () => {
+  for (const top of [-5000, -2240.5, -2241, 1, 100, null, '-100', '', true, [], {}, 'NaN']) {
+    refused(fileOf(d => { d.level.top = top; }), /top must be a number between -2240 and 0/);
+  }
+  // JSON cannot hold NaN or Infinity (they become null in a file); a level object can, and the check sees it.
+  for (const top of [NaN, Infinity, -Infinity, 1e9]) {
+    const r = File.checkLevel({ ...clone(levels.practiceYard), top });
+    assert.equal(r.ok, false, String(top));
+    assert.match(r.error, /top must be a number between -2240 and 0/);
+  }
+});
+
+test('top: checkLevel (storage, My levels, the autosave) keeps a good one and refuses a bad one', () => {
+  const good = File.checkLevel({ ...clone(levels.practiceYard), top: -560 });
+  assert.equal(good.ok, true, good.error);
+  assert.equal(good.level.top, -560);
+  assert.equal(File.checkLevel({ ...clone(levels.practiceYard), top: 280 }).ok, false);
+  assert.equal(File.limits.top, -2240);
+});
