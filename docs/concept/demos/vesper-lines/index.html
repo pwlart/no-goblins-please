@@ -53,6 +53,12 @@
     .tint-legend{display:flex;align-items:center;gap:5px;color:var(--dim);font:600 .64rem/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
     .tint-legend i{width:9px;height:9px;border-radius:2px;margin-left:6px}.tint-legend i:first-child{margin-left:0}
     .overlay{position:absolute;inset:0;pointer-events:none}.stage.building #stage{touch-action:none;user-select:none;-webkit-user-select:none}
+    .level-check{margin:12px 0}.check-head{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}.check-head .eyebrow{margin:0;font-size:.68rem}
+    #check-summary{color:var(--dim);font:500 .84rem system-ui,sans-serif}
+    .check-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+    .check-item{display:flex;align-items:center;gap:10px;border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:6px 8px 6px 10px;font:500 .84rem/1.4 system-ui,sans-serif}
+    .check-item .text{flex:1}.check-item .sev{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:700 .78rem/1 ui-monospace,monospace;border:1.5px solid currentColor}
+    .check-item .warn{color:var(--gold)}.check-item .info{color:var(--mint)}
     .palette{display:flex;flex-wrap:wrap;gap:10px 28px;margin:12px 0;align-items:flex-start}.palette-group{display:grid;gap:6px;flex:1 1 230px;max-width:340px}.palette-group .eyebrow{margin:0 0 2px}
     .palette-item{display:grid;gap:3px;text-align:left;border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:7px 11px;color:var(--paper)}
     .palette-item .name{font:600 .84rem system-ui,sans-serif}.palette-item .explain{font:400 .76rem/1.4 system-ui,sans-serif;color:var(--dim)}
@@ -104,6 +110,8 @@
       </span>
       <button class="switch" type="button" id="tint-layers" aria-pressed="false"><span class="lamp" aria-hidden="true"></span>Tint layers</button>
       <span class="tint-legend"><i style="background:#4a86ff"></i>Path blue<i style="background:#a0a0a0"></i>Back grey<i style="background:#b070f0"></i>Front violet</span>
+      <button class="switch" type="button" id="reach-toggle" aria-pressed="true" title="Show where a jump from the courier's feet can land, and how high a spear step reaches. Worked out by running the game's own rules."><span class="lamp" aria-hidden="true"></span>Reach</button>
+      <span class="tint-legend"><i style="background:#7be0c3"></i>Jump lands<i style="background:#8fd0ff"></i>Spear step</span>
     </div>
   </section>
   <div class="stage">
@@ -116,7 +124,14 @@
     <i class="mark tl"></i><i class="mark tr"></i><i class="mark bl"></i><i class="mark br"></i>
   </div>
   <section class="palette" id="builder-palette" aria-label="Palette: click an item, then click the stage to place it" hidden></section>
-  <section id="level-check" aria-label="Level check" hidden></section>
+  <section class="level-check" id="level-check" aria-label="Level check" hidden>
+    <div class="check-head">
+      <h2 class="eyebrow">Level check</h2>
+      <span id="check-summary" role="status"></span>
+      <button class="choice" type="button" id="look-back" hidden>Back to courier</button>
+    </div>
+    <ul class="check-list" id="check-list"></ul>
+  </section>
   <noscript><p class="noscript">Enable JavaScript to see the animated study.</p></noscript>
   <div class="deck" role="group" aria-label="Scene controls">
     <button class="transport" type="button" id="play-toggle"><span class="symbol" aria-hidden="true">Ⅱ</span><span class="verb">Pause</span></button>
@@ -173,6 +188,7 @@
 <script src="level-data.js"></script>
 <script src="monsters.js"></script>
 <script src="play.js"></script>
+<script src="reach.js"></script>
 <script src="builder.js"></script>
 <script src="builder-ui.js"></script>
 <script src="play-art.js"></script>

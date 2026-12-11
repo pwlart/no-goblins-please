@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 require('../../demos/vesper-lines/level-data.js');
 require('../../demos/vesper-lines/monsters.js');
 require('../../demos/vesper-lines/play.js');
+require('../../demos/vesper-lines/reach.js');
 require('../../demos/vesper-lines/builder.js');
 require('../../demos/vesper-lines/builder-ui.js');
 const game = globalThis.VesperPlay;
@@ -14,8 +15,8 @@ const crossing = globalThis.VesperLevels.crossing;
 function setup(level = structuredClone(crossing)) {
   const s = game.create({ level });
   s.god = true;
-  const calls = { changed: 0 };
-  const ed = UI.create({ world: () => s, changed: () => { calls.changed++; } });
+  const calls = { changed: 0, now: 1000 };
+  const ed = UI.create({ world: () => s, changed: () => { calls.changed++; }, now: () => calls.now });
   return { s, ed, calls, st: ed.state };
 }
 const drag = (ed, from, to) => { ed.down(from); ed.move({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }); ed.move(to); ed.up(to); };
@@ -314,4 +315,143 @@ test('the editor never changes the frozen level data and the state stays plain d
   assert.equal(frozen.platforms.length, 8);
   assert.doesNotThrow(() => structuredClone(s));
   assert.equal(json(JSON.parse(json(s))), json(s));
+});
+
+// ---- carry-over fixes of the Task 6 review ----
+test('keys: Ctrl+Z undoes and Delete removes, but not while the focus is in a form field', () => {
+  const key = (props, tag = 'CANVAS') => UI.keyCommand({ key: 'z', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: { tagName: tag }, ...props });
+  assert.equal(key({ ctrlKey: true }), 'undo');
+  assert.equal(key({ metaKey: true, key: 'Z' }), 'undo');
+  assert.equal(key({ key: 'Delete' }), 'remove');
+  assert.equal(key({ key: 'Backspace' }), 'remove');
+  for (const tag of ['INPUT', 'SELECT', 'TEXTAREA']) {
+    assert.equal(key({ ctrlKey: true }, tag), null, 'Ctrl+Z in ' + tag);
+    assert.equal(key({ key: 'Delete' }, tag), null, 'Delete in ' + tag);
+  }
+  assert.equal(key({ ctrlKey: true, shiftKey: true }), null);
+  assert.equal(key({ ctrlKey: true, altKey: true }), null);
+  assert.equal(key({ key: 'Delete', ctrlKey: true }), null);
+  assert.equal(key({ key: 'a' }), null);
+});
+
+test('a drag keeps working from the grown world when the world grows in the middle of it', () => {
+  const { s, ed, st } = setup();
+  ed.setTool('select');
+  ed.down(p(300, 450)); ed.move(p(320, 450));
+  assert.equal(part(s, 'west-bank').x1, 20);
+  s.player.x = 4700; ed.tick();
+  assert.equal(s.level.width, 5460, 'the world grew during the drag');
+  ed.move(p(340, 450));
+  assert.equal(s.level.width, 5460, 'the next step of the drag does not give the old width back');
+  assert.equal(part(s, 'west-bank').x1, 40);
+  ed.up(p(340, 450));
+  assert.equal(s.level.width, 5460);
+  assert.equal(st.history.records.length, 1);
+  ed.undo();
+  assert.equal(part(s, 'west-bank').x1, 0);
+  assert.equal(s.level.width, 5460, 'and undo keeps the width as before');
+  // A drag that ends where it began still leaves no record, even after the world grew.
+  ed.down(p(300, 450)); ed.move(p(340, 450)); s.player.x = 5300; ed.tick(); ed.move(p(300, 450)); ed.up(p(300, 450));
+  assert.equal(st.history.records.length, 0);
+  assert.equal(s.level.width, 6060);
+});
+
+test('cancelling a gesture (pointercancel) takes it back instead of committing it', () => {
+  const { s, ed, st } = setup();
+  const start = json(s.level);
+  ed.setTool('select');
+  ed.down(p(300, 450)); ed.move(p(360, 450));
+  assert.notEqual(json(s.level), start);
+  ed.cancel();
+  assert.equal(json(s.level), start, 'a move is undone');
+  assert.equal(st.drag, null);
+  assert.equal(st.history.records.length, 0);
+  ed.setTool('eraser');
+  ed.down(p(580, 395)); ed.move(p(660, 395));
+  assert.notEqual(json(s.level), start);
+  ed.cancel();
+  assert.equal(json(s.level), start, 'an erase stroke is undone');
+  assert.equal(st.history.records.length, 0);
+  ed.setTool('ground');
+  ed.down(p(100, 200)); ed.move(p(200, 200)); ed.cancel();
+  assert.equal(json(s.level), start, 'a half-drawn part is dropped');
+  ed.cancel();
+  assert.equal(st.history.records.length, 0, 'cancelling with nothing going on does nothing');
+  // An earlier edit stays.
+  drag(ed, p(100, 200), p(200, 200));
+  ed.setTool('select');
+  ed.down(p(300, 450)); ed.move(p(360, 450)); ed.cancel();
+  assert.equal(st.history.records.length, 1);
+  assert.ok(part(s, 'ground-1'));
+});
+
+test('the snapshot for the browser checks does not throw before a world exists', () => {
+  const { ed, st } = setup();
+  const empty = UI.snapshot(null, st, { camera: 0, tint: false, active: false });
+  assert.equal(empty.level, null);
+  assert.equal(empty.player, null);
+  assert.deepEqual(empty.monsters, []);
+  assert.equal(empty.tool, 'select');
+  const { s } = setup();
+  const full = UI.snapshot(s, st, { camera: 12, tint: true, active: true });
+  assert.equal(full.level.id, 'crossing');
+  assert.deepEqual(full.player, { x: 132, y: 409, grounded: true });
+  assert.equal(full.camera, 12);
+  assert.deepEqual(JSON.parse(json(full)), full, 'plain data');
+});
+
+// ---- the reach switch and the level check ----
+test('the reach overlay is a switch of the editor, on at the start', () => {
+  const { ed, st, calls } = setup();
+  assert.equal(st.reach, true);
+  const n = calls.changed;
+  ed.setReach(false);
+  assert.equal(st.reach, false);
+  assert.ok(calls.changed > n);
+  ed.setReach(true);
+  assert.equal(st.reach, true);
+});
+
+test('the warnings follow the level and are worked out once for each level', () => {
+  const { ed } = setup();
+  assert.deepEqual(ed.warnings().map(w => w.id), ['spear:niche-badge']);
+  const same = ed.warnings();
+  assert.equal(ed.warnings(), same, 'the same level: the same list');
+  ed.setTool('select');
+  ed.down(p(4790, 380)); ed.up(p(4790, 380));
+  assert.equal(ed.state.selection, 'finish-bell');
+  ed.remove();
+  assert.deepEqual(ed.warnings().map(w => w.id), ['no-bell', 'spear:niche-badge']);
+  ed.undo();
+  assert.deepEqual(ed.warnings().map(w => w.id), ['spear:niche-badge']);
+});
+
+test('Show moves the camera to a warning and marks the spot for about two seconds', () => {
+  const { s, ed, st, calls } = setup();
+  const w = { id: 'spear:niche-badge', severity: 'info', text: 'x.', x: 905, y: 224 };
+  const near = game.cameraX(s);
+  ed.show(w);
+  assert.equal(game.cameraX(s), 905 - 640 > 0 ? 905 - 640 : 0, 'the warning is in the middle of the view');
+  assert.deepEqual(st.mark && [st.mark.id, st.mark.x, st.mark.y], ['spear:niche-badge', 905, 224]);
+  assert.equal(ed.markAge(), 0);
+  calls.now += 1500;
+  assert.equal(ed.marked(), true);
+  calls.now += 700;
+  assert.equal(ed.marked(), false, 'the ring is gone after two seconds');
+  ed.show({ ...w, x: 3000 });
+  assert.equal(game.cameraX(s), 3000 - 640);
+  // The camera goes back by itself when the courier moves, or on request.
+  ed.tick();
+  assert.equal(game.cameraX(s), 3000 - 640, 'a courier who stands still keeps the view where it was sent');
+  run(s, 3, { right: true }); ed.tick();
+  assert.equal(game.cameraX(s), game.cameraX({ ...s, look: undefined }), 'he moved: the camera follows him again');
+  assert.equal(s.look, undefined);
+  ed.show(w);
+  ed.backToCourier();
+  assert.equal(s.look, undefined);
+  assert.notEqual(near, undefined);
+  // Far to the right the camera stops at the end of the world.
+  ed.show({ ...w, x: 99999 });
+  assert.equal(game.cameraX(s), s.level.width - 1280);
+  ed.backToCourier();
 });

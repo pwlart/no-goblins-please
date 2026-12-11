@@ -447,7 +447,8 @@
     }
     return rats;
   }
-  const cameraX = s => clamp(s.player.x-380,0,(s.practiceToad?s.compiled.toadSpan.x2:(s.level||VesperLevels.crossing).width)-1280);
+  // The camera follows the courier. The builder can send it to a spot (`s.look`, set by its level check) instead.
+  const cameraX = s => clamp(s.look?s.look.x-640:s.player.x-380,0,(s.practiceToad?s.compiled.toadSpan.x2:(s.level||VesperLevels.crossing).width)-1280);
   // Callers that predate level data read the crossing through this view. It adds the old names
   // for the roost (`toad`, `toadSpan`) and the casting step, and lists every shelf. Parts are shared with the data.
   // It also names the first lantern `checkpoint`, the first bell `finish`, and gives the belfry its `checkpoint` and `token`

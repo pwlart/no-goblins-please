@@ -1,9 +1,10 @@
 // Use the level builder in an offline browser with real mouse and keyboard events on the stage.
 // It draws ground, a block and a shelf, places a candle from the palette, erases, undoes, moves and resizes a part, tests from
 // a spot with the right mouse button, checks that god mode really takes no damage and that the tools lock when it is off,
-// and that the keyboard keeps driving the courier while the mouse edits. The page's small read-only view, `__builder.state()`,
+// and that the keyboard keeps driving the courier while the mouse edits. It also puts a badge out of reach and follows the
+// level check (the warning, its Show button, the camera and the ring) and the Reach overlay switch. The page's small read-only view, `__builder.state()`,
 // supplies the level and the courier for the assertions; every edit is made with the mouse.
-//   --screenshot <png>  save the builder (toolbar, stage and palette) after the last edit
+//   --screenshot <png>  save the builder (toolbar, stage, palette and level check) after the last edit
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -79,9 +80,9 @@ async function check(browser, file) {
     // Eraser: one stroke along the underside of the block takes it away, and the stroke is one undo step.
     const beforeErase = s.level, depth = s.undoDepth;
     await press('tool-eraser');
-    await drag([670, 350], [700, 350]);
+    await drag([640, 350], [730, 350]);
     s = await state();
-    assert.equal(part(s, 'block-1'), undefined, 'the eraser removed the block');
+    assert.equal(part(s, 'block-1'), undefined, 'a stroke along the underside took the whole block, piece by piece');
     assert.equal(s.undoDepth, depth + 1, 'one stroke is one undo step');
     // Undo, from the button and with Ctrl+Z.
     await press('undo-edit');
@@ -190,7 +191,8 @@ async function check(browser, file) {
     assert.equal(await page.locator('#layer-front').getAttribute('aria-pressed'), 'true');
     await page.mouse.move(5, 5);
     if (values.screenshot) {
-      const bar = await page.locator('#builder-bar').boundingBox(), palette = await page.locator('#builder-palette').boundingBox();
+      await page.waitForFunction(() => document.getElementById('check-summary').textContent !== '');
+      const bar = await page.locator('#builder-bar').boundingBox(), palette = await page.locator('#level-check').boundingBox();
       await fs.mkdir(path.dirname(path.resolve(values.screenshot)), { recursive: true });
       await page.screenshot({ path: values.screenshot, fullPage: true,
         clip: { x: 0, y: bar.y - 12, width: 1280, height: palette.y + palette.height - bar.y + 24 } });
@@ -205,6 +207,56 @@ async function check(browser, file) {
     s = await state();
     assert.deepEqual(part(s, 'ground-3'), { id: 'ground-3', kind: 'ground', layer: 'path', x1: 110, x2: 190, y: 480 }, 'the mapping follows the CSS size');
 
+    // Level check and reach: a badge on a shelf too high for any jump, even with a spear step.
+    await press('layer-path'); await home();
+    s = await state();
+    assert.equal(s.reach, true, 'the reach overlay starts on');
+    await page.waitForFunction(() => __builder.state().reachDrawn?.spans > 0);
+    assert.equal(await page.locator('#reach-toggle').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByRole('button', { name: 'Reach', exact: true }).count(), 1, 'the switch is a button named Reach');
+    assert.equal(await page.locator('#level-check').isVisible(), true, 'the level check list is under the stage');
+    assert.ok(!(await state()).warnings.some(id => id.startsWith('unreachable:')), 'no badge is out of reach yet');
+    await press('tool-shelf');
+    await drag([900, 100], [1000, 100]);
+    await press('palette-badge');
+    await click(950, 90);
+    const badge = (await state()).level.entities.at(-1);
+    assert.deepEqual([badge.type, badge.x, badge.y], ['badge', 950, 100], 'the badge stands on the high shelf');
+    const entry = page.locator('#check-list li', { hasText: 'out of reach' });
+    await entry.waitFor();
+    assert.equal(await entry.locator('.sr').innerText(), 'Warning:', 'the severity is in words, not only in colour');
+    assert.match(await page.locator('#check-summary').innerText(), /1 warning/);
+    const show = entry.getByRole('button', { name: /^Show where: .*out of reach/ });
+    await show.click();
+    await page.waitForFunction(() => { const b = __builder.state(); return b.look && b.mark && b.camera > 250; });
+    s = await state();
+    assert.equal(s.look.x, 950, 'the camera override is on the badge');
+    assert.deepEqual([s.mark.id, s.mark.x, s.mark.y], [`unreachable:${badge.id}`, 950, 100], 'and the spot is marked');
+    assert.ok(s.camera > 250 && s.camera < 400, 'the view moved from the courier to the badge: ' + s.camera);
+    assert.equal(await page.locator('#look-back').isVisible(), true);
+    assert.equal(await onStage(), true, 'Show leaves the keyboard on the stage');
+    await page.waitForFunction(() => __builder.state().mark === null, null, { timeout: 4000 });
+    assert.notEqual((await state()).look, null, 'the ring is gone after about two seconds, the view stays');
+    await page.locator('#look-back').click();
+    await page.waitForFunction(() => __builder.state().look === null && __builder.state().camera < 100);
+    await show.click();
+    await page.waitForFunction(() => __builder.state().look !== null);
+    await page.keyboard.down('ArrowRight');
+    await page.waitForFunction(() => __builder.state().look === null);
+    await page.keyboard.up('ArrowRight');
+    // Reach switch: the overlay is drawn from the courier's feet while he stands, and the switch turns it off and on.
+    await home();
+    await page.waitForFunction(() => __builder.state().reachDrawn?.spans > 0 && __builder.state().reachDrawn.spear);
+    await press('reach-toggle');
+    assert.equal(await page.locator('#reach-toggle').getAttribute('aria-pressed'), 'false');
+    await page.waitForFunction(() => __builder.state().reach === false && __builder.state().reachDrawn === null);
+    await press('reach-toggle');
+    await page.waitForFunction(() => __builder.state().reach === true && __builder.state().reachDrawn?.spans > 0);
+    // Taking the badge away takes the warning away.
+    await press('undo-edit'); await press('undo-edit');
+    await page.waitForFunction(() => !__builder.state().warnings.some(id => id.startsWith('unreachable:')));
+    await page.locator('#check-list li', { hasText: 'out of reach' }).waitFor({ state: 'detached' });
+
     // Reset level starts the chosen level again: the edits and the undo steps are gone, the courier is at the start.
     await press('level-reset');
     await page.waitForFunction(() => __builder.state().level.platforms.length === 8 && __builder.state().undoDepth === 0);
@@ -215,7 +267,7 @@ async function check(browser, file) {
 
     assert.deepEqual(errors, [], 'no uncaught page errors');
     assert.deepEqual(external, [], 'all resources are available offline');
-    console.log('Verified the level builder: draw, place, erase, undo, select, move, resize, delete, layers, test from here, god mode and the keyboard.');
+    console.log('Verified the level builder: draw, place, erase, undo, select, move, resize, delete, layers, test from here, god mode, the keyboard, the level check and the reach overlay.');
   } finally { await context.close(); }
 }
 

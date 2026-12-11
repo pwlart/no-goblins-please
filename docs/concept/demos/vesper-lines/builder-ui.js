@@ -1,7 +1,7 @@
 // The level builder's interface. create() is the editor: tools, the selection and a pointer gesture machine over the
 // pure edit operations in builder.js, working on a running state (VesperPlay.create) and nothing else. mount() wires one
-// editor to the page: toolbar, palette, the overlay with ghosts and handles, and the mouse and keyboard. Load it after
-// builder.js. Nothing here runs until mount() is called, and Node can load the file to test the editor.
+// editor to the page: toolbar, palette, the overlay with ghosts, handles and the reach of a jump, the level check list and
+// the mouse and keyboard. Load it after builder.js and reach.js. Nothing here runs until mount() is called, and Node can load the file to test the editor.
 (() => {
   'use strict';
   const W = 1280, H = 560;            // the stage's design size; the canvas shows it at any pixel size
@@ -9,6 +9,7 @@
   const nearEnd = 350, growBy = 600;  // the world grows by growBy when the courier is nearEnd from its right end
   const B = () => globalThis.VesperBuilder, P = () => globalThis.VesperPlay;
   const clone = value => structuredClone(value);
+  const markTime = 2000;              // how long the ring around a spot from the level check stays, in ms
   const layerColour = {path: '#4a86ff', back: '#a0a0a0', front: '#b070f0'};
 
   // The stage canvas shows world x from `cam` across 1280 design pixels and y from 0 across 560, whatever its CSS size.
@@ -21,12 +22,31 @@
     return Array.from({length: n}, (_, i) => ({x: a.x + (b.x - a.x) * (i + 1) / n, y: a.y + (b.y - a.y) * (i + 1) / n}));
   }
 
+  // What a key press means to the editor, or null: Ctrl+Z (Cmd+Z) undoes, Delete and Backspace remove the selection.
+  // Neither does anything while the focus is in a form field, where the same keys belong to the field.
+  function keyCommand(e) {
+    if (e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)) return null;
+    const modifier = e.ctrlKey || e.metaKey;
+    if (modifier && !e.shiftKey && e.key.toLowerCase() === 'z') return 'undo';
+    return (e.key === 'Delete' || e.key === 'Backspace') && !modifier ? 'remove' : null;
+  }
+  // A small read-only view of an editor and its world for the browser checks. `s` is null until a world exists.
+  function snapshot(s, st, {camera, tint, active, reachDrawn = null, warnings = [], marked = !!st.mark}) {
+    return clone({level: s?.level ?? null, player: s ? {x: s.player.x, y: s.player.y, grounded: s.player.grounded} : null,
+      retries: s?.retries ?? 0, camera, monsters: s ? s.monsters.map(m => ({id: m.id, x: m.x, y: m.y})) : [],
+      tool: st.tool, layer: st.layer, god: st.god, selection: st.selection, undoDepth: st.history.records.length, tint,
+      note: st.note, active, reach: st.reach, reachDrawn, warnings: warnings.map(w => w.id),
+      look: s?.look ? {x: s.look.x} : null, mark: st.mark && marked ? {id: st.mark.id, x: st.mark.x, y: st.mark.y} : null});
+  }
+
   // `world()` returns the running state the editor works on; `changed()` is called after anything the page should redraw,
-  // `hovered()` (default: the same) when only the pointer moved.
+  // `hovered()` (default: the same) when only the pointer moved; `now()` is the clock for the ring around a spot.
   // All level changes go through VesperBuilder and VesperPlay.rebuild; the courier is never reset.
-  function create({world, changed = () => {}, hovered = changed}) {
-    const ed = {tool: 'select', item: null, layer: 'path', god: true, selection: null, note: '', history: B().history(), gestures: 0, drag: null, hover: null};
+  function create({world, changed = () => {}, hovered = changed, now = () => performance.now()}) {
+    const ed = {tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: null, note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null};
     const level = () => world().level;
+    // The world only grows: a level from before keeps the width the courier has already reached.
+    const keepWidth = back => back.width < level().width ? {...back, width: level().width} : back;
     function show(next) { // put an edited level on the state
       const s = world();
       if (s.level === next) return false;
@@ -50,7 +70,8 @@
       if (!on) {ed.drag = null; ed.selection = null; ed.hover = null;}
       changed();
     }
-    function reset() {ed.history = B().history(); ed.selection = null; ed.drag = null; ed.note = '';}
+    function setReach(on) {ed.reach = on; changed();}
+    function reset() {ed.history = B().history(); ed.selection = null; ed.drag = null; ed.note = ''; ed.mark = null;}
 
     // The handle of the selected part under the point: its right edge resizes the width, a block's bottom edge its height.
     function handleAt(p) {
@@ -115,6 +136,18 @@
       }
       finish();
     }
+    // The gesture is abandoned (pointercancel): a drawing is dropped, an edit made so far is taken back and not recorded.
+    function cancel() {
+      const d = ed.drag;
+      if (!d) return;
+      const rec = ed.history.records.at(-1);
+      if (d.kind !== 'draw' && rec?.gesture === d.gesture) {
+        ed.history = {...ed.history, records: ed.history.records.slice(0, -1)};
+        show(keepWidth(rec.before));
+        if (ed.selection && !B().boundsOf(level(), ed.selection)) ed.selection = null;
+      }
+      finish();
+    }
     const leave = () => {ed.hover = null; changed();};
 
     function undo() {
@@ -122,8 +155,7 @@
       const taken = B().undo(ed.history);
       if (!taken) return false;
       ed.history = taken.history;
-      // The world only grows: undoing an edit keeps the width the courier has already reached.
-      const now = level(), back = taken.level.width < now.width ? {...taken.level, width: now.width} : taken.level;
+      const back = keepWidth(taken.level);
       show(back);
       if (ed.selection && !B().boundsOf(back, ed.selection)) ed.selection = null;
       ed.note = '';
@@ -146,17 +178,44 @@
     // "Test from here": the courier stands on the surface below the point. The run goes on as it was.
     function testFrom(p) {P().placeCourier(world(), p); changed();}
     // Called once per frame while the game runs: the world grows to the right as the courier nears its end.
+    // A drag in progress goes on from the grown level, so its next step does not give the old width back.
+    // A view sent to a warning goes back to the courier as soon as he moves.
     function tick() {
       const s = world();
-      if (needsRoom(s.level, s.player)) show(B().extendRight(s.level, growBy).level);
+      if (needsRoom(s.level, s.player)) {
+        show(B().extendRight(s.level, growBy).level);
+        if (ed.drag?.start) ed.drag.start = {...ed.drag.start, width: level().width};
+      }
+      if (s.look && (Math.abs(s.player.x - s.look.fromX) > 2 || Math.abs(s.player.y - s.look.fromY) > 2)) backToCourier();
     }
+    // ---- the level check: warnings of the level, and a way to look at one ----
+    let checked = null;
+    function warnings() {
+      const l = level();
+      if (checked?.level !== l) checked = {level: l, list: B().checkLevel(l)};
+      return checked.list;
+    }
+    // Put the camera on a warning and ring the spot. The view stays until the courier moves or "Back to courier".
+    function showWarning(w) {
+      const s = world();
+      s.look = {x: w.x, fromX: s.player.x, fromY: s.player.y};
+      ed.mark = {id: w.id, x: w.x, y: w.y, at: now()};
+      changed();
+    }
+    function backToCourier() {
+      const s = world();
+      if (s?.look) {delete s.look; changed();}
+    }
+    const markAge = () => ed.mark ? now() - ed.mark.at : Infinity;
+    const marked = () => markAge() < markTime;
     function cursor(p) {
       if (!ed.god) return '';
       if (ed.tool !== 'select') return ed.tool === 'place' ? 'copy' : 'crosshair';
       const handle = handleAt(p);
       return handle === 'width' ? 'ew-resize' : handle === 'height' ? 'ns-resize' : B().hitTest(level(), p) ? 'move' : '';
     }
-    return {state: ed, setTool, setItem, setGod, setLayer, reset, down, move, up, leave, undo, remove, testFrom, tick, cursor, handleAt};
+    return {state: ed, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, testFrom, tick, cursor, handleAt,
+      warnings, show: showWarning, backToCourier, markAge, marked};
   }
 
   // Palette items beyond the monster cards and formations, which come from their registries.
@@ -173,8 +232,9 @@
   // asks for a repaint when the game is not running by itself.
   function mount({id, canvas, world, run, changed}) {
     const bar = id('builder-bar'), palette = id('builder-palette'), overlay = id('stage-overlay'), ctx = overlay.getContext('2d');
-    let active = false, last = null, tint = false, levelKey = 'crossing', cam = 0;
+    let active = false, last = null, tint = false, levelKey = 'crossing', cam = 0, drawn = null;
     const editor = create({world, changed: () => {sync(); changed();}, hovered: changed}), st = editor.state;
+    const checkBox = id('level-check'), checkList = id('check-list'), checkSummary = id('check-summary'), lookBack = id('look-back');
     const levels = () => globalThis.VesperLevels;
     const newWorld = level => {
       const s = P().create({level: level ?? last ?? clone(levels().crossing)});
@@ -213,10 +273,88 @@
       id('delete-item').disabled = !on || !st.selection;
       id('god-mode').setAttribute('aria-pressed', String(on));
       id('tint-layers').setAttribute('aria-pressed', String(tint));
+      id('reach-toggle').setAttribute('aria-pressed', String(st.reach));
+      lookBack.hidden = !world()?.look;
+      scheduleChecks();
       id('level-crossing').setAttribute('aria-pressed', String(levelKey === 'crossing'));
       id('level-yard').setAttribute('aria-pressed', String(levelKey === 'yard'));
       id('level-yard').disabled = !levels().practiceYard;
       if (id('builder-note').textContent !== st.note) id('builder-note').textContent = st.note;
+    }
+
+    // ---- the level check list under the stage ----
+    // Worked out again after an edit, at most every 120 ms, so a drag never waits for it.
+    let checkTimer = 0, checkedLevel = null, shownKey = '';
+    function renderChecks() {
+      checkTimer = 0;
+      const s = world();
+      if (!s) return;
+      checkedLevel = s.level;
+      const list = editor.warnings(), key = JSON.stringify(list);
+      if (key === shownKey) return;
+      shownKey = key;
+      checkList.replaceChildren(...list.map(w => {
+        const item = el('li', 'check-item'), sign = el('span', 'sev ' + w.severity, w.severity === 'warn' ? '!' : 'i');
+        sign.setAttribute('aria-hidden', 'true');
+        const button = el('button', 'choice', 'Show');
+        button.type = 'button'; button.setAttribute('aria-label', 'Show where: ' + w.text);
+        button.addEventListener('click', () => editor.show(w));
+        item.append(sign, el('span', 'sr', w.severity === 'warn' ? 'Warning: ' : 'Note: '), el('span', 'text', w.text), button);
+        return item;
+      }));
+      const warns = list.filter(w => w.severity === 'warn').length, notes = list.length - warns;
+      checkSummary.textContent = !list.length ? 'No problems found.' :
+        [warns && warns + (warns === 1 ? ' warning' : ' warnings'), notes && notes + (notes === 1 ? ' note' : ' notes')].filter(Boolean).join(', ') + '.';
+    }
+    function scheduleChecks() {
+      if (!active || !world() || checkTimer || world().level === checkedLevel) return;
+      checkTimer = setTimeout(renderChecks, 120);
+    }
+
+    // ---- the reach overlay: where a jump from his feet can land. Worked out from the simulation, at most every 120 ms ----
+    let reachAt = -Infinity, later = 0;
+    function reachNow(s) {
+      const R = globalThis.VesperReach;
+      if (R.valid(s) || !s.player.grounded) return R.reach(s);
+      const wait = 120 - (performance.now() - reachAt);
+      if (wait > 0) {
+        if (!later) later = setTimeout(() => {later = 0; changed();}, wait + 5);
+        return R.cached(s);
+      }
+      reachAt = performance.now();
+      return R.reach(s);
+    }
+    function drawReach(s, line) {
+      const r = st.reach ? reachNow(s) : null;
+      drawn = r && {spans: r.spans.length, spear: !!r.spear};
+      if (!r) return;
+      ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(123,224,195,.4)'; ctx.lineWidth = 2; ctx.setLineDash([2, 6]);
+      for (const arc of r.arcs) {
+        ctx.beginPath();
+        arc.points.forEach((q, i) => i ? ctx.lineTo(q.x - cam, q.y) : ctx.moveTo(q.x - cam, q.y));
+        ctx.stroke();
+      }
+      ctx.setLineDash([]); ctx.strokeStyle = '#7be0c3'; ctx.lineWidth = 5;
+      for (const sp of r.spans) line(sp.x1 - cam, sp.y - 2, sp.x2 - cam, sp.y - 2);
+      if (r.spear) {
+        ctx.strokeStyle = ctx.fillStyle = '#8fd0ff'; ctx.lineWidth = 2; ctx.setLineDash([10, 6]);
+        line(r.origin.x - 170 - cam, r.spear.y, r.origin.x + 170 - cam, r.spear.y);
+        ctx.setLineDash([]); ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'left';
+        ctx.fillText('Spear step', r.origin.x - 170 - cam, r.spear.y - 6);
+      }
+      ctx.restore();
+    }
+    // A pulsing ring around the spot of a warning for about two seconds.
+    let ringFrame = 0;
+    function drawMark() {
+      if (!editor.marked()) return;
+      const age = editor.markAge(), m = st.mark, r = 22 + 6 * Math.sin(age / 110);
+      ctx.save(); ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 3; ctx.globalAlpha = Math.min(1, (2000 - age) / 400);
+      ctx.beginPath(); ctx.arc(m.x - cam, m.y - 24, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(m.x - cam, m.y - 24, r + 9, 0, Math.PI * 2); ctx.globalAlpha *= .4; ctx.stroke();
+      ctx.restore();
+      if (!ringFrame) ringFrame = requestAnimationFrame(() => {ringFrame = 0; changed();});
     }
 
     // ---- the overlay: what the editor shows on top of the stage, in world coordinates shifted by the camera ----
@@ -236,6 +374,7 @@
         ctx.setLineDash([]); ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'right';
         ctx.fillText('World end', Math.min(end, W - 2) - 8, 18);
       }
+      drawReach(s, line);
       if (box) {
         const x1 = box.x1 - cam, x2 = box.x2 - cam, y2 = Math.min(box.y2, H);
         ctx.strokeStyle = '#ffd98a'; ctx.fillStyle = '#ffd98a'; ctx.lineWidth = 2; ctx.setLineDash([6, 3]);
@@ -264,6 +403,7 @@
         ctx.strokeStyle = st.tool === 'eraser' ? '#ff9a9a' : '#a5eddc';
         ctx.beginPath(); ctx.arc(st.hover.x - cam, st.hover.y, st.tool === 'eraser' ? eraser : 6, 0, Math.PI * 2); ctx.stroke();
       }
+      drawMark();
     }
 
     // ---- the page ----
@@ -277,27 +417,27 @@
       editor.move(p);
       if (!st.drag) canvas.style.cursor = editor.cursor(p);
     });
-    for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => {if (active) editor.up(at(e));});
+    canvas.addEventListener('pointerup', e => {if (active) editor.up(at(e));});
+    canvas.addEventListener('pointercancel', () => {if (active) editor.cancel();});
     canvas.addEventListener('pointerleave', () => {if (active && !st.drag) editor.leave();});
     canvas.addEventListener('contextmenu', e => {
       if (!active) return;
       e.preventDefault(); editor.testFrom(at(e));
     });
     document.addEventListener('keydown', e => {
-      if (!active || e.altKey) return;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {e.preventDefault(); editor.undo();}
-      else if ((e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) {
-        e.preventDefault(); editor.remove();
-      }
+      const command = active && keyCommand(e);
+      if (command) {e.preventDefault(); if (command === 'undo') editor.undo(); else editor.remove();}
     });
     // A mouse press on a button must not take the keyboard away from the courier. Tab still reaches every button.
-    for (const root of [bar, palette]) root.addEventListener('mousedown', e => {if (e.target.closest('button')) e.preventDefault();});
+    for (const root of [bar, palette, checkBox]) root.addEventListener('mousedown', e => {if (e.target.closest('button')) e.preventDefault();});
     for (const b of bar.querySelectorAll('[data-tool]')) b.addEventListener('click', () => editor.setTool(b.dataset.tool));
     for (const b of bar.querySelectorAll('[data-layer]')) b.addEventListener('click', () => editor.setLayer(b.dataset.layer));
     id('undo-edit').addEventListener('click', () => editor.undo());
     id('delete-item').addEventListener('click', () => editor.remove());
     id('god-mode').addEventListener('click', () => editor.setGod(!st.god));
     id('tint-layers').addEventListener('click', () => {tint = !tint; sync(); changed();});
+    id('reach-toggle').addEventListener('click', () => editor.setReach(!st.reach));
+    lookBack.addEventListener('click', () => editor.backToCourier());
     function pick(key) {
       const base = key === 'yard' ? levels().practiceYard : levels().crossing;
       if (!base) return;
@@ -311,24 +451,20 @@
 
     // A small read-only view of the builder for the browser checks.
     globalThis.__builder = Object.freeze({
-      state: () => {
-        const s = world();
-        return clone({level: s.level, player: {x: s.player.x, y: s.player.y, grounded: s.player.grounded}, retries: s.retries, camera: cam, monsters: s.monsters.map(m => ({id: m.id, x: m.x, y: m.y})),
-          tool: st.tool, layer: st.layer, god: st.god, selection: st.selection, undoDepth: st.history.records.length, tint, note: st.note, active});
-      },
+      state: () => snapshot(world(), st, {camera: cam, tint, active, reachDrawn: drawn, warnings: world() ? editor.warnings() : [], marked: editor.marked()}),
     });
     const visible = on => {
       active = on;
-      for (const node of [bar, palette, overlay]) node.hidden = !on;
+      for (const node of [bar, palette, overlay, checkBox]) node.hidden = !on;
       canvas.parentElement.classList.toggle('building', on);
       canvas.style.cursor = '';
     };
     return {
       newWorld, draw, tick: editor.tick, tint: () => tint,
-      enter() {visible(true); cam = P().cameraX(world()); sync();},
+      enter() {visible(true); cam = P().cameraX(world()); renderChecks(); sync();},
       leave(s) {last = s.level; st.drag = st.hover = null; visible(false);},
     };
   }
 
-  globalThis.VesperBuilderUI = Object.freeze({create, mount, toWorld, toClient, needsRoom});
+  globalThis.VesperBuilderUI = Object.freeze({create, mount, toWorld, toClient, needsRoom, keyCommand, snapshot});
 })();
