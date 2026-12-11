@@ -1,0 +1,171 @@
+// The level check: warnings about a level, each with a severity and a world position. It is a pure function of the
+// level data. The reach numbers it uses (the widest running jump, the height of a jump and of a spear step) come from
+// the reach simulation, so the tests cross-check them with scripted jumps in step().
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+require('../../demos/vesper-lines/level-data.js');
+require('../../demos/vesper-lines/monsters.js');
+require('../../demos/vesper-lines/play.js');
+require('../../demos/vesper-lines/reach.js');
+require('../../demos/vesper-lines/builder.js');
+const game = globalThis.VesperPlay;
+const B = globalThis.VesperBuilder;
+const R = globalThis.VesperReach;
+const crossing = globalThis.VesperLevels.crossing;
+
+const ground = (id, x1, x2, y) => ({ id, kind: 'ground', layer: 'path', x1, x2, y });
+const block = (id, x1, x2, y, bottom) => ({ id, kind: 'block', layer: 'path', x1, x2, y, bottom });
+const shelf = (id, x1, x2, y) => ({ id, kind: 'shelf', layer: 'path', x1, x2, y });
+const deepFreeze = v => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(deepFreeze); } return v; };
+const bell = { id: 'bell', type: 'bell', x: 50, y: 409 };
+// A level of the given parts. The crossing's set pieces stay in the data but move to the back layer, so they are no stone,
+// and its drawbridge is a one-pixel board inside the floor.
+function level(platforms, shelves = [], entities = [bell]) {
+  const l = structuredClone(crossing);
+  [...l.platforms, ...l.shelves, l.watch.gallery, ...l.belfry.gallery, l.niche].forEach(p => { p.layer = 'back'; });
+  delete l.niche.badge;
+  l.belfry.bridge = { x1: 0, x2: 1, y: 409 };
+  l.platforms = [...l.platforms, ...platforms];
+  l.shelves = [...l.shelves, ...shelves];
+  l.entities = entities;
+  l.belfry.lantern = 'none';
+  l.start = { x: 100, y: 409 };
+  return deepFreeze(l);
+}
+const codes = warnings => warnings.map(w => w.id.split(':')[0]);
+const half = crossing.bodyHalfWidth;
+
+test('every warning has an id, a severity, a sentence and a world position', () => {
+  const warnings = B.checkLevel(level([ground('a', 0, 1000, 409)], [], []));
+  assert.ok(warnings.length);
+  for (const w of warnings) {
+    assert.equal(typeof w.id, 'string');
+    assert.ok(['warn', 'info'].includes(w.severity));
+    assert.match(w.text, /^[A-Z].*\.$/, 'a sentence in sentence case');
+    assert.ok(Number.isFinite(w.x) && Number.isFinite(w.y));
+  }
+  assert.equal(new Set(warnings.map(w => w.id)).size, warnings.length, 'ids are unique');
+});
+
+test('the crossing as it ships has no warnings, and only its niche badge needs a spear step', () => {
+  const warnings = B.checkLevel(crossing);
+  assert.deepEqual(warnings.map(w => [w.severity, w.id]), [['info', 'spear:niche-badge']]);
+  assert.deepEqual([warnings[0].x, warnings[0].y], [905, 224]);
+});
+
+test('a level without a finish bell is told so, at the far end of the stone', () => {
+  const noBell = level([ground('a', 0, 1000, 409), ground('b', 1100, 2000, 409)], [], []);
+  const [w] = B.checkLevel(noBell).filter(x => x.id === 'no-bell');
+  assert.ok(w, 'a warning');
+  assert.equal(w.severity, 'warn');
+  assert.match(w.text, /finish bell/i);
+  assert.ok(w.x > 1500 && w.x <= 2000 && w.y === 409, 'the right-most stone: ' + [w.x, w.y]);
+  assert.deepEqual(codes(B.checkLevel(level([ground('a', 0, 2000, 409)]))), [], 'with a bell there is nothing to say');
+  // Deleting the bell of the crossing brings the warning, and nothing else changes about the other warnings.
+  const removed = B.removeItem(crossing, 'finish-bell').level;
+  assert.ok(B.checkLevel(removed).some(x => x.id === 'no-bell'));
+});
+
+test('a gap wider than a running jump is told, and the width comes from the simulation', () => {
+  const env = R.envelope(), widest = env.running.gap;
+  const gap = width => B.checkLevel(level([ground('a', 0, 1000, 409), ground('b', 1000 + width, 2500, 409)]));
+  assert.deepEqual(codes(gap(Math.floor(widest) - 3)), [], 'a gap just inside the widest running jump');
+  const wide = gap(Math.ceil(widest) + 3);
+  assert.deepEqual(codes(wide), ['gap']);
+  assert.equal(wide[0].severity, 'warn');
+  assert.ok(wide[0].x > 1000 && wide[0].x < 1000 + widest + 10 && wide[0].y === 409, 'the position is in the gap: ' + [wide[0].x, wide[0].y]);
+  assert.match(wide[0].text, /gap/i);
+  // The very same numbers, by scripted jumps in step(): the first gap is crossed, the second is not.
+  const crosses = width => {
+    let landed = false;
+    for (let hold = 4; hold <= 40; hold++) for (const late of [0, 5]) {
+      const s = game.create({ level: level([ground('a', 0, 1000, 409), ground('b', 1000 + width, 2500, 409)], [], []) });
+      game.placeCourier(s, { x: 1000, y: 409 });
+      while (s.player.grounded) game.step(s, { right: true });
+      for (let i = 0; i < late && s.player.coyote > 1; i++) game.step(s, { right: true });
+      for (let t = 0; t < 120 && !s.player.grounded && s.player.y < 600; t++) game.step(s, { right: true, jump: t < hold });
+      if (s.player.grounded && s.player.x > 1000 + half) landed = true; // stone beyond the end of the first floor: the second one
+    }
+    return landed;
+  };
+  assert.equal(crosses(Math.floor(widest) - 3), true, 'a scripted jump crosses the gap the check lets pass');
+  assert.equal(crosses(Math.ceil(widest) + 3), false, 'and none crosses the gap it warns about');
+});
+
+test('a gap is measured at the height of the floors: down is longer, up is shorter, a stepping stone fills it', () => {
+  const widest = R.envelope().running.gap, near = w => ({ x: 1000 + w });
+  const check = (ys, w, extra = []) => B.checkLevel(level([ground('a', 0, 1000, 409), ground('b', near(w).x, 2500, ys), ...extra]));
+  assert.deepEqual(codes(check(409, widest + 40)), ['gap']);
+  assert.deepEqual(codes(check(540, widest + 40)), [], 'a floor lower down can be farther');
+  assert.deepEqual(codes(check(360, widest - 12)), ['gap'], 'a floor higher up must be closer');
+  // A path part in the gap is something to stand on: two short gaps instead of one long.
+  assert.deepEqual(codes(check(409, widest + 80, [ground('stone', 1000 + (widest + 80) / 2 - 30, 1000 + (widest + 80) / 2 + 30, 409)])), []);
+  // The edge of the world and the open drawbridge are no gap: the crossing's own long gaps are bridged by its deck.
+  assert.deepEqual(codes(B.checkLevel(crossing)).filter(c => c === 'gap'), []);
+});
+
+test('a monster or marker that does not stand on a path surface is told, with its own position', () => {
+  const l = level([ground('a', 0, 1000, 409), ground('back', 1100, 1300, 409)], [], [
+    bell,
+    { id: 'candle-1', type: 'candle', x: 500, y: 409, face: 1 },          // fine
+    { id: 'candle-2', type: 'candle', x: 500, y: 300, face: 1 },          // floating candle
+    { id: 'lantern-1', type: 'lantern', x: 1200, y: 409 },               // fine
+    { id: 'lantern-2', type: 'lantern', x: 1500, y: 409 },               // nothing under it
+    { id: 'badge-1', type: 'badge', x: 600, y: 409 },                    // fine
+    { id: 'ring-1', type: 'ring', x: 700, y: 200 }]);                    // hangs in the air by design
+  const w = B.checkLevel(l);
+  assert.deepEqual(w.map(x => x.id).sort(), ['off-surface:candle-2', 'off-surface:lantern-2']);
+  assert.deepEqual(w.find(x => x.id === 'off-surface:candle-2'), { id: 'off-surface:candle-2', severity: 'warn', text: 'A candle guard is not standing on a path surface.', x: 500, y: 300 });
+  assert.match(w.find(x => x.id === 'off-surface:lantern-2').text, /lantern/i);
+  // A part on the back layer is no surface.
+  const back = structuredClone(l); back.platforms.find(p => p.id === 'back').layer = 'back';
+  assert.ok(B.checkLevel(back).some(x => x.id === 'off-surface:lantern-1'));
+});
+
+test('a badge on a high shelf that no jump, even with a spear step, can reach is told', () => {
+  const l = level([ground('floor', 0, 2000, 409)], [shelf('high', 400, 600, 100)], [bell, { id: 'badge-1', type: 'badge', x: 500, y: 100 }]);
+  const w = B.checkLevel(l);
+  assert.deepEqual(w.map(x => [x.id, x.severity, x.x, x.y]), [['unreachable:badge-1', 'warn', 500, 100]]);
+  assert.match(w[0].text, /badge/i);
+  // The same badge on a shelf a jump reaches is fine.
+  const ok = level([ground('floor', 0, 2000, 409)], [shelf('low', 400, 600, 330)], [bell, { id: 'badge-1', type: 'badge', x: 500, y: 330 }]);
+  assert.deepEqual(B.checkLevel(ok), []);
+});
+
+test('a badge that needs a spear step is an info, and only where a wall can hold the spear', () => {
+  const env = R.envelope();
+  const height = Math.round((env.rise + env.spear.rise) / 2);       // between a jump and a spear step
+  assert.ok(height > env.rise + 5 && height < env.spear.rise - 5);
+  const shelfY = 409 - height, badge = { id: 'badge-1', type: 'badge', x: 450, y: shelfY };
+  const wall = block('wall', 600, 700, shelfY - 80, 380);
+  const withWall = B.checkLevel(level([ground('floor', 0, 2000, 409), wall], [shelf('ledge', 400, 560, shelfY)], [bell, badge]));
+  assert.deepEqual(withWall.map(x => [x.id, x.severity, x.x, x.y]), [['spear:badge-1', 'info', 450, shelfY]]);
+  assert.match(withWall[0].text, /spear/i);
+  const without = B.checkLevel(level([ground('floor', 0, 2000, 409)], [shelf('ledge', 400, 560, shelfY)], [bell, badge]));
+  assert.deepEqual(without.map(x => x.id), ['unreachable:badge-1'], 'with no wall to stick a spear in, it is out of reach');
+  // A wall too far away from the floor under the ledge does not help either.
+  const far = B.checkLevel(level([ground('floor', 0, 300, 409), ground('far', 1500, 2000, 409), wall], [shelf('ledge', 400, 560, shelfY)], [bell, badge]));
+  assert.ok(far.some(x => x.id === 'unreachable:badge-1'));
+});
+
+test('the check is pure: the level is not touched and the same level gives the same answer', () => {
+  const l = level([ground('a', 0, 1000, 409), ground('b', 1600, 2500, 409)], [], [{ id: 'candle-2', type: 'candle', x: 500, y: 300, face: 1 }]);
+  const before = JSON.stringify(l);
+  const a = B.checkLevel(l), b = B.checkLevel(l);
+  assert.deepEqual(a, b);
+  assert.equal(JSON.stringify(l), before);
+  assert.deepEqual(JSON.parse(JSON.stringify(a)), a, 'plain data');
+  // An envelope can be given instead of being simulated.
+  const env = R.envelope(), shorter = arc => arc.map(q => ({ ...q, dx: q.dx - 250 }));
+  const fake = { ...env, running: { ...env.running, arc: shorter(env.running.arc), edge: shorter(env.running.edge) } };
+  assert.ok(B.checkLevel(level([ground('a', 0, 1000, 409), ground('b', 1100, 2500, 409)]), { envelope: fake }).some(x => x.id.startsWith('gap')));
+});
+
+test('one check of the crossing is fast', () => {
+  R.envelope();
+  const t0 = process.hrtime.bigint(), n = 20;
+  for (let i = 0; i < n; i++) B.checkLevel(crossing);
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6 / n;
+  console.log('checkLevel of the crossing: ' + ms.toFixed(2) + ' ms');
+  assert.ok(ms < 25, 'cheap enough to run after every edit: ' + ms);
+});

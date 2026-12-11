@@ -120,11 +120,13 @@ test('erase cuts a part in two where the point is inside it', () => {
   assert.equal(byId(s, 's'), undefined, 'a cut wider than the part removes it');
 });
 
-test('erase removes a part the circle only touches, and entities before parts', () => {
+test('erase trims a part the circle only touches, and takes entities before parts', () => {
   const level = yard([block('b', 100, 200, 300, 340), ground('hill', 600, 1000, 350, 'front')],
     [], [{ id: 'c1', type: 'candle', x: 650, y: 350, face: 1 }]);
+  // The first rule said "cuts a part in two when the point is inside it, else removes it". Dragging an eraser along a ground
+  // line took the whole neighbouring piece with the second step, so the rule is refined: only what the circle covers goes.
   const touch = exact(level, l => B.erase(l, { x: 220, y: 320 }, 25));
-  assert.equal(byId(touch.level, 'b'), undefined, 'removed whole, not cut');
+  assert.deepEqual([byId(touch.level, 'b').x1, byId(touch.level, 'b').x2], [100, 195], 'cut back to where the circle reaches');
   assert.ok(byId(touch.level, 'hill'));
   const far = B.erase(level, { x: 300, y: 320 }, 25);
   assert.equal(far.undo, null, 'nothing under the eraser');
@@ -133,6 +135,33 @@ test('erase removes a part the circle only touches, and entities before parts', 
   assert.deepEqual(c.level.entities, []);
   assert.ok(byId(c.level, 'hill'));
   assert.deepEqual(byId(c.level, 'hill'), byId(level, 'hill'));
+});
+
+test('erase removes a part whole only when the circle covers all of it or the part is smaller than the eraser', () => {
+  const level = yard([ground('small', 700, 720, 350), block('inside', 300, 330, 300, 340), ground('long', 1200, 1600, 350)]);
+  // Smaller than the eraser (20 px against a 20 px radius): a touch takes it.
+  assert.equal(byId(exact(level, l => B.erase(l, { x: 735, y: 360 }, 20)).level, 'small'), undefined);
+  // Fully inside the circle.
+  assert.equal(byId(exact(level, l => B.erase(l, { x: 315, y: 320 }, 20)).level, 'inside'), undefined);
+  // A long part is not: the circle on its end shortens it.
+  const end = exact(level, l => B.erase(l, { x: 1195, y: 360 }, 20)).level;
+  assert.deepEqual([byId(end, 'long').x1, byId(end, 'long').x2], [1215, 1600]);
+  // Above or beside the part at a distance of the radius, the chord is a point: nothing is cut.
+  assert.equal(B.erase(level, { x: 1400, y: 330 }, 20).undo, null);
+});
+
+test('an erase stroke along a ground line cuts one stretch out of it and leaves the rest', () => {
+  const level = yard([ground('line', 600, 1400, 350)]);
+  let now = level;
+  const stroke = [];
+  for (let x = 800; x <= 840; x += 8) { const r = B.erase(now, { x, y: 350 }, 12); now = r.level; stroke.push(r.undo); }
+  assert.ok(stroke.every(Boolean), 'every step takes something');
+  const pieces = now.platforms.filter(p => p.y === 350).sort((a, b) => a.x1 - b.x1);
+  assert.deepEqual(pieces.map(p => [p.x1, p.x2]), [[600, 788], [852, 1400]], 'the stretch the circle crossed, and nothing more');
+  // Undone step by step, the line is exactly as it was.
+  let back = now;
+  for (const rec of stroke.reverse()) back = B.undo({ limit: 9, records: [rec] }).level;
+  assert.equal(json(back), json(level));
 });
 
 test('erase never breaks the crossing: set pieces survive, ordinary parts and entities go', () => {

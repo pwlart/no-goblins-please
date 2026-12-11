@@ -10,6 +10,9 @@
 // move or delete either. The set pieces of the crossing are parts and entities too, with limits:
 // the niche, the watch gallery and the belfry gallery can be moved, resized and recoloured but not cut or deleted,
 // and the roost's span and perch can be cut but never deleted, so the level always compiles.
+//
+// checkLevel(level) lists what is wrong with a level. It reads the widest jump and the height of a jump and of a spear
+// step from VesperReach (reach.js), which finds them by running the simulation; load that before using it.
 (() => {
   'use strict';
   const grid = 10, minSize = 10, stageFloor = 562, layers = ['path', 'back', 'front'];
@@ -157,8 +160,15 @@
     if (!list || keepsWhole(level, part)) return;
     dropFrom(list, part); forgetSpan(level, part.id);
   }
-  // The eraser. Entities under it go first, and only they. Otherwise every part it touches is cut in two where its centre
-  // is inside the part, and removed whole where only its edge reaches.
+  // How wide a stretch of a part the eraser circle covers, as the half-width of the chord around the point: the full radius
+  // when the point is level with the part, shorter the farther above or below it the point is.
+  function chord(body, point, radius) {
+    const outside = Math.max(body.y1 - point.y, 0, point.y - body.y2);
+    return Math.sqrt(Math.max(0, radius * radius - outside * outside));
+  }
+  // The eraser. Entities under it go first, and only they. Otherwise every part it touches is trimmed by what the circle
+  // covers: cut in two where it crosses the middle, shortened where it only reaches an end. A part goes whole only when
+  // that leaves nothing, or when it is no wider than the eraser. So a stroke along a line cuts out one stretch of it.
   function erase(level, point, radius) {
     if (!finite(point.x, point.y, radius)) return noop(level);
     const next = clone(level), reach = Math.max(0, radius);
@@ -169,7 +179,9 @@
       for (const id of touched) {
         const entry = findPart(next, id);
         if (!entry?.list) continue;
-        if (within(bodyOf(next, entry.part), point)) cut(next, entry, point.x, reach); else drop(next, entry);
+        const {part} = entry, half = chord(bodyOf(next, part), point, reach);
+        if (part.x2 - part.x1 <= 2 * reach && !keepsWhole(next, part)) drop(next, entry);
+        else if (half > 0) cut(next, entry, point.x, half);
       }
     }
     return finish('erase', 'Erase', level, next);
@@ -269,6 +281,92 @@
     return finish('extendRight', 'Extend the world', level, next);
   }
 
+  // ---- the level check ----
+  // Warnings about a level: [{id, severity: 'warn'|'info', text, x, y}], worst first, then from left to right. The ids are
+  // stable (the same problem keeps its id when something else is edited). Every number about jumps comes from the
+  // reach envelope, which the simulation produced; pass {envelope} to use another one.
+  // Surfaces are the path stone the courier can stand on, and the open drawbridge, which the crossing's chime lowers.
+  const gapAt = (env, dy) => globalThis.VesperReach.gapAt(env, dy);
+  const standsOn = (surfaces, e) => surfaces.some(f => f.y === e.y && e.x >= f.x1 && e.x <= f.x2);
+  const markerNames = {lantern: 'A lantern', badge: 'A badge', bell: 'The finish bell'};
+  const warning = (id, severity, text, x, y) => ({id, severity, text, x, y});
+
+  // Stretches of the world with no stone at all, and the stone on either side of each: {x1, x2, left, right}.
+  function gapsOf(surfaces) {
+    const sorted = [...surfaces].sort((a, b) => a.x1 - b.x1), gaps = [];
+    let end = sorted[0]?.x2;
+    for (const f of sorted) {
+      if (f.x1 > end) gaps.push({x1: end, x2: f.x1, left: sorted.filter(g => g.x2 === end), right: sorted.filter(g => g.x1 === f.x1)});
+      end = Math.max(end, f.x2);
+    }
+    return gaps;
+  }
+  // Which surfaces can the courier get to from his start? `foot` by walking and jumping, `spear` also with a spear step.
+  // A surface can be reached from another when the jump's reach at their height difference spans the horizontal distance
+  // between them. A spear step needs a wall for the spear to stick in, about as high as its foothold, near the stone he starts from.
+  function reachable(level, compiled, surfaces, env) {
+    const {x, y} = level.start, floors = surfaces.filter(f => x >= f.x1 && x <= f.x2 && f.y >= y);
+    const start = floors.reduce((best, f) => !best || f.y < best.y ? f : best, null);
+    if (!start) return null;
+    const apart = (a, b) => Math.max(0, a.x1 - b.x2, b.x1 - a.x2);
+    const foothold = env.spear?.foothold ?? 0;
+    const wall = (a, b) => env.spear && compiled.solids.some(f => {
+      const at = a.y - foothold;
+      return at >= f.y - 12 && at <= f.bottom + 12 && [f.x1, f.x2].some(face => face >= a.x1 - 60 && face <= a.x2 + 60);
+    });
+    const steps = (a, b, withSpear) => {
+      const dy = b.y - a.y, d = apart(a, b), foot = gapAt(env, dy);
+      if (foot !== null && d <= foot) return true;
+      if (!withSpear || !wall(a, b)) return false;
+      const up = gapAt(env, dy + foothold);
+      return up !== null && d <= up;
+    };
+    const search = withSpear => {
+      const seen = new Set([start]), queue = [start];
+      while (queue.length) {
+        const a = queue.shift();
+        for (const b of surfaces) if (!seen.has(b) && steps(a, b, withSpear)) {seen.add(b); queue.push(b);}
+      }
+      return seen;
+    };
+    return {foot: search(false), spear: search(true)};
+  }
+
+  function checkLevel(level, {envelope = globalThis.VesperReach.envelope()} = {}) {
+    const compiled = play().compile(level), found = [];
+    const surfaces = [...compiled.surfaces, ...compiled.decks.slice(-1).filter(Boolean)];
+    const entities = entityEntries(level).map(e => e.entity);
+    if (!entities.some(e => e.type === 'bell')) {
+      const end = compiled.surfaces.reduce((far, f) => !far || f.x2 > far.x2 ? f : far, null);
+      found.push(warning('no-bell', 'warn', 'There is no finish bell, so a run cannot end. Place one from Markers.',
+        end ? Math.max(end.x1, end.x2 - 40) : level.start.x, end ? end.y : level.start.y));
+    }
+    for (const e of entities) {
+      if (cards()[e.type]) {
+        for (const w of cards()[e.type].check(level, e)) found.push(warning(w.code + ':' + w.entity, 'warn', w.message, w.x, w.y));
+      } else if (placementOf(e.type) === 'ground' && !standsOn(surfaces, e)) {
+        found.push(warning('off-surface:' + e.id, 'warn', (markerNames[e.type] ?? 'This item') + ' is not standing on a path surface.', e.x, e.y));
+      }
+    }
+    for (const gap of gapsOf(surfaces)) {
+      const width = gap.x2 - gap.x1;
+      const allowed = gap.left.flatMap(l => gap.right.map(r => gapAt(envelope, r.y - l.y))).filter(n => n !== null);
+      if (allowed.length && width > Math.max(...allowed)) {
+        found.push(warning('gap:' + Math.round(gap.x1), 'warn',
+          'A gap of ' + Math.round(width) + ' px is wider than a running jump (' + Math.floor(Math.max(...allowed)) + ' px at most).',
+          (gap.x1 + gap.x2) / 2, gap.left[0].y));
+      }
+    }
+    const badges = entities.filter(e => e.type === 'badge' && standsOn(surfaces, e)), got = badges.length && reachable(level, compiled, surfaces, envelope);
+    for (const b of got ? badges : []) {
+      const on = surfaces.filter(f => f.y === b.y && b.x >= f.x1 && b.x <= f.x2);
+      if (on.some(f => got.foot.has(f))) continue;
+      if (on.some(f => got.spear.has(f))) found.push(warning('spear:' + b.id, 'info', 'This badge needs a spear step to reach.', b.x, b.y));
+      else found.push(warning('unreachable:' + b.id, 'warn', 'This badge is out of reach, even with a spear step.', b.x, b.y));
+    }
+    return found.sort((a, b) => (a.severity === 'warn' ? 0 : 1) - (b.severity === 'warn' ? 0 : 1) || a.x - b.x);
+  }
+
   // ---- undo ----
   // A history is plain data: {limit, records}. All its functions return a new history.
   const history = (limit = 100) => ({limit, records: []});
@@ -288,5 +386,5 @@
   }
 
   globalThis.VesperBuilder = Object.freeze({grid, minSize, snap, addPart, erase, hitTest, boundsOf, movePart, resizePart, setLayer, removeItem,
-    placeEntity, placeFormation, ungroup, extendRight, history, record, undo});
+    placeEntity, placeFormation, ungroup, extendRight, checkLevel, history, record, undo});
 })();
