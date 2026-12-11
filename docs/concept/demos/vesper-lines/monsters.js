@@ -186,7 +186,122 @@
     base: e => ({id: e.id, card: e.type, x: e.x, y: e.y, homeX: e.x, homeY: e.y, face: e.face ?? 1, hp: 1, hurtTicks: 0, deadTicks: 0,
       triggerTick: null, triggerWait: null, delay: e.delay ?? 0, ...(e.delayRight === undefined ? {} : {delayRight: e.delayRight}), triggerDx: e.triggerDx ?? 0, triggerDy: e.triggerDy ?? 0}),
   });
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), kit});
+
+  // The Bellbat, ported from Matthias's prototype (states hang, drop, swoop) with a way home added.
+  // `y` is the underside of the body and `homeY` the ceiling it hangs from, so the body reaches from y - height to y.
+  //   state  'hang' | 'drop' | 'swoop' | 'return'     phase  ticks into the drop (up to dropTicks) or into the swing
+  //   lineY  the feet height the swing was measured from, at the wake     fromY  where the drop started
+  // The lowest point of the swing puts the underside `clearance` above lineY: a crouched head (39 px) clears it,
+  // a standing body (69 px) does not, and a standing straight throw (46 px up) meets it only near that lowest point.
+  const bellbatTuning = Object.freeze({width: 30, height: 20, trigger: 320, dropTicks: 20, speed: 225, swing: 60, period: 60,
+    leash: 800, clearance: 45, deathTicks: 30});
+  const bat = bellbatTuning;
+  // The feet height the swing is measured from: the courier's feet when he stands on something, else the highest path
+  // surface below his feet, else his feet where he is.
+  function swingLine(s) {
+    const p = s.player;
+    if (p.grounded) return p.y;
+    let line = p.y;
+    for (const f of s.compiled.walkable[s.bridgeTicks]) if (f.y >= p.y && p.x >= f.x1 && p.x <= f.x2 && (line === p.y || f.y < line)) line = f.y;
+    return line;
+  }
+  const bellbat = {
+    id: 'bellbat',
+    label: 'Bellbat',
+    explain: 'A bat that hangs under stone until the courier comes near, then drops and swoops after him. Duck under the low point of its swing or throw straight as it passes; one hit kills it. It flies home when he is far away.',
+    placement: 'ceiling',
+    tuning: bellbatTuning,
+    create(entity) {
+      return {...kit.base(entity), y: entity.y + bat.height, state: 'hang', phase: 0, lineY: null, fromY: null};
+    },
+    step(s, m) {
+      if (m.hp <= 0) {if (m.deadTicks) m.deadTicks--; return;}
+      const p = s.player, speed = bat.speed / VesperPlay.hz;
+      if (m.state === 'hang') {
+        if (!kit.trigger(s, m, (anchor, courier) => Math.abs(courier.x - anchor.x) <= bat.trigger)) return;
+        cue(s, 'enemy-wake', m.x, m.y, .9);
+        m.state = 'drop'; m.phase = 0; m.fromY = m.y; m.lineY = swingLine(s);
+      }
+      if (p.x !== m.x) m.face = p.x > m.x ? 1 : -1;
+      const low = m.lineY - bat.clearance;
+      if (m.state === 'drop') {
+        m.phase++;
+        m.y = m.phase >= bat.dropTicks ? low : m.fromY + (low - m.fromY) * m.phase / bat.dropTicks;
+        if (m.phase >= bat.dropTicks) {m.state = 'swoop'; m.phase = 0;}
+        return;
+      }
+      if (m.state === 'swoop' && Math.abs(p.x - m.x) > bat.leash) m.state = 'return';
+      if (m.state === 'swoop') {
+        m.x += m.face * speed;
+        m.phase = (m.phase + 1) % bat.period;
+        m.y = low - bat.swing * (1 - Math.cos(2 * Math.PI * m.phase / bat.period)) / 2;
+        return;
+      }
+      // Home in a straight line at the same speed, then hang again, ready to wake anew.
+      const homeY = m.homeY + bat.height, dx = m.homeX - m.x, dy = homeY - m.y, far = Math.hypot(dx, dy);
+      if (far <= speed) {
+        m.x = m.homeX; m.y = homeY; m.state = 'hang'; m.phase = 0; m.lineY = null; m.fromY = null;
+        kit.rest(m);
+      } else {
+        m.x += dx / far * speed; m.y += dy / far * speed;
+      }
+    },
+    hitBox: m => m.hp > 0 ? {x1: m.x - bat.width / 2, y1: m.y - bat.height, x2: m.x + bat.width / 2, y2: m.y} : null,
+    hurt(s, m) {
+      m.hp = 0; m.deadTicks = bat.deathTicks;
+      cue(s, 'hit-moth', m.x, m.y - bat.height / 2);
+    },
+    contact(s, m) {
+      const p = s.player, half = s.level.bodyHalfWidth;
+      return m.hp > 0 && Math.abs(m.x - p.x) < bat.width / 2 + half && p.y > m.y - bat.height && p.y - p.bodyHeight < m.y;
+    },
+    draw(d, m, cam, t) {
+      const {local, visible, closed, shadow} = VesperPlayArt.kit;
+      if (!visible(m.x - cam, 50)) return;
+      const g = local(d, m.x - cam, m.y, m.face);
+      const ink = '#211d30', rim = '#c799f1', eye = '#fff0bd';
+      if (m.hp <= 0) {
+        if (m.deadTicks <= 0) return;
+        const u = 1 - m.deadTicks / bat.deathTicks;
+        for (let i = 0; i < 9; i++) {
+          const dx = (i - 4) * 8 * u, y = -10 - Math.sin(Math.PI * u) * (12 + (i * 17 % 26)) + 22 * u;
+          g.line([[dx - 2, y], [dx + 2, y + (i % 3) - 1]], i % 2 ? eye : rim, 1.6, (1 - u) ** .65);
+        }
+        return;
+      }
+      const hanging = m.state === 'hang';
+      // Folded wings hang down the sides of the bell; in flight they open into hooked wings that beat.
+      const open = hanging ? 0 : m.state === 'drop' ? .45 : 1, flap = hanging ? 0 : Math.sin(t * 17) * 7 * open;
+      if (hanging) {
+        for (const k of [-1, 1]) g.line([[k * 4, -19], [k * 4, -23]], rim, 1.3);
+        for (const k of [-1, 1]) {
+          const fold = [[k * 8, -17], [k * 13, -9], [k * 10, -1]];
+          g.line(fold, ink, 3.6); g.line(fold, rim, 1.3);
+        }
+      } else {
+        g.poly([[-12, 2], [-8, 4], [8, 4], [12, 2], [6, 2], [-6, 2]], shadow);
+        for (const k of [-1, 1]) {
+          const wing = [[k * 6, -14], [k * 15, -22 * open - 4 - flap], [k * 29, -20 * open - 6 - flap], [k * 24, -12 - flap * .4],
+            [k * 28, -5 + flap * .3], [k * 12, -8]];
+          g.poly(wing, ink); g.line(closed(wing), rim, 1.6);
+          g.line([[k * 9, -12], [k * 18, -14 * open - 6 - flap * .8], [k * 26, -17 * open - 7 - flap]], rim, 1);
+        }
+      }
+      const body = [[-8, -19], [8, -19], [11, -9], [8, -2], [3, 0], [-3, 0], [-8, -2], [-11, -9]];
+      g.poly(body, ink); g.line(closed(body), rim, 1.7);
+      g.line([[-7, -17], [-4, -22]], rim, 1.2); g.line([[7, -17], [4, -22]], rim, 1.2);
+      g.beam([[1, -9], [6, -10]], eye, 2.1);
+    },
+    // The bat must hang from the underside of a path block or shelf board over it.
+    check(level, entity) {
+      const board = 10; // the lower edge of a shelf board lies this far below its line (as in the builder)
+      const hangs = VesperPlay.onPath(VesperPlay.partsOf(level)).some(f => entity.x >= f.x1 && entity.x <= f.x2 &&
+        (f.kind === 'block' ? Math.abs((f.bottom ?? f.y + level.capDepth) - entity.y) < 1 : f.kind === 'shelf' && Math.abs(f.y + board - entity.y) < 1));
+      return hangs ? [] : [{code: 'no-ceiling', entity: entity.id, x: entity.x, y: entity.y,
+        message: 'A bellbat has no stone above it to hang from.'}];
+    },
+  };
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks a member waits before it starts to move; no card uses it yet.
   globalThis.VesperFormations = deepFreeze({
