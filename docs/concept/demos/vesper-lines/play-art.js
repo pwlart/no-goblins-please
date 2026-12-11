@@ -621,5 +621,5 @@
     return 0;
   }
   // The drawing helpers the monster cards share.
-  globalThis.VesperPlayArt={draw,kit:{local,visible,closed,shadow}};
+  globalThis.VesperPlayArt={draw,kit:{local,visible,closed,shadow,gargoyle,diveMark}};
 })();

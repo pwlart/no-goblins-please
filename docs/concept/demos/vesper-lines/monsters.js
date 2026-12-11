@@ -523,7 +523,129 @@
         [{code: 'in-stone', entity: entity.id, x: entity.x, y: entity.y, message: 'A moth sits inside stone.'}] : [];
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), kit});
+  // The Gargoyle: the crossing's gargoyle as a card that can be placed on any path surface. It sits on its perch as a statue,
+  // wakes when the courier stands on the nearest path surface 60 to 400 px under the perch within `range` of it, hovers, marks
+  // the spot where the courier stood, dives once at that spot, recovers, rises home and stays `spent`. Three hit points, in
+  // any phase; a hit during the dive sends it to recover. Phases, tick counts and moves copy `advanceGargoyle`, the gargoyle
+  // part of `missiles()` and its dive test in play.js against this instance; the crossing's own gargoyle is not touched.
+  //   phase   'statue' | 'wake' | 'windup' | 'dive' | 'recover' | 'rise' | 'spent' | 'dead'      ticks  into the phase
+  //   target  null, or {x, y} the marked point (the courier's middle at the end of the wake); `floors` the paving under it
+  //   watchY  the y of the watched surface (null when there is none); `diving` true on a tick that the dive moved it
+  // `x`, `y` are the middle of the body, `perch` px above the stone it was placed on (the home); `homeX`, `homeY` the home.
+  const roostOfCrossing = globalThis.VesperLevels.crossing.roost;
+  const crossingPerch = globalThis.VesperLevels.crossing.shelves.find(f => f.id === roostOfCrossing.perch);
+  const gargoyleTuning = Object.freeze({
+    wakeTicks: roostOfCrossing.wakeTicks, windupTicks: roostOfCrossing.windupTicks, diveTicks: roostOfCrossing.diveTicks,
+    recoverTicks: roostOfCrossing.recoverTicks, riseTicks: roostOfCrossing.riseTicks,
+    watchMin: 60, watchMax: 400, range: Math.abs((crossingPerch.x1 + crossingPerch.x2) / 2 - roostOfCrossing.triggerX),
+    perch: 18, hp: 3, hurtTicks: 15, halfWidth: 22, halfHeight: 17});
+  const gar = gargoyleTuning;
+  const lerp = (a, b, u) => a + (b - a) * u, ease = u => u * u * (3 - 2 * u);
+  const enter = (m, phase) => {m.phase = phase; m.ticks = 0; m.fromX = m.x; m.fromY = m.y;};
+  // The path surfaces it watches from the perch at height `perchY`: between watchMin and watchMax under it and reaching into its range.
+  const watchedSurfaces = (s, m) => s.compiled.surfaces.filter(f => f.y - (m.homeY + gar.perch) >= gar.watchMin &&
+    f.y - (m.homeY + gar.perch) <= gar.watchMax && f.x2 >= m.homeX - gar.range && f.x1 <= m.homeX + gar.range);
+  const gargoyle = {
+    id: 'gargoyle',
+    label: 'Gargoyle',
+    explain: 'A stone toad that sits on a ledge as a statue. When the courier stands on the stone below it, it wakes, marks the spot on the floor, and dives once at that spot. Step aside once the mark closes; it stays where it lands. Three hits break it, and a hit during its dive sends it back up.',
+    placement: 'ground',
+    tuning: gargoyleTuning,
+    create(entity) {
+      const y = entity.y - gar.perch;
+      return {id: entity.id, card: 'gargoyle', phase: 'statue', ticks: 0, hp: gar.hp, x: entity.x, y, homeX: entity.x, homeY: y, face: -1,
+        hurtTicks: 0, fromX: entity.x, fromY: y, target: null, floors: [], watchY: null, diving: false};
+    },
+    step(s, m) {
+      const p = s.player;
+      m.diving = false;
+      if (m.hurtTicks) m.hurtTicks--;
+      if (m.phase === 'statue') {
+        const near = watchedSurfaces(s, m);
+        m.watchY = near.length ? Math.min(...near.map(f => f.y)) : null;
+        if (m.watchY !== null && p.grounded && p.y === m.watchY && Math.abs(p.x - m.homeX) <= gar.range &&
+          near.some(f => f.y === m.watchY && p.x >= f.x1 && p.x <= f.x2)) {
+          enter(m, 'wake'); cue(s, 'enemy-wake', m.x, m.y, .95, .75);
+        }
+        return;
+      }
+      if (m.phase === 'spent') return;
+      ++m.ticks;
+      switch (m.phase) {
+        case 'wake': {
+          // Spring upwards and hover near the target before committing; one sidestep puts a grounded courier clear of the mark.
+          const u = m.ticks / gar.wakeTicks, t = ease(u), side = p.x > m.homeX ? -1 : 1;
+          m.x = lerp(m.fromX, p.x + side * 78, t);
+          m.y = lerp(m.fromY, p.y - p.bodyHeight / 2 - 140, t) - 18 * Math.sin(Math.PI * u);
+          m.face = m.x > p.x ? -1 : 1;
+          if (m.ticks === gar.wakeTicks) {
+            m.target = {x: p.x, y: p.y - p.bodyHeight / 2};
+            m.floors = s.compiled.surfaces.filter(f => f.x1 <= p.x && p.x <= f.x2 && f.y >= m.target.y).map(f => ({x1: f.x1, x2: f.x2, y: f.y}));
+            enter(m, 'windup'); cue(s, 'toad-windup', m.x, m.y);
+          }
+          break;
+        }
+        case 'windup':
+          if (m.ticks === gar.windupTicks) {enter(m, 'dive'); cue(s, 'enemy-wake', m.x, m.y, 1.05, 1.55);}
+          break;
+        case 'dive': {
+          // A quadratic Bezier to the marked point; no courier coordinates enter the committed arc.
+          const u = m.ticks / gar.diveTicks;
+          m.x = lerp(m.fromX, m.target.x, u * (.5 + .5 * u));
+          m.y = lerp(m.fromY, m.target.y, u * (1.6 - .6 * u));
+          if (m.ticks === gar.diveTicks) {enter(m, 'recover'); cue(s, 'debris-stone', m.x, m.y, .82, .83);}
+          m.diving = true;
+          break;
+        }
+        case 'recover': {
+          const u = m.ticks / gar.recoverTicks;
+          m.x = m.fromX + m.face * 24 * (1 - (1 - u) * (1 - u)); m.y = m.fromY - 7 * u;
+          if (m.ticks === gar.recoverTicks) {enter(m, 'rise'); m.face = m.homeX >= m.x ? 1 : -1;}
+          break;
+        }
+        case 'rise': {
+          const u = m.ticks / gar.riseTicks;
+          m.x = lerp(m.fromX, m.homeX, ease(u)); m.y = lerp(m.fromY, m.homeY, ease(u)) - 24 * Math.sin(Math.PI * u);
+          if (m.ticks === gar.riseTicks) {enter(m, 'spent'); cue(s, 'step-stone', m.x, m.y + 18, .65, .78);}
+          break;
+        }
+        case 'dead': break; // The view lets the stone fragments settle.
+      }
+    },
+    hitBox: m => m.hp > 0 ? {x1: m.x - gar.halfWidth, y1: m.y - gar.halfHeight, x2: m.x + gar.halfWidth, y2: m.y + gar.halfHeight} : null,
+    hurt(s, m) {
+      m.hp--; m.hurtTicks = m.hp ? gar.hurtTicks : 0;
+      if (!m.hp) enter(m, 'dead');
+      else if (m.phase === 'dive') enter(m, 'recover');
+      cue(s, m.hp ? 'hit-censer' : 'break-scarab', m.x, m.y, .94, m.hp ? .76 : .85);
+    },
+    // Only a body that is diving catches, and not for the 15 ticks after a hit.
+    contact(s, m) {
+      const p = s.player;
+      if (m.diving && m.hp > 0 && !m.hurtTicks && Math.abs(p.x - m.x) < s.level.bodyHalfWidth + 20 &&
+        p.y > m.y - 15 && p.y - p.bodyHeight < m.y + 15) {
+        cue(s, 'hit-censer', p.x, m.y, .95, .72);
+        return true;
+      }
+      return false;
+    },
+    draw(d, m, cam, t) {
+      const art = VesperPlayArt.kit;
+      if (m.target && (m.phase === 'windup' || m.phase === 'dive')) {
+        art.diveMark(d, {phase: m.phase, ticks: m.ticks, targetX: m.target.x, targetY: m.target.y}, cam,
+          {platforms: m.floors, shelves: [], roost: gar});
+      }
+      art.gargoyle(d, m, cam, t, gar);
+    },
+    // A gargoyle needs a path surface 60 to 400 px under its perch that reaches into its range.
+    check(level, entity) {
+      const near = VesperPlay.compile(level).surfaces.some(f => f.y - entity.y >= gar.watchMin && f.y - entity.y <= gar.watchMax &&
+        f.x2 >= entity.x - gar.range && f.x1 <= entity.x + gar.range);
+      return near ? [] : [{code: 'nothing-below', entity: entity.id, x: entity.x, y: entity.y,
+        message: 'A gargoyle has no path surface 60 to 400 px below it to watch, so it will never wake.'}];
+    },
+  };
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), gargoyle: Object.freeze(gargoyle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks between the trigger and the wake of a member; the air monsters honour it, the candle ignores it.
   globalThis.VesperFormations = deepFreeze({
