@@ -6,7 +6,10 @@
 //   ground  a platform; stone fills down to the floor of the stage
 //   shelf   a thin one-way board; the courier lands on it and may drop through it
 //   block   solid on every side from y down to bottom
-// Every part has a layer. Only 'path' parts exist for the simulation so far.
+// Every part has a layer. Only 'path' parts are stone for the simulation (collision and the surfaces monsters
+// stand on). 'back' parts are darker scenery behind the path and 'front' parts are partly transparent scenery
+// over the courier; both are drawn, and neither blocks anyone. `platforms` may hold ground and block parts,
+// `shelves` shelf parts, of any layer.
 // Typed features keep the unique set pieces of the crossing. They refer to parts by id.
 //
 // Entities are things that stand on the stone, each {id, type, x, y, ...props} with y at the feet:

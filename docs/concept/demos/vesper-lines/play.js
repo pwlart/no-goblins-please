@@ -7,9 +7,15 @@
   const byId = (parts,id) => parts.find(f=>f.id===id);
   // All shelves in drawing and collision order: the loose ones, then the watch gallery, then the belfry gallery.
   const shelvesOf = level => [...level.shelves,level.watch.gallery,...level.belfry.gallery];
+  // Every part of the level, whatever its layer. Only path parts are stone for the simulation; back and
+  // front parts are scenery the courier and the monsters pass through.
+  const partsOf = level => [...level.platforms,...shelvesOf(level),level.niche];
+  const layerOf = part => part.layer??'path';
+  const onPath = parts => parts.filter(part=>layerOf(part)==='path');
   // Every entity of the level, including the badge that lives inside the niche.
   const entitiesOf = level => [...level.entities,...(level.niche.badge?[level.niche.badge]:[])];
   const byX = (a,b) => a.x-b.x;
+  // The monster cards are read through `VesperMonsters`, so monsters.js must be loaded first.
   function compile(level) {
     const solid=f=>({x1:f.x1,x2:f.x2,y:f.y,bottom:f.bottom??f.y+level.capDepth});
     const board=f=>({x1:f.x1,x2:f.x2,y:f.y,oneWay:true});
@@ -18,8 +24,8 @@
     // Rendering and collision read the same deck edge. There is no support beyond its leading board.
     const decks=Array.from({length:openTicks+1},(_,i)=>i?board({x1:bridge.x1,
       x2:bridge.x1+(bridge.x2-bridge.x1)*i/openTicks,y:bridge.y}):null);
-    const solids=[...level.platforms,level.niche].map(solid);
-    const shelves=shelvesOf(level).map(board);
+    const solids=onPath([...level.platforms,level.niche]).map(solid);
+    const shelves=onPath(shelvesOf(level)).map(board);
     const surfaces=[...shelves,...solids];
     // Lanterns and bells count in order of x. Monsters keep the order of the entity list.
     const entities=entitiesOf(level).map(e=>({...e})), ofType=type=>entities.filter(e=>e.type===type);
@@ -29,6 +35,8 @@
       monsters:entities.filter(e=>Object.hasOwn(VesperMonsters,e.type))};
   }
   const bridgeSurface=s=>s.compiled.decks[s.bridgeTicks];
+  // Lanterns count in order of x, so the one with this id is checkpoint number index+1.
+  const lanternReached=(s,id)=>{const i=s.compiled.lanterns.findIndex(l=>l.id===id);return i>=0 && s.checkpoint>i;};
   // The study draws a 74 px spear centred on the grip. Bury its tip four pixels into stone.
   const tipLength=47, shaftLength=74, tipDepth=4, stuckTicks=120;
   const clamp = (n,low,high) => Math.min(high,Math.max(low,n));
@@ -75,7 +83,7 @@
     s.retries++;
     s.player = runner(level,at);
     s.player.returnTicks = 26;
-    s.monsters = spawn(s.compiled,level); s.candle = candleOf(s); s.toad = gargoyle(s.compiled.roost,s.checkpoint===2);
+    s.monsters = spawn(s.compiled,level); s.candle = candleOf(s); s.toad = gargoyle(s.compiled.roost,lanternReached(s,level.belfry.lantern));
     s.shots = []; s.stuck = [];
     s.cooldown = 0; s.watchSpotted=false; s.watchChimeTick=null;
     cue(s,'lantern-lift',at.x,at.y,.70,.84);
@@ -398,8 +406,8 @@
     const compiled=compile(level), shelves=shelvesOf(level), {lanterns,bells,badges}=compiled, freeze=Object.freeze;
     return freeze({...level,shelves,castingStep:byId(shelves,'casting-step'),
       toadSpan:byId(level.platforms,level.roost.span),toad:freeze({...level.roost,...compiled.roost}),
-      checkpoint:freeze(lanterns[0]),finish:freeze(bells[0]),niche:freeze({...level.niche,relicX:level.niche.badge.x}),
+      checkpoint:freeze(lanterns[0]),finish:freeze(bells[0]),niche:freeze({...level.niche,relicX:level.niche.badge?.x}),
       belfry:freeze({...level.belfry,checkpoint:freeze(lanterns.find(l=>l.id===level.belfry.lantern)),token:freeze(badges.find(b=>b.look==='ringer'))})});
   };
-  globalThis.VesperPlay=Object.freeze({create,compile,shelvesOf,step,critters,level:legacyView(VesperLevels.crossing),cameraX,bridgeSurface,hz});
+  globalThis.VesperPlay=Object.freeze({create,compile,shelvesOf,partsOf,layerOf,onPath,step,critters,level:legacyView(VesperLevels.crossing),cameraX,bridgeSurface,hz});
 })();
