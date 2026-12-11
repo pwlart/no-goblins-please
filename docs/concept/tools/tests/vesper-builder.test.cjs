@@ -1,0 +1,656 @@
+// The builder core: pure edit operations on level data. Each edit returns a new level and an undo record,
+// the inputs are deep-frozen VesperLevels data and are never touched, and undo gives the previous level back
+// exactly. rebuild() and placeCourier() in play.js apply an edited level to a running state.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+require('../../demos/vesper-lines/level-data.js');
+require('../../demos/vesper-lines/monsters.js');
+require('../../demos/vesper-lines/play.js');
+require('../../demos/vesper-lines/builder.js');
+const game = globalThis.VesperPlay;
+const B = globalThis.VesperBuilder;
+const crossing = globalThis.VesperLevels.crossing;
+
+const ground = (id, x1, x2, y, layer = 'path') => ({ id, kind: 'ground', layer, x1, x2, y });
+const block = (id, x1, x2, y, bottom, layer = 'path') => ({ id, kind: 'block', layer, x1, x2, y, bottom });
+const shelf = (id, x1, x2, y, layer = 'path') => ({ id, kind: 'shelf', layer, x1, x2, y });
+const deepFreeze = v => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(deepFreeze); } return v; };
+// A small frozen level: a long floor, the crossing's roost span and perch, and whatever the test adds.
+function yard(parts = [], shelves = [], entities = []) {
+  const level = structuredClone(crossing);
+  level.platforms = [ground('floor', 0, 2000, 409), ground('toad-span', 2100, 2500, 389), ...parts];
+  level.shelves = [shelf('perch', 2168, 2232, 284), ...shelves];
+  level.entities = entities;
+  level.belfry.lantern = 'none';
+  return deepFreeze(level);
+}
+const json = v => JSON.stringify(v);
+const idle = {};
+const run = (s, ticks, input = idle, each = () => {}) => { for (let i = 0; i < ticks; ++i) { game.step(s, input); each(s); } return s; };
+const partIds = level => game.partsOf(level).map(p => p.id);
+const byId = (level, id) => game.partsOf(level).find(p => p.id === id);
+const entity = (level, id) => game.compile(level).monsters.concat(level.entities).find(e => e.id === id);
+
+// Every edit must undo exactly and leave its input alone.
+function exact(level, edit) {
+  const before = json(level), copy = structuredClone(level);
+  const r = edit(level);
+  assert.ok(r.undo, 'the edit changed something');
+  assert.equal(json(level), before, 'the input level is untouched');
+  assert.notEqual(r.level, level, 'a new level');
+  assert.notDeepEqual(r.level, copy, 'the edit changed the level');
+  assert.deepEqual(B.undo(B.record(B.history(), r.undo)).level, copy, 'undo restores the previous level exactly');
+  game.compile(r.level);
+  return r;
+}
+
+test('snap puts a point on the 10 px grid and never returns negative zero', () => {
+  assert.deepEqual(B.snap({ x: 14, y: 16 }), { x: 10, y: 20 });
+  assert.deepEqual(B.snap({ x: 25, y: 405 }), { x: 30, y: 410 });
+  assert.deepEqual(B.snap({ x: 3, y: -4 }), { x: 0, y: 0 });
+  assert.ok(Object.is(B.snap({ x: -3, y: -4 }).x, 0));
+  assert.equal(B.grid, 10);
+});
+
+test('addPart adds ground and blocks to the platforms and shelves to the shelves, with fresh ids', () => {
+  const level = yard();
+  const g = exact(level, l => B.addPart(l, { kind: 'ground', x1: 600, x2: 800, y: 350 }));
+  assert.deepEqual(byId(g.level, g.id), { id: g.id, kind: 'ground', layer: 'path', x1: 600, x2: 800, y: 350 });
+  assert.ok(g.level.platforms.some(p => p.id === g.id));
+  const s = B.addPart(g.level, { kind: 'shelf', layer: 'back', x1: 900, x2: 800, y: 300 });
+  assert.deepEqual(byId(s.level, s.id), { id: s.id, kind: 'shelf', layer: 'back', x1: 800, x2: 900, y: 300 }, 'swapped ends are put in order');
+  assert.ok(s.level.shelves.some(p => p.id === s.id));
+  const b = B.addPart(s.level, { kind: 'block', layer: 'front', x1: 1000, x2: 1100, y: 330, bottom: 380 });
+  assert.deepEqual(byId(b.level, b.id), { id: b.id, kind: 'block', layer: 'front', x1: 1000, x2: 1100, y: 330, bottom: 380 });
+  const again = B.addPart(b.level, { kind: 'ground', x1: 600, x2: 800, y: 350 });
+  assert.equal(new Set(partIds(again.level)).size, partIds(again.level).length, 'ids stay unique');
+  assert.equal(B.addPart(level, { kind: 'block', x1: 1000, x2: 1100, y: 330 }).level.platforms.at(-1).bottom, 330 + crossing.capDepth,
+    'a block without a bottom is as deep as a cap');
+});
+
+test('addPart refuses what is not a part, and keeps parts inside the world', () => {
+  const level = yard();
+  for (const bad of [{ kind: 'wall', x1: 0, x2: 100, y: 100 }, { kind: 'ground', x1: 100, x2: 104, y: 100 },
+    { kind: 'ground', layer: 'sky', x1: 100, x2: 200, y: 100 }, { kind: 'ground', x1: NaN, x2: 200, y: 100 },
+    { kind: 'block', x1: 100, x2: 200, y: 100, bottom: 103 }]) {
+    const r = B.addPart(level, bad);
+    assert.equal(r.undo, null, JSON.stringify(bad));
+    assert.equal(r.level, level, 'a refused edit returns the same level');
+  }
+  const wide = B.addPart(level, { kind: 'ground', x1: -50, x2: crossing.width + 50, y: 300 });
+  assert.deepEqual([byId(wide.level, wide.id).x1, byId(wide.level, wide.id).x2], [0, crossing.width]);
+});
+
+test('hitTest picks entities first, then front, path and back parts', () => {
+  const level = yard([ground('low', 100, 400, 350), block('mid', 150, 250, 300, 380, 'front'), ground('far', 100, 400, 340, 'back')],
+    [shelf('board', 120, 220, 290)], [{ id: 'c1', type: 'candle', x: 500, y: 409, face: 1 }]);
+  assert.deepEqual(B.hitTest(level, { x: 500, y: 400 }), { what: 'entity', id: 'c1', item: level.entities[0] });
+  assert.equal(B.hitTest(level, { x: 200, y: 360 }).id, 'mid', 'front before path and back');
+  assert.equal(B.hitTest(level, { x: 350, y: 360 }).id, 'low', 'path before back');
+  assert.equal(B.hitTest(level, { x: 380, y: 345 }).id, 'far', 'back where nothing else is');
+  assert.equal(B.hitTest(level, { x: 170, y: 293 }).id, 'board', 'a shelf is a thin board you can still click');
+  assert.equal(B.hitTest(level, { x: 170, y: 270 }), null);
+  assert.equal(B.hitTest(level, { x: 5000, y: 360 }), null);
+  const r = B.hitTest(level, { x: 200, y: 360 });
+  assert.equal(r.what, 'part');
+  assert.equal(r.item, byId(level, 'mid'));
+  // Ground fills down to the stage floor. A block is solid only to its bottom.
+  assert.equal(B.hitTest(level, { x: 120, y: 500 }).id, 'low');
+  assert.equal(B.hitTest(yard([block('b', 100, 200, 300, 330)]), { x: 150, y: 340 }), null);
+  // The crossing's own things can be found: its candle, its lantern and its niche badge.
+  assert.equal(B.hitTest(crossing, { x: 1570, y: 380 }).id, 'candle-watch');
+  assert.equal(B.hitTest(crossing, { x: 795, y: 350 }).id, 'lantern-raised');
+  assert.equal(B.hitTest(crossing, { x: 905, y: 205 }).id, 'niche-badge');
+  assert.equal(B.hitTest(crossing, { x: 905, y: 260 }).id, 'niche');
+});
+
+test('erase cuts a part in two where the point is inside it', () => {
+  const level = yard([ground('hill', 600, 1000, 350, 'back')]);
+  const r = exact(level, l => B.erase(l, { x: 800, y: 380 }, 20));
+  const left = byId(r.level, 'hill'), right = r.level.platforms.at(-1);
+  assert.deepEqual(left, { id: 'hill', kind: 'ground', layer: 'back', x1: 600, x2: 780, y: 350 }, 'the left piece keeps the id');
+  assert.deepEqual(right, { ...right, kind: 'ground', layer: 'back', x1: 820, x2: 1000, y: 350 });
+  assert.notEqual(right.id, 'hill');
+  assert.equal(game.partsOf(r.level).length, game.partsOf(level).length + 1);
+  // Blocks and shelves are cut the same way; slivers narrower than a grid cell are dropped.
+  const mixed = yard([block('b', 100, 300, 300, 340)], [shelf('s', 500, 620, 300)]);
+  const b = B.erase(mixed, { x: 105, y: 320 }, 20).level;
+  assert.deepEqual([byId(b, 'b').x1, byId(b, 'b').x2], [125, 300], 'a cut at the edge trims');
+  const s = B.erase(mixed, { x: 560, y: 302 }, 70).level;
+  assert.equal(byId(s, 's'), undefined, 'a cut wider than the part removes it');
+});
+
+test('erase trims a part the circle only touches, and takes entities before parts', () => {
+  const level = yard([block('b', 100, 200, 300, 340), ground('hill', 600, 1000, 350, 'front')],
+    [], [{ id: 'c1', type: 'candle', x: 650, y: 350, face: 1 }]);
+  // The first rule said "cuts a part in two when the point is inside it, else removes it". Dragging an eraser along a ground
+  // line took the whole neighbouring piece with the second step, so the rule is refined: only what the circle covers goes.
+  const touch = exact(level, l => B.erase(l, { x: 220, y: 320 }, 25));
+  assert.deepEqual([byId(touch.level, 'b').x1, byId(touch.level, 'b').x2], [100, 195], 'cut back to where the circle reaches');
+  assert.ok(byId(touch.level, 'hill'));
+  const far = B.erase(level, { x: 300, y: 320 }, 25);
+  assert.equal(far.undo, null, 'nothing under the eraser');
+  // The candle stands on the hill: the eraser takes the candle and leaves the stone.
+  const c = exact(level, l => B.erase(l, { x: 650, y: 330 }, 10));
+  assert.deepEqual(c.level.entities, []);
+  assert.ok(byId(c.level, 'hill'));
+  assert.deepEqual(byId(c.level, 'hill'), byId(level, 'hill'));
+});
+
+test('erase removes a part whole only when the circle covers all of it or the part is smaller than the eraser', () => {
+  const level = yard([ground('small', 700, 720, 350), block('inside', 300, 330, 300, 340), ground('long', 1200, 1600, 350)]);
+  // Smaller than the eraser (20 px against a 20 px radius): a touch takes it.
+  assert.equal(byId(exact(level, l => B.erase(l, { x: 735, y: 360 }, 20)).level, 'small'), undefined);
+  // Fully inside the circle.
+  assert.equal(byId(exact(level, l => B.erase(l, { x: 315, y: 320 }, 20)).level, 'inside'), undefined);
+  // A long part is not: the circle on its end shortens it.
+  const end = exact(level, l => B.erase(l, { x: 1195, y: 360 }, 20)).level;
+  assert.deepEqual([byId(end, 'long').x1, byId(end, 'long').x2], [1215, 1600]);
+  // Above or beside the part at a distance of the radius, the chord is a point: nothing is cut.
+  assert.equal(B.erase(level, { x: 1400, y: 330 }, 20).undo, null);
+});
+
+test('an erase stroke along a ground line cuts one stretch out of it and leaves the rest', () => {
+  const level = yard([ground('line', 600, 1400, 350)]);
+  let now = level;
+  const stroke = [];
+  for (let x = 800; x <= 840; x += 8) { const r = B.erase(now, { x, y: 350 }, 12); now = r.level; stroke.push(r.undo); }
+  assert.ok(stroke.every(Boolean), 'every step takes something');
+  const pieces = now.platforms.filter(p => p.y === 350).sort((a, b) => a.x1 - b.x1);
+  assert.deepEqual(pieces.map(p => [p.x1, p.x2]), [[600, 788], [852, 1400]], 'the stretch the circle crossed, and nothing more');
+  // Undone step by step, the line is exactly as it was.
+  let back = now;
+  for (const rec of stroke.reverse()) back = B.undo({ limit: 9, records: [rec] }).level;
+  assert.equal(json(back), json(level));
+});
+
+test('erase never breaks the crossing: set pieces survive, ordinary parts and entities go', () => {
+  const noBadge = B.erase(crossing, { x: 905, y: 215 }, 6).level;
+  const { badge, ...nicheOnly } = crossing.niche;
+  assert.ok(badge);
+  assert.deepEqual(noBadge.niche, nicheOnly, 'the niche badge is an entity and can be erased');
+  assert.equal(B.erase(crossing, { x: 905, y: 260 }, 5).undo, null, 'the niche is a feature and stays');
+  assert.equal(B.erase(crossing, { x: 3600, y: 316 }, 5).undo, null, 'so does the belfry gallery');
+  assert.equal(B.erase(crossing, { x: 1500, y: 324 }, 5).undo, null, 'and the watch gallery');
+  // The roost span can be cut but never lost, even by a huge eraser.
+  const cut = B.erase(crossing, { x: 2200, y: 400 }, 30).level;
+  assert.ok(byId(cut, 'toad-span'));
+  const bare = B.erase(crossing, { x: 2200, y: 400 }, 3000).level;
+  assert.deepEqual(bare.entities, [], 'the first sweep takes the entities');
+  const swept = B.erase(bare, { x: 2200, y: 400 }, 3000).level;
+  assert.ok(game.compile(swept).toadSpan && byId(swept, 'toad-span') && byId(swept, 'perch') && byId(swept, 'niche'));
+  assert.equal(byId(swept, 'west-bank'), undefined, 'the second sweep takes the ordinary parts');
+  game.step(game.create({ level: swept }));
+  // A lantern is erased as an entity; a cut moves its span to the piece it stands on.
+  assert.equal(B.erase(crossing, { x: 795, y: 360 }, 5).level.entities.some(e => e.id === 'lantern-raised'), false);
+  const cutSpan = B.erase(crossing, { x: 760, y: 400 }, 20).level;
+  const right = cutSpan.platforms.find(p => p.x1 === 780 && p.y === 379);
+  assert.ok(right, 'the right piece of the raised span');
+  assert.equal(cutSpan.entities.find(e => e.id === 'lantern-raised').span, right.id, 'the lantern follows its stone');
+  assert.equal(byId(cutSpan, 'raised-span').x2, 740);
+});
+
+test('removeItem deletes the selected part or entity, keeps references valid and refuses set pieces', () => {
+  const level = yard([ground('hill', 600, 1000, 350)], [], [
+    { id: 'lamp', type: 'lantern', x: 700, y: 350, span: 'hill' }, { id: 'c1', type: 'candle', x: 650, y: 350, face: 1 }]);
+  const r = exact(level, l => B.removeItem(l, 'hill'));
+  assert.equal(byId(r.level, 'hill'), undefined);
+  assert.equal(r.level.entities.find(e => e.id === 'lamp').span, undefined, 'the lantern lost its span');
+  const e = exact(level, l => B.removeItem(l, 'c1'));
+  assert.equal(e.level.entities.length, 1);
+  assert.equal(exact(crossing, l => B.removeItem(l, 'niche-badge')).level.niche.badge, undefined);
+  for (const id of ['niche', 'watch-gallery', 'bell-gallery-2', 'toad-span', 'perch', 'nothing'])
+    assert.equal(B.removeItem(crossing, id).undo, null, id);
+  // A level that lost its lantern still respawns: no checkpoint beyond the lanterns left.
+  const rebuilt = game.create({ level: crossing });
+  rebuilt.checkpoint = 2; rebuilt.level = B.removeItem(crossing, 'lantern-raised').level; game.rebuild(rebuilt);
+  assert.equal(rebuilt.checkpoint, 1);
+});
+
+test('movePart moves parts, the niche with its badge, and refuses to leave the world', () => {
+  const level = yard([ground('hill', 600, 1000, 350), block('b', 100, 200, 300, 340)]);
+  const hill = exact(level, l => B.movePart(l, 'hill', 40, -20));
+  assert.deepEqual(byId(hill.level, 'hill'), ground('hill', 640, 1040, 330));
+  const b = exact(level, l => B.movePart(l, 'b', -20, 30));
+  assert.deepEqual(byId(b.level, 'b'), block('b', 80, 180, 330, 370), 'a block keeps its depth');
+  const edge = B.movePart(level, 'hill', 5000, 0);
+  assert.equal(byId(edge.level, 'hill').x2, crossing.width, 'moved no further than the end of the world');
+  assert.equal(byId(B.movePart(level, 'hill', -5000, 0).level, 'hill').x1, 0);
+  assert.equal(B.movePart(level, 'hill', 0, 0).undo, null);
+  assert.equal(B.movePart(level, 'nothing', 10, 0).undo, null);
+  const niche = exact(crossing, l => B.movePart(l, 'niche', 30, -10));
+  assert.deepEqual([niche.level.niche.x1, niche.level.niche.y, niche.level.niche.bottom], [897, 214, 292]);
+  assert.deepEqual([niche.level.niche.badge.x, niche.level.niche.badge.y], [935, 214], 'the badge goes with its niche');
+  // Set pieces can be moved like any part.
+  exact(crossing, l => B.movePart(l, 'watch-gallery', 0, -20));
+  exact(crossing, l => B.movePart(l, 'bell-gallery-1', 10, 0));
+  exact(crossing, l => B.movePart(l, 'toad-span', 20, 0));
+});
+
+test('resizePart changes the width of any part and the depth of a block', () => {
+  const level = yard([block('b', 100, 200, 300, 340), ground('hill', 600, 1000, 350)], [shelf('s', 400, 450, 300)]);
+  assert.deepEqual(byId(exact(level, l => B.resizePart(l, 'b', { width: 150 })).level, 'b'), block('b', 100, 250, 300, 340));
+  assert.deepEqual(byId(exact(level, l => B.resizePart(l, 'b', { height: 90 })).level, 'b'), block('b', 100, 200, 300, 390));
+  assert.deepEqual(byId(exact(level, l => B.resizePart(l, 's', { width: 90 })).level, 's'), shelf('s', 400, 490, 300));
+  assert.equal(B.resizePart(level, 'hill', { height: 90 }).undo, null, 'only a block has a height');
+  assert.equal(byId(B.resizePart(level, 'b', { width: 1 }).level, 'b').x2, 110, 'never narrower than a grid cell');
+  assert.equal(byId(B.resizePart(level, 'b', { height: 2 }).level, 'b').bottom, 310);
+  assert.equal(byId(B.resizePart(level, 'hill', { width: 99999 }).level, 'hill').x2, crossing.width, 'never past the end of the world');
+  assert.equal(B.resizePart(level, 'b', { width: 100 }).undo, null, 'same size: nothing to undo');
+  exact(crossing, l => B.resizePart(l, 'niche', { width: 100, height: 100 }));
+  assert.equal(B.resizePart(crossing, 'candle-watch', { width: 100 }).undo, null, 'entities have no size');
+});
+
+test('setLayer changes the layer of a part and nothing else', () => {
+  const level = yard([ground('hill', 600, 1000, 350)]);
+  const r = exact(level, l => B.setLayer(l, 'hill', 'front'));
+  assert.deepEqual(byId(r.level, 'hill'), ground('hill', 600, 1000, 350, 'front'));
+  assert.equal(B.setLayer(level, 'hill', 'path').undo, null, 'already on that layer');
+  assert.equal(B.setLayer(level, 'hill', 'sky').undo, null);
+  assert.equal(B.setLayer(crossing, 'candle-watch', 'back').undo, null, 'entities have no layer');
+  // A path part turned into back scenery no longer collides.
+  const s = game.create({ level: r.level });
+  Object.assign(s.player, { x: 500, y: 409, grounded: true });
+  assert.equal(run(s, 200, { right: true }).player.x > 1100, true);
+});
+
+test('placeEntity snaps standing types onto the path surface under the click and ignores back and front parts', () => {
+  const level = yard([ground('hill', 600, 1000, 350), ground('ghost', 100, 300, 300, 'back'), block('veil', 320, 420, 200, 240, 'front')],
+    [shelf('board', 1100, 1200, 330)]);
+  for (const type of ['candle', 'lantern', 'badge', 'bell']) {
+    const r = exact(level, l => B.placeEntity(l, type, { x: 700, y: 300 }));
+    const e = r.level.entities.at(-1);
+    assert.deepEqual([e.type, e.x, e.y], [type, 700, 350], type + ' lands on the hill under the click');
+    assert.equal(e.id, r.id);
+  }
+  const candle = B.placeEntity(level, 'candle', { x: 700, y: 300 }).level.entities.at(-1);
+  assert.deepEqual(candle, { id: candle.id, type: 'candle', x: 700, y: 350, face: 1 });
+  assert.equal(B.placeEntity(level, 'candle', { x: 1150, y: 100 }).level.entities.at(-1).y, 330, 'a shelf is a surface');
+  assert.equal(B.placeEntity(level, 'candle', { x: 200, y: 100 }).level.entities.at(-1).y, 409, 'not on the back ground above the floor');
+  assert.equal(B.placeEntity(level, 'candle', { x: 370, y: 100 }).level.entities.at(-1).y, 409, 'not on the front block');
+  assert.equal(B.placeEntity(level, 'candle', { x: 800, y: 380 }).level.entities.at(-1).y, 350, 'a click inside stone stands on top of it');
+  assert.equal(B.placeEntity(level, 'candle', { x: 1800, y: 100 }).level.entities.at(-1).y, 409);
+  // Nothing under the click: standing types are refused.
+  assert.equal(B.placeEntity(level, 'candle', { x: 700, y: 580 }).undo, null, 'below the stage floor there is nothing');
+  assert.equal(B.placeEntity(level, 'candle', { x: 2300, y: 450 }).level.entities.at(-1).y, 389, 'inside the roost span: on top of it');
+  assert.equal(B.placeEntity(level, 'candle', { x: 2600, y: 100 }).undo, null, 'beyond every surface');
+  assert.equal(B.placeEntity(level, 'bell', { x: 700, y: 351 }).level.entities.at(-1).y, 350, 'just inside the stone');
+  // Air types stay where they are put (and inside the world).
+  const ring = B.placeEntity(level, 'ring', { x: 700, y: 120 });
+  assert.deepEqual(ring.level.entities.at(-1), { id: ring.id, type: 'ring', x: 700, y: 120 });
+  assert.equal(B.placeEntity(level, 'ring', { x: -40, y: 120 }).level.entities.at(-1).x, 0);
+  assert.equal(B.placeEntity(level, 'dragon', { x: 700, y: 300 }).undo, null);
+  assert.equal(new Set(B.placeEntity(ring.level, 'ring', { x: 700, y: 120 }).level.entities.map(e => e.id)).size, 2, 'ids are fresh');
+});
+
+test('a placed candle patrols the stone it stands on', () => {
+  const level = B.placeEntity(yard([ground('hill', 600, 800, 350)]), 'candle', { x: 700, y: 100 }).level;
+  const s = game.create({ level });
+  Object.assign(s.player, { x: 100, y: 409, grounded: true });
+  run(s, 400);
+  const c = s.monsters[0];
+  assert.ok(c.x >= 619 && c.x <= 781 && c.y === 350, 'between its ends: ' + c.x);
+});
+
+test('placeFormation places the members as one group on the stone below', () => {
+  const level = yard([ground('hill', 600, 1000, 350)]);
+  const r = exact(level, l => B.placeFormation(l, 'candle-watch', { x: 800, y: 300 }));
+  const [a, b] = r.level.entities;
+  assert.deepEqual([a.type, a.x, a.y, a.face], ['candle', 740, 350, -1]);
+  assert.deepEqual([b.type, b.x, b.y, b.face], ['candle', 860, 350, 1]);
+  assert.ok(a.group && a.group === b.group && a.group === r.group, 'one shared group id');
+  assert.notEqual(a.id, b.id);
+  assert.equal(B.placeFormation(level, 'candle-watch', { x: 2700, y: 300 }).undo, null, 'no stone under the members');
+  assert.equal(B.placeFormation(level, 'candle-watch', { x: 1990, y: 300 }).undo, null, 'one member would hang over nothing: all or none');
+  assert.equal(B.placeFormation(level, 'no-such-formation', { x: 800, y: 300 }).undo, null);
+  // Two formations get two groups.
+  const two = B.placeFormation(r.level, 'candle-watch', { x: 800, y: 300 });
+  assert.notEqual(two.group, r.group);
+  assert.equal(new Set(two.level.entities.map(e => e.id)).size, 4);
+  assert.equal(game.compile(r.level).monsters.length, 2);
+});
+
+test('moving a grouped member moves the group; ungroup sets the members free', () => {
+  const level = B.placeFormation(yard([ground('hill', 600, 1000, 350)]), 'candle-watch', { x: 800, y: 300 }).level;
+  const [a, b] = level.entities;
+  const m = exact(level, l => B.movePart(l, a.id, -30, 0));
+  assert.deepEqual(m.level.entities.map(e => e.x), [710, 830], 'both members moved');
+  const edge = B.movePart(level, a.id, 1200, 0);
+  assert.equal(edge.undo, null, 'one member would be over nothing: the group stays');
+  const u = exact(level, l => B.ungroup(l, a.group));
+  assert.deepEqual(u.level.entities.map(e => e.group), [undefined, undefined]);
+  assert.deepEqual(B.movePart(u.level, a.id, -30, 0).level.entities.map(e => e.x), [710, 860], 'now only the selected one moves');
+  assert.equal(B.ungroup(u.level, a.group).undo, null);
+  assert.equal(B.ungroup(level, 'nothing').undo, null);
+  assert.deepEqual(b.group, a.group);
+});
+
+test('movePart on a standing entity lands it on the stone under it; explicit patrol limits go with it', () => {
+  const level = yard([ground('hill', 600, 1000, 350)], [], [{ id: 'c1', type: 'candle', x: 800, y: 350, face: 1, min: 700, max: 900 },
+    { id: 'ring', type: 'ring', x: 700, y: 200 }]);
+  const r = exact(level, l => B.movePart(l, 'c1', 50, 10));
+  assert.deepEqual(entity(r.level, 'c1'), { id: 'c1', type: 'candle', x: 850, y: 350, face: 1, min: 750, max: 950 });
+  assert.equal(B.movePart(level, 'c1', 0, -100).undo, null, 'moved straight up: still on the hill, nothing changes');
+  assert.equal(B.movePart(level, 'c1', 2000, 0).undo, null, 'nothing under it there: stays');
+  const down = B.movePart(level, 'c1', -300, 100).level;
+  assert.deepEqual([entity(down, 'c1').x, entity(down, 'c1').y], [500, 409], 'dragged left of the hill, down to the floor');
+  const air = exact(level, l => B.movePart(l, 'ring', 30, -40));
+  assert.deepEqual([entity(air.level, 'ring').x, entity(air.level, 'ring').y], [730, 160]);
+  const badge = exact(crossing, l => B.movePart(l, 'niche-badge', 20, 0));
+  assert.equal(badge.level.niche.badge.x, 925);
+  exact(crossing, l => B.movePart(l, 'candle-watch', -80, 0));
+});
+
+test('extendRight widens the level', () => {
+  const r = exact(crossing, l => B.extendRight(l, 640));
+  assert.equal(r.level.width, crossing.width + 640);
+  assert.equal(game.cameraX({ player: { x: r.level.width }, level: r.level, compiled: game.compile(r.level) }), r.level.width - 1280);
+  assert.equal(B.extendRight(crossing, 0).undo, null);
+  assert.equal(B.extendRight(crossing, -10).undo, null);
+  assert.equal(B.extendRight(crossing, NaN).undo, null);
+});
+
+test('history: records undo in order and a drag joins its edits into one step', () => {
+  let level = yard([ground('hill', 600, 1000, 350)]);
+  const start = structuredClone(level);
+  let h = B.history(3);
+  assert.equal(B.undo(h), null, 'nothing to undo');
+  const steps = [l => B.movePart(l, 'hill', 10, 0), l => B.movePart(l, 'hill', 10, 0), l => B.setLayer(l, 'hill', 'back'), l => B.setLayer(l, 'hill', 'front')];
+  const levels = [level];
+  for (const edit of steps) { const r = edit(level); h = B.record(h, r.undo); level = r.level; levels.push(level); }
+  assert.equal(h.records.length, 3, 'the oldest record is dropped at the limit');
+  for (let i = 3; i >= 1; --i) {
+    const u = B.undo(h); h = u.history; level = u.level;
+    assert.deepEqual(level, levels[i]);
+    assert.equal(typeof u.record.label, 'string');
+  }
+  assert.equal(B.undo(h), null);
+  assert.deepEqual(level, levels[1]);
+  // A refused edit (undo null) is not recorded.
+  assert.equal(B.record(B.history(), null).records.length, 0);
+  // A drag: three moves, one undo.
+  let drag = B.history(); let cur = start;
+  for (let i = 0; i < 3; ++i) { const r = B.movePart(cur, 'hill', 10, 0); drag = B.record(drag, r.undo, { gesture: 'drag-1' }); cur = r.level; }
+  assert.equal(drag.records.length, 1);
+  assert.deepEqual(B.undo(drag).level, start);
+  assert.deepEqual(drag.records.length, 1, 'the history itself is not changed by undo');
+  // History and records are plain data.
+  assert.deepEqual(JSON.parse(json(drag)), drag);
+});
+
+test('every edit works on the crossing, undoes exactly, and the edited level still plays', () => {
+  const edits = [
+    l => B.addPart(l, { kind: 'ground', x1: 4000, x2: 4200, y: 300 }), l => B.addPart(l, { kind: 'shelf', x1: 100, x2: 200, y: 300, layer: 'back' }),
+    l => B.addPart(l, { kind: 'block', x1: 300, x2: 360, y: 300, bottom: 360 }), l => B.erase(l, { x: 300, y: 420 }, 15),
+    l => B.erase(l, { x: 1570, y: 380 }, 10), l => B.movePart(l, 'first-shelf', 10, 10), l => B.movePart(l, 'west-bank', 0, -30),
+    l => B.resizePart(l, 'far-span', { width: 100 }), l => B.setLayer(l, 'casting-step', 'front'),
+    l => B.placeEntity(l, 'lantern', { x: 3600, y: 300 }), l => B.placeFormation(l, 'candle-watch', { x: 300, y: 300 }),
+    l => B.removeItem(l, 'finish-bell'), l => B.extendRight(l, 500)];
+  for (const [i, edit] of edits.entries()) {
+    const r = edit(crossing);
+    if (!r.undo) { assert.fail('edit ' + i + ' did nothing'); }
+    assert.deepEqual(B.undo(B.record(B.history(), r.undo)).level, crossing, 'edit ' + i);
+    assert.equal(json(crossing), json(structuredClone(crossing)));
+    const s = game.create({ level: r.level });
+    run(s, 120, { right: true });
+    JSON.parse(json(s)); // still plain data
+  }
+  // All the edits one after another, and then all the undos.
+  let level = crossing, h = B.history();
+  for (const edit of edits) { const r = edit(level); h = B.record(h, r.undo); level = r.level; }
+  for (let u; (u = B.undo(h)); h = u.history, level = u.level);
+  assert.deepEqual(level, crossing);
+});
+
+test('a gesture joins only its own edits: a refused first edit never merges two gestures', () => {
+  const start = yard([ground('hill', 600, 1000, 350), ground('far', 1200, 1400, 350)]);
+  let h = B.history(), level = start;
+  const apply = (edit, gesture) => { const r = edit(level); h = B.record(h, r.undo, { gesture }); level = r.level; return r; };
+  apply(l => B.movePart(l, 'hill', 10, 0), 'A');
+  apply(l => B.movePart(l, 'hill', 10, 0), 'A');
+  const afterA = structuredClone(level);
+  assert.equal(h.records.length, 1, 'gesture A is one record');
+  assert.equal(apply(l => B.movePart(l, 'nothing', 10, 0), 'B').undo, null, 'the first edit of B is refused');
+  assert.equal(h.records.length, 1, 'a refused edit records nothing');
+  apply(l => B.movePart(l, 'far', 10, 0), 'B');
+  assert.equal(h.records.length, 2, 'B is its own record, not merged into A');
+  apply(l => B.movePart(l, 'far', 10, 0), 'B');
+  assert.equal(h.records.length, 2);
+  const first = B.undo(h);
+  assert.deepEqual(first.level, afterA, 'the first undo takes back only B');
+  const second = B.undo(first.history);
+  assert.deepEqual(second.level, start, 'the second undo takes back A');
+  assert.equal(B.undo(second.history), null);
+  // Edits without a gesture id never join, even next to a gesture.
+  const plain = B.record(B.record(B.history(), B.movePart(start, 'hill', 10, 0).undo), B.movePart(start, 'hill', 20, 0).undo);
+  assert.equal(plain.records.length, 2);
+});
+
+test('edits refuse numbers that are not finite', () => {
+  const level = yard([ground('hill', 600, 1000, 350), block('b', 100, 200, 300, 340)], [], [{ id: 'c1', type: 'candle', x: 800, y: 350, face: 1 }]);
+  const bad = [NaN, Infinity, -Infinity, '10', undefined, null];
+  const refused = (r, what) => { assert.equal(r.undo, null, what); assert.equal(r.level, level, what); };
+  for (const n of bad.slice(0, 5)) {
+    refused(B.movePart(level, 'hill', n, 0), 'movePart dx ' + n);
+    refused(B.movePart(level, 'hill', 0, n), 'movePart dy ' + n);
+    refused(B.movePart(level, 'c1', n, 0), 'move entity ' + n);
+    refused(B.extendRight(level, n), 'extendRight ' + n);
+    refused(B.addPart(level, { kind: 'ground', x1: n, x2: 300, y: 100 }), 'addPart x1 ' + n);
+    refused(B.addPart(level, { kind: 'ground', x1: 100, x2: n, y: 100 }), 'addPart x2 ' + n);
+    refused(B.addPart(level, { kind: 'ground', x1: 100, x2: 300, y: n }), 'addPart y ' + n);
+    refused(B.erase(level, { x: 150, y: n }, 10), 'erase point ' + n);
+    refused(B.erase(level, { x: 150, y: 320 }, n), 'erase radius ' + n);
+    refused(B.placeEntity(level, 'candle', { x: n, y: 300 }), 'placeEntity x ' + n);
+    refused(B.placeEntity(level, 'ring', { x: 300, y: n }), 'placeEntity ring y ' + n);
+    refused(B.placeFormation(level, 'candle-watch', { x: 800, y: n }), 'placeFormation ' + n);
+  }
+  for (const n of [NaN, Infinity, -Infinity, '10']) {
+    refused(B.resizePart(level, 'hill', { width: n }), 'resize width ' + n);
+    refused(B.resizePart(level, 'b', { height: n }), 'resize height ' + n);
+    refused(B.addPart(level, { kind: 'block', x1: 100, x2: 300, y: 100, bottom: n }), 'addPart bottom ' + n);
+    assert.equal(B.hitTest(level, { x: n, y: 300 }), null);
+  }
+});
+
+test('respawn and create never put the courier inside stone', () => {
+  // A block over the first lantern: the courier respawns there after a fall.
+  const level = B.addPart(crossing, { kind: 'block', x1: 760, x2: 840, y: 340, bottom: 400 }).level;
+  const s = game.create({ level });
+  s.checkpoint = 1; s.player.y = level.fallY + 5; run(s, 2);
+  assert.equal(s.retries, 1);
+  assert.equal(inStone(s), false, 'not inside the block');
+  assert.deepEqual([s.player.x, s.player.y, s.player.grounded], [795, 340, true], 'standing on top of the block');
+  run(s, 60, idle, () => assert.equal(inStone(s), false));
+  // The start itself, covered by a block, and the plain crossing, which is left alone.
+  const covered = game.create({ level: B.addPart(crossing, { kind: 'block', x1: 100, x2: 200, y: 380, bottom: 420 }).level });
+  assert.equal(inStone(covered), false);
+  assert.equal(covered.player.y, 380);
+  const plain = game.create({ level: crossing });
+  assert.deepEqual([plain.player.x, plain.player.y, plain.player.grounded], [132, 409, true]);
+});
+
+// ---- play.js: rebuild and placeCourier ----
+
+const inStone = s => {
+  const { bodyHalfWidth: half } = s.level, p = s.player, head = p.y - p.bodyHeight;
+  return s.compiled.solids.some(f => p.x + half > f.x1 && p.x - half < f.x2 && p.y > f.y && head < f.bottom);
+};
+const on = (s, x, y) => Object.assign(s.player, { x, y, grounded: true, vy: 0, vx: 0 });
+
+test('rebuild: a block moved down onto the courier lifts him onto its top and he stays there', () => {
+  const level = yard([block('slab', 400, 520, 300, 326)]);
+  const s = game.create({ level });
+  on(s, 450, 409); run(s, 5);
+  const moved = B.movePart(level, 'slab', 0, 90).level; // now 390..416: over his feet and body
+  s.level = moved; game.rebuild(s);
+  assert.equal(inStone(s), false, 'not inside the slab');
+  assert.deepEqual([s.player.y, s.player.grounded, s.player.vy], [390, true, 0], 'standing on top');
+  run(s, 60, idle, () => assert.equal(inStone(s), false));
+  assert.equal(s.player.y, 390);
+});
+
+test('rebuild: a block moved away from under the courier makes him fall', () => {
+  const level = yard([block('slab', 400, 520, 300, 326)]);
+  const s = game.create({ level }); on(s, 450, 300); run(s, 3);
+  assert.equal(s.player.y, 300);
+  s.level = B.movePart(level, 'slab', 0, 60).level; game.rebuild(s); // top at 360, courier at 300 now hangs
+  assert.equal(s.player.grounded, false, 'nothing under his feet');
+  run(s, 90, idle, () => assert.equal(inStone(s), false));
+  assert.equal(s.player.y, 360, 'caught by the lowered slab');
+  s.level = B.movePart(s.level, 'slab', 0, 5000).level; game.rebuild(s);
+  run(s, 200, idle, () => assert.equal(inStone(s), false));
+  assert.equal(s.player.y, 409, 'down to the floor');
+});
+
+test('rebuild: a block dropped over a crouching or jumping courier never leaves him inside stone', () => {
+  const level = yard([block('slab', 400, 520, 200, 226)]);
+  const setups = { jumping: s => { on(s, 450, 409); run(s, 13, { jump: true }); }, crouching: s => { on(s, 450, 409); run(s, 3, { down: true }); } };
+  for (const [name, setup] of Object.entries(setups)) {
+    for (const dy of [60, 120, 150, 180, 195, 205]) {
+      const s = game.create({ level }); setup(s);
+      s.level = B.movePart(level, 'slab', 0, dy).level; game.rebuild(s);
+      assert.equal(inStone(s), false, name + ' dy ' + dy);
+      run(s, 40, idle, () => assert.equal(inStone(s), false, name + ' dy ' + dy));
+    }
+  }
+});
+
+test('rebuild keeps the courier, the checkpoint progress, the events and the unchanged monsters', () => {
+  const level = B.placeEntity(B.placeEntity(yard([ground('hill', 600, 1000, 350)]), 'candle', { x: 700, y: 300 }).level, 'candle', { x: 900, y: 300 }).level;
+  const s = game.create({ level });
+  on(s, 100, 409); run(s, 150);
+  const [a, b] = s.monsters;
+  const keep = { player: structuredClone(s.player), checkpoint: s.checkpoint, retries: s.retries, ticks: s.ticks, found: [...s.found], events: [...s.events] };
+  a.hp = 1; a.x = a.x + 3;
+  const aBefore = structuredClone(a), bBefore = structuredClone(b);
+  // Move the second candle's ground: the second candle is rebuilt, the first is not.
+  const edited = B.movePart(level, level.entities[1].id, -100, 0).level;
+  s.level = edited; game.rebuild(s);
+  assert.deepEqual(s.player, keep.player);
+  assert.deepEqual([s.checkpoint, s.retries, s.ticks, s.found, s.events], [keep.checkpoint, keep.retries, keep.ticks, keep.found, keep.events]);
+  assert.equal(s.monsters.length, 2);
+  assert.deepEqual(s.monsters[0], aBefore, 'the unchanged candle keeps its state, hit points and place');
+  assert.deepEqual([s.monsters[1].x, s.monsters[1].y, s.monsters[1].hp], [800, 350, 2], 'the moved candle starts again where it was put');
+  assert.notDeepEqual(s.monsters[1], bBefore);
+  assert.equal(s.candle, s.monsters[0], 'the old name is linked again');
+  assert.deepEqual(s.compiled, game.compile(edited));
+  // A removed candle goes, a new one appears, with no copy left over.
+  const more = B.placeEntity(B.removeItem(edited, level.entities[0].id).level, 'candle', { x: 650, y: 300 });
+  s.level = more.level; game.rebuild(s);
+  assert.deepEqual(s.monsters.map(m => m.id), [level.entities[1].id, more.id]);
+  run(s, 30);
+});
+
+test('rebuild with no candle left does not throw and the run goes on', () => {
+  const s = game.create({ level: crossing });
+  run(s, 20, { right: true });
+  let level = crossing;
+  for (const e of crossing.entities.filter(e => e.type === 'candle')) level = B.removeItem(level, e.id).level;
+  s.level = level; game.rebuild(s);
+  assert.deepEqual(s.monsters, []);
+  assert.equal(s.candle, undefined);
+  run(s, 100, { right: true });
+  // Falling still respawns.
+  const retries = s.retries;
+  s.player.y = s.level.fallY + 10; run(s, 2);
+  assert.equal(s.retries, retries + 1);
+  // And a candle comes back when the edit is undone.
+  s.level = crossing; game.rebuild(s);
+  assert.equal(s.monsters.length, 1);
+  assert.equal(s.candle, s.monsters[0]);
+  JSON.parse(json(s));
+});
+
+test('rebuild moves the sleeping gargoyle to a moved perch and leaves no function on the state', () => {
+  const s = game.create({ level: crossing });
+  s.level = B.movePart(crossing, 'perch', 40, -10).level; game.rebuild(s);
+  assert.deepEqual([s.toad.x, s.toad.y], [(2168 + 40 + 2232 + 40) / 2, 274 - 18]);
+  assert.deepEqual(s.toad, structuredClone(s.toad));
+  const walk = v => { if (typeof v === 'function') assert.fail('function on the state'); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+  walk(s);
+});
+
+test('placeCourier puts the courier on the surface at or below the point, standing', () => {
+  const level = yard([ground('hill', 600, 1000, 350)], [shelf('board', 1100, 1200, 330)]);
+  const s = game.create({ level });
+  Object.assign(s.player, { x: 50, y: 100, vx: 3, vy: 7, crouched: true, bodyHeight: 39, sneaking: true, grounded: false, buffer: 3, dropFromY: 330 });
+  game.placeCourier(s, { x: 700, y: 200 });
+  const p = s.player;
+  assert.deepEqual([p.x, p.y, p.grounded, p.vx, p.vy, p.crouched, p.bodyHeight, p.sneaking], [700, 350, true, 0, 0, false, level.bodyHeight, false]);
+  assert.equal(p.dropFromY, null);
+  game.placeCourier(s, { x: 1150, y: 300 });
+  assert.deepEqual([p.x, p.y, p.grounded], [1150, 330, true], 'on a shelf');
+  game.placeCourier(s, { x: 1150, y: 331 });
+  assert.equal(p.y, 409, 'a point under the shelf stands on what is below it');
+  game.placeCourier(s, { x: 800, y: 380 });
+  assert.equal(inStone(s), false, 'a point inside stone ends on top of it');
+  assert.deepEqual([p.y, p.grounded], [350, true]);
+  game.placeCourier(s, { x: 5, y: 380 });
+  assert.equal(p.x, 10, 'kept inside the world');
+  assert.equal(s.player.face, 1);
+  run(s, 30, idle, () => assert.equal(inStone(s), false));
+  assert.equal(s.retries, 0, 'not a respawn');
+});
+
+test('placeCourier with no surface below places him at the point to fall', () => {
+  const s = game.create({ level: yard() });
+  game.placeCourier(s, { x: 3000, y: 200 });
+  assert.deepEqual([s.player.x, s.player.y, s.player.grounded, s.player.vy], [3000, 200, false, 0]);
+  run(s, 200);
+  assert.equal(s.retries, 1, 'he falls out of the world and respawns');
+  // Placed on a bridge deck that is open.
+  const c = game.create({ level: crossing });
+  c.bridgeTicks = 48; game.placeCourier(c, { x: 3200, y: 300 });
+  assert.deepEqual([c.player.y, c.player.grounded], [389, true]);
+});
+
+test('rebuilding an unchanged level changes nothing', () => {
+  const a = game.create({ level: crossing }), b = game.create({ level: crossing });
+  game.rebuild(b);
+  for (let i = 0; i < 300; ++i) { const input = { right: i % 90 < 70, jump: i % 50 === 3 }; game.step(a, input); game.step(b, input); }
+  assert.deepEqual(json(b.player), json(a.player));
+  assert.deepEqual(json(b.monsters), json(a.monsters));
+  assert.deepEqual(json(b.toad), json(a.toad));
+});
+
+// Checkpoints count lanterns in order of x, but an edit can add, delete or move one. rebuild() keeps the lantern the courier
+// has reached (by id), not its number.
+test('rebuild keeps the reached lantern when another lantern is deleted or placed before it', () => {
+  const reached = () => { const s = game.create({ level: crossing }); s.god = true; game.placeCourier(s, { x: 800, y: 300 }); game.step(s, idle); assert.equal(s.checkpoint, 1); return s; };
+  const fall = s => { s.player.y = s.level.fallY + 5; game.step(s, idle); };
+  // The only lit lantern goes: nothing is lit, the courier restarts at the start and the toad is not spent.
+  const gone = reached(); gone.level = B.removeItem(gone.level, 'lantern-raised').level; game.rebuild(gone);
+  assert.equal(gone.checkpoint, 0);
+  fall(gone);
+  assert.deepEqual([gone.player.x, gone.player.y], [crossing.start.x, crossing.start.y]);
+  assert.equal(gone.toad.phase, 'statue', 'the belfry lantern was never reached');
+  // A lantern placed west of the lit one: the lit one is still where he restarts.
+  const west = reached(), lit = crossing.entities.find(e => e.id === 'lantern-raised');
+  const added = B.placeEntity(west.level, 'lantern', { x: 300, y: 300 });
+  west.level = added.level; game.rebuild(west);
+  fall(west);
+  assert.equal(west.player.x, lit.x);
+  assert.equal(west.compiled.lanterns[west.checkpoint - 1].id, 'lantern-raised');
+  // A lantern placed east of the lit one stays unlit.
+  const east = reached(); east.level = B.placeEntity(east.level, 'lantern', { x: 1500, y: 300 }).level; game.rebuild(east);
+  assert.equal(east.checkpoint, 1);
+  // The lit lantern moves past an unlit one: the lit one is still his checkpoint.
+  const moved = game.create({ level: B.placeEntity(crossing, 'lantern', { x: 1500, y: 300 }).level }); moved.god = true;
+  moved.checkpoint = 2; // lantern-raised and the new one
+  moved.level = B.removeItem(moved.level, 'lantern-raised').level; game.rebuild(moved);
+  assert.equal(moved.compiled.lanterns[moved.checkpoint - 1].id, 'lantern-1', 'the one he reached last');
+  // The state stays plain data.
+  assert.deepEqual(JSON.parse(json(west)).checkpoint, west.checkpoint);
+});
+
+test('a lantern that is moved lights where it lands', () => {
+  const r = exact(crossing, l => B.movePart(l, 'lantern-raised', 800, 30));
+  const lamp = r.level.entities.find(e => e.id === 'lantern-raised');
+  assert.equal(lamp.span, 'watch-span', 'the lantern names the stone it landed on');
+  const s = game.create({ level: r.level }); s.god = true; game.placeCourier(s, { x: 1400, y: 380 }); // below the watch gallery
+  run(s, 60, { right: true });
+  assert.equal(s.checkpoint, 1, 'he lights it by walking past');
+  // Moved along its own span, it keeps the span.
+  const along = B.movePart(crossing, 'lantern-raised', 40, 0).level.entities.find(e => e.id === 'lantern-raised');
+  assert.equal(along.span, 'raised-span');
+});

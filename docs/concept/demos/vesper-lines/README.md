@@ -62,6 +62,40 @@ Follow the causeway east or choose [Start at Belfry Reach](index.html#belfry) to
 
 Beyond the bridge, the paving leads to two running jumps and the last bell. For a different route, follow the rising platforms to the **ringer’s token**, then drop back to the paving. You can finish without collecting either the token or the earlier pilgrim’s badge. A fall keeps what you have found. **Restart Belfry Reach** begins a fresh attempt with the bridge closed.
 
+## Build a level
+
+Open [the level builder](index.html#builder), the first tile in the scene row, to edit while you play. The keyboard still drives the courier and the mouse changes the level. Every edit applies at once, so you can draw a ledge, jump onto it and move it, all without a pause. Run a built level from the start with **Restart run**.
+
+![The level builder: toolbar, the crossing with its layers tinted and one front block selected, the palette and the level check.](../../../screenshots/vesper-builder.png)
+
+| To do this | Use |
+|---|---|
+| Choose a level | **The crossing** is an editable copy of the course above. **Practice yard** is a short level with a lesson in every stretch (below). **Reset level** starts the chosen level again and forgets your edits. |
+| Play with or without risk | **God mode** is on at first: the courier takes no damage, and edits apply at once. Switch it off and the level plays as it would for anyone else, with the edit tools locked. |
+| Draw stone | **Ground** drags a horizontal line at any height, and stone fills down to the floor of the stage. **Shelf** draws a thin one-way board. **Block** drags a rectangle that is solid on every side and may float. Lines and corners snap to a 10 px grid. |
+| Erase | **Eraser** trims what it passes over. A stroke along a line cuts one stretch out of it. A monster, badge or marker under the eraser goes first, and only it. |
+| Move and resize | **Select** picks a part or item with a click. Drag it to move it, drag the right edge of a part to change its width and the bottom edge of a block to change its height. **Delete** or Backspace removes the selection. The pieces of a formation such as the **Candle watch** move together until you select one and choose **Ungroup**. A few pieces of the crossing (the niche and the two galleries) can be moved and resized but not deleted. |
+| Give a part a layer | **Path** is solid stone for the courier and the monsters, with a pale top edge. **Back** is darker scenery behind the path, and **Front** is partly transparent scenery over the courier. Neither blocks anyone. The buttons set the layer of new parts and of the selected part. **Tint layers** colours path blue, back grey and front violet. |
+| Place things | Click an item in the palette, then click the stage. The **Candle guard**, **Pilgrim’s badge**, **Lantern** and **Finish bell** stand on the stone under the click, and the **Bronze ring** stays where you put it. The ring is a target marker for now: it is drawn, but nothing reacts to a throw at it yet. The **Candle watch** formation places two candles with opposite patrols as one group. Every item has a line of explanation. |
+| See what a jump reaches | **Reach** is on at first. From the courier’s feet it shows where a jump can land and, as a dashed line, the highest point a spear thrown at the top of a jump gives a foothold. The game’s own rules work it out. |
+| Check the level | The **Level check** under the stage lists a missing finish bell, a gap wider than a running jump, a standing item with no stone beneath it, a badge out of reach, and a note for a badge that needs a spear step. **Show** moves the camera to a warning and rings the spot. **Back to courier**, or any move of the courier, returns the view. It does not see walls or ceilings in the way, and it says so. |
+| Take an edit back | **Undo** or Ctrl+Z (Cmd+Z). A drag and an eraser stroke each count as one step. |
+| Test from a spot | Right-click the stage. The courier stands on the stone below the click, and the run goes on. |
+| Build further | The world grows to the right. When the courier comes within about 350 px of its end, it widens by 600 px. A dashed line marks the current end. |
+
+The builder keeps nothing: reload the page and you are back at the shipped levels. [The offline copy](#share-an-offline-copy) contains the builder. Open `the-vesper-crossing.html#builder` from the extracted ZIP.
+
+### Try the practice yard
+
+Choose **Practice yard** in the builder, or look at its [level data](level-data.js). It is built from plain parts and entities, with none of the crossing’s set pieces, so every piece of it can be moved, resized and deleted. From west to east:
+
+1. **The gate.** Jump up onto the shelf, then hold Down and tap Jump to drop through it. Run and jump across the gap beyond.
+2. **The court.** The lantern is the checkpoint. A low block stands across the way: a standing courier cannot pass it, a crouched one can. A candle patrols in a pocket behind it. Stand before the block, crouch and throw low underneath it to put the candle out. A standing throw hits the block. A back-layer arcade and a front-layer column dress the court.
+3. **The rise.** Hold Jump to climb the step.
+4. **The watch.** A bronze ring marker hangs above the end of the rise. It is only a marker for now: nothing reacts to a throw at it yet. Beyond, a gallery crosses above two candles with opposite patrols. Walk it slowly (hold Shift) and neither notices. Running along it gives your position away.
+5. **The spear yard.** Hop onto the casting step, press **K** and throw the spear at the wall. Jump onto the shaft, then jump again to the pilgrim’s badge on top. The level check marks this badge as a note, because only a spear step reaches it.
+6. **The last bank.** Leap the gap and ring the bell.
+
 ## Read the frame meter
 
 **FPS** in the top corner is the rate of the browser’s animation callbacks during play. Next to it, **ms/frame** is their mean interval and **ms JS** is the mean elapsed time spent in the game callback, including simulation, drawing commands and interface updates. Readings update about twice a second. Pause, hide the tab or restart and sampling starts afresh. The physics clock remains at 60 ticks per second on every display.

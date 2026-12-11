@@ -2,6 +2,8 @@
 // Follow the same playable route as the spear study, using only normal inputs.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+require('../../demos/vesper-lines/level-data.js');
+require('../../demos/vesper-lines/monsters.js');
 require('../../demos/vesper-lines/play.js');
 const game=globalThis.VesperPlay;
 

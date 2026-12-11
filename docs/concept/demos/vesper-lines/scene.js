@@ -15,10 +15,11 @@
       critterDensity:bounded(input.critterDensity, 1, defaults.critterDensity)
     };
   }
-  function viewAt(seconds, {depth = true, glow = true, mode = 'greeting', settings, playState} = {}) {
+  // `tint` colours the layers of the playable level: path blue, back grey, front violet.
+  function viewAt(seconds, {depth = true, glow = true, mode = 'greeting', settings, playState, tint = false} = {}) {
     const t = seconds - Math.floor(seconds / duration) * duration, phase = t / duration;
     const travel = mode === 'play' ? VesperPlay.cameraX(playState) : 150 * (1 - Math.cos(phase * 2 * Math.PI));
-    return {t, phase, depth, glow, mode, playState, settings:normaliseSettings(settings), offset: factor => travel * (depth ? factor : 1)};
+    return {t, phase, depth, glow, tint:!!tint, mode, playState, settings:normaliseSettings(settings), offset: factor => travel * (depth ? factor : 1)};
   }
   function render(draw, view) {
     if (view.mode === 'play') return globalThis.VesperPlayArt.draw(draw, view);

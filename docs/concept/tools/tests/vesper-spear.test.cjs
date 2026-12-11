@@ -1,6 +1,8 @@
 // Fixed 60 Hz playtest. Leave the initial state untouched and reach the niche using ordinary controls.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+require('../../demos/vesper-lines/level-data.js');
+require('../../demos/vesper-lines/monsters.js');
 require('../../demos/vesper-lines/play.js');
 const game = globalThis.VesperPlay;
 

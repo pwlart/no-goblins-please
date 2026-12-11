@@ -29,7 +29,7 @@
     g.disc(9,head-2,.85,'#aaa89c');
   }
   function gutter(d,view,s) {
-    const cam=view.offset(.72), y=VesperPlay.level.rearFloorY, w=126;
+    const cam=view.offset(.72), y=s.level.rearFloorY, w=126;
     const start=Math.floor((cam-35)/w), end=Math.ceil((cam+1315)/w);
     for(let i=start;i<=end;i++){
       const x=i*w-cam, mid=x+w*.5;
@@ -41,7 +41,7 @@
       d.line([[x+7,y+44],[x+20,y+26],[mid,y+17],[x+w-20,y+26],[x+w-1,y+43]],'#3b4855',3);
       d.line([[x+9,y+8],[x+61,y+8]],'#647075',.8,.72);
     }
-    for(const r of VesperPlay.critters(s.ticks/60,view.settings.critterDensity)){
+    for(const r of VesperPlay.critters(s.ticks/60,view.settings.critterDensity,s.level)){
       if(visible(r.x-cam,32))rat(d,r,r.x-cam);
     }
     for(let i=start;i<=end;i++){
@@ -86,10 +86,12 @@
       d.line([[x+19*side,y+3],[x+22*side,y+3]],'#bb9c7d',1.8);
     }
   }
-  function shelf(d,p,cam) {
+  // The ground that carries piers and posts is path ground; scenery never holds anything up.
+  const floors=level=>VesperPlay.onPath(level.platforms).filter(f=>f.kind==='ground');
+  function shelf(d,p,cam,level) {
     const x=p.x1-cam,end=p.x2-cam,y=p.y;
     if(end<0||x>1280)return;
-    const base=VesperPlay.level.platforms.find(f=>p.x1>=f.x1 && p.x2<=f.x2);
+    const base=floors(level).find(f=>p.x1>=f.x1 && p.x2<=f.x2);
     const short=end-x<64;
     if(base)for(const pier of short?[(x+end)/2]:[x+18,end-16]){
       d.line([[pier,y+3],[pier,base.y-7]],'#424753',3);
@@ -104,13 +106,13 @@
   }
   // The cantilever's pale sill and both upright faces follow the solid collider.
   // The shallow arched recess behind the relic has no horizontal, walkable rim.
-  function niche(d,n,cam,found,t) {
+  function niche(d,n,cam,found,t,level) {
     const x=n.x1-cam, end=n.x2-cam, w=end-x, y=n.y, h=n.bottom-y, m=w/2;
     if(!visible(x+m,w/2+12))return;
-    const g=local(d,x,y), gold='#eac27a';
+    const g=local(d,x,y);
     // A recessed return pier carries the block from behind the walking lane.
     // The duller stone also lets the gap beneath its bright near face read as a passage.
-    const span=VesperPlay.level.platforms.find(f=>n.x1>=f.x1 && n.x2<=f.x2);
+    const span=floors(level).find(f=>n.x1>=f.x1 && n.x2<=f.x2);
     if(span){
       const base=span.y-y-8;
       g.poly([[w-19,h-7],[w+7,h-17],[w+17,h-21],[w+17,base],[w+4,base],[w+4,h+10],[w-12,h+1]],'#373e4c');
@@ -143,18 +145,83 @@
       g.poly([[edge,k-7],[edge+dir*6,k],[edge,k+7]],'#c39977');
       g.line([[edge+dir*2,k-19],[edge+dir*2,k-11],[edge+dir*7,k-6]],'#927975',1.25);
     }
-    const cx=n.relicX-n.x1,cy=-23+Math.sin(t*2.7)*1.3;
+    if(!n.badge)return;
+    const cx=n.badge.x-n.x1,cy=-23+Math.sin(t*2.7)*1.3;
     // A four-petalled pilgrim's badge rests in the recess. The socket remains when collected.
     g.line([[cx-7,-3],[cx-4,-6],[cx+4,-6],[cx+7,-3]],'#79716b',1.25);
-    if(!found){
-      const badge=local(d,n.relicX-cam,y+cy);
-      const petal=[[0,-2],[-3,-7],[0,-12],[3,-7],[0,-2]];
-      for(let i=0;i<4;i++){
-        const a=i*Math.PI/2, c=Math.cos(a),s=Math.sin(a);
-        const pet=petal.map(([u,v])=>[u*c-v*s,u*s+v*c]);
-        badge.poly(pet,'#775f4c');badge.beam(pet,gold,1.4);
-      }
-      badge.disc(0,0,2.1,'#fbedd1');
+    if(!found)pilgrimBadge(d,n.badge.x-cam,y+cy);
+  }
+  // The bronze ring of the upward throw hangs in the air by a short chain. Nothing in the simulation reacts to it yet; it
+  // is a target, centred on the entity's own x and y.
+  function targetRing(d,pos,cam,t) {
+    if(!visible(pos.x-cam,40))return;
+    const g=local(d,pos.x-cam,pos.y,1,1,Math.sin(t*1.6+pos.x)*.05), bronze='#c39977', gilt='#e9be80';
+    const rim=Array.from({length:16},(_,i)=>[14*Math.cos(i*tau/16),14*Math.sin(i*tau/16)]);
+    g.line([[0,-14],[0,-60]],'#927975',1.4);
+    for(const v of [-24,-34,-44,-54])g.line([[-1.6,v+3],[0,v-3],[1.6,v+3]],'#b99a7c',1.3);
+    g.line([[-5,-60],[0,-64],[5,-60]],'#7d6f70',2);
+    g.line(closed(rim),'#3a2f38',5.2);
+    g.line(closed(rim),bronze,3.2);
+    g.line(rim.slice(9,15),gilt,1.4);
+  }
+  function pilgrimBadge(d,x,y) {
+    const badge=local(d,x,y), gold='#eac27a';
+    const petal=[[0,-2],[-3,-7],[0,-12],[3,-7],[0,-2]];
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2, c=Math.cos(a),s=Math.sin(a);
+      const pet=petal.map(([u,v])=>[u*c-v*s,u*s+v*c]);
+      badge.poly(pet,'#775f4c');badge.beam(pet,gold,1.4);
+    }
+    badge.disc(0,0,2.1,'#fbedd1');
+  }
+
+  // Parts drawn generically. Path parts are stone with a pale top edge. Back parts are darker scenery behind the
+  // path, without a top edge. Front parts are partly transparent scenery over the courier.
+  // The watch gallery, the bell gallery and the niche keep their own drawing in their own place.
+  const floorY=562, frontAlpha=.5;
+  const tints={path:'#4a86ff',back:'#a0a0a0',front:'#b070f0'}, tintAlpha=.4;
+  // Where the drawn stone of a part starts and ends: ground reaches the floor of the stage, a block its own bottom.
+  const reach=(p,level)=>p.kind==='shelf'?[p.y,p.y+7]:[p.y,p.kind==='block'?p.bottom??p.y+level.capDepth:floorY];
+  const special=(level,p)=>p===level.niche||p===level.watch?.gallery||!!level.belfry?.gallery.includes(p);
+  function stoneBlock(d,p,cam,level) {
+    const left=p.x1-cam,right=p.x2-cam,y=p.y,bottom=reach(p,level)[1];
+    if(right<0||left>1280)return;
+    d.poly([[left,y],[right,y],[right,bottom],[left,bottom]],stone);
+    d.poly([[left,y],[left+12,y-8],[right,y-8],[right,y]],'#66616c');
+    for(let x=left+35;x<right-8;x+=61){
+      if(visible(x,15))d.line([[x,y-1],[x+8,y-7]],'#474552',1.15);
+    }
+    for(let v=y+8,row=0;v<bottom-4;v+=14,row++){
+      d.line([[left,v],[right,v]],row?'#383947':'#766a71',1.1);
+      for(let x=left+(row%2?37:0)+74;x<right-6;x+=74)d.line([[x,v],[x,Math.min(v+14,bottom)]],'#383947',1);
+    }
+    d.line([[left,bottom],[left,y],[right,y],[right,bottom]],chalk,1.9);
+    d.line([[left+1,bottom],[right-1,bottom]],'#8b7f85',1.4);
+  }
+  function backPart(d,p,cam,level) {
+    const left=p.x1-cam,right=p.x2-cam,[top,bottom]=reach(p,level);
+    if(right<0||left>1280)return;
+    if(p.kind==='shelf'){d.poly([[left,top],[right,top],[right-5,bottom-1],[left+5,bottom-1]],'#3f3b47');return;}
+    d.poly([[left,top],[right,top],[right,bottom],[left,bottom]],'#2f3445');
+    for(let v=top+14,row=0;v<bottom-4;v+=28,row++){
+      d.line([[left,v],[right,v]],'#3a4054',1.1);
+      for(let x=left+(row%2?55:20);x<right-6;x+=74)d.line([[x,v],[x,Math.min(v+28,bottom)]],'#3a4054',1);
+    }
+  }
+  function frontPart(d,p,cam,level) {
+    const left=p.x1-cam,right=p.x2-cam,[top,bottom]=reach(p,level);
+    if(right<0||left>1280)return;
+    if(p.kind==='shelf'){d.poly([[left,top],[right,top],[right-5,bottom-1],[left+5,bottom-1]],'#8a86a0',frontAlpha);return;}
+    d.poly([[left,top],[right,top],[right,bottom],[left,bottom]],'#6d6a85',frontAlpha);
+    for(let v=top+14;v<bottom-4;v+=28)d.line([[left,v],[right,v]],'#9a97b3',1.1,frontAlpha);
+    d.line([[left,bottom],[left,top],[right,top],[right,bottom]],'#b3b0c8',1.5,frontAlpha);
+  }
+  // The tint lies over the parts of one layer, over the stone they draw. Path stone includes its pale top edge.
+  function tintParts(d,level,layer,cam) {
+    for(const p of VesperPlay.partsOf(level)){
+      if(VesperPlay.layerOf(p)!==layer)continue;
+      const left=p.x1-cam,right=p.x2-cam,[top,bottom]=reach(p,level),edge=layer==='path'?p.kind==='shelf'?6:8:0;
+      if(right>=0&&left<=1280)d.poly([[left,top-edge],[right,top-edge],[right,bottom],[left,bottom]],tints[layer],tintAlpha);
     }
   }
 
@@ -296,11 +363,11 @@
     beacon(d,pos,cam,lit,true,t);
   }
 
-  function bellGallery(d,p,cam) {
+  function bellGallery(d,p,cam,level) {
     const l=p.x1-cam,r=p.x2-cam,y=p.y;
     if(l>1280||r<0)return;
     for(const u of [p.x1+15,p.x2-15]){
-      const foot=VesperPlay.level.platforms.find(f=>u>=f.x1&&u<=f.x2);
+      const foot=floors(level).find(f=>u>=f.x1&&u<=f.x2);
       if(!foot)continue;
       const x=u-cam;
       d.line([[x,y+5],[x,foot.y-7]],'#474957',3);
@@ -364,72 +431,13 @@
     }
   }
 
-  function candleMark(d,c,cam) {
-    if(c.alert==='unaware'||!c.alert)return;
-    // Keep the glyph beside the flame so it does not disappear behind a courier on the boards.
-    const g=local(d,c.x-cam+38*c.face,c.y-48), urgent=c.alert==='alert';
-    const border=urgent?[[-12,-11],[12,-11],[15,-7],[15,11],[-15,11],[-15,-7]]:
-      [[-13,1],[-7,-9],[3,-12],[12,-5],[13,3],[6,11],[-5,12]];
-    g.poly(border,'#222b38');g.line(closed(border),urgent?'#f8c597':'#b8b4a1',1.6);
-    if(urgent){
-      g.beam([[0,-7],[0,2]],'#fff0d3',2.4);g.disc(0,6,1.7,'#fff0d3');
-    }else{
-      // The hook unwinds into a single upright stroke when suspicion becomes alarm.
-      g.line([[-4,-3],[-3,-6],[2,-7],[5,-5],[5,-2],[0,1],[0,3]],'#f6e5c4',1.8);
-      g.disc(0,6.5,1.4,'#f6e5c4');
-    }
-  }
-
-  function candle(d,c,cam,t) {
-    if(!visible(c.x-cam,90))return;
-    const g=local(d,c.x-cam,c.y,c.face);
-    if(c.hp<=0){
-      if(c.deadTicks<=0)return;
-      const u=1-c.deadTicks/35;
-      for(let i=0;i<11;i++){
-        const dx=(i-5)*10*u, y=-26-Math.sin(Math.PI*u)*(18+(i*19%34))+26*u;
-        g.line([[dx-2,y],[dx+2,y+(i%3)-1]],i%2?'#ffbf6a':'#d18a61',1.7,(1-u)**.65);
-      }
-      return;
-    }
-    const alert=c.alert==='alert', listening=c.alert==='suspicious';
-    const gait=Math.sin(t*(alert?13:9)), bob=Math.abs(gait)*2.1, hurt=c.hurtTicks>0;
-    const rim=hurt?'#ffecbb':'#f3aa75';
-    g.poly([[-21,1],[-14,-1],[17,-1],[24,1],[14,3],[-15,3]],shadow);
-    for (const k of [-1,1]){
-      const foot=k*(9+gait*3), lift=Math.max(0,-k*gait)*4;
-      g.line([[k*8,-15-bob],[foot-3,-8-lift],[foot,-2-lift],[foot+6,-1-lift]],k===1?'#e79276':'#9d7168',2.2);
-    }
-    // A low brass saucer carries the walking wax stump; the loose drip hangs over one eye.
-    const wax=[[-13,-17-bob],[-14,-42-bob],[-12,-50-bob],[-4,-52-bob],[1,-49-bob],[7,-51-bob],[13,-48-bob],[13,-16-bob]];
-    g.poly(wax,'#503c4a');g.beam(closed(wax),rim,1.8);
-    if(c.hp===1)g.line([[-11,-37-bob],[-5,-31-bob],[-8,-29-bob],[2,-22-bob]],'#f8c298',1.25);
-    g.line([[-13,-45-bob],[-9,-41-bob],[-7,-43-bob],[-6,-34-bob],[-3,-36-bob],[-2,-44-bob],[4,-43-bob],[6,-48-bob]],'#d59b83',1.45);
-    g.line([[0,-32-bob],[4,-30-bob],[8,-32-bob]],rim,1.4);
-    g.beam([[5,-32-bob],[8,-33-bob]],'#ffda89',1.8);
-    g.line([[-19,-20-bob],[-16,-14-bob],[-10,-11-bob],[12,-11-bob],[19,-17-bob],[20,-20-bob]],rim,1.85);
-    g.line([[-14,-19-bob],[-20,-24-bob],[-24,-22-bob],[-24,-17-bob],[-19,-16-bob]],'#c88c72',1.5);
-    const sway=Math.sin(t*7)*2+(listening?6:0);
-    if(listening)g.line([[10,-21-bob],[19,-27-bob],[18,-39-bob],[22,-40-bob]],rim,2);
-    if(alert)g.line([[1,-36-bob],[10,-39-bob],[13,-37-bob]],rim,2);
-    g.line([[-1,-52-bob],[1,-57-bob]],'#e4a77d',1.4);
-    const flame=[[1,-54-bob],[-4,-59-bob],[-2,-65-bob],[4+sway,-72-bob-(alert?9:0)],[3+sway,-65-bob],[6,-62-bob],[5,-58-bob]];
-    g.poly(flame,'#d8724c');g.beam(closed(flame),'#ffbd73',1.4);
-    g.line([[1,-56-bob],[0,-60-bob],[2,-64-bob]],'#ffe8ac',1.7);
-    candleMark(d,c,cam);
-    if(hurt){
-      const u=1-c.hurtTicks/18;
-      for(let i=0;i<4;i++){const dx=16+i*7*u,y=-34-u*(i-1)*11;
-        g.line([[dx,y],[dx+4,y+(1-i)]],'#ffe5a2',1.6,1-u);}
-    }
-  }
   // The split brackets sit at the locked world position. They close steadily, with no flash.
-  function diveMark(d,b,cam) {
+  function diveMark(d,b,cam,scene) {
     if(b.phase!=='windup' && b.phase!=='dive')return;
-    const scene=VesperPlay.level, x=b.targetX-cam;
-    const floor=[...scene.platforms,...scene.shelves].filter(p=>p.x1<=b.targetX&&b.targetX<=p.x2&&p.y>=b.targetY)
+    const x=b.targetX-cam;
+    const floor=VesperPlay.onPath([...scene.platforms,...VesperPlay.shelvesOf(scene)]).filter(p=>p.x1<=b.targetX&&b.targetX<=p.x2&&p.y>=b.targetY)
       .sort((a,b)=>a.y-b.y)[0];
-    const u=b.phase==='windup'?Math.min(1,b.ticks/scene.toad.windupTicks):1;
+    const u=b.phase==='windup'?Math.min(1,b.ticks/scene.roost.windupTicks):1;
     const r=31-9*u,gold='#ffbc86';
     if(floor) {
       // If the player locked the dive over a gap, there is no paving to mark.
@@ -447,9 +455,9 @@
     for(const k of [-1,1])sight.line([[k*12,-5],[k*6,0],[k*12,5]],'#ffc99e',1.75,.95);
   }
 
-  function gargoyle(d,b,cam,t) {
+  function gargoyle(d,b,cam,t,roost) {
     if(!visible(b.x-cam,86))return;
-    const st=b.phase, tilt=st==='dive'?.7-.45*Math.min(1,b.ticks/VesperPlay.level.toad.diveTicks):0;
+    const st=b.phase, tilt=st==='dive'?.7-.45*Math.min(1,b.ticks/roost.diveTicks):0;
     const g=local(d,b.x-cam,b.y,b.face,1,tilt);
     if(st==='dead'){
       const u=Math.min(1,b.ticks/30);
@@ -460,7 +468,7 @@
       return;
     }
     const still=st==='statue'||st==='spent', wind=st==='windup', dive=st==='dive';
-    const wake=st==='wake'?Math.min(1,b.ticks/VesperPlay.level.toad.wakeTicks):1;
+    const wake=st==='wake'?Math.min(1,b.ticks/roost.wakeTicks):1;
     const crank=wind?Math.min(1,b.ticks/10):0;
     const recover=st==='recover', flap=st==='rise'||st==='wake'?Math.sin(t*13):0;
     const rim=b.hurtTicks>0?'#ffe9c2':still?'#a09aa8':'#ddbec7';
@@ -537,36 +545,52 @@
     }
   }
   function draw(d,view) {
-    const s=view.playState, scene=VesperPlay.level, cam=view.offset(1),t=s.ticks/60;
+    const s=view.playState, scene=s.level, cam=view.offset(1),rear=view.offset(.72),t=s.ticks/60;
+    const scenery=layer=>VesperPlay.partsOf(scene).filter(p=>VesperPlay.layerOf(p)===layer&&!special(scene,p));
     VesperScenery(d,view);
     gutter(d,view,s);
-    for(const [i,p] of scene.platforms.entries()){
-      const a=scene.platforms[i-1],b=scene.platforms[i+1];
-      if(s.practiceToad&&p.x1>=scene.toadSpan.x2)break;
+    // Back parts stand behind the path and move with the rear gallery.
+    for(const p of scenery('back'))backPart(d,p,rear,scene);
+    if(view.tint)tintParts(d,scene,'back',rear);
+    const grounds=scene.platforms.filter(p=>p.kind==='ground'&&VesperPlay.layerOf(p)==='path');
+    for(const p of VesperPlay.onPath(scene.platforms)){
+      if(s.practiceToad&&p.x1>=s.compiled.toadSpan.x2)continue;
+      if(p.kind==='block'){stoneBlock(d,p,cam,scene);continue;}
+      const i=grounds.indexOf(p),a=grounds[i-1],b=grounds[i+1];
       paving(d,p,cam,a?.x2===p.x1&&a.y===p.y,
-        b?.x1===p.x2&&b.y===p.y&&!(s.practiceToad&&p===scene.toadSpan));
+        b?.x1===p.x2&&b.y===p.y&&!(s.practiceToad&&p.id===scene.roost.span));
     }
-    for(const p of scene.shelves){
+    for(const p of VesperPlay.shelvesOf(scene)){
       if(p===scene.watch?.gallery)watchWalk(d,scene.watch,cam,s);
-      else if(scene.belfry.gallery.includes(p))bellGallery(d,p,cam);else shelf(d,p,cam);
+      else if(scene.belfry?.gallery.includes(p))bellGallery(d,p,cam,scene);
+      else if(VesperPlay.layerOf(p)==='path')shelf(d,p,cam,scene);
     }
-    bridgeWorks(d,cam,s,scene.belfry);
-    bellToken(d,scene.belfry.token,cam,s.tokenFound,t);
-    niche(d,scene.niche,cam,s.nicheFound,t);
+    if(scene.belfry)bridgeWorks(d,cam,s,scene.belfry);
+    for(const b of s.compiled.badges){
+      const found=s.found.includes(b.id);
+      if(b.look==='ringer')bellToken(d,b,cam,found,t);
+      else if(b.id!==scene.niche?.badge?.id&&!found&&visible(b.x-cam,35))pilgrimBadge(d,b.x-cam,b.y-23+Math.sin(t*2.7)*1.3);
+    }
+    if(scene.niche)niche(d,scene.niche,cam,s.found.includes(scene.niche.badge?.id),t,scene);
+    if(view.tint)tintParts(d,scene,'path',cam);
     for(const shaft of s.stuck)stuckSpear(d,shaft,cam);
-    beacon(d,scene.checkpoint,cam,s.checkpoint>0,false,t);
-    beacon(d,scene.belfry.checkpoint,cam,s.checkpoint===2||s.finished,true,t);
-    carillon(d,scene.finish,cam,s.finished,t);
-    candle(d,s.candle,cam,t);
-    diveMark(d,s.toad,cam);gargoyle(d,s.toad,cam,t);
+    for(const ring of scene.entities.filter(e=>e.type==='ring'))targetRing(d,ring,cam,t);
+    for(const [i,l] of s.compiled.lanterns.entries())
+      beacon(d,l,cam,s.checkpoint>i||(s.finished&&l.id===scene.belfry?.lantern),l.look==='bell',t);
+    for(const bell of s.compiled.bells)carillon(d,bell,cam,s.finished,t);
+    for(const m of s.monsters)VesperMonsters[m.card].draw(d,m,cam,t);
+    if(scene.roost){diveMark(d,s.toad,cam,scene);gargoyle(d,s.toad,cam,t,scene.roost);}
     if(!s.player.grounded){
       const deck=VesperPlay.bridgeSurface(s);
-      const p=[...scene.platforms,...scene.shelves,scene.niche,...s.stuck,...(deck?[deck]:[])].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
+      const p=[...VesperPlay.onPath(VesperPlay.partsOf(scene)),...s.stuck,...(deck?[deck]:[])].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
         .sort((a,b)=>a.y-b.y)[0];
       if(p){const x=s.player.x-cam,h=p.y-s.player.y,w=Math.min(17,7+h*.09);
         d.poly([[Math.max(p.x1-cam,x-w),p.y+1],[x,p.y-.5],[Math.min(p.x2-cam,x+w),p.y+1],[x,p.y+2]],shadow,.6);}
     }
     courier(d,s,cam,t);
+    // Front parts are scenery over the courier.
+    for(const p of scenery('front'))frontPart(d,p,cam,scene);
+    if(view.tint)tintParts(d,scene,'front',cam);
     for(const shot of s.shots)if(visible(shot.x-cam,50)){
       const x=shot.x-cam,f=shot.face;
       const spear=shot.kind==='spear',turn=shot.up?-Math.PI/2:f<0?Math.PI:0;
@@ -577,5 +601,6 @@
     }
     return 0;
   }
-  globalThis.VesperPlayArt={draw};
+  // The drawing helpers the monster cards share.
+  globalThis.VesperPlayArt={draw,kit:{local,visible,closed,shadow}};
 })();

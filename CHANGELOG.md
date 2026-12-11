@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The vector crossing has a [level builder](docs/concept/demos/vesper-lines/README.md#build-a-level). Draw ground, shelves and blocks, place candles, badges, lanterns and a finish bell, and hang bronze ring markers (a target marker only for now: nothing reacts to a throw at it yet), and play on the level while you edit it. A jump overlay shows what the courier can reach and a level check lists problems. Start from the crossing or from a new [practice yard](docs/concept/demos/vesper-lines/README.md#try-the-practice-yard) that teaches the jumps, the crouch, the candle watch, the spear step and the bell in one short course. The offline copy includes the builder.
+
 - [Practise the candle watch](docs/concept/demos/vesper-lines/README.md#pass-the-candle-watch) adds a short stealth route to the vector crossing. Running and throwing can alert the patrol. Shift gives you a quieter walk. Down crouches for low throws, Up aims knives and spears overhead, and Down + Jump drops through narrow shelves.
 
 - [Belfry Reach](docs/concept/demos/vesper-lines/README.md#cross-belfry-reach) extends the playable vector level beyond the gargoyle. The first bell saves your place. Ring a bronze chime with either weapon to unfold the bridge, then take the low road or climb the gallery for a ringer’s token. Start at the new checkpoint or play both districts in one run.

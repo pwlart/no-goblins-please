@@ -65,6 +65,14 @@ jobs:
         run: |
           node docs/concept/tools/vesper-watch-check.cjs
           node docs/concept/tools/vesper-watch-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-watch.png
+      - name: Draw the path, back and front layers with and without the tint offline
+        run: |
+          node docs/concept/tools/vesper-layers-check.cjs --layers build/vesper-lines/layers
+          node docs/concept/tools/vesper-layers-check.cjs --file build/vesper-lines/the-vesper-crossing.html --layers build/vesper-lines/layers-packed
+      - name: Build a level with the mouse while the keyboard plays offline
+        run: |
+          node docs/concept/tools/vesper-builder-check.cjs
+          node docs/concept/tools/vesper-builder-check.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-builder.png
       - name: Extract the reusable lossless sound library
         run: |
           node audio/vesper/pack-bank.cjs extract docs/concept/demos/vesper-lines/soundbank.js build/vesper-sfx
