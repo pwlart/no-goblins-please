@@ -47,6 +47,16 @@
     .field-meter{pointer-events:none;position:absolute;top:14px;right:17px;background:#111b23e8;color:#d9e7dc;border:1px solid #536563;border-radius:4px;padding:4px 8px;font:500 clamp(.62rem,1.3vw,.76rem)/1.45 ui-monospace,monospace;font-variant-numeric:tabular-nums}
     .field-meter output,.field-meter span{display:block}.field-meter span{color:var(--gold)}
     @media(max-width:520px){.field-meter{right:7px;top:6px;padding:2px 4px}}
+    .builder{display:grid;gap:8px;margin:0 0 12px}
+    .builder-row,.builder-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.builder-row{gap:8px 14px}
+    .builder-row .eyebrow{margin:0}.builder-note{color:var(--gold);font:500 .84rem system-ui,sans-serif}
+    .tint-legend{display:flex;align-items:center;gap:5px;color:var(--dim);font:600 .64rem/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
+    .tint-legend i{width:9px;height:9px;border-radius:2px;margin-left:6px}.tint-legend i:first-child{margin-left:0}
+    .overlay{position:absolute;inset:0;pointer-events:none}.stage.building #stage{touch-action:none;user-select:none;-webkit-user-select:none}
+    .palette{display:flex;flex-wrap:wrap;gap:10px 28px;margin:12px 0;align-items:flex-start}.palette-group{display:grid;gap:6px;flex:1 1 230px;max-width:340px}.palette-group .eyebrow{margin:0 0 2px}
+    .palette-item{display:grid;gap:3px;text-align:left;border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:7px 11px;color:var(--paper)}
+    .palette-item .name{font:600 .84rem system-ui,sans-serif}.palette-item .explain{font:400 .76rem/1.4 system-ui,sans-serif;color:var(--dim)}
+    .palette-item[aria-pressed=true]{border-color:var(--mint);background:#16302d}
     .dive-warning{pointer-events:none;position:absolute;left:15px;bottom:12px;margin:0;padding:4px 8px;border-left:3px solid #e1bc84;background:#17212bea;color:#fff4d9;font:600 clamp(.64rem,1.3vw,.84rem)/1.4 system-ui,sans-serif}
   </style>
 </head>
@@ -58,6 +68,7 @@
   <section class="intro" aria-labelledby="title"><div><p class="eyebrow">Monastery causeway</p><h1 id="title">The <em>Vesper</em> Crossing</h1></div>
     <p class="lede" id="synopsis">Cross the monastery causeway and bring the eastern bell tower back to life.</p></section>
   <div class="studies" role="group" aria-label="Choose a scene"><span class="eyebrow">Scene</span>
+    <button class="choice" type="button" id="mode-builder" aria-pressed="false">Level builder</button>
     <button class="choice" type="button" id="mode-play" aria-pressed="true">Play the crossing</button>
     <button class="choice" type="button" id="mode-watch" aria-pressed="false">Practise the candle watch</button>
     <button class="choice" type="button" id="mode-toad" aria-pressed="false">Practise the dive</button>
@@ -65,14 +76,47 @@
     <button class="choice" type="button" id="mode-action" aria-pressed="false">Causeway run</button>
     <button class="choice" type="button" id="mode-greeting" aria-pressed="false">Evening greeting</button>
   </div>
+  <section class="builder" id="builder-bar" aria-label="Level builder tools" hidden>
+    <div class="builder-row" role="group" aria-label="Level">
+      <span class="eyebrow">Level</span>
+      <button class="choice" type="button" id="level-crossing" aria-pressed="true">The crossing</button>
+      <button class="choice" type="button" id="level-yard" aria-pressed="false" disabled title="The practice yard is not built yet">Practice yard</button>
+      <button class="choice" type="button" id="level-reset">Reset level</button>
+      <button class="switch" type="button" id="god-mode" aria-pressed="true" title="No damage, and edits apply at once. Off: the level plays as it would for a player and the tools lock."><span class="lamp" aria-hidden="true"></span>God mode</button>
+      <button class="choice" type="button" id="undo-edit" disabled>Undo</button>
+      <button class="choice" type="button" id="delete-item" disabled>Delete</button>
+      <span class="builder-note" id="builder-note" role="status"></span>
+    </div>
+    <div class="builder-row">
+      <span class="eyebrow">Tool</span>
+      <span class="builder-group" role="group" aria-label="Tools">
+        <button class="choice" type="button" data-tool="select" aria-pressed="true" id="tool-select">Select</button>
+        <button class="choice" type="button" data-tool="ground" aria-pressed="false" id="tool-ground">Ground</button>
+        <button class="choice" type="button" data-tool="shelf" aria-pressed="false" id="tool-shelf">Shelf</button>
+        <button class="choice" type="button" data-tool="block" aria-pressed="false" id="tool-block">Block</button>
+        <button class="choice" type="button" data-tool="eraser" aria-pressed="false" id="tool-eraser">Eraser</button>
+      </span>
+      <span class="eyebrow">Layer</span>
+      <span class="builder-group" role="group" aria-label="Layer for new parts and the selected part">
+        <button class="choice" type="button" data-layer="path" aria-pressed="true" id="layer-path">Path</button>
+        <button class="choice" type="button" data-layer="back" aria-pressed="false" id="layer-back">Back</button>
+        <button class="choice" type="button" data-layer="front" aria-pressed="false" id="layer-front">Front</button>
+      </span>
+      <button class="switch" type="button" id="tint-layers" aria-pressed="false"><span class="lamp" aria-hidden="true"></span>Tint layers</button>
+      <span class="tint-legend"><i style="background:#4a86ff"></i>Path blue<i style="background:#a0a0a0"></i>Back grey<i style="background:#b070f0"></i>Front violet</span>
+    </div>
+  </section>
   <div class="stage">
     <canvas id="stage" tabindex="0" aria-label="Playable vector platformer on a broken stone viaduct." aria-describedby="hint">A WebGL browser is required to draw this study.</canvas>
+    <canvas id="stage-overlay" class="overlay" aria-hidden="true" hidden></canvas>
     <div class="field-meter" id="perf-hud" hidden><output id="frame-meter" aria-label="Frame performance" aria-live="off"></output><span id="cpu-state" aria-live="off" hidden></span></div>
     <p class="dive-warning" id="dive-warning" aria-hidden="true" hidden>Dive incoming · leave the marked stone</p>
     <p class="dive-warning" id="chime-hint" aria-hidden="true" hidden>Strike the hanging chime · throw from this bank</p>
     <div class="fallback" id="fallback" role="status" hidden><strong>The crossing is waiting.</strong><p id="reason">A WebGL context is needed to draw the scene.</p></div>
     <i class="mark tl"></i><i class="mark tr"></i><i class="mark bl"></i><i class="mark br"></i>
   </div>
+  <section class="palette" id="builder-palette" aria-label="Palette: click an item, then click the stage to place it" hidden></section>
+  <section id="level-check" aria-label="Level check" hidden></section>
   <noscript><p class="noscript">Enable JavaScript to see the animated study.</p></noscript>
   <div class="deck" role="group" aria-label="Scene controls">
     <button class="transport" type="button" id="play-toggle"><span class="symbol" aria-hidden="true">Ⅱ</span><span class="verb">Pause</span></button>
@@ -130,6 +174,7 @@
 <script src="monsters.js"></script>
 <script src="play.js"></script>
 <script src="builder.js"></script>
+<script src="builder-ui.js"></script>
 <script src="play-art.js"></script>
 <script src="play-input.js"></script>
 <script src="frame-meter.js"></script>
