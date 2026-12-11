@@ -1239,3 +1239,124 @@ test('key commands from a form field never reach the editor', () => {
   assert.equal(json(s.level), before);
   assert.equal(ed.state.clip, null, 'nothing was copied');
 });
+
+// ---- stamps ----
+const stampItem = (ed, id) => { const t = ed.stamps().find(x => x.id === id); return { kind: 'stamp', id, type: id, label: t.label, clip: t.clip }; };
+// The crossing's west bank with a shelf and a moth drawn on it, selected: something worth saving as a stamp.
+function withShelf(storage) {
+  const r = on(storage);
+  r.ed.setTool('shelf'); drag(r.ed, p(300, 330), p(400, 330));
+  r.ed.setItem({ kind: 'entity', type: 'moth' }); click(r.ed, p(350, 250));
+  r.ed.setTool('select');
+  drag(r.ed, p(280, 200), p(420, 345));
+  return r;
+}
+
+test('the palette lists the three built-in stamps; placing one is one undo step on the path surface under the click', () => {
+  const { s, ed, st } = on(fakeStore());
+  assert.deepEqual(ed.stamps().map(x => [x.id, x.saved]), [['stair', false], ['shelf-ladder', false], ['drop-gap', false]]);
+  for (const t of ed.stamps()) assert.ok(t.label && t.explain && t.clip.parts.length, t.id + ' has a label, an explanation and parts');
+  const before = json(s.level);
+  ed.setItem(stampItem(ed, 'stair'));
+  click(ed, p(150, 380));
+  const stair = s.level.platforms.filter(q => /^ground-\d+$/.test(q.id));
+  assert.equal(stair.length, 3);
+  assert.deepEqual(stair.map(q => q.y), [409 - 60, 409 - 120, 409 - 180], 'the base line is the west bank, 409');
+  assert.equal(st.history.records.length, 1);
+  assert.deepEqual(ed.selectedIds(), stair.map(q => q.id), 'the placed parts are selected');
+  assert.equal(st.tool, 'place', 'the stamp stays the item, so it can be placed again');
+  ed.undo();
+  assert.equal(json(s.level), before, 'one undo takes the whole stamp back');
+  // The crossing's west bank ends at 520: a click over the pit has no stone, so the base line is at the click.
+  ed.setItem(stampItem(ed, 'shelf-ladder'));
+  click(ed, p(560, 300));
+  assert.equal(s.level.shelves.at(-1).y, 300 - 210 + 0, 'no stone: the base line is at the click, the top shelf the clip height above');
+  assert.equal(st.history.records.length, 1);
+  // Nothing is a "Nothing to stand on" refusal: a stamp always places.
+  assert.ok(!/stand on/.test(st.note));
+});
+
+test('Save as stamp takes the selection, names it, lists it with a remove, writes it, and a reload places it', () => {
+  const store = fakeStore(), { s, ed, st } = withShelf(store);
+  assert.deepEqual(ed.selectedIds().length, 2);
+  assert.equal(ed.canSaveStamp(), true);
+  const depth = st.history.records.length, before = json(s.level);
+  const made = ed.saveStamp('My bridge');
+  assert.equal(made.label, 'My bridge');
+  assert.equal(made.id, 'stamp-1');
+  assert.equal(made.parts.length, 1);
+  assert.equal(made.entities.length, 1);
+  assert.equal(json(s.level), before, 'saving does not change the level');
+  assert.equal(st.history.records.length, depth, 'and is no undo step');
+  assert.deepEqual(Object.keys(stored(store, key.stamps)), ['stamp-1']);
+  assert.deepEqual(ed.stamps().map(x => x.id), ['stair', 'shelf-ladder', 'drop-gap', 'stamp-1']);
+  assert.equal(ed.stamps().at(-1).saved, true);
+  // Names: the same name again, a built-in's name, an empty name.
+  assert.equal(ed.saveStamp('my BRIDGE').label, 'my BRIDGE 2');
+  assert.equal(ed.saveStamp('stair').label, 'stair 2', 'a built-in name counts as taken');
+  assert.equal(ed.saveStamp('   ').label, 'Stamp');
+  assert.equal(ed.canSaveStamp(), true);
+  // A reload: a new editor on the same store lists and places it.
+  const again = on(store);
+  assert.deepEqual(again.ed.stamps().map(x => x.label), ['Stair', 'Shelf ladder', 'Drop gap', 'My bridge', 'my BRIDGE 2', 'stair 2', 'Stamp']);
+  again.ed.setItem(stampItem(again.ed, 'stamp-1'));
+  click(again.ed, p(100, 300));
+  assert.equal(again.s.level.shelves.filter(q => q.layer === 'path').length, crossing.shelves.length + 1);
+  assert.equal(again.s.level.entities.filter(e => e.type === 'moth').length, 1, 'the moth comes with the shelf it hung under or stood by');
+  // Remove: gone from the list and the key; the placing item is cleared; the level is unchanged.
+  const level = json(again.s.level);
+  assert.equal(again.ed.removeStamp('stamp-1'), true);
+  assert.equal(again.st.item, null);
+  assert.ok(!('stamp-1' in stored(store, key.stamps)));
+  assert.equal(json(again.s.level), level);
+  assert.equal(again.ed.removeStamp('stair'), false, 'a built-in cannot be removed');
+  assert.equal(again.ed.removeStamp('nope'), false);
+  assert.equal(again.ed.removeStamp('__proto__'), false);
+});
+
+test('Save as stamp needs a selection that can be copied, a god-mode editor, and stays within the limit of stamps', () => {
+  const { ed } = on(fakeStore());
+  assert.equal(ed.canSaveStamp(), false, 'nothing selected');
+  assert.equal(ed.saveStamp('x'), null);
+  ed.setTool('select');
+  click(ed, p(1000, 395));           // a part that is a set piece of the crossing (the niche's block is solid, but not loose)
+  const piece = withShelf(fakeStore());
+  assert.equal(piece.ed.canSaveStamp(), true);
+  piece.ed.setGod(false);
+  assert.equal(piece.ed.canSaveStamp(), false, 'not with god mode off');
+  assert.equal(piece.ed.saveStamp('x'), null);
+  piece.ed.setGod(true);
+  const limit = File.limits.stamps;
+  const crowded = fakeStore({ [key.stamps]: JSON.stringify(Object.fromEntries(Array.from({ length: limit }, (_, i) => ['stamp-' + (i + 1), { id: 'stamp-' + (i + 1), label: 'S ' + i, explain: '', width: 10, height: 10, parts: [{ kind: 'shelf', layer: 'path', x1: 0, x2: 10, y: 1 }], entities: [] }]))) });
+  const full = withShelf(crowded);
+  assert.equal(full.ed.stamps().filter(x => x.saved).length, limit);
+  assert.equal(full.ed.canSaveStamp(), false, 'the 101st stamp would be refused in the file');
+  assert.equal(full.ed.saveStamp('one more'), null);
+  assert.match(full.st.note, /100/);
+});
+
+test('a damaged saved stamp, or one that takes a built-in id, is skipped when the page opens', () => {
+  const good = { id: 'stamp-1', label: 'Kept', explain: '', width: 80, height: 40, parts: [{ kind: 'shelf', layer: 'path', x1: 0, x2: 80, y: 20 }], entities: [] };
+  const store = fakeStore({ [key.stamps]: JSON.stringify({ 'stamp-1': good, 'stamp-2': { ...good, id: 'stamp-2', parts: [{ kind: 'shelf', x1: 9, x2: 3, y: 1 }] }, stair: { ...good, id: 'stair', label: 'Imposter' } }) });
+  const { ed } = on(store);
+  assert.deepEqual(ed.stamps().map(x => x.id), ['stair', 'shelf-ladder', 'drop-gap', 'stamp-1']);
+  assert.equal(ed.stamps()[0].label, 'Stair');
+});
+
+test('export carries the saved stamps; an imported file adds its stamps, renaming a clash with a built-in or a saved one, and skips a clip that fails', () => {
+  const store = fakeStore(), { ed, st } = withShelf(store);
+  ed.saveStamp('Mine');
+  const out = ed.exportFile();
+  const back = File.parse(out.text);
+  assert.equal(back.ok, true, back.error);
+  assert.deepEqual(Object.values(back.stamps).map(x => x.label), ['Mine'], 'built-in stamps are not exported, only the saved ones');
+  const file = JSON.parse(out.text);
+  const clip = Object.values(file.stamps)[0];
+  file.stamps = { 'stamp-1': { ...clip, label: 'Stair', width: 888 }, 'stamp-2': { ...clip, id: 'stamp-2', label: 'Mine', width: 999 }, 'stamp-3': { ...clip, id: 'stamp-3', label: 'Broken', parts: [{ kind: 'ground', x1: 50, x2: 10, y: 1 }] } };
+  const fresh = on(store);
+  assert.equal(fresh.ed.importText(JSON.stringify(file)), true);
+  assert.match(fresh.st.note, /stamp/i, 'the skipped clip is named in the note: ' + fresh.st.note);
+  assert.deepEqual(fresh.ed.stamps().filter(x => x.saved).map(x => x.label), ['Mine', 'Stair 2', 'Mine 2'], 'clashes are numbered, the failing clip is skipped');
+  assert.equal(Object.keys(stored(store, key.stamps)).length, 3);
+  void st;
+});

@@ -87,7 +87,7 @@
       else skippedOwn++;
     }
     for (const [id, entry] of entriesOf(file.read(keys.stamps))) {
-      const checked = ownId.test(id) && isObject(entry) && entry.id === id && L().checkClip(entry);
+      const checked = ownId.test(id) && !Object.hasOwn(globalThis.VesperLevels?.stamps ?? {}, id) && isObject(entry) && entry.id === id && L().checkClip(entry);
       if (checked?.ok && typeof entry.label === 'string') stamps.set(id, {id, label: clean(entry.label, 'Stamp'), explain: typeof entry.explain === 'string' ? entry.explain.slice(0, 300) : '', ...checked.clip});
     }
     const writeOwn = () => put(keys.levels, Object.fromEntries(own));
@@ -166,6 +166,7 @@
     }
     function place(p) {
       const at = B().snap(p), {item} = ed;
+      if (item.kind === 'stamp') { placeStamp(item, at); return; }
       const result = item.kind === 'formation' ? B().placeFormation(level(), item.formation ?? item.id, at) : B().placeEntity(level(), item.type, at);
       if (edit(result)) {ed.selection = [result.id ?? result.ids[0]]; ed.note = '';}
       else ed.note = 'Nothing to stand on there. Click on or above a path surface.';
@@ -304,6 +305,40 @@
     }
     // The built-in formations, then the saved ones (marked `saved`), each as {id, label, explain, members, saved}.
     const formations = () => [...Object.values(globalThis.VesperFormations).map(f => ({...f, saved: false})), ...Object.values(saved).map(f => ({...f, saved: true}))];
+    // ---- stamps: built-in ones from the level data, saved ones from storage; both are clips ----
+    const builtinStamps = () => Object.values(globalThis.VesperLevels?.stamps ?? {});
+    // Every stamp as {id, label, explain, clip, saved}; `clip` is the stamp itself (it carries its own base line when it has one).
+    const stampList = () => [...builtinStamps().map(t => ({id: t.id, label: t.label, explain: t.explain, clip: t, saved: false})),
+      ...[...stamps.values()].map(t => ({id: t.id, label: t.label, explain: t.explain, clip: t, saved: true}))];
+    // A stamp is placed like a paste: one undo step, and what was placed is selected. Its base line lands on the stone under the click.
+    function placeStamp(item, at) {
+      putClip(item.clip, at, 'Place ' + item.label);
+    }
+    const canSaveStamp = () => ed.god && stamps.size < L().limits.stamps && !!(ed.selection.length && B().copyItems(level(), ed.selection));
+    // The selection as a saved stamp under this name; a name that is taken (by a saved or a built-in stamp) gets a number. Not an edit
+    // of the level. The clip goes through the same check as a stamp in a file, so what is kept always opens again.
+    function saveStamp(name) {
+      if (ed.god && stamps.size >= L().limits.stamps) { say('There is room for ' + L().limits.stamps + ' stamps. Remove one first.'); return null; }
+      if (!canSaveStamp()) return null;
+      const clip = B().copyItems(level(), ed.selection), checked = L().checkClip(clip);
+      if (!checked.ok) { say('This selection cannot be saved as a stamp: ' + checked.error); return null; }
+      const labels = new Set(stampList().map(t => t.label.toLowerCase()));
+      const base = clean(name, 'Stamp');
+      let label = base;
+      for (let n = 2; labels.has(label.toLowerCase()); n++) label = base.slice(0, 56).trim() + ' ' + n;
+      const count = clip.parts.length + clip.entities.length;
+      const stamp = {id: freeId(stamps, 'stamp-'), label, explain: 'Your selection: ' + count + (count === 1 ? ' item.' : ' items.'), ...checked.clip};
+      stamps.set(stamp.id, stamp); writeStamps();
+      say('Saved the stamp "' + label + '".');
+      return stamp;
+    }
+    function removeStamp(id) {
+      if (typeof id !== 'string' || !stamps.has(id)) return false;
+      stamps.delete(id); writeStamps();
+      if (ed.item?.id === id) {ed.item = null; ed.tool = 'select';}
+      changed();
+      return true;
+    }
     // The Layer buttons: the layer of new parts, and of every selected part, as one undo step.
     function setLayer(layer) {
       ed.layer = layer;
@@ -501,7 +536,7 @@
       let changedStamps = false;
       for (const [, t] of Object.entries(imported)) {
         if ([...stamps.values()].some(have => contentOf(have) === contentOf(t))) continue;
-        const id = freeId(stamps, 'stamp-'), labels = new Set([...stamps.values()].map(have => have.label.toLowerCase()));
+        const id = freeId(stamps, 'stamp-'), labels = new Set(stampList().map(have => have.label.toLowerCase()));
         let label = t.label;
         for (let n = 2; labels.has(label.toLowerCase()); n++) label = t.label.slice(0, 56).trim() + ' ' + n;
         stamps.set(id, {...t, id, label}); changedStamps = true;
@@ -521,7 +556,7 @@
     }
     return {state: ed, start, openLevel, choices, canReset, askReset, askDelete, confirmText, cancelConfirm, answerYes, saveAs, startRename, stopRename, rename,
       exportFile, importText, say, flush, storageNote, savedStamps: () => Object.fromEntries(stamps), levelName, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, canUngroup, ungroup,
-      selectedIds, copy, paste, duplicate, canSaveFormation, saveFormation, removeFormation, formations, formationNote: () => formNote, testFrom, tick, cursor, handleAt,
+      selectedIds, copy, paste, duplicate, canSaveFormation, saveFormation, removeFormation, formations, stamps: stampList, canSaveStamp, saveStamp, removeStamp, formationNote: () => formNote, testFrom, tick, cursor, handleAt,
       warnings, show: showWarning, backToCourier, markAge, marked};
   }
 
@@ -575,6 +610,7 @@
     }
     // The Formations group is built again whenever a formation is saved or removed. A saved one has a Remove button, and an item keeps
     // its identity while its formation stays the same, so the pressed state of the palette survives.
+    const dropItems = kind => { for (let i = items.length - 1; i >= 0; i--) if (items[i].item.kind === kind) items.splice(i, 1); };
     const formationGroup = el('div', 'palette-group'), formationItems = new Map();
     let shownFormations = '';
     palette.append(formationGroup);
@@ -582,8 +618,7 @@
       const list = editor.formations(), key = JSON.stringify(list.map(f => [f.id, f.label]));
       if (key === shownFormations) return;
       shownFormations = key;
-      const first = items.findIndex(e => e.item.kind === 'formation');
-      if (first >= 0) items.length = first;
+      dropItems('formation');
       formationGroup.replaceChildren(el('h3', 'eyebrow', 'Formations'));
       for (const f of list) {
         const known = formationItems.get(f.id);
@@ -600,6 +635,32 @@
       }
     }
     renderFormations();
+    // The Stamps group: the built-in stamps, then the saved ones with a Remove button. Built again when the list changes; an item keeps
+    // its identity while its stamp is the same object, so the pressed state of the palette survives.
+    const stampGroup = el('div', 'palette-group'), stampItems = new Map();
+    let shownStamps = '';
+    palette.append(stampGroup);
+    function renderStamps() {
+      const list = editor.stamps(), key = JSON.stringify(list.map(t => [t.id, t.label]));
+      if (key === shownStamps) return;
+      shownStamps = key;
+      dropItems('stamp');
+      stampGroup.replaceChildren(el('h3', 'eyebrow', 'Stamps'));
+      for (const t of list) {
+        const known = stampItems.get(t.id);
+        const item = known?.clip === t.clip ? known.item : {kind: 'stamp', id: t.id, type: t.id, label: t.label, explain: t.explain, clip: t.clip};
+        stampItems.set(t.id, {clip: t.clip, item});
+        const button = paletteButton(item);
+        items.push({button, item});
+        if (!t.saved) {stampGroup.append(button); continue;}
+        const remove = el('button', 'choice', 'Remove');
+        remove.type = 'button'; remove.id = 'remove-' + t.id; remove.setAttribute('aria-label', 'Remove stamp ' + t.label);
+        remove.addEventListener('click', () => editor.removeStamp(t.id));
+        const row = el('div', 'palette-row');
+        row.append(button, remove); stampGroup.append(row);
+      }
+    }
+    renderStamps();
 
     // ---- the level choice: the built-in levels, then My levels by name. Every name is set with textContent. ----
     const levelChoice = id('level-choice'), ownRow = id('own-row'), ownList = id('own-levels');
@@ -647,6 +708,7 @@
     function sync() {
       const on = st.god;
       renderFormations();
+      renderStamps();
       for (const b of bar.querySelectorAll('[data-tool]')) {b.setAttribute('aria-pressed', String(st.tool === b.dataset.tool)); b.disabled = !on;}
       for (const b of bar.querySelectorAll('[data-layer]')) {b.setAttribute('aria-pressed', String(st.layer === b.dataset.layer)); b.disabled = !on;}
       for (const {button, item} of items) {button.setAttribute('aria-pressed', String(st.item === item)); button.disabled = !on;}
@@ -656,6 +718,7 @@
       id('paste-item').disabled = !on || !st.clip;
       id('duplicate-item').disabled = !on || !st.selection.length;
       id('save-formation').disabled = !editor.canSaveFormation();
+      id('save-stamp').disabled = !editor.canSaveStamp();
       id('ungroup-item').disabled = !editor.canUngroup();
       id('god-mode').setAttribute('aria-pressed', String(on));
       id('tint-layers').setAttribute('aria-pressed', String(tint));
@@ -852,6 +915,14 @@
     }
     id('save-formation').addEventListener('click', saveFormation);
     nameField.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); saveFormation();}});
+    // Save as stamp: the same way, with its own name field.
+    const stampField = id('stamp-name');
+    function saveStamp() {
+      if (!editor.saveStamp(stampField.value)) return;
+      stampField.value = ''; canvas.focus();
+    }
+    id('save-stamp').addEventListener('click', saveStamp);
+    stampField.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); saveStamp();}});
     id('god-mode').addEventListener('click', () => editor.setGod(!st.god));
     id('tint-layers').addEventListener('click', () => {tint = !tint; sync(); changed();});
     id('reach-toggle').addEventListener('click', () => editor.setReach(!st.reach));

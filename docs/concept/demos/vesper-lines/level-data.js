@@ -170,5 +170,31 @@
       {id:'yard-bell', type:'bell', x:5700, y:409},
     ],
   };
-  globalThis.VesperLevels = deepFreeze({crossing, practiceYard, monsterYard});
+  // Stamps: pieces of level the builder can place, as clips (see builder.js copyItems and pasteItems). Coordinates are from the
+  // clip's top-left corner. `base` is the clip's base line: placing a stamp puts that line on the path surface under the pointer
+  // (or at the pointer when there is none). Every step and shelf is one jump from the one before it, by the reach envelope
+  // (reach.js): a running jump of 60 px up crosses 263 px, one of 70 px up 257 px, and a drop of 70 px down 330 px or more.
+  const stampGround = (id, x1, x2, y) => ({id, kind:'ground', layer:'path', x1, x2, y});
+  const stampShelf = (id, x1, x2, y) => ({id, kind:'shelf', layer:'path', x1, x2, y});
+  const stamps = {
+    stair: {
+      id:'stair', label:'Stair', explain:'Three steps rising to the right, each 60 px above the one before: one jump each.',
+      width:240, height:180, base:180,
+      parts:[stampGround('step-1', 0, 80, 120), stampGround('step-2', 80, 160, 60), stampGround('step-3', 160, 240, 0)],
+      entities:[],
+    },
+    'shelf-ladder': {
+      id:'shelf-ladder', label:'Shelf ladder', explain:'Three shelves, each 70 px above the one below and reached by a jump through it.',
+      width:260, height:210, base:210,
+      parts:[stampShelf('shelf-1', 0, 100, 140), stampShelf('shelf-2', 80, 180, 70), stampShelf('shelf-3', 160, 260, 0)],
+      entities:[],
+    },
+    'drop-gap': {
+      id:'drop-gap', label:'Drop gap', explain:'Two banks with a gap too wide to jump, and a shelf 70 px lower across it: drop onto it, cross, jump up.',
+      width:540, height:70, base:0,
+      parts:[stampGround('bank-west', 0, 100, 0), stampShelf('crossing-shelf', 100, 440, 70), stampGround('bank-east', 440, 540, 0)],
+      entities:[],
+    },
+  };
+  globalThis.VesperLevels = deepFreeze({crossing, practiceYard, monsterYard, stamps});
 })();

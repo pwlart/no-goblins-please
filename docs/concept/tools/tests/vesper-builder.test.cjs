@@ -1181,3 +1181,84 @@ test('Review 5: a box move of twenty items, a paste and a layer change are one u
   assert.deepEqual([json(a.level), json(b.level), json(c.level)], [json(pasted.level), json(moved.level), json(level)]);
   assert.equal(c.history.records.length, 0);
 });
+
+// ---- stamps: a clip with a base line ----
+require('../../demos/vesper-lines/reach.js');
+const stamps = globalThis.VesperLevels.stamps;
+const practice = globalThis.VesperLevels.practiceYard;
+// The practice yard's first bank alone (the gate), a start on it, and a finish bell on the same bank.
+function firstBank() {
+  const level = structuredClone(practice);
+  level.platforms = level.platforms.filter(p => p.id === 'gate');
+  level.shelves = [];
+  level.entities = [{ id: 'yard-bell', type: 'bell', x: 480, y: 409 }];
+  return deepFreeze(level);
+}
+// A badge on every pasted path surface, so that the level check's own reach analysis (the envelope of real jumps) says whether
+// each one can be got to on foot. A surface it cannot reach on foot is a 'spear:' or 'unreachable:' warning.
+function reachCheck(level, ids) {
+  const surfaces = game.partsOf(level).filter(p => ids.includes(p.id));
+  const marked = structuredClone(level);
+  surfaces.forEach((p, i) => marked.entities.push({ id: 'mark-' + i, type: 'badge', x: (p.x1 + p.x2) / 2, y: p.y }));
+  const found = B.checkLevel(marked).filter(w => /^(spear|unreachable|gap|off-surface):/.test(w.id));
+  return { surfaces, found };
+}
+
+test('a stamp is placed with its base line on the path surface under the pointer, or at the pointer when there is none', () => {
+  const level = firstBank();
+  const onBank = B.pasteItems(level, stamps.stair, { x: 200, y: 380 });
+  const first = byId(onBank.level, onBank.ids[0]), last = byId(onBank.level, onBank.ids[2]);
+  assert.equal(first.y + (stamps.stair.base - stamps.stair.parts[0].y), 409, 'the base line is the bank, 409');
+  assert.deepEqual([first.x1, last.y], [200, 409 - 180], 'the corner is at the pointer x; the top step is the clip height above the bank');
+  // Pointer inside the stone body and far above it: still the bank under the pointer.
+  assert.equal(byId(B.pasteItems(level, stamps.stair, { x: 200, y: 500 }).level, 'ground-1').y, 409 - 60);
+  assert.equal(byId(B.pasteItems(level, stamps.stair, { x: 200, y: 100 }).level, 'ground-1').y, 409 - 60);
+  // No stone under the pointer: the base line is at the pointer.
+  const off = B.pasteItems(level, stamps.stair, { x: 900, y: 400 });
+  assert.equal(byId(off.level, off.ids[0]).y, 400 - 60, 'the first step is 60 above the pointer line');
+  assert.equal(byId(off.level, off.ids[2]).y, 400 - 180);
+  // A clip without a base line (a copied one) keeps pasting by its corner.
+  const plain = { width: 100, height: 40, parts: [{ id: 'a', kind: 'shelf', layer: 'path', x1: 0, x2: 100, y: 0 }], entities: [] };
+  assert.equal(byId(B.pasteItems(level, plain, { x: 200, y: 300 }).level, 'shelf-1').y, 300);
+  // A clip with a bad base line is placed by its corner too (never NaN into the level).
+  for (const base of ['x', NaN, null]) assert.equal(byId(B.pasteItems(level, { ...plain, base }, { x: 200, y: 300 }).level, 'shelf-1').y, 300);
+  assert.equal(B.pasteItems(level, stamps.stair, { x: 200, y: 380 }).undo.label, 'Paste');
+  const frozen = JSON.stringify(stamps);
+  B.pasteItems(level, stamps.stair, { x: 200, y: 380 });
+  assert.equal(JSON.stringify(stamps), frozen, 'the built-in data is never touched');
+});
+
+test('each built-in stamp pasted onto the practice yard\'s first bank is reachable on foot, by the level check\'s own reach envelope', () => {
+  const level = firstBank();
+  assert.deepEqual(B.checkLevel(level).map(w => w.id), [], 'the bank alone has no warning');
+  const spots = { stair: { x: 200, y: 380 }, 'shelf-ladder': { x: 200, y: 380 }, 'drop-gap': { x: 400, y: 380 } };
+  for (const [id, point] of Object.entries(spots)) {
+    const r = B.pasteItems(level, stamps[id], point);
+    assert.equal(r.ids.length, stamps[id].parts.length, id + ': every part pasted');
+    const { surfaces, found } = reachCheck(r.level, r.ids);
+    assert.equal(surfaces.length, r.ids.length);
+    assert.deepEqual(found.map(w => w.id), [], id + ': ' + JSON.stringify(found));
+    game.compile(r.level);
+  }
+});
+
+test('the reach check really fails for a stamp that is too steep: a stair of 150 px steps', () => {
+  const level = firstBank();
+  const steep = { ...stamps.stair, parts: stamps.stair.parts.map((p, i) => ({ ...p, y: 300 - i * 150 })), height: 450, base: 450 };
+  const r = B.pasteItems(level, steep, { x: 200, y: 380 });
+  assert.ok(reachCheck(r.level, r.ids).found.some(w => /^unreachable:/.test(w.id) || /^spear:/.test(w.id)), 'a jump of 150 px is not on the envelope');
+});
+
+test('the drop gap: the gap is wider than a running jump, and only the shelf makes the far bank reachable', () => {
+  const env = globalThis.VesperReach.envelope();
+  const west = stamps['drop-gap'].parts[0], shelfPart = stamps['drop-gap'].parts[1], east = stamps['drop-gap'].parts[2];
+  assert.ok(east.x1 - west.x2 > globalThis.VesperReach.gapAt(env, 0), 'wider than the widest flat running jump');
+  const r = B.pasteItems(firstBank(), stamps['drop-gap'], { x: 400, y: 380 });
+  const without = structuredClone(r.level);
+  without.shelves = [];
+  const far = byId(without, r.ids[2]);
+  const marked = structuredClone(without);
+  marked.entities.push({ id: 'far', type: 'badge', x: (far.x1 + far.x2) / 2, y: far.y });
+  assert.ok(B.checkLevel(marked).some(w => /^unreachable:far|^gap:/.test(w.id)), 'without the shelf the far bank is out of reach');
+  assert.ok(game.partsOf(r.level).some(p => p.id === r.ids[1] && p.kind === 'shelf' && p.y === 409 + 70), 'the shelf is 70 px below the banks');
+});

@@ -481,11 +481,19 @@
   // new id, a formation a new group id. Parts go where they were drawn relative to the corner, on their layers. A standing or hanging
   // entity settles by its placement rule against the level with the pasted parts already in; one that finds no place is left out and
   // named in `notes`. A group's trigger point stays at the same place relative to the corner for every member that is left. The world
-  // widens to the right when the paste reaches past its end. Returns {level, undo, ids, notes}: the new ids, parts first.
+  // widens to the right when the paste reaches past its end. A clip with a base line (a stamp) has that line put on the path surface
+  // under the pointer, or at the pointer when there is none. Returns {level, undo, ids, notes}: the new ids, parts first.
   function pasteItems(level, clip, point, {label = 'Paste'} = {}) {
     const none = (notes = []) => ({...noop(level), ids: [], notes});
     if (!plainObject(clip) || !finite(clip.width, clip.height) || !Array.isArray(clip.parts) || !Array.isArray(clip.entities) || !plainObject(point) || !finite(point.x, point.y)) return none();
-    const at = snap({x: Math.max(0, point.x), y: point.y}), right = at.x + clip.width;
+    let at = snap({x: Math.max(0, point.x), y: point.y});
+    // A clip with a base line (a stamp) goes where that line lies on the path surface under the pointer, else at the pointer; the
+    // height is not snapped, so the base line is exactly on the stone.
+    if (finite(clip.base)) {
+      const stone = surfaceUnder(level, {x: at.x, y: point.y});
+      at = {x: at.x, y: (stone ? stone.y : at.y) - clip.base};
+    }
+    const right = at.x + clip.width;
     if (right > maxWidth) return none(['The paste would reach past the largest world, so it was not made.']);
     const next = clone(level), ids = [], parts = new Map(), groups = new Map(), left = new Map();
     if (right > next.width) next.width = Math.ceil(right / grid) * grid;

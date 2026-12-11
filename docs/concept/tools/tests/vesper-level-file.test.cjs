@@ -415,3 +415,21 @@ test('store write refuses what JSON cannot hold, without throwing', () => {
   assert.equal(s.write('k', loop), false);
   assert.equal(s.write('k', () => {}), false);
 });
+
+// ---- the built-in stamps ----
+test('the built-in stamps are frozen clips with a name, an explanation and a base line, and pass checkClip as they are', () => {
+  const stamps = levels.stamps;
+  assert.ok(Object.isFrozen(stamps));
+  assert.deepEqual(Object.keys(stamps), ['stair', 'shelf-ladder', 'drop-gap']);
+  for (const [id, s] of Object.entries(stamps)) {
+    assert.ok(Object.isFrozen(s) && Object.isFrozen(s.parts), id + ' is frozen');
+    assert.equal(s.id, id);
+    assert.ok(typeof s.label === 'string' && s.label.length > 0 && s.label.length <= 60);
+    assert.ok(typeof s.explain === 'string' && s.explain.length > 0 && s.explain.length <= 300);
+    assert.ok(Number.isFinite(s.base), id + ' names its base line');
+    const checked = File.checkClip(s);
+    assert.equal(checked.ok, true, id + ': ' + checked.error);
+    assert.deepEqual(checked.clip, { width: s.width, height: s.height, base: s.base, parts: s.parts, entities: s.entities }, id + ' is already what the check keeps');
+    assert.equal(File.parse(File.toFile({ name: 'x', level: levels.practiceYard, stamps: { [id]: s } })).stamps[id].label, s.label, id + ' travels in a file');
+  }
+});

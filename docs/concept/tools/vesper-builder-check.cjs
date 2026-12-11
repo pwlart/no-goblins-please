@@ -553,6 +553,84 @@ async function check(browser, file) {
   } finally { await context.close(); }
 }
 
+// Stamps: each built-in one is placed on the west bank and undone, one is saved from a selection, survives a reload and is placed again.
+async function stamps(browser, file) {
+  const target = pathToFileURL(path.resolve(file)).href;
+  const context = await browser.newContext({ offline: true, reducedMotion: 'no-preference', viewport: { width: 1280, height: 1100 } });
+  const errors = [], external = [];
+  context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
+  try {
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.setDefaultTimeout(7000);
+    const stage = page.locator('#stage');
+    const state = () => page.evaluate(() => __builder.state());
+    const press = name => page.locator('#' + name).click();
+    const atRest = () => page.waitForFunction(() => document.getElementById('stage').dataset.grounded === 'true');
+    const click = async (x, y) => {
+      await page.evaluate(() => window.scrollTo(0, 0));   // a click far down the palette scrolls the stage away
+      const box = await stage.boundingBox(), { camera } = await state();
+      await page.mouse.click(box.x + (x - camera) / 1280 * box.width, box.y + y / 560 * box.height);
+    };
+    const parts = s => [...s.level.platforms, ...s.level.shelves];
+    const added = (s, before) => parts(s).filter(q => !parts(before).some(o => o.id === q.id));
+
+    await page.goto(target + '#builder');
+    await atRest();
+    assert.deepEqual(await page.locator('#builder-palette .palette-group').last().locator('.palette-item .name').allInnerTexts(), ['Stair', 'Shelf ladder', 'Drop gap'], 'the Stamps group lists the built-in stamps');
+    assert.equal(await page.locator('#save-stamp').isDisabled(), true, 'Save as stamp is off with nothing selected');
+    const clean = await state();
+    // Place each built-in stamp on the west bank (409): its base line lands on the bank. One undo takes it back.
+    const expected = { stair: { count: 3, tops: [349, 289, 229] }, 'shelf-ladder': { count: 3, tops: [339, 269, 199] }, 'drop-gap': { count: 3, tops: [409, 409, 479] } };
+    for (const [name, want] of Object.entries(expected)) {
+      await press('palette-' + name);
+      assert.equal(await page.locator('#palette-' + name).getAttribute('aria-pressed'), 'true');
+      await click(name === 'drop-gap' ? 100 : 150, 380);
+      const s = await state(), made = added(s, clean);
+      assert.equal(made.length, want.count, name + ' placed its parts');
+      assert.deepEqual(made.map(q => q.y), want.tops, name + ' stands on the bank');
+      assert.equal(s.undoDepth, 1, name + ' is one undo step');
+      assert.equal(s.selection.length, want.count, 'the placed parts are selected');
+      await press('undo-edit');
+      assert.deepEqual((await state()).level, clean.level, name + ' undone: the level is as it was');
+    }
+    // Save a stamp: place the stair again, it is selected; name it, save, and it is in the palette without an edit.
+    await press('palette-stair');
+    await click(150, 380);
+    assert.equal(await page.locator('#save-stamp').isDisabled(), false);
+    const depth = (await state()).undoDepth;
+    await page.locator('#stamp-name').fill('My stair');
+    await press('save-stamp');
+    assert.equal((await state()).undoDepth, depth, 'saving a stamp is no edit of the level');
+    assert.equal(await page.locator('#palette-stamp-1').count(), 1, 'the saved stamp is in the palette');
+    assert.match(await page.locator('#palette-stamp-1').innerText(), /My stair/);
+    assert.equal(await page.locator('#stamp-name').inputValue(), '', 'the name field is empty again');
+    assert.equal(await page.locator('#remove-stair').count(), 0, 'a built-in stamp has no Remove button');
+    const kept = JSON.parse(await page.evaluate(() => localStorage.getItem('vesper-builder-stamps')));
+    assert.deepEqual(Object.values(kept).map(t => t.label), ['My stair']);
+    // Reload: the page starts again, the stamp is still there and can be placed at another spot.
+    await page.reload();
+    await atRest();
+    assert.equal(await page.locator('#palette-stamp-1').count(), 1, 'the saved stamp survived the reload');
+    await press('level-reset'); await press('confirm-yes');
+    await page.waitForFunction(() => __builder.state().undoDepth === 0 && __builder.state().level.platforms.length === 8);
+    const fresh = await state();
+    await press('palette-stamp-1');
+    await click(300, 380);
+    const s = await state();
+    assert.equal(added(s, fresh).length, 3, 'the saved stamp places its three steps');
+    assert.deepEqual(added(s, fresh).map(q => q.x1), [300, 380, 460], 'at the click');
+    // Remove it again.
+    await press('remove-stamp-1');
+    assert.equal(await page.locator('#palette-stamp-1').count(), 0);
+    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('vesper-builder-stamps'))), {});
+    assert.deepEqual(errors, [], 'no uncaught page errors');
+    assert.deepEqual(external, [], 'all resources are available offline');
+    console.log('Verified stamps: each built-in stamp placed on the bank and undone, Save as stamp, a reload, placing the saved stamp, and Remove.');
+  } finally { await context.close(); }
+}
+
 // What is kept in the browser and what travels in a file. Runs in a fresh profile, so storage starts empty.
 async function persistence(browser, file) {
   const target = pathToFileURL(path.resolve(file)).href;
@@ -698,6 +776,7 @@ async function persistence(browser, file) {
     const file = values.file || path.join(__dirname, '../demos/vesper-lines/index.html');
     await check(browser, file);
     await persistence(browser, file);
+    await stamps(browser, file);
   }
   finally { await browser.close(); }
 })().catch(err => {
