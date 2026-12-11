@@ -419,7 +419,110 @@
       return found;
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), kit});
+  // The Moth: it sits in the air with a slow wing beat until the courier is within `trigger` of its anchor, then flutters after
+  // his chest. It ignores stone, never goes beyond `leash` from its home, and drifts home when he is beyond that.
+  //   state  'sit' | 'chase' | 'home'      cx, cy  the pursuit point: it flies straight, the wobble is added on top
+  // `x`, `y` are the middle of the body. The wobble is a function of the world tick and the id only (`wobbleAt`), and it fades in
+  // over the first `ramp` px of flight, so the moth leaves its place without a jump. While it drifts home it flies straight.
+  const mothTuning = Object.freeze({trigger: 260, speed: 95, wobble: 26, wobbleHz: 2.2, leash: 520, width: 34, height: 26,
+    ramp: 40, deathTicks: 30});
+  const flutter = mothTuning;
+  // A small integer hash of the id, spread so that neighbouring ids ('m1', 'm2') get unrelated phases.
+  function idPhase(id) {
+    let h = 2166136261;
+    for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13; h = Math.imul(h, 3266489917); h ^= h >>> 16;
+    return [2 * Math.PI * (h & 0xffff) / 65536, 2 * Math.PI * ((h >>> 16) & 0xffff) / 65536];
+  }
+  // The offset from the pursuit point, never longer than `wobble`: sideways at about wobbleHz, vertical at a rate not
+  // commensurate with it, so the path zigzags and never repeats a simple figure.
+  function wobbleAt(id, ticks) {
+    const [px, py] = idPhase(id), a = 2 * Math.PI * flutter.wobbleHz * ticks / VesperPlay.hz, w = flutter.wobble * Math.SQRT1_2;
+    return {x: w * Math.sin(a + px), y: w * Math.sin(a * 1.31 + py)};
+  }
+  const moth = {
+    id: 'moth',
+    label: 'Moth',
+    explain: 'A glass-winged moth that sits in the air until the courier comes near, then flutters after him in a zigzag, slower than he runs. It flies through stone, so walls give no cover; distance does. One hit kills it. It drifts home when he is far away.',
+    placement: 'air',
+    tuning: mothTuning,
+    wobbleAt,
+    create(entity) {
+      return {...kit.base(entity), state: 'sit', cx: entity.x, cy: entity.y};
+    },
+    step(s, m) {
+      if (m.hp <= 0) {if (m.deadTicks) m.deadTicks--; return;}
+      const p = s.player, chest = p.y - p.bodyHeight / 2, speed = flutter.speed / VesperPlay.hz;
+      if (m.state === 'sit') {
+        if (!kit.trigger(s, m, (anchor, courier) => Math.hypot(courier.x - anchor.x, courier.y - courier.bodyHeight / 2 - anchor.y) <= flutter.trigger)) return;
+        cue(s, 'enemy-wake', m.x, m.y, 1.09);
+        m.state = 'chase';
+      }
+      if (m.state === 'chase' && Math.hypot(p.x - m.homeX, chest - m.homeY) > flutter.leash) {
+        m.state = 'home'; m.cx = m.x; m.cy = m.y;
+      }
+      if (m.state === 'chase') {
+        const dx = p.x - m.cx, dy = chest - m.cy, far = Math.hypot(dx, dy);
+        if (far <= speed) {m.cx = p.x; m.cy = chest;} else {m.cx += dx / far * speed; m.cy += dy / far * speed;}
+        const w = wobbleAt(m.id, s.ticks), k = Math.min(1, Math.hypot(m.cx - m.homeX, m.cy - m.homeY) / flutter.ramp);
+        m.x = m.cx + w.x * k; m.y = m.cy + w.y * k;
+        const out = Math.hypot(m.x - m.homeX, m.y - m.homeY);
+        if (out > flutter.leash) {m.x = m.homeX + (m.x - m.homeX) * flutter.leash / out; m.y = m.homeY + (m.y - m.homeY) * flutter.leash / out;}
+        if (p.x !== m.x) m.face = p.x > m.x ? 1 : -1;
+        return;
+      }
+      // Straight home at the same speed, then sit again, ready to wake anew.
+      const dx = m.homeX - m.x, dy = m.homeY - m.y, far = Math.hypot(dx, dy);
+      if (far <= speed) {
+        m.x = m.cx = m.homeX; m.y = m.cy = m.homeY; m.state = 'sit';
+        kit.rest(m);
+      } else {
+        m.x += dx / far * speed; m.y += dy / far * speed; m.cx = m.x; m.cy = m.y;
+      }
+    },
+    hitBox: m => m.hp > 0 ? {x1: m.x - flutter.width / 2, y1: m.y - flutter.height / 2, x2: m.x + flutter.width / 2, y2: m.y + flutter.height / 2} : null,
+    hurt(s, m) {
+      m.hp = 0; m.deadTicks = flutter.deathTicks;
+      cue(s, 'hit-moth', m.x, m.y);
+    },
+    contact(s, m) {
+      const p = s.player, half = s.level.bodyHalfWidth;
+      return m.hp > 0 && Math.abs(m.x - p.x) < flutter.width / 2 + half && p.y > m.y - flutter.height / 2 && p.y - p.bodyHeight < m.y + flutter.height / 2;
+    },
+    draw(d, m, cam, t) {
+      const {local, visible, closed} = VesperPlayArt.kit;
+      if (!visible(m.x - cam, 60)) return;
+      const ink = '#211d30', lilac = '#c799f1', copper = '#c87f76', rose = '#ff938c', eye = '#fff0bd';
+      const g = local(d, m.x - cam, m.y, m.face);
+      if (m.hp <= 0) {
+        if (m.deadTicks <= 0) return;
+        const u = 1 - m.deadTicks / flutter.deathTicks;
+        for (let i = 0; i < 9; i++) {
+          const dx = (i - 4) * 8 * u, y = -Math.sin(Math.PI * u) * (12 + (i * 17 % 26)) + 22 * u;
+          g.line([[dx - 2, y], [dx + 2, y + (i % 3) - 1]], i % 2 ? eye : rose, 1.6, (1 - u) ** .65);
+        }
+        return;
+      }
+      // Glass wings hinge around one glowing seed: a slow wide beat while it sits, a quick one in flight.
+      const flying = m.state !== 'sit', h = 7 * Math.sin(t * (flying ? 12 : 2.4) + idPhase(m.id)[0]) * (flying ? 1 : .6);
+      for (const side of [-1, 1]) {
+        const wing = [[3, -4], [16, -14 - h], [33, -15 - h], [24, 1 - h * .32], [13, 7]].map(([u, v]) => [u * side, v]);
+        g.poly(wing, ink); g.line(closed(wing), rose, 1.8);
+        g.line([[5, -2], [18, -8 - h * .55], [31, -14 - h]].map(([u, v]) => [u * side, v]), copper, 1.15);
+        g.line([[9, 4], [12, 13], [20, 10]].map(([u, v]) => [u * side, v]), lilac, 1.3);
+      }
+      const core = [[-8, 0], [-4, -7], [2, -9], [8, -1], [4, 6], [-2, 11]];
+      g.poly(core, ink); g.line(closed(core), lilac, 1.8);
+      g.beam([[-5, -1], [-1, -3], [3, -2]], eye, 2);
+    },
+    // A moth needs air: the place where it sits must not be inside path stone. Its flight is not checked.
+    check(level, entity) {
+      const box = moth.hitBox(moth.create(entity, level));
+      return VesperPlay.compile(level).solids.some(f => box.x2 > f.x1 && box.x1 < f.x2 && box.y2 > f.y && box.y1 < f.bottom) ?
+        [{code: 'in-stone', entity: entity.id, x: entity.x, y: entity.y, message: 'A moth sits inside stone.'}] : [];
+    },
+  };
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks a member waits before it starts to move; no card uses it yet.
   globalThis.VesperFormations = deepFreeze({
