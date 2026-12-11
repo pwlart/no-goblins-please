@@ -72,6 +72,17 @@ const scenarios = {
     [0,'r'],[5,''],[121,'t'],[122,'r'],[159,''],[178,'j'],[187,'jt'],[188,'j'],[198,''],
     [221,'j'],[230,'jt'],[231,'j'],[241,''],
   ]},
+  // The practice yard, from the start to the bell: up on the first shelf and down through it, a running jump over the
+  // gap, the lantern, two low throws under the low block at the candle behind it, a crouch under that block, a held jump up
+  // the rise, an upward throw at the ring, a slow walk along the gallery over the candle watch, a hop onto the casting step,
+  // a spear thrown at the wall and climbed to the badge, the leap to the last bank and the bell.
+  yard:{ticks:1040,script:[
+    [0,'r'],[10,'jr'],[22,'r'],[40,'rd'],[41,'rdj'],[42,'r'],[78,'jr'],[125,'r'],
+    [176,''],[178,'d'],[180,'dt'],[181,'d'],[192,'dt'],[193,'d'],[215,'dr'],[300,'r'],[315,'jr'],[345,'r'],
+    [380,''],[384,'ut'],[385,'u'],[386,'r'],[400,'rs'],[765,'r'],
+    [799,'jr'],[802,'r'],[817,''],[819,'w'],[820,''],[823,'t'],[824,''],[828,'j'],[834,''],
+    [870,'jr'],[884,'j'],[888,''],[902,'r'],[947,'jr'],[957,'r'],
+  ]},
 };
 
 function inputAt(script, tick) {
@@ -91,7 +102,7 @@ function sample(s) {
 const options = {
   crossing: {}, 'grace-jump': {}, 'crouch-throws': { practiceWatch: true }, 'fall-respawn': {}, 'watch-sneak': { practiceWatch: true }, 'watch-run': { practiceWatch: true },
   'watch-chime': { practiceWatch: true }, dive: { practiceToad: true }, belfry: { practiceBelfry: true },
-  'candle-contact': {}, 'gargoyle-hits': { practiceToad: true },
+  'candle-contact': {}, 'gargoyle-hits': { practiceToad: true }, yard: { level: box.VesperLevels.practiceYard },
 };
 
 // Play a scenario and keep what a later goal check needs next to the trace.
@@ -100,9 +111,9 @@ function play(name) {
   const s = game.create(options[name]);
   const rows = [], events = [], seen = {
     alerts: new Set(), crouched: false, phases: new Set(), groundedY: new Set(), respawns: [], droppedFromFirstShelf: false,
-    respawnCues: [], toadHits: [],
+    respawnCues: [], toadHits: [], alertsOf: {}, lowThrows: 0, upThrows: [], underBlock: false,
   };
-  const shelf = game.level.shelves[0];
+  const level = s.level, shelf = level.shelves[0];
   let retries = 0, onShelf = false, toadHp = s.toad.hp;
   for (let i = 0; i < ticks; ++i) {
     game.step(s, inputAt(script, i));
@@ -110,7 +121,13 @@ function play(name) {
     if (s.ticks % every === 0 || i === ticks - 1) rows.push(sample(s));
     const p = s.player;
     seen.alerts.add(s.candle.alert);
+    for (const m of s.monsters) (seen.alertsOf[m.id] ??= new Set()).add(m.alert);
     if (p.crouched) seen.crouched = true;
+    if (p.throwTicks === 12 && p.throwAim === 'low') seen.lowThrows++;
+    for (const shot of s.shots) if (shot.up) seen.upThrows.push([shot.x, shot.y]);
+    // Crouched beneath a block that a standing courier would hit with his head.
+    if (p.crouched && p.grounded && s.compiled.solids.some(f => p.x + level.bodyHalfWidth > f.x1 && p.x - level.bodyHalfWidth < f.x2 &&
+      f.y < p.y && f.bottom > p.y - level.bodyHeight && f.bottom <= p.y - level.crouchHeight)) seen.underBlock = true;
     seen.phases.add(s.toad.phase);
     if (p.grounded) seen.groundedY.add(p.y);
     if (p.grounded && p.y === shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) onShelf = true;
@@ -231,6 +248,24 @@ const goals = {
     assert.equal(final.toadPhase, 'dead');
     assert.equal(run.state.toad.hp, 0);
     assert.equal(count(run, 'break-scarab'), 1, 'the last hit breaks the stone');
+  },
+  yard(run) {
+    const { final, seen } = run, yard = box.VesperLevels.practiceYard;
+    const ring = yard.entities.find(e => e.type === 'ring'), pair = yard.entities.filter(e => e.group === 'candle-watch-1');
+    assert.ok(final.finished && final.x >= yard.entities.find(e => e.type === 'bell').x && has(run, 'bell-greeting'), 'rang the finish bell');
+    assert.equal(final.retries, 0);
+    assert.ok(seen.droppedFromFirstShelf, 'up on the first shelf and down through it');
+    assert.ok(final.checkpoint === 1 && has(run, 'lantern-lift'), 'the lantern was lit');
+    assert.ok(seen.groundedY.has(319), 'up the rise with a held jump');
+    assert.ok(seen.lowThrows === 2 && final.candleHp === 0 && has(run, 'break-scarab'),
+      'two low throws under the low block put out the guard behind it');
+    assert.ok(seen.underBlock, 'crouched under the low block');
+    assert.ok(seen.upThrows.some(([x, y]) => Math.abs(x - ring.x) <= 16 && Math.abs(y - ring.y) <= 16 + 11), 'an upward throw passed through the ring');
+    assert.ok(final.weapon === 'spear' && has(run, 'throw-spear') && run.state.found.includes('yard-badge'), 'the badge was taken by a spear step');
+    // The candle watch never noticed the courier on the gallery above it.
+    assert.equal(pair.length, 2);
+    for (const e of pair) assert.deepEqual([...seen.alertsOf[e.id]], ['unaware'], e.id + ' stayed unaware');
+    assert.equal(run.state.monsters.filter(m => m.hp > 0).length, 2, 'only the guard behind the block was put out');
   },
   'fall-respawn'(run) {
     const { final, seen } = run;

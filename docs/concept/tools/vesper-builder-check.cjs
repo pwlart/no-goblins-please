@@ -4,7 +4,9 @@
 // and that the keyboard keeps driving the courier while the mouse edits. It also puts a badge out of reach and follows the
 // level check (the warning, its Show button, the camera and the ring) and the Reach overlay switch. The page's small read-only view, `__builder.state()`,
 // supplies the level and the courier for the assertions; every edit is made with the mouse.
-//   --screenshot <png>  save the builder (toolbar, stage, palette and level check) after the last edit
+// It finishes with the practice yard: choose it, look along it, edit it and Reset level.
+//   --screenshot <png>       save the builder (toolbar, stage, palette and level check) after the last edit of the crossing
+//   --yard-screenshot <png>  save the builder with the practice yard chosen
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -12,7 +14,7 @@ const { createRequire } = require('node:module');
 const { pathToFileURL } = require('node:url');
 const { parseArgs } = require('node:util');
 const { chromium } = createRequire(path.resolve(__dirname, '../../../prototypes/first-level/package.json'))('playwright');
-const { values } = parseArgs({ options: { file: { type: 'string' }, screenshot: { type: 'string' } } });
+const { values } = parseArgs({ options: { file: { type: 'string' }, screenshot: { type: 'string' }, 'yard-screenshot': { type: 'string' } } });
 
 async function check(browser, file) {
   const target = pathToFileURL(path.resolve(file)).href;
@@ -52,7 +54,7 @@ async function check(browser, file) {
     assert.equal(await page.locator('#mode-builder').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('#builder-bar').isVisible(), true);
     assert.equal(await page.locator('#god-mode').getAttribute('aria-pressed'), 'true', 'god mode starts on');
-    assert.equal(await page.locator('#level-yard').isDisabled(), true, 'the practice yard waits until it exists');
+    assert.equal(await page.locator('#level-yard').isDisabled(), false, 'the practice yard can be chosen');
     assert.equal(await onStage(), true, 'the stage has the keyboard');
     const start = await state();
     assert.equal(start.level.id, 'crossing');
@@ -273,9 +275,57 @@ async function check(browser, file) {
     assert.deepEqual(s.level, start.level, 'the crossing is as it was');
     assert.equal(await onStage(), true);
 
+    // Practice yard: choosing it swaps the level and restarts the run; its level check shows only the note about the spear step.
+    await press('level-yard');
+    await page.waitForFunction(() => __builder.state().level.id === 'practice-yard');
+    await page.waitForFunction(() => document.getElementById('check-summary').textContent !== '');
+    s = await state();
+    const yard = s.level;
+    assert.equal(await page.locator('#level-yard').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#level-crossing').getAttribute('aria-pressed'), 'false');
+    assert.deepEqual([s.player.x, s.player.y, s.retries, s.god, s.undoDepth], [132, 409, 0, true, 0], 'a fresh run at the yard\'s start');
+    assert.notDeepEqual(yard, start.level, 'the level changed');
+    assert.ok(!yard.roost && !yard.belfry && !yard.watch && !yard.niche, 'the yard has none of the crossing\'s set pieces');
+    assert.deepEqual((await state()).warnings, ['spear:yard-badge'], 'no warning, only the note about the badge that needs a spear step');
+    assert.equal(await page.locator('#check-summary').innerText(), '1 note.');
+    assert.equal(await page.locator('#check-list li', { hasText: 'out of reach' }).count(), 0);
+    if (values['yard-screenshot']) {
+      const bar = await page.locator('#builder-bar').boundingBox(), palette = await page.locator('#level-check').boundingBox();
+      await fs.mkdir(path.dirname(path.resolve(values['yard-screenshot'])), { recursive: true });
+      await page.screenshot({ path: values['yard-screenshot'], fullPage: true,
+        clip: { x: 0, y: bar.y - 12, width: 1280, height: palette.y + palette.height - bar.y + 24 } });
+    }
+    // Look along the yard with test-from-here, so the art draws every stretch of it, then edit it.
+    for (let i = 0; i < 12 && (await state()).player.x < yard.width - 400; i++) {
+      const at = await state();
+      await click(Math.min(yard.width - 300, at.camera + 1000), 300, 'right');
+      await frames(); await frames();
+    }
+    assert.ok((await state()).player.x > yard.width - 700, 'test from here reached the far end of the yard: ' + (await state()).player.x);
+    await press('tool-select');
+    await click(yard.entities.find(e => e.id === 'yard-bell').x, 340);
+    assert.equal((await state()).selection, 'yard-bell', 'the finish bell of the yard can be picked');
+    await page.keyboard.press('Delete');
+    s = await state();
+    assert.equal(s.level.entities.some(e => e.id === 'yard-bell'), false, 'and deleted: the yard has no set piece to protect');
+    await page.waitForFunction(() => __builder.state().warnings.some(id => id === 'no-bell'));
+    assert.equal(s.undoDepth, 1);
+    // Reset level brings the yard back as it was, not the crossing.
+    await press('level-reset');
+    await page.waitForFunction(() => __builder.state().undoDepth === 0 && __builder.state().level.id === 'practice-yard');
+    s = await state();
+    assert.deepEqual(s.level, yard, 'Reset level restores the practice yard');
+    assert.deepEqual([s.player.x, s.player.y, s.retries], [132, 409, 0]);
+    await page.waitForFunction(() => __builder.state().warnings.join() === 'spear:yard-badge');
+    // The crossing is one click away, untouched.
+    await press('level-crossing');
+    await page.waitForFunction(() => __builder.state().level.id === 'crossing');
+    assert.deepEqual((await state()).level, start.level, 'the crossing is as it was');
+    assert.equal(await onStage(), true);
+
     assert.deepEqual(errors, [], 'no uncaught page errors');
     assert.deepEqual(external, [], 'all resources are available offline');
-    console.log('Verified the level builder: draw, place, erase, undo, select, move, resize, delete, layers, test from here, god mode, the keyboard, the level check and the reach overlay.');
+    console.log('Verified the level builder: draw, place, erase, undo, select, move, resize, delete, layers, test from here, god mode, the keyboard, the level check, the reach overlay and the practice yard.');
   } finally { await context.close(); }
 }
 

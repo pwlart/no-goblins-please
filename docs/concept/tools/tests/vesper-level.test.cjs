@@ -10,8 +10,8 @@ const crossing = globalThis.VesperLevels.crossing;
 const right = { right: true };
 function run(s, ticks, input = right) { for (let i = 0; i < ticks; ++i) game.step(s, input); return s; }
 
-test('the crossing is JSON-compatible data and the practice yard is still to come', () => {
-  assert.equal(globalThis.VesperLevels.practiceYard, null);
+test('the crossing is JSON-compatible data (the practice yard has its own tests)', () => {
+  assert.ok(globalThis.VesperLevels.practiceYard);
   assert.deepEqual(JSON.parse(JSON.stringify(crossing)), crossing);
   const ids = [...crossing.platforms, ...game.shelvesOf(crossing), crossing.niche].map(part => part.id);
   assert.equal(new Set(ids).size, ids.length, 'every part has its own id');

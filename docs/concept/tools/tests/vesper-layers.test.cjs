@@ -252,3 +252,23 @@ test('the art survives a niche without a badge and lights the belfry lantern, no
   const screenX = 795 - Math.max(0, 900 - 380);
   assert.ok(Math.abs(JSON.parse(lit[0].op)[1][0][0][0] - screenX) < 12, 'and it is the raised one');
 });
+
+test('the art draws the practice yard all along, with its ring, though it has no set pieces', () => {
+  const box = artBox(), level = JSON.parse(JSON.stringify(box.VesperLevels.practiceYard));
+  const ring = level.entities.find(e => e.type === 'ring');
+  const ringColour = '#c39977';
+  for (const x of [132, 1000, 1590, 2100, 2750, 3410]) {
+    const s = created(box, level, x, 409);
+    let ops;
+    assert.doesNotThrow(() => { ops = frame(box, s, true); }, 'x ' + x);
+    assert.ok(ops.length > 50);
+    // The ring is bronze, hangs at its own place on screen and is drawn only while it is in view.
+    const cam = Math.max(0, Math.min(x - 380, level.width - 1280));
+    const near = ops.filter(o => colour(o) === ringColour);
+    assert.equal(near.length > 0, Math.abs(ring.x - cam - 640) < 640 + 40, 'the ring is drawn when it is in view (' + x + ')');
+    if (near.length) {
+      const xs = near.flatMap(o => JSON.parse(o.op)[1][0].map(p => p[0]));
+      assert.ok(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - (ring.x - cam)) < 3, 'centred on the ring at ' + x);
+    }
+  }
+});
