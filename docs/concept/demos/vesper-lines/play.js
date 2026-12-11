@@ -351,8 +351,9 @@
     const diving=advanceGargoyle(s); missiles(s);
     const p=s.player,b=s.toad;
     if(p.y>level.fallY) {respawn(s);return s;}
-    if(s.monsters.some(m=>VesperMonsters[m.card].contact(s,m))) {respawn(s);return s;}
-    if(diving && b.hp>0 && !b.hurtTicks && Math.abs(p.x-b.x)<level.bodyHalfWidth+20 &&
+    // The builder's god mode (s.god) takes no damage. A fall below fallY still respawns.
+    if(!s.god && s.monsters.some(m=>VesperMonsters[m.card].contact(s,m))) {respawn(s);return s;}
+    if(!s.god && diving && b.hp>0 && !b.hurtTicks && Math.abs(p.x-b.x)<level.bodyHalfWidth+20 &&
       p.y>b.y-15 && p.y-p.bodyHeight<b.y+15){
       cue(s,'hit-censer',p.x,b.y,.95,.72);respawn(s);return s;
     }

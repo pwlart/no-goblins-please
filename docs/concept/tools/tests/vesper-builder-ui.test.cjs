@@ -1,0 +1,317 @@
+// The builder's editor: pointer mapping, the drawing, selecting and erasing gestures, undo by gesture, palette placement,
+// god mode and the world that grows. It drives the editor with world points, the way builder-ui.js does after mapping the mouse.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+require('../../demos/vesper-lines/level-data.js');
+require('../../demos/vesper-lines/monsters.js');
+require('../../demos/vesper-lines/play.js');
+require('../../demos/vesper-lines/builder.js');
+require('../../demos/vesper-lines/builder-ui.js');
+const game = globalThis.VesperPlay;
+const UI = globalThis.VesperBuilderUI;
+const crossing = globalThis.VesperLevels.crossing;
+
+function setup(level = structuredClone(crossing)) {
+  const s = game.create({ level });
+  s.god = true;
+  const calls = { changed: 0 };
+  const ed = UI.create({ world: () => s, changed: () => { calls.changed++; } });
+  return { s, ed, calls, st: ed.state };
+}
+const drag = (ed, from, to) => { ed.down(from); ed.move({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }); ed.move(to); ed.up(to); };
+const p = (x, y) => ({ x, y });
+const part = (s, id) => [...s.level.platforms, ...s.level.shelves].find(q => q.id === id);
+const json = value => JSON.stringify(value);
+const run = (s, ticks, input = {}) => { for (let i = 0; i < ticks; i++) game.step(s, input); return s; };
+
+test('the pointer maps to the world through the camera at any CSS size', () => {
+  const rect = { left: 40, top: 300, width: 1162, height: 508.4 };
+  assert.deepEqual(UI.toWorld(rect, 0, 40, 300), { x: 0, y: 0 });
+  assert.deepEqual(UI.toWorld(rect, 380, 40 + 1162, 300 + 508.4), { x: 380 + 1280, y: 560 });
+  for (const size of [{ width: 640, height: 280 }, { width: 1000, height: 437.5 }, { width: 2560, height: 1120 }]) {
+    const r = { left: 13.5, top: 77.25, ...size };
+    for (const cam of [0, 380, 3580]) for (const w of [p(0, 0), p(100, 409), p(1279, 559), p(2500, 300)]) {
+      const c = UI.toClient(r, cam, w), back = UI.toWorld(r, cam, c.x, c.y);
+      assert.ok(Math.abs(back.x - w.x) < 1e-9 && Math.abs(back.y - w.y) < 1e-9, 'round trip ' + JSON.stringify([size, cam, w]));
+    }
+  }
+  const half = UI.toWorld({ left: 0, top: 0, width: 640, height: 280 }, 100, 320, 140);
+  assert.deepEqual(half, { x: 740, y: 280 }, 'the middle of a half-size stage is the middle of the design stage');
+});
+
+test('ground, shelf and block are drawn by dragging, snapped, on the chosen layer, and undo takes each back', () => {
+  const { s, ed, st } = setup();
+  const start = structuredClone(s.level);
+  ed.setTool('ground');
+  drag(ed, p(533, 398), p(607, 402));
+  assert.deepEqual(part(s, 'ground-1'), { id: 'ground-1', kind: 'ground', layer: 'path', x1: 530, x2: 610, y: 400 }, 'the line is horizontal: the first point sets the height');
+  ed.setLayer('back'); ed.setTool('shelf');
+  drag(ed, p(700, 300), p(640, 330));
+  assert.deepEqual(s.level.shelves.at(-1), { id: 'shelf-1', kind: 'shelf', layer: 'back', x1: 640, x2: 700, y: 300 }, 'dragging left works too');
+  ed.setLayer('front'); ed.setTool('block');
+  drag(ed, p(700, 340), p(650, 300));
+  assert.deepEqual(part(s, 'block-1'), { id: 'block-1', kind: 'block', layer: 'front', x1: 650, x2: 700, y: 300, bottom: 340 });
+  assert.equal(st.history.records.length, 3);
+  while (st.history.records.length) ed.undo();
+  assert.equal(json(s.level), json(start), 'three undos give the crossing back');
+});
+
+test('a drag that is too small draws nothing and says so; nothing is recorded', () => {
+  const { s, ed, st } = setup();
+  ed.setTool('ground');
+  drag(ed, p(500, 400), p(504, 400));
+  assert.equal(s.level.platforms.length, crossing.platforms.length);
+  assert.match(st.note, /further/);
+  assert.equal(st.history.records.length, 0);
+  ed.setTool('block');
+  drag(ed, p(700, 300), p(780, 304));
+  assert.equal(s.level.platforms.length, crossing.platforms.length, 'a block needs depth too');
+});
+
+test('a drawn part is stone at once: the running courier lands on a new ground and is stopped by a new block', () => {
+  const { s, ed } = setup();
+  const start = structuredClone(s.level);
+  ed.setTool('ground');
+  drag(ed, p(520, 380), p(620, 380));
+  const p0 = s.player;
+  game.placeCourier(s, p(560, 300));
+  run(s, 30);
+  assert.equal(p0.y, 380, 'he stands on the line the mouse drew; the courier was not reset');
+  ed.undo();
+  run(s, 90);
+  assert.ok(s.player.y > 380, 'and falls when the line is taken back');
+  assert.equal(json(s.level), json(start));
+});
+
+test('the eraser: one stroke is one undo step, and a fast stroke leaves no gap', () => {
+  const { s, ed, st } = setup();
+  ed.setTool('shelf');
+  drag(ed, p(640, 380), p(680, 380));
+  drag(ed, p(700, 380), p(740, 380));
+  const before = structuredClone(s.level);
+  ed.setTool('eraser');
+  ed.down(p(600, 380));
+  ed.move(p(760, 380));   // 160 px in one move: the shelves between are erased as well
+  ed.up(p(760, 380));
+  assert.deepEqual(s.level.shelves.map(q => q.id), ['first-shelf', 'casting-step', 'perch']);
+  assert.equal(st.history.records.length, 3, 'two shelves and one stroke');
+  ed.undo();
+  assert.equal(json(s.level), json(before), 'one undo takes the whole stroke back');
+});
+
+test('select: click picks the part on top, drag moves by whole grid steps, one undo step per drag', () => {
+  const { s, ed, st } = setup();
+  ed.setTool('select');
+  ed.down(p(300, 450)); ed.up(p(300, 450));
+  assert.equal(st.selection, 'west-bank');
+  assert.equal(st.history.records.length, 0, 'a click edits nothing');
+  ed.down(p(1000, 100)); ed.up(p(1000, 100));
+  assert.equal(st.selection, null, 'a click on empty sky selects nothing');
+  ed.down(p(700, 450));
+  ed.move(p(723, 441)); ed.move(p(741, 433));
+  ed.up(p(741, 433));
+  assert.equal(st.selection, 'raised-span');
+  assert.deepEqual([part(s, 'raised-span').x1, part(s, 'raised-span').y], [654, 359], 'moved by the dragged distance, snapped to the grid (40, -20)');
+  assert.equal(st.history.records.length, 1);
+  ed.undo();
+  assert.deepEqual([part(s, 'raised-span').x1, part(s, 'raised-span').y], [614, 379]);
+});
+
+test('a drag that ends where it began leaves no undo record', () => {
+  const { s, ed, st } = setup();
+  ed.setTool('select');
+  ed.down(p(700, 450)); ed.move(p(760, 450)); ed.move(p(700, 450)); ed.up(p(700, 450));
+  assert.equal(st.history.records.length, 0);
+  assert.equal(part(s, 'raised-span').x1, 614);
+});
+
+test('the right edge resizes the width, a block\'s bottom edge its height; both are single undo steps', () => {
+  const { s, ed, st } = setup();
+  ed.setTool('block');
+  drag(ed, p(650, 300), p(720, 340));
+  ed.setTool('select');
+  ed.down(p(680, 320)); ed.up(p(680, 320));
+  assert.equal(st.selection, 'block-1');
+  assert.equal(ed.handleAt(p(720, 320)), 'width');
+  assert.equal(ed.handleAt(p(684, 340)), 'height');
+  assert.equal(ed.handleAt(p(684, 320)), null);
+  assert.equal(ed.handleAt(p(680, 500)), null);
+  const depth = st.history.records.length;
+  drag(ed, p(720, 320), p(780, 325));
+  assert.equal(part(s, 'block-1').x2, 780);
+  drag(ed, p(684, 340), p(690, 400));
+  assert.deepEqual([part(s, 'block-1').y, part(s, 'block-1').bottom], [300, 400]);
+  assert.equal(st.history.records.length, depth + 2);
+  // A ground line has a width handle but no height handle.
+  ed.down(p(300, 450)); ed.up(p(300, 450));
+  assert.equal(ed.handleAt(p(300, 409 + 20)), null);
+  assert.equal(ed.handleAt(p(520, 450)), 'width');
+});
+
+test('Delete removes the selection; a set piece of the crossing stays and says why', () => {
+  const { s, ed, st } = setup();
+  ed.setTool('select');
+  ed.down(p(905, 260)); ed.up(p(905, 260));
+  assert.equal(st.selection, 'niche');
+  assert.equal(ed.remove(), false);
+  assert.ok(s.level.niche);
+  assert.match(st.note, /cannot be deleted/);
+  ed.down(p(1570, 380)); ed.up(p(1570, 380));
+  assert.equal(st.selection, 'candle-watch');
+  assert.equal(ed.remove(), true);
+  assert.equal(s.candle, undefined, 'the candle is gone from the running state');
+  assert.equal(s.level.entities.some(e => e.id === 'candle-watch'), false);
+  assert.equal(st.selection, null);
+  run(s, 30);
+  ed.undo();
+  assert.ok(s.candle, 'undo brings it back');
+});
+
+test('a move that finds no stone is refused and the level shown is the one the drag began with', () => {
+  const { s, ed, st } = setup();
+  ed.setTool('select');
+  ed.down(p(1570, 380));
+  ed.move(p(1570, 380));
+  ed.move(p(1570 + 180, 380)); // over the gap beyond the watch span: nothing to stand on there
+  assert.equal(s.level.entities.find(e => e.id === 'candle-watch').x, 1570, 'refused: the candle shows where the drag began');
+  ed.move(p(1570 + 40, 380));
+  assert.equal(s.level.entities.find(e => e.id === 'candle-watch').x, 1610, 'the next step moves again');
+  ed.up(p(1570 + 40, 380));
+  assert.equal(st.history.records.length, 1);
+});
+
+test('the palette places an item on the path surface under the click and selects it; no stone, no item', () => {
+  const { s, ed, st } = setup();
+  ed.setItem({ kind: 'entity', type: 'candle' });
+  ed.down(p(303, 380)); ed.up(p(303, 380));
+  const candle = s.level.entities.find(e => e.id === 'candle-1');
+  assert.deepEqual([candle.x, candle.y, candle.face], [300, 409, 1]);
+  assert.equal(st.selection, 'candle-1');
+  assert.equal(s.monsters.some(m => m.id === 'candle-1'), true, 'and the running level has the monster');
+  assert.equal(st.tool, 'place', 'the item stays chosen for the next click');
+  ed.setItem({ kind: 'entity', type: 'lantern' });
+  const count = s.level.entities.length;
+  ed.down(p(560, 300)); ed.up(p(560, 300)); // over the gap at 520..614 with nothing under it
+  assert.equal(s.level.entities.length, count);
+  assert.match(st.note, /Nothing to stand on/);
+  ed.setItem({ kind: 'entity', type: 'ring' });
+  ed.down(p(560, 300));
+  assert.equal(s.level.entities.at(-1).type, 'ring', 'the ring hangs in the air');
+  ed.setItem({ kind: 'formation', id: 'candle-watch' });
+  ed.down(p(300, 380));
+  const group = s.level.entities.filter(e => e.group);
+  assert.equal(group.length, 2);
+  assert.deepEqual(group.map(e => e.x), [240, 360]);
+  assert.equal(st.history.records.length, 3, "candle, ring and formation; the refused lantern left no record");
+});
+
+test('the Layer buttons set the layer of new parts and of the selected part', () => {
+  const { s, ed, st } = setup();
+  ed.setTool('select');
+  ed.down(p(700, 450)); ed.up(p(700, 450));
+  ed.setLayer('front');
+  assert.equal(part(s, 'raised-span').layer, 'front');
+  assert.equal(st.layer, 'front');
+  ed.undo();
+  assert.equal(part(s, 'raised-span').layer, 'path');
+  ed.down(p(1000, 100)); ed.up(p(1000, 100));
+  ed.setLayer('back'); ed.setTool('ground');
+  drag(ed, p(100, 200), p(200, 200));
+  assert.equal(s.level.platforms.at(-1).layer, 'back');
+  assert.equal(part(s, 'raised-span').layer, 'path', 'nothing was selected, so only new parts changed');
+});
+
+test('god mode: the courier takes no damage, and with it off the tools lock', () => {
+  const { s, ed, st } = setup();
+  ed.setItem({ kind: 'entity', type: 'candle' });
+  ed.down(p(300, 380)); ed.up(p(300, 380));
+  assert.equal(s.god, true);
+  game.placeCourier(s, p(300, 380));
+  run(s, 20);
+  assert.equal(s.retries, 0, 'standing in a candle does no harm in god mode');
+  ed.setGod(false);
+  assert.equal(s.god, false);
+  assert.equal(ed.down(p(100, 100)), false, 'the mouse does nothing');
+  assert.equal(ed.undo(), false);
+  assert.equal(ed.remove(), false);
+  const level = json(s.level);
+  ed.setLayer('front');
+  assert.equal(json(s.level), level);
+  game.placeCourier(s, p(s.monsters.find(m => m.id === 'candle-1').x, 380));
+  run(s, 5);
+  assert.equal(s.retries, 1, 'without god mode the candle catches him');
+  ed.setGod(true);
+  assert.equal(s.god, true);
+  assert.equal(ed.undo(), true);
+  assert.equal(st.history.records.length, 0);
+});
+
+test('god mode: a fall below the stage still sends the courier back', () => {
+  const { s } = setup();
+  s.player.y = 700; s.player.grounded = false;
+  run(s, 2);
+  assert.equal(s.retries, 1);
+});
+
+test('test from here puts the courier on the surface below the point and keeps the run', () => {
+  const { s, ed } = setup();
+  run(s, 10);
+  const ticks = s.ticks;
+  ed.testFrom(p(760, 300));
+  assert.deepEqual([s.player.x, s.player.y, s.player.grounded], [760, 379, true]);
+  assert.equal(s.ticks, ticks);
+  assert.equal(s.retries, 0);
+});
+
+test('the world grows to the right when the courier is near its end, and undo never shrinks it', () => {
+  const { s, ed, st } = setup();
+  assert.equal(UI.needsRoom(s.level, { x: 4000 }), false);
+  assert.equal(UI.needsRoom(s.level, { x: 4600 }), true);
+  ed.tick();
+  assert.equal(s.level.width, 4860, 'nothing happens far from the end');
+  ed.setTool('ground');
+  drag(ed, p(100, 200), p(200, 200));
+  s.player.x = 4600;
+  ed.tick();
+  assert.equal(s.level.width, 5460);
+  assert.equal(game.cameraX(s), 5460 - 1280, 'the camera can now go further right');
+  assert.equal(st.history.records.length, 1, 'growing is not an edit');
+  ed.undo();
+  assert.equal(s.level.width, 5460, 'the width stays after an undo');
+  assert.equal(s.level.platforms.length, crossing.platforms.length);
+});
+
+test('the cursor tells what a press would do', () => {
+  const { ed } = setup();
+  assert.equal(ed.cursor(p(300, 450)), 'move');
+  assert.equal(ed.cursor(p(1000, 100)), '');
+  ed.setTool('eraser');
+  assert.equal(ed.cursor(p(300, 450)), 'crosshair');
+  ed.setGod(false);
+  assert.equal(ed.cursor(p(300, 450)), '');
+});
+
+test('boundsOf gives the box of a part or an entity for the selection outline', () => {
+  const level = crossing, B = globalThis.VesperBuilder;
+  assert.deepEqual(B.boundsOf(level, 'raised-span'), { what: 'part', kind: 'ground', x1: 614, x2: 1040, y1: 379, y2: 562 });
+  assert.deepEqual(B.boundsOf(level, 'niche'), { what: 'part', kind: 'block', x1: 867, x2: 943, y1: 224, y2: 302 });
+  assert.equal(B.boundsOf(level, 'candle-watch').what, 'entity');
+  assert.equal(B.boundsOf(level, 'niche-badge').what, 'entity');
+  assert.equal(B.boundsOf(level, 'nothing'), null);
+});
+
+test('the editor never changes the frozen level data and the state stays plain data', () => {
+  const frozen = globalThis.VesperLevels.crossing;
+  const s = game.create({ level: frozen });
+  s.god = true;
+  const ed = UI.create({ world: () => s });
+  ed.setTool('ground'); drag(ed, p(520, 380), p(620, 380));
+  ed.setItem({ kind: 'entity', type: 'candle' }); ed.down(p(300, 380));
+  ed.setTool('select'); ed.down(p(700, 450)); ed.move(p(760, 450)); ed.up(p(760, 450));
+  ed.remove();
+  run(s, 60);
+  assert.equal(Object.isFrozen(frozen), true);
+  assert.equal(frozen.platforms.length, 8);
+  assert.doesNotThrow(() => structuredClone(s));
+  assert.equal(json(JSON.parse(json(s))), json(s));
+});

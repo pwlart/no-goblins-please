@@ -64,6 +64,13 @@
   const within = (box, p) => p.x >= box.x1 && p.x <= box.x2 && p.y >= box.y1 && p.y <= box.y2;
   const distance = (box, p) => Math.hypot(Math.max(box.x1 - p.x, 0, p.x - box.x2), Math.max(box.y1 - p.y, 0, p.y - box.y2));
 
+  // The box to draw a selection around: {what, kind, x1, y1, x2, y2} for the part or entity with this id, or null.
+  function boundsOf(level, id) {
+    const part = findPart(level, id), found = part ? null : findEntity(level, id);
+    if (part) return {what: 'part', kind: part.part.kind, ...bodyOf(level, part.part)};
+    return found ? {what: 'entity', kind: found.entity.type, ...boxOf(level, found.entity)} : null;
+  }
+
   // What a click selects: entities first, then front parts, path parts and back parts. Within a layer, the part
   // that is drawn later wins. Returns {what:'entity'|'part', id, item} or null; `item` is the level's own object, read only.
   function hitTest(level, point) {
@@ -280,6 +287,6 @@
     return rec ? {history: {...h, records: h.records.slice(0, -1)}, level: rec.before, record: rec} : null;
   }
 
-  globalThis.VesperBuilder = Object.freeze({grid, minSize, snap, addPart, erase, hitTest, movePart, resizePart, setLayer, removeItem,
+  globalThis.VesperBuilder = Object.freeze({grid, minSize, snap, addPart, erase, hitTest, boundsOf, movePart, resizePart, setLayer, removeItem,
     placeEntity, placeFormation, ungroup, extendRight, history, record, undo});
 })();
