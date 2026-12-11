@@ -1207,3 +1207,35 @@ test('the snapshot lists the selection as one array and tells how much is copied
   assert.deepEqual(snap.selection.sort(), ['candle-1', 'moth-1']);
   assert.equal(snap.clip, 2);
 });
+
+// ---- fix round 1: a selection never keeps ids the level has lost ----
+test('erasing one of two selected shelves drops it from the selection; the other still drags, copies and duplicates', () => {
+  const { s, ed, st } = setup();
+  ed.setTool('shelf');
+  drag(ed, p(700, 100), p(760, 100)); drag(ed, p(900, 100), p(960, 100));
+  ed.setTool('select');
+  click(ed, p(730, 102)); shiftClick(ed, p(930, 102));
+  assert.deepEqual(st.selection, ['shelf-1', 'shelf-2']);
+  ed.setTool('eraser'); click(ed, p(730, 100));
+  assert.equal(part(s, 'shelf-1'), undefined, 'the stroke took the first shelf');
+  ed.setTool('select');
+  assert.deepEqual(st.selection, ['shelf-2'], 'the lost id left the selection');
+  const depth = st.history.records.length;
+  drag(ed, p(930, 102), p(970, 102));
+  assert.equal(part(s, 'shelf-2').x1, 940, 'the drag moved the one that is left');
+  assert.equal(st.history.records.length, depth + 1);
+  assert.equal(ed.copy(), true, 'copy works');
+  assert.equal(ed.duplicate(), true, 'duplicate works');
+});
+
+test('key commands from a form field never reach the editor', () => {
+  const { s, ed } = withShelves();
+  click(ed, p(115, 102));
+  const before = json(s.level), run = { copy: () => ed.copy(), paste: () => ed.paste(), duplicate: () => ed.duplicate(), undo: () => ed.undo(), remove: () => ed.remove() };
+  for (const k of ['c', 'v', 'd', 'z']) for (const tag of ['INPUT', 'TEXTAREA', 'SELECT']) {
+    const cmd = key3({ key: k, ctrlKey: true }, tag);
+    if (cmd) run[cmd]();
+  }
+  assert.equal(json(s.level), before);
+  assert.equal(ed.state.clip, null, 'nothing was copied');
+});

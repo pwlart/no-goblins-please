@@ -140,7 +140,7 @@
     function edit(result, gesture) {
       const moved = show(result.level);
       if (result.undo) ed.history = B().record(ed.history, result.undo, {gesture});
-      if (moved) { touch(); changed(); }
+      if (moved) { prune(); touch(); changed(); }   // an edit can take selected things away (an eraser stroke, a cut)
       return !!result.undo;
     }
     const finish = () => {ed.drag = null; changed();};
