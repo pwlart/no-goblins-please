@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const source = path.resolve(__dirname, '../../demos/vesper-lines');
 const box = vm.createContext({});
-for (const name of ['scene', 'action', 'cast', 'play']) {
+for (const name of ['scene', 'action', 'cast', 'level-data', 'play']) {
   const file = path.join(source, name + '.js');
   vm.runInContext(fs.readFileSync(file, 'utf8'), box, { filename: file });
 }

@@ -2,71 +2,57 @@
 // The rear gallery is scenery. Only near masonry, shelves and embedded shafts support the courier.
 (() => {
   'use strict';
-  const span = (x1, x2, y) => Object.freeze({x1, x2, y});
-  const shelf = (x1,x2,y) => Object.freeze({x1,x2,y,oneWay:true});
-  const point = (x,y) => Object.freeze({x,y});
-  const castingStep=shelf(803,838,344);
-  const watch=Object.freeze({
-    gallery:shelf(1320,1688,322),start:point(1326,322),exit:point(1665,322),
-    chime:Object.freeze({x:1326,y:176,halfWidth:14,halfHeight:13})
-  });
-  const toadSpan=span(1793,2690,389);
-  const perch=shelf(2168,2232,284);
-  const roost=Object.freeze({x:(perch.x1+perch.x2)/2,y:perch.y-18,triggerX:1840,practiceX:1814,
-    wakeTicks:24,windupTicks:54,diveTicks:54,recoverTicks:24,riseTicks:32});
-  const practiceStart=point(roost.practiceX,toadSpan.y);
-  const belfry=Object.freeze({
-    checkpoint:point(2640,toadSpan.y),
-    chime:Object.freeze({x:3130,y:343,halfWidth:15,halfHeight:19}),
-    bridge:shelf(3060,3450,389),openTicks:48,
-    gallery:Object.freeze([shelf(3550,3650,314),shelf(3730,3840,245),shelf(3920,4050,208)]),
-    token:point(3980,208)
-  });
-  const lastBank=span(4340,4860,389);
-  const level = Object.freeze({
-    width:lastBank.x2, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304, start:point(132,409),
-    platforms:Object.freeze([span(0,520,409),span(614,1040,379),span(1140,1700,409),toadSpan,
-      span(toadSpan.x2,belfry.bridge.x1,389),span(belfry.bridge.x2,3835,389),span(3935,4220,366),lastBank]),
-    shelves:Object.freeze([shelf(235,399,341),castingStep,perch,watch.gallery,...belfry.gallery]),
-    castingStep, niche:Object.freeze({x1:867,x2:943,y:224,bottom:302,relicX:905}),
-    checkpoint:point(795,379),finish:point(4790,lastBank.y),toad:roost,toadSpan,belfry,watch
-  });
-  // Rendering and collision read the same deck edge. There is no support beyond its leading board.
-  const decks=Array.from({length:belfry.openTicks+1},(_,i)=>i?shelf(belfry.bridge.x1,
-    belfry.bridge.x1+(belfry.bridge.x2-belfry.bridge.x1)*i/belfry.openTicks,belfry.bridge.y):null);
-  const bridgeSurface=s=>decks[s.bridgeTicks];
-  const solids = [...level.platforms,level.niche];
-  const bottomOf = f => f.bottom ?? f.y+level.capDepth;
-  const surfaces = [...level.shelves,...solids];
-  const walkable=decks.map(deck=>deck?[...surfaces,deck]:surfaces);
+  // The level is plain data (level-data.js). compile() derives what the simulation reads from it.
+  // Every collision record is a plain copy, so a state and its compiled lists can be cloned together.
+  const byId = (parts,id) => parts.find(f=>f.id===id);
+  // All shelves in drawing and collision order: the loose ones, then the watch gallery, then the belfry gallery.
+  const shelvesOf = level => [...level.shelves,level.watch.gallery,...level.belfry.gallery];
+  function compile(level) {
+    const solid=f=>({x1:f.x1,x2:f.x2,y:f.y,bottom:f.bottom??f.y+level.capDepth});
+    const board=f=>({x1:f.x1,x2:f.x2,y:f.y,oneWay:true});
+    const {bridge,openTicks}=level.belfry, perch=byId(shelvesOf(level),level.roost.perch);
+    const toadSpan=solid(byId(level.platforms,level.roost.span));
+    // Rendering and collision read the same deck edge. There is no support beyond its leading board.
+    const decks=Array.from({length:openTicks+1},(_,i)=>i?board({x1:bridge.x1,
+      x2:bridge.x1+(bridge.x2-bridge.x1)*i/openTicks,y:bridge.y}):null);
+    const solids=[...level.platforms,level.niche].map(solid);
+    const shelves=shelvesOf(level).map(board);
+    const surfaces=[...shelves,...solids];
+    return {solids,shelves,surfaces,decks,walkable:decks.map(deck=>deck?[...surfaces,deck]:surfaces),
+      toadSpan,roost:{x:(perch.x1+perch.x2)/2,y:perch.y-18},practiceStart:{x:level.roost.practiceX,y:toadSpan.y}};
+  }
+  const bridgeSurface=s=>s.compiled.decks[s.bridgeTicks];
   // The study draws a 74 px spear centred on the grip. Bury its tip four pixels into stone.
   const tipLength=47, shaftLength=74, tipDepth=4, stuckTicks=120;
   const clamp = (n,low,high) => Math.min(high,Math.max(low,n));
   const inside = (x, surface) => x >= surface.x1 && x <= surface.x2;
-  const overCap = (x, f) => x+level.bodyHalfWidth>f.x1 && x-level.bodyHalfWidth<f.x2;
+  const overCap = (x, f, half) => x+half>f.x1 && x-half<f.x2;
   const hz = 60;
   // Godot HeroTuning's 0.38 s ascent, short apex hang, 0.45 release cut and 0.1 s
   // grace windows. Scale the height to this courier and its 1280 × 560 stage.
   const walk = 330/hz, height = 118, ascent = .38*hz;
   const gravity = 2*height/(ascent*ascent), impulse = -2*height/ascent, grace = 6;
-  function runner(at) {
+  function runner(level,at) {
     return {x:at.x,y:at.y,vx:0,vy:0,face:1,grounded:true,distance:0,throwTicks:0,
       bodyHeight:level.bodyHeight,crouched:false,sneaking:false,aimUp:false,throwAim:'level',noise:0,
       returnTicks:0,coyote:grace,buffer:0,dropFromY:null,heldAscent:false,blockedFace:0};
   }
-  function guard() {
-    return {x:1570,y:level.platforms[2].y,face:-1,hp:2,hurtTicks:0,deadTicks:0,chasing:false,
+  function guard(level) {
+    const {x,face,span}=level.candle;
+    return {x,y:byId(level.platforms,span).y,face,hp:2,hurtTicks:0,deadTicks:0,chasing:false,
       alert:'unaware',awareness:0,sense:null,listenTicks:0,lastKnownX:null};
   }
-  function gargoyle(spent=false){
-    return {phase:spent?'spent':'statue',ticks:0,hp:3,x:roost.x,y:roost.y,face:-1,hurtTicks:0,
-      fromX:roost.x,fromY:roost.y,targetX:null,targetY:null};
+  function gargoyle(home,spent=false){
+    return {phase:spent?'spent':'statue',ticks:0,hp:3,x:home.x,y:home.y,face:-1,hurtTicks:0,
+      fromX:home.x,fromY:home.y,targetX:null,targetY:null};
   }
-  function create({practiceToad=false,practiceBelfry=false,practiceWatch=false}={}) {
+  // The state keeps its level and the lists compiled from it. After an edit, `s.compiled=compile(s.level)`.
+  function create({level=VesperLevels.crossing,practiceToad=false,practiceBelfry=false,practiceWatch=false}={}) {
     practiceWatch=practiceWatch&&!practiceToad&&!practiceBelfry;
     practiceBelfry=practiceBelfry&&!practiceToad;
-    const at=practiceToad?practiceStart:practiceBelfry?belfry.checkpoint:practiceWatch?watch.start:level.start;
-    return {player:runner(at),practiceToad,practiceBelfry,practiceWatch,watchChimeTick:null,watchSpotted:false,candle:guard(),toad:gargoyle(practiceBelfry),
+    const compiled=compile(level);
+    const at=practiceToad?compiled.practiceStart:practiceBelfry?level.belfry.checkpoint:practiceWatch?level.watch.start:level.start;
+    return {level,compiled,player:runner(level,at),practiceToad,practiceBelfry,practiceWatch,watchChimeTick:null,watchSpotted:false,candle:guard(level),toad:gargoyle(compiled.roost,practiceBelfry),
       shots:[],stuck:[],weapon:'knife',nicheFound:false,tokenFound:false,bridgeTicks:0,
       ticks:0,checkpoint:practiceBelfry?2:0,retries:0,
       finished:false,events:[],previous:{jump:false,throw:false,drop:false,swap:false},cooldown:0};
@@ -74,25 +60,27 @@
   const cue = (s,id,x,y,velocity=1,rate=1) => s.events.push({id,x,y,velocity,rate});
 
   function respawn(s) {
-    const at = s.practiceWatch ? watch.start : s.practiceToad ? practiceStart : s.checkpoint===2 ? belfry.checkpoint : s.checkpoint ? level.checkpoint : level.start;
+    const level=s.level;
+    const at = s.practiceWatch ? level.watch.start : s.practiceToad ? s.compiled.practiceStart : s.checkpoint===2 ? level.belfry.checkpoint : s.checkpoint ? level.checkpoint : level.start;
     s.retries++;
-    s.player = runner(at);
+    s.player = runner(level,at);
     s.player.returnTicks = 26;
-    s.candle = guard(); s.toad = gargoyle(s.checkpoint===2);
+    s.candle = guard(level); s.toad = gargoyle(s.compiled.roost,s.checkpoint===2);
     s.shots = []; s.stuck = [];
     s.cooldown = 0; s.watchSpotted=false; s.watchChimeTick=null;
     cue(s,'lantern-lift',at.x,at.y,.70,.84);
   }
 
-  function fitsStanding(p){
-    const head=p.y-level.bodyHeight;
-    return !solids.some(f=>overCap(p.x,f) && p.y>f.y && head<bottomOf(f));
+  function fitsStanding(s,p){
+    const {bodyHeight,bodyHalfWidth}=s.level, head=p.y-bodyHeight;
+    return !s.compiled.solids.some(f=>overCap(p.x,f,bodyHalfWidth) && p.y>f.y && head<f.bottom);
   }
-  function posture(p,down){
-    p.crouched=(p.grounded && !!down) || (p.crouched && !fitsStanding(p));
-    p.bodyHeight=p.crouched?level.crouchHeight:level.bodyHeight;
+  function posture(s,p,down){
+    p.crouched=(p.grounded && !!down) || (p.crouched && !fitsStanding(s,p));
+    p.bodyHeight=p.crouched?s.level.crouchHeight:s.level.bodyHeight;
   }
   function move(s,input) {
+    const level=s.level, {solids,shelves}=s.compiled;
     const p=s.player, supported=p.grounded, oldY=p.y, oldX=p.x;
     if(input.swap && !s.previous.swap){
       s.weapon=s.weapon==='knife'?'spear':'knife';
@@ -101,7 +89,7 @@
     const dx=Number(!!input.right)-Number(!!input.left);
     p.aimUp=!!input.up;
     p.noise=0;
-    posture(p,input.down);
+    posture(s,p,input.down);
     p.sneaking=!!input.sneak&&supported;
     p.vx=dx*walk*(p.crouched?.25:p.sneaking?.38:1);
     if(dx) p.face=dx;
@@ -114,18 +102,18 @@
     // The broad drawbridge carries the courier even when a gamepad direction drifts down.
     const wantsDrop=(input.down && input.jump && !s.previous.jump) || (input.drop && !s.previous.drop);
     const drop=wantsDrop && supported &&
-      (level.shelves.find(f=>inside(p.x,f) && p.y===f.y) || s.stuck.find(f=>inside(p.x,f) && p.y===f.y));
+      (shelves.find(f=>inside(p.x,f) && p.y===f.y) || s.stuck.find(f=>inside(p.x,f) && p.y===f.y));
     if(drop) {
       p.dropFromY=drop.y; p.grounded=false; p.coyote=0; p.buffer=0;
       cue(s,'step-stone',p.x,p.y,.48,.93);
     }
-    const jump=p.buffer>0 && p.coyote>0 && (!p.crouched||fitsStanding(p));
+    const jump=p.buffer>0 && p.coyote>0 && (!p.crouched||fitsStanding(s,p));
     if(jump) {
       p.buffer=0; p.coyote=0; p.grounded=false; p.vy=impulse; p.heldAscent=!!input.jump;
       p.noise=105;
       cue(s,'step-stone',p.x,p.y,.78,1.15);
     }
-    if(!p.grounded){posture(p,false);p.sneaking=false;}
+    if(!p.grounded){posture(s,p,false);p.sneaking=false;}
     if(!input.jump && p.heldAscent) {
       if(p.vy<0) p.vy*=.45;
       p.heldAscent=false;
@@ -133,12 +121,12 @@
     const halfGravity=p.heldAscent && Math.abs(p.vy)<gravity*.06*hz/2;
     p.vy=Math.min(p.vy+gravity*(halfGravity ? .5 : 1), 1400/hz);
     const half=level.bodyHalfWidth, head=oldY-p.bodyHeight;
-    p.x=clamp(p.x+p.vx,half,(s.practiceToad?toadSpan.x2:level.width)-half);
+    p.x=clamp(p.x+p.vx,half,(s.practiceToad?s.compiled.toadSpan.x2:level.width)-half);
     // Resolve the leading shoulder against exposed stone before moving vertically.
     // The thin hanging shelf only catches a falling boot.
     let blocked=0;
     for(const f of solids) {
-      if(oldY<=f.y || head>=bottomOf(f)) continue;
+      if(oldY<=f.y || head>=f.bottom) continue;
       if(dx>0 && oldX+half<=f.x1 && p.x+half>f.x1) {
         p.x=f.x1-half; blocked=1;
       } else if(dx<0 && oldX-half>=f.x2 && p.x-half<f.x2) {
@@ -154,8 +142,8 @@
     p.grounded=false;
     if(p.vy<0) {
       for(const f of solids) {
-        const bottom=bottomOf(f);
-        if(overCap(p.x,f) && head>=bottom && p.y-p.bodyHeight<bottom) {
+        const bottom=f.bottom;
+        if(overCap(p.x,f,half) && head>=bottom && p.y-p.bodyHeight<bottom) {
           p.y=bottom+p.bodyHeight; p.vy=0; p.heldAscent=false;
           cue(s,'debris-stone',p.x,bottom,.70,.91);break;
         }
@@ -164,9 +152,9 @@
     if(p.vy>=0) {
       // If a downward step crosses more than one surface, the highest one wins.
       let landing=null;
-      const fixed=walkable[s.bridgeTicks],available=s.stuck.length?fixed.concat(s.stuck):fixed;
+      const fixed=s.compiled.walkable[s.bridgeTicks],available=s.stuck.length?fixed.concat(s.stuck):fixed;
       for(const f of available) {
-        if(f.oneWay ? f.y===p.dropFromY || !inside(p.x,f) : !overCap(p.x,f)) continue;
+        if(f.oneWay ? f.y===p.dropFromY || !inside(p.x,f) : !overCap(p.x,f,half)) continue;
         if(oldY<=f.y && p.y>=f.y && (!landing||f.y<landing.y)) landing=f;
       }
       if(landing) {
@@ -176,7 +164,7 @@
     }
     if(p.dropFromY!==null && p.y>p.dropFromY) p.dropFromY=null;
     if(!p.grounded && !supported && p.coyote>0) p.coyote--;
-    posture(p,input.down);p.sneaking=!!input.sneak&&p.grounded;
+    posture(s,p,input.down);p.sneaking=!!input.sneak&&p.grounded;
     if(p.grounded && supported) {
       const previous=p.distance;
       p.distance+=Math.abs(p.x-oldX);
@@ -198,7 +186,7 @@
   }
 
   function patrol(s) {
-    const c=s.candle, p=s.player;
+    const c=s.candle, p=s.player, watch=s.level.watch, lane=s.level.candle;
     if(c.hp===0){if(c.deadTicks)c.deadTicks--;c.chasing=false;c.alert='unaware';c.sense=null;c.awareness=0;return;}
     const dx=p.x-c.x, front=dx*c.face;
     // The guard sees along its own lane. The loft's timber screens a quiet courier above.
@@ -229,8 +217,8 @@
       if(c.lastKnownX!==null && Math.abs(c.lastKnownX-c.x)>1)c.face=Math.sign(c.lastKnownX-c.x);
     }
     if(c.hurtTicks){c.hurtTicks--;return;}
-    c.x=clamp(c.x+c.face*62/hz,1490,1655);
-    if(!c.chasing && (c.x===1490 || c.x===1655)) c.face=c.x===1490?1:-1;
+    c.x=clamp(c.x+c.face*62/hz,lane.min,lane.max);
+    if(!c.chasing && (c.x===lane.min || c.x===lane.max)) c.face=c.x===lane.min?1:-1;
   }
   // The Godot toad's quadratic swoop, three hit points and short low glide. This
   // encounter adds a motionless wind-up and ends after the first attack.
@@ -240,7 +228,7 @@
   const lerp=(a,b,u)=>a+(b-a)*u;
   const ease=u=>u*u*(3-2*u);
   function advanceGargoyle(s){
-    const b=s.toad,p=s.player;
+    const b=s.toad,p=s.player,roost=s.level.roost,home=s.compiled.roost,toadSpan=s.compiled.toadSpan;
     if(b.hurtTicks)b.hurtTicks--;
     if(b.phase==='statue'){
       if(p.grounded && p.y===toadSpan.y && inside(p.x,toadSpan) && p.x>=roost.triggerX){
@@ -254,7 +242,7 @@
       case 'wake':{
         // Spring upwards and hover near the target before committing. A single
         // sidestep should put a grounded courier clear of the marked strike.
-        const u=b.ticks/roost.wakeTicks,t=ease(u), side=p.x>roost.x?-1:1;
+        const u=b.ticks/roost.wakeTicks,t=ease(u), side=p.x>home.x?-1:1;
         b.x=lerp(b.fromX,p.x+side*78,t);
         b.y=lerp(b.fromY,p.y-p.bodyHeight/2-140,t)-18*Math.sin(Math.PI*u);
         b.face=b.x>p.x?-1:1;
@@ -283,12 +271,12 @@
       case 'recover':{
         const u=b.ticks/roost.recoverTicks;
         b.x=b.fromX+b.face*24*(1-(1-u)*(1-u));b.y=b.fromY-7*u;
-        if(b.ticks===roost.recoverTicks){enter(b,'rise');b.face=roost.x>=b.x?1:-1;}
+        if(b.ticks===roost.recoverTicks){enter(b,'rise');b.face=home.x>=b.x?1:-1;}
         break;
       }
       case 'rise':{
         const u=b.ticks/roost.riseTicks;
-        b.x=lerp(b.fromX,roost.x,ease(u));b.y=lerp(b.fromY,roost.y,ease(u))-24*Math.sin(Math.PI*u);
+        b.x=lerp(b.fromX,home.x,ease(u));b.y=lerp(b.fromY,home.y,ease(u))-24*Math.sin(Math.PI*u);
         if(b.ticks===roost.riseTicks){enter(b,'spent');cue(s,'step-stone',b.x,b.y+18,.65,.78);}
         break;
       }
@@ -300,7 +288,7 @@
   // Sweep one axis from the previous tip to the new tip. On the first tick also
   // sweep the reach of the arm so throwing beside a wall or under a ceiling hits it.
   function missiles(s) {
-    const c=s.candle,b=s.toad;
+    const c=s.candle,b=s.toad,{solids}=s.compiled,{belfry,watch,width}=s.level;
     s.shots=s.shots.filter(k=>{
       const spear=k.kind==='spear',tip=spear?tipLength:0,first=k.age++===0;
       const axis=k.up?'y':'x',dir=k.up?-1:k.face;
@@ -318,7 +306,7 @@
         // the same reach so an enemy just beyond the next stone face is occluded.
         if(dist<=travel+6 && dist<best){hit=kind;best=dist;edge=side;}
       }
-      for(const f of solids)consider('stone',f.x1,f.y,f.x2,bottomOf(f),true);
+      for(const f of solids)consider('stone',f.x1,f.y,f.x2,f.bottom,true);
       if(c.hp>0)consider('candle',c.x-19,c.y-58,c.x+19,c.y);
       if(b.hp>0)consider('toad',b.x-22,b.y-17,b.x+22,b.y+17);
       function chime(kind,ch){
@@ -354,13 +342,14 @@
         cue(s,spear?'hit-censer':'debris-stone',k.up?k.x:edge,k.up?edge:k.y,spear ? .75 : .8,spear ? 1.19 : 1.07);
         return false;
       }
-      return k.age<(spear?49:24) && k.x>=0 && k.x<=level.width && k.y>=-tipLength;
+      return k.age<(spear?49:24) && k.x>=0 && k.x<=width && k.y>=-tipLength;
     });
   }
   function step(s,input={}) {
     s.events.length=0;
     if(s.finished) return s;
     s.ticks++;
+    const level=s.level, {belfry,watch}=level;
     // Embedded spears free their flight slot immediately. As in the first level, each
     // remains a one-way surface for 120 simulation ticks; pausing never consumes one.
     if(s.stuck.length) s.stuck=s.stuck.filter(f=>--f.life>0);
@@ -370,7 +359,7 @@
     s.previous.jump=!!input.jump; s.previous.drop=!!input.drop; s.previous.throw=!!input.throw; s.previous.swap=!!input.swap;
     patrol(s); const diving=advanceGargoyle(s); missiles(s);
     const p=s.player,c=s.candle,b=s.toad;
-    if(p.y>630) {respawn(s);return s;}
+    if(p.y>level.fallY) {respawn(s);return s;}
     if(c.hp>0 && Math.abs(c.x-p.x)<24 && p.y>c.y-54 && p.y-p.bodyHeight<c.y-3) {
       cue(s,'hit-censer',p.x,p.y,.85,.82);respawn(s);return s;
     }
@@ -378,7 +367,7 @@
       p.y>b.y-15 && p.y-p.bodyHeight<b.y+15){
       cue(s,'hit-censer',p.x,b.y,.95,.72);respawn(s);return s;
     }
-    if(!s.checkpoint && p.grounded && p.y===level.checkpoint.y && p.x>=level.checkpoint.x && inside(p.x,level.platforms[1])) {
+    if(!s.checkpoint && p.grounded && p.y===level.checkpoint.y && p.x>=level.checkpoint.x && inside(p.x,byId(level.platforms,level.checkpoint.span))) {
       s.checkpoint=1;cue(s,'lantern-lift',level.checkpoint.x,p.y,1.05,1.1);
     }
     if(!s.nicheFound && p.grounded && p.y===level.niche.y && Math.abs(p.x-level.niche.relicX)<=16) {
@@ -400,22 +389,31 @@
 
   // A low-discrepancy ordering keeps the first few rats spread along the rear arcade.
   // Lowering density removes individuals without rearranging the rest.
-  function critters(seconds,density) {
+  function critters(seconds,density,level=VesperLevels.crossing) {
+    // The rear arcade splits where the original crossing ended. Without a roost, nothing lies beyond.
+    const west=level.roost?byId(level.platforms,level.roost.span).x2:level.width;
     const count=Math.round(24*clamp(Number.isFinite(density)?density:0,0,1));
     const time=Number.isFinite(seconds)?seconds:0, rats=[];
     for(let i=0;i<count;i++) {
       const spacing=(.133+i*.61803398875)%1, a=i*2.7+time*(.34+.055*(i%4));
       const drift=Math.sin(a)*(22+5*(i%5));
-      const rat={x:58+spacing*(toadSpan.x2-116)+drift,y:level.rearFloorY+3*Math.sin(i*7.51),
+      const rat={x:58+spacing*(west-116)+drift,y:level.rearFloorY+3*Math.sin(i*7.51),
         face:Math.cos(a)>=0?1:-1,phase:a*11,scale:.78+.08*(i%5)};
       rats.push(rat);
       // The western rats keep their positions. The same density supplies the new eastern arcade.
-      const eastWidth=level.width-toadSpan.x2;
-      if(i<Math.round(count*eastWidth/toadSpan.x2))
-        rats.push({...rat,x:toadSpan.x2+58+((spacing+.37)%1)*(eastWidth-116)+drift});
+      const eastWidth=level.width-west;
+      if(i<Math.round(count*eastWidth/west))
+        rats.push({...rat,x:west+58+((spacing+.37)%1)*(eastWidth-116)+drift});
     }
     return rats;
   }
-  const cameraX = s => clamp(s.player.x-380,0,(s.practiceToad?toadSpan.x2:level.width)-1280);
-  globalThis.VesperPlay=Object.freeze({create,step,critters,level,cameraX,bridgeSurface,hz});
+  const cameraX = s => clamp(s.player.x-380,0,(s.practiceToad?s.compiled.toadSpan.x2:(s.level||VesperLevels.crossing).width)-1280);
+  // Callers that predate level data read the crossing through this view. It adds the old names
+  // for the roost (`toad`, `toadSpan`) and the casting step, and lists every shelf. Parts are shared with the data.
+  const legacyView = level => {
+    const compiled=compile(level), shelves=shelvesOf(level);
+    return Object.freeze({...level,shelves,castingStep:byId(shelves,'casting-step'),
+      toadSpan:byId(level.platforms,level.roost.span),toad:Object.freeze({...level.roost,...compiled.roost})});
+  };
+  globalThis.VesperPlay=Object.freeze({create,compile,shelvesOf,step,critters,level:legacyView(VesperLevels.crossing),cameraX,bridgeSurface,hz});
 })();

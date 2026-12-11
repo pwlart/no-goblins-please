@@ -184,8 +184,8 @@
     if(s.checkpoint===2){
       if(showChime)return chimeHint.textContent;
       if(!s.bridgeTicks)return 'Belfry Reach · Look for the bronze chime above the broken bridge.';
-      if(s.bridgeTicks<VesperPlay.level.belfry.openTicks)return 'The chime has released the counterweight. Watch the deck unfold.';
-      if(s.player.x<VesperPlay.level.belfry.bridge.x2)return 'Bridge open · walk across the deck.';
+      if(s.bridgeTicks<s.level.belfry.openTicks)return 'The chime has released the counterweight. Watch the deck unfold.';
+      if(s.player.x<s.level.belfry.bridge.x2)return 'Bridge open · walk across the deck.';
       if(s.tokenFound)return 'Ringer’s token collected · reach the last bell.';
       return 'Follow the paving to the last bell, or climb the gallery for the ringer’s token.';
     }
@@ -220,7 +220,7 @@
       else if('toadTargetX' in canvas.dataset){delete canvas.dataset.toadTargetX;delete canvas.dataset.toadTargetY;}
       const warning=id('dive-warning'), hide=toad.phase!=='windup';
       if(warning.hidden!==hide)warning.hidden=hide;
-      const nearBank=VesperPlay.level.belfry.bridge.x1;
+      const nearBank=world.level.belfry.bridge.x1;
       const showChime=world.checkpoint===2 && !world.bridgeTicks && p.x>=nearBank-170 && p.x<=nearBank+12;
       if(chimeHint.hidden===showChime)chimeHint.hidden=!showChime;
       for(const key in facts){

@@ -29,7 +29,7 @@
     g.disc(9,head-2,.85,'#aaa89c');
   }
   function gutter(d,view,s) {
-    const cam=view.offset(.72), y=VesperPlay.level.rearFloorY, w=126;
+    const cam=view.offset(.72), y=s.level.rearFloorY, w=126;
     const start=Math.floor((cam-35)/w), end=Math.ceil((cam+1315)/w);
     for(let i=start;i<=end;i++){
       const x=i*w-cam, mid=x+w*.5;
@@ -41,7 +41,7 @@
       d.line([[x+7,y+44],[x+20,y+26],[mid,y+17],[x+w-20,y+26],[x+w-1,y+43]],'#3b4855',3);
       d.line([[x+9,y+8],[x+61,y+8]],'#647075',.8,.72);
     }
-    for(const r of VesperPlay.critters(s.ticks/60,view.settings.critterDensity)){
+    for(const r of VesperPlay.critters(s.ticks/60,view.settings.critterDensity,s.level)){
       if(visible(r.x-cam,32))rat(d,r,r.x-cam);
     }
     for(let i=start;i<=end;i++){
@@ -86,10 +86,10 @@
       d.line([[x+19*side,y+3],[x+22*side,y+3]],'#bb9c7d',1.8);
     }
   }
-  function shelf(d,p,cam) {
+  function shelf(d,p,cam,level) {
     const x=p.x1-cam,end=p.x2-cam,y=p.y;
     if(end<0||x>1280)return;
-    const base=VesperPlay.level.platforms.find(f=>p.x1>=f.x1 && p.x2<=f.x2);
+    const base=level.platforms.find(f=>p.x1>=f.x1 && p.x2<=f.x2);
     const short=end-x<64;
     if(base)for(const pier of short?[(x+end)/2]:[x+18,end-16]){
       d.line([[pier,y+3],[pier,base.y-7]],'#424753',3);
@@ -104,13 +104,13 @@
   }
   // The cantilever's pale sill and both upright faces follow the solid collider.
   // The shallow arched recess behind the relic has no horizontal, walkable rim.
-  function niche(d,n,cam,found,t) {
+  function niche(d,n,cam,found,t,level) {
     const x=n.x1-cam, end=n.x2-cam, w=end-x, y=n.y, h=n.bottom-y, m=w/2;
     if(!visible(x+m,w/2+12))return;
     const g=local(d,x,y), gold='#eac27a';
     // A recessed return pier carries the block from behind the walking lane.
     // The duller stone also lets the gap beneath its bright near face read as a passage.
-    const span=VesperPlay.level.platforms.find(f=>n.x1>=f.x1 && n.x2<=f.x2);
+    const span=level.platforms.find(f=>n.x1>=f.x1 && n.x2<=f.x2);
     if(span){
       const base=span.y-y-8;
       g.poly([[w-19,h-7],[w+7,h-17],[w+17,h-21],[w+17,base],[w+4,base],[w+4,h+10],[w-12,h+1]],'#373e4c');
@@ -296,11 +296,11 @@
     beacon(d,pos,cam,lit,true,t);
   }
 
-  function bellGallery(d,p,cam) {
+  function bellGallery(d,p,cam,level) {
     const l=p.x1-cam,r=p.x2-cam,y=p.y;
     if(l>1280||r<0)return;
     for(const u of [p.x1+15,p.x2-15]){
-      const foot=VesperPlay.level.platforms.find(f=>u>=f.x1&&u<=f.x2);
+      const foot=level.platforms.find(f=>u>=f.x1&&u<=f.x2);
       if(!foot)continue;
       const x=u-cam;
       d.line([[x,y+5],[x,foot.y-7]],'#474957',3);
@@ -424,12 +424,12 @@
     }
   }
   // The split brackets sit at the locked world position. They close steadily, with no flash.
-  function diveMark(d,b,cam) {
+  function diveMark(d,b,cam,scene) {
     if(b.phase!=='windup' && b.phase!=='dive')return;
-    const scene=VesperPlay.level, x=b.targetX-cam;
-    const floor=[...scene.platforms,...scene.shelves].filter(p=>p.x1<=b.targetX&&b.targetX<=p.x2&&p.y>=b.targetY)
+    const x=b.targetX-cam;
+    const floor=[...scene.platforms,...VesperPlay.shelvesOf(scene)].filter(p=>p.x1<=b.targetX&&b.targetX<=p.x2&&p.y>=b.targetY)
       .sort((a,b)=>a.y-b.y)[0];
-    const u=b.phase==='windup'?Math.min(1,b.ticks/scene.toad.windupTicks):1;
+    const u=b.phase==='windup'?Math.min(1,b.ticks/scene.roost.windupTicks):1;
     const r=31-9*u,gold='#ffbc86';
     if(floor) {
       // If the player locked the dive over a gap, there is no paving to mark.
@@ -447,9 +447,9 @@
     for(const k of [-1,1])sight.line([[k*12,-5],[k*6,0],[k*12,5]],'#ffc99e',1.75,.95);
   }
 
-  function gargoyle(d,b,cam,t) {
+  function gargoyle(d,b,cam,t,roost) {
     if(!visible(b.x-cam,86))return;
-    const st=b.phase, tilt=st==='dive'?.7-.45*Math.min(1,b.ticks/VesperPlay.level.toad.diveTicks):0;
+    const st=b.phase, tilt=st==='dive'?.7-.45*Math.min(1,b.ticks/roost.diveTicks):0;
     const g=local(d,b.x-cam,b.y,b.face,1,tilt);
     if(st==='dead'){
       const u=Math.min(1,b.ticks/30);
@@ -460,7 +460,7 @@
       return;
     }
     const still=st==='statue'||st==='spent', wind=st==='windup', dive=st==='dive';
-    const wake=st==='wake'?Math.min(1,b.ticks/VesperPlay.level.toad.wakeTicks):1;
+    const wake=st==='wake'?Math.min(1,b.ticks/roost.wakeTicks):1;
     const crank=wind?Math.min(1,b.ticks/10):0;
     const recover=st==='recover', flap=st==='rise'||st==='wake'?Math.sin(t*13):0;
     const rim=b.hurtTicks>0?'#ffe9c2':still?'#a09aa8':'#ddbec7';
@@ -537,31 +537,31 @@
     }
   }
   function draw(d,view) {
-    const s=view.playState, scene=VesperPlay.level, cam=view.offset(1),t=s.ticks/60;
+    const s=view.playState, scene=s.level, cam=view.offset(1),t=s.ticks/60;
     VesperScenery(d,view);
     gutter(d,view,s);
     for(const [i,p] of scene.platforms.entries()){
       const a=scene.platforms[i-1],b=scene.platforms[i+1];
-      if(s.practiceToad&&p.x1>=scene.toadSpan.x2)break;
+      if(s.practiceToad&&p.x1>=s.compiled.toadSpan.x2)break;
       paving(d,p,cam,a?.x2===p.x1&&a.y===p.y,
-        b?.x1===p.x2&&b.y===p.y&&!(s.practiceToad&&p===scene.toadSpan));
+        b?.x1===p.x2&&b.y===p.y&&!(s.practiceToad&&p.id===scene.roost.span));
     }
-    for(const p of scene.shelves){
+    for(const p of VesperPlay.shelvesOf(scene)){
       if(p===scene.watch?.gallery)watchWalk(d,scene.watch,cam,s);
-      else if(scene.belfry.gallery.includes(p))bellGallery(d,p,cam);else shelf(d,p,cam);
+      else if(scene.belfry.gallery.includes(p))bellGallery(d,p,cam,scene);else shelf(d,p,cam,scene);
     }
     bridgeWorks(d,cam,s,scene.belfry);
     bellToken(d,scene.belfry.token,cam,s.tokenFound,t);
-    niche(d,scene.niche,cam,s.nicheFound,t);
+    niche(d,scene.niche,cam,s.nicheFound,t,scene);
     for(const shaft of s.stuck)stuckSpear(d,shaft,cam);
     beacon(d,scene.checkpoint,cam,s.checkpoint>0,false,t);
     beacon(d,scene.belfry.checkpoint,cam,s.checkpoint===2||s.finished,true,t);
     carillon(d,scene.finish,cam,s.finished,t);
     candle(d,s.candle,cam,t);
-    diveMark(d,s.toad,cam);gargoyle(d,s.toad,cam,t);
+    diveMark(d,s.toad,cam,scene);gargoyle(d,s.toad,cam,t,scene.roost);
     if(!s.player.grounded){
       const deck=VesperPlay.bridgeSurface(s);
-      const p=[...scene.platforms,...scene.shelves,scene.niche,...s.stuck,...(deck?[deck]:[])].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
+      const p=[...scene.platforms,...VesperPlay.shelvesOf(scene),scene.niche,...s.stuck,...(deck?[deck]:[])].filter(p=>s.player.x>=p.x1&&s.player.x<=p.x2&&p.y>=s.player.y)
         .sort((a,b)=>a.y-b.y)[0];
       if(p){const x=s.player.x-cam,h=p.y-s.player.y,w=Math.min(17,7+h*.09);
         d.poly([[Math.max(p.x1-cam,x-w),p.y+1],[x,p.y-.5],[Math.min(p.x2-cam,x+w),p.y+1],[x,p.y+2]],shadow,.6);}
