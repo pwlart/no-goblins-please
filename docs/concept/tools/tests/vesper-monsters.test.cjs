@@ -188,3 +188,93 @@ test('a candle in a level with no watch hears no chime and does not throw', () =
   for (let i = 0; i < 20; i++) { s.watchChimeTick = s.ticks; game.step(s, idle); }
   assert.equal(s.monsters.some(m => Number.isNaN(m.lastKnownX)), false, "no chime was heard, so no spot was learned from it");
 });
+
+// ---- the shared kit of the air monsters ----
+const kit = () => globalThis.VesperMonsters.kit;
+const probe = { // a test-only card that wakes by distance and counts its wake-ups
+  id: 'probe', label: 'Probe', explain: 'Test card.', placement: 'ceiling',
+  create: e => ({ ...kit().base(e), wakes: 0 }),
+  step(s, m) { if (kit().trigger(s, m, (a, p) => Math.abs(p.x - a.x) <= 100)) m.wakes++; },
+  hitBox: () => null, hurt() {}, contact: () => false, draw() {}, check: () => [],
+};
+function withProbe(fn) {
+  const before = globalThis.VesperMonsters;
+  globalThis.VesperMonsters = Object.freeze({ ...before, probe: Object.freeze(probe) });
+  try { fn(); } finally { globalThis.VesperMonsters = before; }
+}
+function probeLevel(extra = {}) {
+  const level = yard();
+  level.entities = [{ id: 'p1', type: 'probe', x: 1000, y: 100, face: 1, ...extra }, { id: 'bell1', type: 'bell', x: 1950, y: 409 }];
+  level.belfry.lantern = 'none';
+  return level;
+}
+// Moves the courier without respawning the monsters (placeCourier does that).
+const stand = (s, x) => { Object.assign(s.player, { x, y: 409, vx: 0, vy: 0, grounded: true }); s.god = true; };
+
+test('kit is frozen, not a card, and every instance starts from kit.base', () => {
+  assert.ok(Object.isFrozen(kit()));
+  const m = kit().base({ id: 'a', type: 'probe', x: 5, y: 6, delay: 3, delayRight: 4, triggerDx: 7, triggerDy: 8 });
+  assert.deepEqual(m, { id: 'a', card: 'probe', x: 5, y: 6, homeX: 5, homeY: 6, face: 1, hp: 1, hurtTicks: 0, deadTicks: 0,
+    triggerTick: null, delay: 3, delayRight: 4, triggerDx: 7, triggerDy: 8 });
+  assert.deepEqual(kit().anchor(m), { x: 12, y: 14 });
+  assert.deepEqual(kit().anchor(kit().base({ id: 'b', type: 'probe', x: 5, y: 6 })), { x: 5, y: 6 });
+  assert.deepEqual(JSON.parse(JSON.stringify(m)), m, 'plain data');
+});
+
+test('kit.trigger fires once, delay ticks after near first holds, even when the courier leaves meanwhile', () => withProbe(() => {
+  const s = game.create({ level: probeLevel({ delay: 10 }) });
+  stand(s, 1000);
+  for (let i = 0; i < 9; i++) game.step(s, idle);
+  const m = s.monsters[0];
+  assert.equal(m.wakes, 0, 'not yet');
+  assert.equal(m.triggerTick, 1, 'latched on the first tick near held');
+  stand(s, 1500); // gone before the delay is over
+  game.step(s, idle);
+  assert.equal(m.wakes, 0, 'tick 10: one tick to go');
+  game.step(s, idle);
+  assert.equal(m.wakes, 1, 'fired on tick 11 = latch + delay');
+  for (let i = 0; i < 30; i++) game.step(s, idle);
+  assert.equal(m.wakes, 1, 'only once');
+}));
+
+test('kit.trigger picks delayRight when the courier is right of the anchor, and fires again after kit.rest', () => withProbe(() => {
+  const s = game.create({ level: probeLevel({ delay: 10, delayRight: 2 }) });
+  stand(s, 1050);
+  for (let i = 0; i < 3; i++) game.step(s, idle);
+  const m = s.monsters[0];
+  assert.equal(m.wakes, 1, 'right of the anchor: the short delay');
+  kit().rest(m);
+  assert.equal(m.triggerTick, null);
+  stand(s, 950);
+  for (let i = 0; i < 12; i++) game.step(s, idle);
+  assert.equal(m.wakes, 2, 'left of the anchor: the plain delay, after a rest');
+  const none = game.create({ level: probeLevel() });
+  stand(none, 1000); game.step(none, idle);
+  assert.equal(none.monsters[0].wakes, 1, 'no delay: fires on the latching tick');
+}));
+
+test('the trigger anchor follows the formation offsets', () => withProbe(() => {
+  const s = game.create({ level: probeLevel({ triggerDx: 300, triggerDy: 0 }) });
+  stand(s, 1000); game.step(s, idle);
+  assert.equal(s.monsters[0].wakes, 0, 'the anchor is 300 px to the right');
+  stand(s, 1300); game.step(s, idle);
+  assert.equal(s.monsters[0].wakes, 1);
+}));
+
+test('rebuild after moving an entity gives an instance at the new home, resting', () => withProbe(() => {
+  const s = game.create({ level: probeLevel({ delay: 5 }) });
+  stand(s, 1000); game.step(s, idle);
+  assert.notEqual(s.monsters[0].triggerTick, null);
+  s.level = structuredClone(s.level); s.level.entities[0].x = 1200;
+  game.rebuild(s);
+  const m = s.monsters[0];
+  assert.deepEqual([m.x, m.homeX, m.triggerTick], [1200, 1200, null]);
+}));
+
+test('placeCourier respawns the monsters at rest with full hp', () => {
+  const s = game.create({ level: yard() });
+  s.monsters[0].hp = 0; s.monsters[0].x = 5;
+  game.placeCourier(s, { x: 500, y: 300 });
+  assert.deepEqual([s.monsters[0].hp, s.monsters[0].x], [2, 550]);
+  assert.equal(s.candle, s.monsters.find(m => m.card === 'candle'));
+});

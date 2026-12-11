@@ -58,9 +58,11 @@
   // Entities that are not monster cards. Boxes reach from the feet (y) up, except the air-borne ring around its centre.
   const bodies = {lantern: {half: 14, up: 56}, badge: {half: 14, up: 40}, bell: {half: 16, up: 56}, ring: {half: 16, up: 16, down: 16}};
   const placements = {lantern: 'ground', badge: 'ground', bell: 'ground', ring: 'air'};
-  const placementOf = type => cards()[type]?.placement ?? placements[type];
+  // VesperMonsters.kit is a helper, not a card.
+  const cardOf = type => type === 'kit' ? undefined : cards()[type];
+  const placementOf = type => cardOf(type)?.placement ?? placements[type];
   function boxOf(level, e) {
-    const card = cards()[e.type], box = card?.hitBox(card.create(e, level));
+    const card = cardOf(e.type), box = card?.hitBox(card.create(e, level));
     if (box) return {x1: box.x1, y1: box.y1, x2: box.x2, y2: box.y2};
     const b = bodies[e.type] ?? {half: 12, up: 24};
     return {x1: e.x - b.half, y1: e.y - b.up, x2: e.x + b.half, y2: e.y + (b.down ?? 0)};
@@ -96,11 +98,25 @@
     const top = list => list.reduce((best, f) => !best || f.y < best.y ? f : best, null);
     return top(path.filter(f => within(bodyOf(level, f), point))) ?? top(path.filter(f => f.y >= point.y));
   }
-  // Where a thing of this placement ends up when put at the point, or null when a standing thing has no stone to stand on.
+  // How far above the click a hanging thing still finds its ceiling.
+  const ceilingReach = 240;
+  // The underside of the nearest path block or shelf above the point: a block's bottom, a shelf's lower board edge. Ground has none.
+  function undersideAbove(level, point) {
+    const sides = play().onPath(play().partsOf(level))
+      .filter(f => (f.kind === 'block' || f.kind === 'shelf') && point.x >= f.x1 && point.x <= f.x2)
+      .map(f => bodyOf(level, f).y2).filter(y => y <= point.y && point.y - y <= ceilingReach);
+    return sides.length ? Math.max(...sides) : null;
+  }
+  // Where a thing of this placement ends up when put at the point, or null when a standing thing has no stone to stand on
+  // (or a hanging thing no underside to hang from).
   function settle(level, placement, point) {
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
     if (placement === 'air') return {x: clamp(point.x, 0, level.width), y: point.y};
     if (point.x < 0 || point.x > level.width) return null;
+    if (placement === 'ceiling') {
+      const y = undersideAbove(level, point);
+      return y === null ? null : {x: point.x, y};
+    }
     const surface = surfaceUnder(level, point);
     return surface ? {x: point.x, y: surface.y} : null;
   }
@@ -249,7 +265,7 @@
     return finish('setLayer', 'Layer ' + layer, level, next);
   }
 
-  const baseEntity = (level, type, id, spot) => ({id, type, x: spot.x, y: spot.y, ...(cards()[type] ? {face: 1} : {})});
+  const baseEntity = (level, type, id, spot) => ({id, type, x: spot.x, y: spot.y, ...(cardOf(type) ? {face: 1} : {})});
   // Put a monster, marker or goody at the click. Standing types snap onto the path surface under it; air types stay put.
   // A standing thing with no stone under the click is refused. A lantern gets no span; it counts once the courier passes it.
   function placeEntity(level, type, point) {
@@ -269,7 +285,9 @@
     const next = clone(level), group = freshId(next, formationId), ids = [];
     formation.members.forEach((m, i) => {
       const id = freshId(next, m.card);
-      next.entities.push({...baseEntity(next, m.card, id, spots[i]), face: m.face ?? 1, ...(m.delay ? {delay: m.delay} : {}), group});
+      // The trigger offsets point from the placed member to the click, so every member shares the click as its anchor.
+      next.entities.push({...baseEntity(next, m.card, id, spots[i]), face: m.face ?? 1, ...(m.delay ? {delay: m.delay} : {}),
+        ...(m.delayRight ? {delayRight: m.delayRight} : {}), group, triggerDx: point.x - spots[i].x, triggerDy: point.y - spots[i].y});
       ids.push(id);
     });
     return finish('placeFormation', 'Place ' + formation.label, level, next, {group, ids});
@@ -277,7 +295,9 @@
 
   function ungroup(level, group) {
     const next = clone(level);
-    for (const {entity} of entityEntries(next)) if (entity.group === group) delete entity.group;
+    for (const {entity} of entityEntries(next)) if (entity.group === group) {
+      for (const key of ['group', 'triggerDx', 'triggerDy', 'delayRight']) delete entity[key];
+    }
     return finish('ungroup', 'Ungroup', level, next);
   }
 
@@ -363,8 +383,8 @@
         end ? Math.max(end.x1, end.x2 - 40) : level.start.x, end ? end.y : level.start.y));
     }
     for (const e of entities) {
-      if (cards()[e.type]) {
-        for (const w of cards()[e.type].check(level, e)) found.push(warning(w.code + ':' + w.entity, 'warn', w.message, w.x, w.y));
+      if (cardOf(e.type)) {
+        for (const w of cardOf(e.type).check(level, e)) found.push(warning(w.code + ':' + w.entity, w.severity ?? 'warn', w.message, w.x, w.y));
       } else if (placementOf(e.type) === 'ground' && !standsOn(surfaces, e)) {
         found.push(warning('off-surface:' + e.id, 'warn', (markerNames[e.type] ?? 'This item') + ' is not standing on a path surface.', e.x, e.y));
       }
@@ -412,5 +432,5 @@
   }
 
   globalThis.VesperBuilder = Object.freeze({grid, minSize, snap, addPart, erase, hitTest, boundsOf, movePart, resizePart, setLayer, removeItem,
-    placeEntity, placeFormation, ungroup, extendRight, checkLevel, history, record, undo});
+    settle, placeEntity, placeFormation, ungroup, extendRight, checkLevel, history, record, undo});
 })();

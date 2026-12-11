@@ -654,3 +654,66 @@ test('a lantern that is moved lights where it lands', () => {
   const along = B.movePart(crossing, 'lantern-raised', 40, 0).level.entities.find(e => e.id === 'lantern-raised');
   assert.equal(along.span, 'raised-span');
 });
+
+// ---- ceiling placement and the trigger offsets of formations (builder groundwork for air monsters) ----
+// A test-only card that hangs from an underside, and a formation of two of them with different delays.
+const hanger = {
+  id: 'hanger', label: 'Hanger', explain: 'Test card.', placement: 'ceiling',
+  create: e => globalThis.VesperMonsters.kit.base(e), step() {}, hitBox: () => null, hurt() {}, contact: () => false, draw() {}, check: () => [],
+};
+const withHanger = fn => {
+  const cardsBefore = globalThis.VesperMonsters, formationsBefore = globalThis.VesperFormations;
+  globalThis.VesperMonsters = Object.freeze({ ...cardsBefore, hanger: Object.freeze(hanger) });
+  globalThis.VesperFormations = deepFreeze({ ...formationsBefore, 'hanger-pair': { id: 'hanger-pair', label: 'Hanger pair', explain: 'Test.', members: [
+    { card: 'hanger', dx: -60, dy: 0, delay: 0, delayRight: 12, face: -1 }, { card: 'hanger', dx: 60, dy: 0, delay: 20, face: 1 }] } });
+  try { fn(); } finally { globalThis.VesperMonsters = cardsBefore; globalThis.VesperFormations = formationsBefore; }
+};
+// A block hangs over the floor from y 100 to 200; a shelf board at y 250; the floor is ground.
+const roofed = () => yard([block('roof', 600, 900, 100, 200), block('back-roof', 1000, 1200, 100, 200, 'back')], [shelf('board', 1300, 1500, 250)]);
+
+test('settle with a ceiling is the underside of the nearest block or shelf above the click, within 240 px', () => {
+  const level = roofed(), ceiling = p => B.settle(level, 'ceiling', p);
+  assert.deepEqual(ceiling({ x: 700, y: 300 }), { x: 700, y: 200 }, 'under a block: its bottom');
+  assert.deepEqual(ceiling({ x: 700, y: 440 }), { x: 700, y: 200 }, '240 px below is still in reach');
+  assert.equal(ceiling({ x: 700, y: 441 }), null, '241 px below a block is out of reach');
+  assert.deepEqual(ceiling({ x: 1400, y: 300 }), { x: 1400, y: 260 }, 'under a shelf: the lower edge of the board');
+  assert.equal(ceiling({ x: 300, y: 300 }), null, 'ground has no underside');
+  assert.equal(ceiling({ x: 1100, y: 300 }), null, 'a back-layer block is no ceiling');
+  assert.equal(ceiling({ x: 700, y: 150 }), null, 'a click inside the block is above its underside');
+  assert.equal(ceiling({ x: NaN, y: 300 }), null);
+  assert.equal(ceiling({ x: 700, y: Infinity }), null);
+});
+
+test('a ceiling card is refused in open air and placed under a block; moving it to open air is refused', () => withHanger(() => {
+  const level = roofed();
+  assert.equal(B.placeEntity(level, 'hanger', { x: 300, y: 300 }).undo, null, 'open air');
+  const r = exact(level, l => B.placeEntity(l, 'hanger', { x: 700, y: 300 }));
+  const placed = r.level.entities.find(e => e.id === r.id);
+  assert.deepEqual([placed.x, placed.y], [700, 200]);
+  assert.equal(B.movePart(r.level, r.id, 0, 600).undo, null, 'down into open air');
+  assert.equal(B.movePart(r.level, r.id, -500, 0).undo, null, 'sideways out from under the block');
+  const along = B.movePart(r.level, r.id, 100, 30);
+  assert.deepEqual(along.level.entities.find(e => e.id === r.id) && [along.level.entities.at(-1).x, along.level.entities.at(-1).y], [800, 200]);
+}));
+
+test('placeFormation writes the trigger offsets and delays so that both members share one anchor; ungroup removes them; undo restores', () => withHanger(() => {
+  const level = roofed();
+  const r = exact(level, l => B.placeFormation(l, 'hanger-pair', { x: 760, y: 300 }));
+  const [a, b] = r.ids.map(id => r.level.entities.find(e => e.id === id));
+  assert.deepEqual([a.x, a.y, b.x, b.y], [700, 200, 820, 200]);
+  assert.deepEqual([a.triggerDx, a.triggerDy, b.triggerDx, b.triggerDy], [60, 100, -60, 100]);
+  assert.deepEqual([a.x + a.triggerDx, a.y + a.triggerDy], [b.x + b.triggerDx, b.y + b.triggerDy], 'one anchor, the click point');
+  assert.deepEqual([a.delay, a.delayRight, b.delay, 'delayRight' in b], [undefined, 12, 20, false]);
+  const u = exact(r.level, l => B.ungroup(l, r.group));
+  for (const e of u.level.entities.filter(e => r.ids.includes(e.id))) {
+    for (const key of ['triggerDx', 'triggerDy', 'delayRight', 'group']) assert.ok(!(key in e), key + ' is gone');
+  }
+  assert.deepEqual(B.undo(B.record(B.history(), u.undo)).level, r.level, 'undo of ungroup restores the offsets');
+}));
+
+test('candle-watch entities come out as before, plus the two trigger offsets', () => {
+  const r = B.placeFormation(yard(), 'candle-watch', { x: 800, y: 300 });
+  const [a, b] = r.ids.map(id => r.level.entities.find(e => e.id === id));
+  assert.deepEqual(a, { id: a.id, type: 'candle', x: 740, y: 409, face: -1, group: r.group, triggerDx: 60, triggerDy: -109 });
+  assert.deepEqual([b.x, b.triggerDx, b.triggerDy], [860, -60, -109]);
+});

@@ -163,7 +163,30 @@
     }
     return value;
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle)});
+  // The helper the air monsters share. It is not a card: it has no id, so loops over the cards skip it.
+  //   anchor(m)           the spot the trigger measures from: the home plus the formation's trigger offsets.
+  //   trigger(s, m, near) true on the one tick the instance wakes. `near(anchor, courier)` is the card's own range test.
+  //                       The first tick it holds latches `m.triggerTick`; the wake follows `delay` ticks later, whatever
+  //                       the courier does meanwhile. The delay is `delayRight` (else `delay`) when the courier was right of
+  //                       the anchor at that first tick, `delay` otherwise.
+  //   rest(m)             clear the latch so the instance can wake again.
+  //   base(entity)        the fields every air monster starts from.
+  const kit = Object.freeze({
+    anchor: m => ({x: m.homeX + (m.triggerDx ?? 0), y: m.homeY + (m.triggerDy ?? 0)}),
+    trigger(s, m, near) {
+      if (m.triggerTick === null) {
+        const anchor = kit.anchor(m), p = s.player;
+        if (!near(anchor, p)) return false;
+        m.triggerTick = s.ticks;
+        m.triggerWait = p.x > anchor.x ? m.delayRight ?? m.delay ?? 0 : m.delay ?? 0;
+      }
+      return s.ticks - m.triggerTick === m.triggerWait;
+    },
+    rest(m) {m.triggerTick = null; delete m.triggerWait;},
+    base: e => ({id: e.id, card: e.type, x: e.x, y: e.y, homeX: e.x, homeY: e.y, face: e.face ?? 1, hp: 1, hurtTicks: 0, deadTicks: 0,
+      triggerTick: null, delay: e.delay ?? 0, delayRight: e.delayRight, triggerDx: e.triggerDx ?? 0, triggerDy: e.triggerDy ?? 0}),
+  });
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks a member waits before it starts to move; no card uses it yet.
   globalThis.VesperFormations = deepFreeze({

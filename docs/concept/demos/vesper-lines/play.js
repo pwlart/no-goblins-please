@@ -34,7 +34,7 @@
     return {solids,shelves,surfaces,decks,walkable:decks.map(deck=>deck?[...surfaces,deck]:surfaces),
       toadSpan,roost:roost?{x:(perch.x1+perch.x2)/2,y:perch.y-18}:null,practiceStart:roost?{x:roost.practiceX,y:toadSpan.y}:null,
       lanterns:ofType('lantern').sort(byX),badges:ofType('badge'),bells:ofType('bell').sort(byX),
-      monsters:entities.filter(e=>Object.hasOwn(VesperMonsters,e.type))};
+      monsters:entities.filter(e=>e.type!=='kit' && Object.hasOwn(VesperMonsters,e.type))};
   }
   const bridgeSurface=s=>s.compiled.decks[s.bridgeTicks];
   // Lanterns count in order of x, so the one with this id is checkpoint number index+1.
@@ -431,6 +431,8 @@
     Object.assign(p,{x,y:floor?floor.y:point.y,vx:0,vy:0,grounded:!!floor,crouched:false,sneaking:false,bodyHeight:level.bodyHeight,
       buffer:0,coyote:floor?grace:0,dropFromY:null,heldAscent:false,blockedFace:0});
     liftOutOfStone(s);
+    // Every monster starts again from its entity: at rest, with full hit points.
+    s.monsters=spawn(s.compiled,level); s.candle=candleOf(s);
     return s;
   }
 

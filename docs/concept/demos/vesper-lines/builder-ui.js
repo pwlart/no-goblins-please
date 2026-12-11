@@ -257,7 +257,7 @@
     };
 
     const items = [];
-    const groups = [['Monsters', Object.values(globalThis.VesperMonsters).map(c => ({kind: 'entity', type: c.id, label: c.label, explain: c.explain}))],
+    const groups = [['Monsters', Object.values(globalThis.VesperMonsters).filter(c => c.id).map(c => ({kind: 'entity', type: c.id, label: c.label, explain: c.explain}))],
       ['Goodies', goodies], ['Markers', markers],
       ['Formations', Object.values(globalThis.VesperFormations).map(f => ({kind: 'formation', id: f.id, type: f.id, label: f.label, explain: f.explain}))]];
     for (const [title, list] of groups) {

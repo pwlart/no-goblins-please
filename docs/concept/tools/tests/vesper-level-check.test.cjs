@@ -220,3 +220,17 @@ test('a lantern that names a span it cannot light from is told', () => {
   const moved = B.movePart(crossing, 'lantern-raised', 800, 30).level;
   assert.ok(!B.checkLevel(moved).some(x => x.id.startsWith('unlit:')));
 });
+
+test('checkLevel passes a card check severity on and lists an info after all warnings', () => {
+  const noisy = { ...globalThis.VesperMonsters.candle, id: 'noisy', check: (l, e) => [{ code: 'hint', entity: e.id, x: 10, y: 10, message: 'Only a hint.', severity: 'info' }] };
+  const before = globalThis.VesperMonsters;
+  globalThis.VesperMonsters = Object.freeze({ ...before, noisy });
+  try {
+    const l = level([ground('floor', 0, 2000, 409)], [], [{ id: 'n1', type: 'noisy', x: 5, y: 409, face: 1 }]);
+    const found = B.checkLevel(l);
+    const hint = found.find(w => w.id === 'hint:n1');
+    assert.equal(hint.severity, 'info');
+    assert.ok(found.some(w => w.severity === 'warn'), 'there is also a warning (no bell)');
+    assert.equal(found.at(-1).id, 'hint:n1', 'the info comes after every warning');
+  } finally { globalThis.VesperMonsters = before; }
+});
