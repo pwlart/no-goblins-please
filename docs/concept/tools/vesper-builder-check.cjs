@@ -5,7 +5,7 @@
 // level check (the warning, its Show button, the camera and the ring) and the Reach overlay switch. The page's small read-only view, `__builder.state()`,
 // supplies the level and the courier for the assertions; every edit is made with the mouse.
 // Ungroup takes the pieces of a formation apart, and undo puts them back.
-// It finishes with the practice yard: choose it, look along it, edit it and Reset level.
+// Then the practice yard: choose it, look along it, edit it and Reset level. Then the monster yard: choose it, wake its monsters, ring its bell.
 //   --screenshot <png>       save the builder (toolbar, stage, palette and level check) after the last edit of the crossing
 //   --yard-screenshot <png>  save the builder with the practice yard chosen
 //   --formation-screenshot <png>  save the builder with Bat ceiling placed and two monsters shift-selected
@@ -358,6 +358,63 @@ async function check(browser, file) {
     assert.deepEqual((await state()).level, start.level, 'the crossing is as it was');
     assert.equal(await onStage(), true);
 
+    // Monster yard, the third level: choosing it swaps the level and restarts the run, the level check finds nothing, every monster
+    // wakes when the courier comes near it (god mode keeps him safe), the bell ends the run and Reset level brings the level back.
+    {
+      await press('level-monsters');
+      await page.waitForFunction(() => __builder.state().level.id === 'monster-yard');
+      await page.waitForFunction(() => document.getElementById('check-summary').textContent === 'No problems found by these checks.');
+      s = await state();
+      const mine = s.level;
+      for (const [id, on] of [['level-monsters', 'true'], ['level-yard', 'false'], ['level-crossing', 'false']]) {
+        assert.equal(await page.locator('#' + id).getAttribute('aria-pressed'), on, id);
+      }
+      assert.equal(await page.locator('#level-monsters').isDisabled(), false, 'the monster yard can be chosen');
+      assert.deepEqual([s.player.x, s.player.y, s.retries, s.god, s.undoDepth], [132, 409, 0, true, 0], 'a fresh run at the yard\'s start');
+      assert.ok(!mine.roost && !mine.belfry && !mine.watch && !mine.niche, 'no set pieces');
+      assert.deepEqual(s.warnings, [], 'no warning and no note');
+      assert.equal(await page.locator('#check-summary').innerText(), 'No problems found by these checks.');
+      const wanted = mine.entities.filter(e => ['bellbat', 'thurible', 'moth'].includes(e.type)).map(e => e.id).sort();
+      assert.equal(wanted.length, 10);
+      assert.deepEqual(s.monsters.map(m => m.id).sort(), wanted, 'the ten monsters of the yard stand in it');
+      await page.waitForFunction(() => document.getElementById('course-status').textContent === 'Knife · Reach the lantern.');
+      // Stand the courier a little before a monster with test-from-here, wait a moment and see it move off its place.
+      const move = async x => {
+        for (let i = 0; i < 12 && Math.abs((await state()).player.x - x) > 30; i++) {
+          const at = await state();
+          await click(Math.min(x, at.camera + 1000), 300, 'right');
+          await frames(); await frames();
+        }
+      };
+      const home = id => mine.entities.find(e => e.id === id);
+      const where = async id => (await state()).monsters.find(m => m.id === id);
+      for (const [id, near] of [['yard-bat', 700], ['yard-moth', 2700], ['bat-ceiling-bat-1', 3800], ['moth-trio-moth-1', 4850]]) {
+        await move(near);
+        await page.waitForFunction(([monster, start]) => { const m = __builder.state().monsters.find(x => x.id === monster); return Math.hypot(m.x - start.x, m.y - start.y) > 8; },
+          [id, { x: home(id).x, y: home(id).y }]);
+        const m = await where(id);
+        assert.ok(Math.hypot(m.x - home(id).x, m.y - home(id).y) > 8, id + ' left its place when the courier came near');
+      }
+      const censer = home('yard-thurible'), seen = new Set();
+      await move(1500);
+      for (let i = 0; i < 40; i++) { const m = await where('yard-thurible'); seen.add(Math.round(m.x - censer.x)); await frames(); }
+      assert.ok(seen.size > 1 && [...seen].every(d => Math.abs(d) <= 6), 'the thurible sways a few pixels about its place, never following the courier');
+      await move(mine.entities.find(e => e.id === 'yard-bell').x - 150);
+      await page.keyboard.down('ArrowRight');
+      await page.waitForFunction(() => /complete/.test(document.getElementById('course-status').textContent));
+      await page.keyboard.up('ArrowRight');
+      assert.equal(await page.locator('#course-status').textContent(), 'Knife · Last bell rung. Run complete.');
+      await press('level-reset');
+      await page.waitForFunction(() => __builder.state().undoDepth === 0 && __builder.state().level.id === 'monster-yard' && __builder.state().player.x === 132);
+      s = await state();
+      assert.deepEqual(s.level, mine, 'Reset level starts the monster yard again');
+      assert.deepEqual(s.monsters.map(m => m.id).sort(), wanted);
+      assert.equal(await onStage(), true);
+      await press('level-crossing');
+      await page.waitForFunction(() => __builder.state().level.id === 'crossing');
+      assert.deepEqual((await state()).level, start.level, 'the crossing is one click away');
+    }
+
     // Formations: Bat ceiling under a drawn block, shift-select two bats, save them as "Pair", reload, place "Pair", remove it again.
     {
       await page.setViewportSize({ width: 1280, height: 900 });
@@ -433,7 +490,7 @@ async function check(browser, file) {
 
     assert.deepEqual(errors, [], 'no uncaught page errors');
     assert.deepEqual(external, [], 'all resources are available offline');
-    console.log('Verified the level builder: draw, place, erase, undo, select, move, resize, delete, layers, test from here, god mode, the keyboard, the level check, the reach overlay, the practice yard, and formations: Bat ceiling, shift-select, Save as formation across a reload.');
+    console.log('Verified the level builder: draw, place, erase, undo, select, move, resize, delete, layers, test from here, god mode, the keyboard, the level check, the reach overlay, the practice yard, the monster yard, and formations: Bat ceiling, shift-select, Save as formation across a reload.');
   } finally { await context.close(); }
 }
 

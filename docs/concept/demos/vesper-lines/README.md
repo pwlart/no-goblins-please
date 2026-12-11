@@ -70,20 +70,21 @@ Open [the level builder](index.html#builder), the first tile in the scene row, t
 
 | To do this | Use |
 |---|---|
-| Choose a level | **The crossing** is an editable copy of the course above. **Practice yard** is a short level with a lesson in every stretch (below). **Reset level** starts the chosen level again and forgets your edits. |
+| Choose a level | **The crossing** is an editable copy of the course above. **Practice yard** is a short level with a lesson in every stretch, and **Monster yard** a long floor with one stretch for each monster (both below). **Reset level** starts the chosen level again and forgets your edits. |
 | Play with or without risk | **God mode** is on at first: the courier takes no damage, and edits apply at once. Switch it off and the level plays as it would for anyone else, with the edit tools locked. |
 | Draw stone | **Ground** drags a horizontal line at any height, and stone fills down to the floor of the stage. **Shelf** draws a thin one-way board. **Block** drags a rectangle that is solid on every side and may float. Lines and corners snap to a 10 px grid. |
 | Erase | **Eraser** trims what it passes over. A stroke along a line cuts one stretch out of it. A monster, badge or marker under the eraser goes first, and only it. |
-| Move and resize | **Select** picks a part or item with a click. Drag it to move it, drag the right edge of a part to change its width and the bottom edge of a block to change its height. **Delete** or Backspace removes the selection. The pieces of a formation such as the **Candle watch** move together until you select one and choose **Ungroup**. A few pieces of the crossing (the niche and the two galleries) can be moved and resized but not deleted. |
+| Move and resize | **Select** picks a part or item with a click. Drag it to move it, drag the right edge of a part to change its width and the bottom edge of a block to change its height. **Delete** or Backspace removes the selection. **Shift**-click a monster, badge or marker to add it to the selection, or to take it out again: a drag then moves all of them, and Delete removes all of them, each as one undo step. The pieces of a formation such as the **Candle watch** move together until you select one and choose **Ungroup**. A few pieces of the crossing (the niche and the two galleries) can be moved and resized but not deleted. |
 | Give a part a layer | **Path** is solid stone for the courier and the monsters, with a pale top edge. **Back** is darker scenery behind the path, and **Front** is partly transparent scenery over the courier. Neither blocks anyone. The buttons set the layer of new parts and of the selected part. **Tint layers** colours path blue, back grey and front violet. |
-| Place things | Click an item in the palette, then click the stage. The **Candle guard**, **Pilgrim’s badge**, **Lantern** and **Finish bell** stand on the stone under the click, and the **Bronze ring** stays where you put it. The ring is a target marker for now: it is drawn, but nothing reacts to a throw at it yet. The **Candle watch** formation places two candles with opposite patrols as one group. Every item has a line of explanation. |
+| Place things | Click an item in the palette, then click the stage. The **Candle guard**, **Pilgrim’s badge**, **Lantern** and **Finish bell** stand on the stone under the click, and the **Bronze ring** stays where you put it. The ring is a target marker for now: it is drawn, but nothing reacts to a throw at it yet. The **Bellbat** hangs from the underside of a block or shelf above the click. The **Thurible** and the **Moth** stay in the air where you put them. The **Candle watch**, **Moth trio** and **Bat ceiling** formations place two candles with opposite patrols, three moths in a loose arc and four bats in a row as one group each. Every item has a line of explanation. |
+| Keep a group of your own | Shift-click two or more monsters, type a name if you like, and choose **Save as formation** (or press Enter in the name field). The group, with the distances between its members, appears under **Formations** in the palette with a **Remove** button, and you can place it as often as you like. It is kept in this browser, so it is there after a reload. If the browser blocks storage, the bar says that saved formations last for this session only. |
 | See what a jump reaches | **Reach** is on at first. From the courier’s feet it shows where a jump can land and, as a dashed line, the highest point a spear thrown at the top of a jump gives a foothold. The game’s own rules work it out. |
-| Check the level | The **Level check** under the stage lists a missing finish bell, a gap wider than a running jump, a standing item with no stone beneath it, a badge out of reach, and a note for a badge that needs a spear step. **Show** moves the camera to a warning and rings the spot. **Back to courier**, or any move of the courier, returns the view. It does not see walls or ceilings in the way, and it says so. |
+| Check the level | The **Level check** under the stage lists a missing finish bell, a gap wider than a running jump, a standing item with no stone beneath it, a badge out of reach, and a note for a badge that needs a spear step. It also finds a bellbat with no stone above it, a thurible or moth inside stone, and (as a note) a thurible too high for any throw to reach. **Show** moves the camera to a warning and rings the spot. **Back to courier**, or any move of the courier, returns the view. It does not see walls or ceilings in the way, and it says so. |
 | Take an edit back | **Undo** or Ctrl+Z (Cmd+Z). A drag and an eraser stroke each count as one step. |
 | Test from a spot | Right-click the stage. The courier stands on the stone below the click, and the run goes on. |
 | Build further | The world grows to the right. When the courier comes within about 350 px of its end, it widens by 600 px. A dashed line marks the current end. |
 
-The builder keeps nothing: reload the page and you are back at the shipped levels. [The offline copy](#share-an-offline-copy) contains the builder. Open `the-vesper-crossing.html#builder` from the extracted ZIP.
+The builder keeps no level: reload the page and you are back at the shipped levels. Saved formations are the one thing it remembers. [The offline copy](#share-an-offline-copy) contains the builder. Open `the-vesper-crossing.html#builder` from the extracted ZIP.
 
 ### Try the practice yard
 
@@ -95,6 +96,25 @@ Choose **Practice yard** in the builder, or look at its [level data](level-data.
 4. **The watch.** A bronze ring marker hangs above the end of the rise. It is only a marker for now: nothing reacts to a throw at it yet. Beyond, a gallery crosses above two candles with opposite patrols. Walk it slowly (hold Shift) and neither notices. Running along it gives your position away.
 5. **The spear yard.** Hop onto the casting step, press **K** and throw the spear at the wall. Jump onto the shaft, then jump again to the pilgrim’s badge on top. The level check marks this badge as a note, because only a spear step reaches it.
 6. **The last bank.** Leap the gap and ring the bell.
+
+### Try the monster yard
+
+Choose **Monster yard** in the builder, or look at its [level data](level-data.js). It is one long floor, built from plain parts and entities like the practice yard, with one stretch for each monster and a lantern before every stretch, so a catch sends you back to the start of the stretch you are trying. Switch **God mode** off to play it as anyone else would, and ring the bell at the east end. From west to east:
+
+1. **The lintel.** A **Bellbat** hangs under a block over the way. It sleeps until you come within about 320 px, drops in a third of a second and then swoops after you on a swing. At the lowest point of the swing it is 45 px above your feet, which a crouched courier clears and a standing one does not. Hold **Down** as it passes. Hovering over you, it is easy prey for a knife thrown straight up (**Up** and **X**), even from the crouch. One hit kills it. If you get more than about 800 px away, it flies home and hangs again.
+2. **The censer.** A **Thurible** hovers over the flat floor and sways a few pixels. Every two and a half seconds it opens for under a second, and half a second after it opens a cloud of smoke falls from it and catches you if you are in its way until it lands. Watch one cloud come down, then walk under it while it is closed: it never follows you. A throw straight up from below breaks it in two hits.
+3. **The moth.** A **Moth** sits in the air over a long, empty stretch. When you come within about 260 px of it, it flutters after you in a zigzag, through stone if need be, but at 95 px a second against your 330. Back off, turn and throw as it comes. One hit kills it. If you get more than about 520 px from its place, it drifts home and sits again.
+4. **The ceiling.** The **Bat ceiling** formation: four bellbats in a row under one stretch of stone. They wake one after another, the nearest to you first. Duck, let them gather overhead and throw straight up.
+5. **The trio.** The **Moth trio** formation: three moths in a loose arc that wake 0.45 and 0.75 seconds after one another and follow you together. There is room to back off, and every moth is one hit.
+6. **The last bank.** Ring the bell.
+
+![The courier crouches under a swooping bellbat, a throw away from putting it out.](../../../screenshots/vesper-bellbat-swooping.png)
+
+![A thurible with its crescents parted, the courier waiting out its cloud.](../../../screenshots/vesper-thurible-opening.png)
+
+![A moth with open wings fluttering after the courier along the floor.](../../../screenshots/vesper-moth-chasing.png)
+
+The level passes its own level check, and a recorded run with God mode off ducks the first bellbat, passes the thurible while it is closed, puts out the moth, the bats and moths of the formations and rings the bell. The same run is played with real key events in the browser, from the checkout and from the single-file copy. Further pictures in `docs/screenshots` show the bellbat hanging and dropping, the thurible closed and with its cloud falling, and the moth sitting.
 
 ## Read the frame meter
 

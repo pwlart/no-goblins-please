@@ -15,6 +15,10 @@
 //
 // Entities are things that stand on the stone, each {id, type, x, y, ...props} with y at the feet:
 //   candle   a monster card (see monsters.js); face, and min/max for its patrol (default: the stone it stands on)
+//   bellbat, thurible, moth
+//            monster cards too. A bellbat's y is the underside of the block or shelf it hangs from; a thurible's and a moth's are the
+//            middle of the body, in the air. Members of a formation share a `group` and carry `triggerDx`, `triggerDy` (from the member to
+//            the one spot that wakes them), `delay` and `delayRight` (ticks between that wake and their own).
 //   lantern  a checkpoint. Reaching one makes it the respawn point; they count in order of x.
 //            span (optional) is a part id: the courier must stand on that part. look 'bell' draws the tall bell frame.
 //   badge    a keepsake the courier collects on foot at its y. look 'pilgrim' (default) or 'ringer'.
