@@ -320,7 +320,11 @@
     function saveStamp(name) {
       if (ed.god && stamps.size >= L().limits.stamps) { say('There is room for ' + L().limits.stamps + ' stamps. Remove one first.'); return null; }
       if (!canSaveStamp()) return null;
-      const clip = B().copyItems(level(), ed.selection), checked = L().checkClip(clip);
+      const clip = B().copyItems(level(), ed.selection);
+      // The base line of a saved stamp is the lowest stone or foot in it (not the stage floor a ground's body runs to), so that it lands
+      // on the surface under the pointer like the built-in ones.
+      clip.base = Math.max(0, ...clip.parts.map(q => q.bottom ?? q.y), ...clip.entities.map(e => e.y));
+      const checked = L().checkClip(clip);
       if (!checked.ok) { say('This selection cannot be saved as a stamp: ' + checked.error); return null; }
       const labels = new Set(stampList().map(t => t.label.toLowerCase()));
       const base = clean(name, 'Stamp');
@@ -526,9 +530,11 @@
     // What an imported file brings besides the level: its formations and stamps are added to the saved ones. One that equals a saved
     // one is skipped; any other gets a fresh id, and a label that is taken gets a number.
     function mergeExtras(formations, imported) {
-      let changedFormations = false;
+      const notes = [];
+      let changedFormations = false, skippedFormations = 0, skippedStamps = 0;
       for (const [, f] of Object.entries(formations)) {
         if (Object.values(saved).some(have => contentOf(have) === contentOf(f))) continue;
+        if (Object.keys(saved).length >= L().limits.formations) { skippedFormations++; continue; }
         const named = B().nameFormation(saved, f.label);
         saved = {...saved, [named.id]: {...f, id: named.id, label: named.label}}; changedFormations = true;
       }
@@ -536,12 +542,16 @@
       let changedStamps = false;
       for (const [, t] of Object.entries(imported)) {
         if ([...stamps.values()].some(have => contentOf(have) === contentOf(t))) continue;
+        if (stamps.size >= L().limits.stamps) { skippedStamps++; continue; }
         const id = freeId(stamps, 'stamp-'), labels = new Set(stampList().map(have => have.label.toLowerCase()));
         let label = t.label;
         for (let n = 2; labels.has(label.toLowerCase()); n++) label = t.label.slice(0, 56).trim() + ' ' + n;
         stamps.set(id, {...t, id, label}); changedStamps = true;
       }
       if (changedStamps) writeStamps();
+      if (skippedFormations) notes.push(skippedFormations + (skippedFormations === 1 ? ' formation was' : ' formations were') + ' not added: there is room for ' + L().limits.formations + ' saved formations.');
+      if (skippedStamps) notes.push(skippedStamps + (skippedStamps === 1 ? ' stamp was' : ' stamps were') + ' not added: there is room for ' + L().limits.stamps + ' saved stamps.');
+      return notes;
     }
     // Import: the text of a file. A refused file changes nothing and the reason goes to the note line; an accepted one is added to
     // My levels and opened, and its notes are shown.
@@ -551,8 +561,8 @@
       flush();
       const id = freeId(own, 'l'), label = freeName(got.name);
       own.set(id, {name: label, level: got.level, saved: Date.now()}); writeOwn();
-      mergeExtras(got.formations, got.stamps);
-      return openLevel(ownKey(id), {note: got.notes.length ? got.notes.join(' ') : 'Opened "' + label + '".'});
+      const notes = [...got.notes, ...mergeExtras(got.formations, got.stamps)];
+      return openLevel(ownKey(id), {note: notes.length ? notes.join(' ') : 'Opened "' + label + '".'});
     }
     return {state: ed, start, openLevel, choices, canReset, askReset, askDelete, confirmText, cancelConfirm, answerYes, saveAs, startRename, stopRename, rename,
       exportFile, importText, say, flush, storageNote, savedStamps: () => Object.fromEntries(stamps), levelName, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, canUngroup, ungroup,

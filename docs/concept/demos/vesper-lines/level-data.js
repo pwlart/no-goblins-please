@@ -173,7 +173,7 @@
   // Stamps: pieces of level the builder can place, as clips (see builder.js copyItems and pasteItems). Coordinates are from the
   // clip's top-left corner. `base` is the clip's base line: placing a stamp puts that line on the path surface under the pointer
   // (or at the pointer when there is none). Every step and shelf is one jump from the one before it, by the reach envelope
-  // (reach.js): a running jump of 60 px up crosses 263 px, one of 70 px up 257 px, and a drop of 70 px down 330 px or more.
+  // (reach.js): a running jump of 60 px up crosses 263 px, one of 70 px up 257 px, one of 80 px up 246 px, and a drop of 80 px down 345 px.
   const stampGround = (id, x1, x2, y) => ({id, kind:'ground', layer:'path', x1, x2, y});
   const stampShelf = (id, x1, x2, y) => ({id, kind:'shelf', layer:'path', x1, x2, y});
   const stamps = {
@@ -190,9 +190,9 @@
       entities:[],
     },
     'drop-gap': {
-      id:'drop-gap', label:'Drop gap', explain:'Two banks with a gap too wide to jump, and a shelf 70 px lower across it: drop onto it, cross, jump up.',
-      width:540, height:70, base:0,
-      parts:[stampGround('bank-west', 0, 100, 0), stampShelf('crossing-shelf', 100, 440, 70), stampGround('bank-east', 440, 540, 0)],
+      id:'drop-gap', label:'Drop gap', explain:'Two banks with a gap too wide to jump, and a shelf across it to walk over. Under the shelf a ledge catches a drop through it (Down and Jump); a jump from the ledge gets back up to a bank.',
+      width:540, height:80, base:0,
+      parts:[stampGround('bank-west', 0, 100, 0), stampShelf('crossing-shelf', 100, 440, 0), stampGround('bank-east', 440, 540, 0), stampGround('ledge', 190, 350, 80)],
       entities:[],
     },
   };

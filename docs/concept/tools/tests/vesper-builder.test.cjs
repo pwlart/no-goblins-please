@@ -1249,16 +1249,47 @@ test('the reach check really fails for a stamp that is too steep: a stair of 150
   assert.ok(reachCheck(r.level, r.ids).found.some(w => /^unreachable:/.test(w.id) || /^spear:/.test(w.id)), 'a jump of 150 px is not on the envelope');
 });
 
-test('the drop gap: the gap is wider than a running jump, and only the shelf makes the far bank reachable', () => {
-  const env = globalThis.VesperReach.envelope();
-  const west = stamps['drop-gap'].parts[0], shelfPart = stamps['drop-gap'].parts[1], east = stamps['drop-gap'].parts[2];
-  assert.ok(east.x1 - west.x2 > globalThis.VesperReach.gapAt(env, 0), 'wider than the widest flat running jump');
-  const r = B.pasteItems(firstBank(), stamps['drop-gap'], { x: 400, y: 380 });
-  const without = structuredClone(r.level);
-  without.shelves = [];
-  const far = byId(without, r.ids[2]);
-  const marked = structuredClone(without);
-  marked.entities.push({ id: 'far', type: 'badge', x: (far.x1 + far.x2) / 2, y: far.y });
-  assert.ok(B.checkLevel(marked).some(w => /^unreachable:far|^gap:/.test(w.id)), 'without the shelf the far bank is out of reach');
-  assert.ok(game.partsOf(r.level).some(p => p.id === r.ids[1] && p.kind === 'shelf' && p.y === 409 + 70), 'the shelf is 70 px below the banks');
+test('the drop gap: too wide to jump, crossed on the shelf, a drop through it lands on the ledge, and both banks are reachable from the ledge', () => {
+  const env = globalThis.VesperReach.envelope(), stamp = stamps['drop-gap'];
+  const [west, shelfPart, east, ledge] = stamp.parts;
+  assert.ok(east.x1 - west.x2 >= 340 && east.x1 - west.x2 > globalThis.VesperReach.gapAt(env, 0), 'at least 340 px, wider than the widest flat running jump');
+  assert.ok(shelfPart.y <= west.y && shelfPart.x1 <= west.x2 && shelfPart.x2 >= east.x1, 'the shelf spans the gap at bank height or above');
+  const r = B.pasteItems(firstBank(), stamp, { x: 400, y: 380 });
+  const [wId, sId, eId, lId] = r.ids, at = id => byId(r.level, id);
+  assert.deepEqual([at(wId).y, at(sId).y, at(eId).y, at(lId).y], [409, 409, 409, 489]);
+  const onGraph = (level, ids, start) => {
+    const marked = structuredClone(level);
+    if (start) marked.start = start;
+    ids.forEach((id, i) => { const q = byId(level, id); marked.entities.push({ id: 'mark-' + i, type: 'badge', x: (q.x1 + q.x2) / 2, y: q.y }); });
+    return B.checkLevel(marked).filter(w => /^(spear|unreachable):/.test(w.id));
+  };
+  // The shelf is reached from the west bank by a running jump: it starts where the bank ends.
+  assert.deepEqual(onGraph(r.level, [sId, eId]), [], 'from the west bank the shelf and then the east bank are reachable');
+  // Without the shelf and the ledge the far bank is out of reach: the gap is too wide.
+  const bare = structuredClone(r.level);
+  bare.shelves = []; bare.platforms = bare.platforms.filter(q => q.id !== lId);
+  assert.ok(onGraph(bare, [eId]).some(w => /^unreachable:/.test(w.id)), 'the gap alone cannot be jumped');
+  // From the ledge both banks are reached by a jump up (the shelf is taken out so that nothing else helps).
+  const ledgeStart = { x: (at(lId).x1 + at(lId).x2) / 2, y: at(lId).y };
+  const noShelf = structuredClone(r.level);
+  noShelf.shelves = [];
+  assert.deepEqual(onGraph(noShelf, [wId, eId], ledgeStart), [], 'from the ledge both banks are within the jump envelope');
+  assert.ok(ledge.y - west.y <= 80 && globalThis.VesperReach.gapAt(env, -(ledge.y - west.y)) >= 90, 'the jump up from the ledge is well inside the envelope');
+  // Real rules: a courier on the shelf who drops through (Down and Jump) lands on the ledge, and never falls to the fall line.
+  const simLevel = structuredClone(r.level);
+  simLevel.entities = [];
+  const s = game.create({ level: simLevel });
+  s.god = true;
+  game.placeCourier(s, { x: ledgeStart.x, y: 409 });
+  for (let i = 0; i < 20; i++) game.step(s, idle);
+  assert.ok(s.player.grounded && s.player.y === 409, 'he stands on the shelf');
+  game.step(s, { down: true, jump: true });
+  let low = 0;
+  for (let i = 0; i < 120; i++) { game.step(s, idle); low = Math.max(low, s.player.y); }
+  assert.ok(s.player.grounded && s.player.y === 489, 'he rests on the ledge: ' + s.player.y);
+  assert.ok(low < r.level.fallY, 'and never went near the fall line');
+  // A jump from the ledge, running to the west, gets back up onto the west bank or the shelf.
+  let top = 489;
+  for (let i = 0; i < 80; i++) { game.step(s, { left: true, jump: i < 30 }); top = Math.min(top, s.player.y); }
+  assert.ok(top <= 409, 'a running jump from the ledge reaches the level of the banks and the shelf');
 });

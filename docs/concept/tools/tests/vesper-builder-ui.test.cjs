@@ -1360,3 +1360,50 @@ test('export carries the saved stamps; an imported file adds its stamps, renamin
   assert.equal(Object.keys(stored(store, key.stamps)).length, 3);
   void st;
 });
+
+test('a saved stamp names a base line, so it lands on the stone under the click, also after an export and an import', () => {
+  const store = fakeStore(), { s, ed } = withShelf(store);
+  const made = ed.saveStamp('Perch');
+  // The selection is a shelf at 330 and a moth above it: the base line is the shelf, the lowest stone of the selection.
+  assert.ok(Number.isFinite(made.base));
+  assert.equal(made.base, made.parts[0].y, 'the lowest stone in the clip');
+  assert.equal(stored(store, key.stamps)['stamp-1'].base, made.base, 'kept in storage');
+  const clean = on(store);
+  clean.ed.setItem(stampItem(clean.ed, 'stamp-1'));
+  click(clean.ed, p(100, 300));
+  assert.equal(clean.s.level.shelves.at(-1).y, 409, 'the shelf lies on the west bank under the click');
+  // A selection with a ground: the base is the ground's surface, not the floor its body runs down to.
+  const g = on(fakeStore());
+  g.ed.setTool('ground'); drag(g.ed, p(600, 400), p(700, 400)); g.ed.setTool('select'); click(g.ed, p(650, 450));
+  assert.deepEqual(g.ed.selectedIds(), ['ground-1']);
+  const ground = g.ed.saveStamp('Step');
+  assert.equal(ground.base, 0, 'a single ground: its top is the base line');
+  // Export, then import in a fresh browser: the base line travels.
+  const out = ed.exportFile(), back = File.parse(out.text);
+  assert.equal(Object.values(back.stamps)[0].base, made.base);
+  const other = on(fakeStore());
+  assert.equal(other.ed.importText(out.text), true);
+  assert.equal(other.ed.stamps().find(x => x.saved).clip.base, made.base);
+  void s;
+});
+
+test('an import never takes the saved stamps or formations past their limits, and says what it left out', () => {
+  const limit = File.limits.stamps, flimit = File.limits.formations;
+  const stamp = i => ({ id: 'stamp-' + i, label: 'S ' + i, explain: '', width: 10, height: 10 + i, parts: [{ kind: 'shelf', layer: 'path', x1: 0, x2: 10, y: 1 }], entities: [] });
+  const formation = i => ({ id: 'saved-' + i, label: 'F ' + i, explain: '', members: [{ card: 'candle', dx: i, dy: 0 }, { card: 'candle', dx: 40 + i, dy: 0 }] });
+  const many = (n, make, prefix) => Object.fromEntries(Array.from({ length: n }, (_, i) => [prefix + (i + 1), make(i + 1)]));
+  const store = fakeStore({ [key.stamps]: JSON.stringify(many(limit - 1, stamp, 'stamp-')), [key.formations]: JSON.stringify(many(flimit - 1, formation, 'saved-')) });
+  const { ed, st } = on(store);
+  assert.equal(ed.stamps().filter(x => x.saved).length, limit - 1);
+  const file = JSON.parse(sampleFile());
+  file.stamps = many(3, i => ({ ...stamp(i), height: 500 + i, label: 'New ' + i }), 'stamp-');
+  file.formations = many(3, i => ({ ...formation(i), members: [{ card: 'moth', dx: 100 + i, dy: 0 }] }), 'saved-');
+  assert.equal(ed.importText(JSON.stringify(file)), true);
+  assert.equal(ed.stamps().filter(x => x.saved).length, limit, 'one stamp fitted, two were left out');
+  assert.equal(Object.keys(stored(store, key.stamps)).length, limit);
+  assert.equal(ed.formations().filter(f => f.saved).length, flimit);
+  assert.match(st.note, /2 stamps were not added: there is room for 100 saved stamps/);
+  assert.match(st.note, /2 formations were not added: there is room for 100 saved formations/);
+  // What is kept can still be exported.
+  assert.equal(ed.exportFile() !== null, true, 'the export is not refused');
+});

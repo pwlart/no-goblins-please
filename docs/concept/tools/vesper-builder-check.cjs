@@ -582,7 +582,7 @@ async function stamps(browser, file) {
     assert.equal(await page.locator('#save-stamp').isDisabled(), true, 'Save as stamp is off with nothing selected');
     const clean = await state();
     // Place each built-in stamp on the west bank (409): its base line lands on the bank. One undo takes it back.
-    const expected = { stair: { count: 3, tops: [349, 289, 229] }, 'shelf-ladder': { count: 3, tops: [339, 269, 199] }, 'drop-gap': { count: 3, tops: [409, 409, 479] } };
+    const expected = { stair: { count: 3, tops: [349, 289, 229] }, 'shelf-ladder': { count: 3, tops: [339, 269, 199] }, 'drop-gap': { count: 4, tops: [409, 409, 489, 409] } };
     for (const [name, want] of Object.entries(expected)) {
       await press('palette-' + name);
       assert.equal(await page.locator('#palette-' + name).getAttribute('aria-pressed'), 'true');
