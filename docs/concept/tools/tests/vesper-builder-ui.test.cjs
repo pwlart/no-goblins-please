@@ -493,3 +493,182 @@ test('a refused delete says it is a set piece of the level, in the crossing and 
   assert.equal(st.note, 'This piece is a set piece of the level and cannot be deleted.');
   assert.doesNotMatch(st.note, /crossing/i);
 });
+
+// ---- selecting several, Delete and drag for all, Save as formation (Task 5) ----
+const shiftClick = (ed, at) => { ed.down(at, { shift: true }); ed.up(at); };
+const click = (ed, at) => { ed.down(at); ed.up(at); };
+// Two candles and a moth on the crossing's west bank, high enough that a drag of 40 px keeps all of them on stone.
+function withMonsters(storage) {
+  const r = setup();
+  if (storage !== undefined) {
+    r.ed = UI.create({ world: () => r.s, changed: () => { r.calls.changed++; }, now: () => r.calls.now, storage });
+    r.st = r.ed.state;
+  }
+  const placed = [['candle', p(300, 380)], ['candle', p(380, 380)], ['moth', p(340, 250)]];
+  r.ed.setTool('select');
+  for (const [type, at] of placed) { r.ed.setItem({ kind: 'entity', type }); r.ed.down(at); r.ed.up(at); }
+  r.ed.setTool('select');
+  return r;
+}
+const fakeStore = (initial = {}) => {
+  const data = { ...initial };
+  return Object.assign({ data, writes: 0 }, { getItem(k) { return k in data ? data[k] : null; }, setItem(k, v) { this.writes++; data[k] = String(v); } });
+};
+
+test('shift-click adds an entity to the selection and removes it again; parts and empty air are ignored', () => {
+  const { ed, st } = withMonsters();
+  click(ed, p(300, 360));
+  assert.deepEqual(ed.selectedIds(), ['candle-1']);
+  shiftClick(ed, p(340, 250));
+  assert.deepEqual(ed.selectedIds().sort(), ['candle-1', 'moth-1']);
+  shiftClick(ed, p(380, 360));
+  assert.equal(ed.selectedIds().length, 3);
+  shiftClick(ed, p(300, 360));
+  assert.deepEqual(ed.selectedIds().sort(), ['candle-2', 'moth-1'], 'a second shift-click takes it out');
+  const before = ed.selectedIds().sort();
+  shiftClick(ed, p(100, 450)); // the west bank itself: a part
+  shiftClick(ed, p(40, 40));   // empty air
+  assert.deepEqual(ed.selectedIds().sort(), before, 'parts stay single-select and empty air changes nothing');
+  assert.equal(st.history.records.length, 3, 'selecting is no edit');
+  click(ed, p(300, 360));
+  assert.deepEqual(ed.selectedIds(), ['candle-1'], 'a plain click selects one again');
+  click(ed, p(40, 40));
+  assert.deepEqual(ed.selectedIds(), [], 'an empty click clears');
+});
+
+test('a shift-click while a part is selected starts a new selection with the entity, and shift-click is a no-op out of select mode or god mode', () => {
+  const { s, ed } = withMonsters();
+  click(ed, p(100, 450));
+  assert.equal(ed.selectedIds().length, 1);
+  shiftClick(ed, p(300, 360));
+  assert.deepEqual(ed.selectedIds(), ['candle-1'], 'a part is never part of a selection of several');
+  ed.setTool('eraser'); ed.setTool('select');
+  s.god = false; ed.setGod(false);
+  shiftClick(ed, p(340, 250));
+  assert.deepEqual(ed.selectedIds(), [], 'with god mode off nothing is selected');
+});
+
+test('dragging one of several selected entities moves them all as one undo step, and a refused step moves none', () => {
+  const { s, ed, st } = withMonsters();
+  click(ed, p(300, 380)); shiftClick(ed, p(340, 250));
+  const depth = st.history.records.length, at = id => s.level.entities.find(e => e.id === id);
+  drag(ed, p(340, 250), p(360, 220));
+  assert.deepEqual([at('candle-1').x, at('moth-1').x, at('moth-1').y], [320, 360, 220], 'both moved');
+  assert.equal(at('candle-2').x, 380, 'the unselected one stayed');
+  assert.equal(st.history.records.length, depth + 1, 'one drag is one undo step');
+  assert.deepEqual(ed.selectedIds().sort(), ['candle-1', 'moth-1'], 'the selection stays');
+  ed.undo();
+  assert.deepEqual([at('candle-1').x, at('moth-1').x, at('moth-1').y], [300, 340, 250]);
+  // A drag that takes one member off all stone changes nothing at the end.
+  const before = json(s.level);
+  drag(ed, p(340, 250), p(600, 250)); // the candle would land in the gap east of the west bank
+  assert.equal(json(s.level), before, 'a refused drag moves none');
+  assert.equal(st.history.records.length, depth, 'and records nothing');
+});
+
+test('dragging an entity that is not in the selection selects only it', () => {
+  const { s, ed } = withMonsters();
+  click(ed, p(300, 380)); shiftClick(ed, p(340, 250));
+  drag(ed, p(380, 380), p(400, 380));
+  assert.deepEqual(ed.selectedIds(), ['candle-2']);
+  assert.equal(s.level.entities.find(e => e.id === 'candle-1').x, 300);
+});
+
+test('Delete removes the whole selection as one undo step', () => {
+  const { s, ed, st } = withMonsters();
+  click(ed, p(300, 380)); shiftClick(ed, p(340, 250));
+  const depth = st.history.records.length;
+  assert.equal(ed.remove(), true);
+  assert.deepEqual(s.level.entities.map(e => e.id).filter(id => /^(candle|moth)-\d/.test(id)), ['candle-2']);
+  assert.deepEqual(ed.selectedIds(), []);
+  assert.equal(st.history.records.length, depth + 1);
+  ed.undo();
+  assert.equal(s.level.entities.filter(e => /^(candle|moth)-\d/.test(e.id)).length, 3, 'one undo brings both back');
+});
+
+test('undo drops selected ids that are gone', () => {
+  const { ed } = withMonsters();
+  click(ed, p(300, 380)); shiftClick(ed, p(340, 250));
+  ed.undo(); // the moth placement goes
+  assert.deepEqual(ed.selectedIds(), ['candle-1']);
+});
+
+test('Save as formation needs two monsters, names the group in the bar, and the list gains it with a remove', () => {
+  const store = fakeStore(), { s, ed, st, calls } = withMonsters(store);
+  assert.equal(ed.canSaveFormation(), false, 'nothing selected');
+  click(ed, p(300, 380));
+  assert.equal(ed.canSaveFormation(), false, 'one monster');
+  assert.equal(ed.saveFormation('Solo'), null);
+  shiftClick(ed, p(340, 250));
+  assert.equal(ed.canSaveFormation(), true, 'two monsters');
+  const depth = st.history.records.length, before = json(s.level), changed = calls.changed;
+  const saved = ed.saveFormation('Pair');
+  assert.equal(saved.label, 'Pair');
+  assert.equal(saved.id, 'saved-1');
+  assert.equal(saved.members.length, 2);
+  assert.equal(json(s.level), before, 'saving a formation does not change the level');
+  assert.equal(st.history.records.length, depth, 'and is no undo step');
+  assert.ok(calls.changed > changed, 'the page is told');
+  assert.deepEqual(Object.keys(JSON.parse(store.data['vesper-builder-formations'])), ['saved-1'], 'written under the key');
+  const list = ed.formations();
+  assert.deepEqual(list.map(f => f.id), [...Object.keys(globalThis.VesperFormations), 'saved-1'], 'built-in first, then saved');
+  assert.equal(list.find(f => f.id === 'saved-1').saved, true);
+  assert.ok(!list.find(f => f.id === 'candle-watch').saved);
+  // The same name again gets a number; an empty name falls back.
+  assert.equal(ed.saveFormation('Pair').label, 'Pair 2');
+  assert.equal(ed.saveFormation('  ').label, 'Formation 1');
+  // Place it from the palette: the group lands around the click, all members.
+  ed.setItem({ kind: 'formation', id: 'saved-1', type: 'saved-1', formation: ed.formations().find(f => f.id === 'saved-1') });
+  click(ed, p(700, 300));
+  assert.equal(s.level.entities.filter(e => e.group).length, 2);
+  // Remove from the list: gone from the key, the placing item is cleared, nothing in the level changes.
+  const level = json(s.level);
+  assert.equal(ed.removeFormation('saved-1'), true);
+  assert.equal(st.item, null, 'the removed formation is no longer being placed');
+  assert.ok(!ed.formations().some(f => f.id === 'saved-1'));
+  assert.ok(!('saved-1' in JSON.parse(store.data['vesper-builder-formations'])));
+  assert.equal(json(s.level), level);
+  assert.equal(ed.removeFormation('candle-watch'), false, 'a built-in cannot be removed');
+  assert.equal(ed.removeFormation('nope'), false);
+});
+
+test('a new editor loads the saved formations from storage, with the note about what it skipped', () => {
+  const store = fakeStore();
+  const a = withMonsters(store);
+  click(a.ed, p(300, 380)); shiftClick(a.ed, p(340, 250));
+  a.ed.saveFormation('Pair');
+  const b = withMonsters(store);
+  assert.deepEqual(b.ed.formations().filter(f => f.saved).map(f => f.label), ['Pair'], 'the second editor, as after a reload, has it');
+  assert.equal(b.ed.formationNote(), '');
+  const broken = withMonsters(fakeStore({ 'vesper-builder-formations': '{nope' }));
+  assert.deepEqual(broken.ed.formations().filter(f => f.saved), []);
+  assert.match(broken.ed.formationNote(), /could not be read/);
+});
+
+test('without storage or with storage that throws, saving works for the session and says so in one line', () => {
+  const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('quota'); } };
+  for (const storage of [null, throwing]) {
+    const { ed, st } = withMonsters(storage);
+    assert.match(ed.formationNote(), /session/i);
+    click(ed, p(300, 380)); shiftClick(ed, p(340, 250));
+    const saved = ed.saveFormation('Pair');
+    assert.equal(saved.label, 'Pair', 'it is saved for the session');
+    assert.ok(ed.formations().some(f => f.saved));
+    assert.match(ed.formationNote(), /^[^\n]*session[^\n]*$/i);
+    assert.equal(st.note.includes('\n'), false);
+  }
+  // A storage that works at first and then throws on write.
+  const store = fakeStore();
+  const { ed } = withMonsters(store);
+  store.setItem = () => { throw new Error('quota'); };
+  click(ed, p(300, 380)); shiftClick(ed, p(340, 250));
+  assert.ok(ed.saveFormation('Pair'));
+  assert.match(ed.formationNote(), /session/i);
+});
+
+test('the snapshot lists every selected id', () => {
+  const { s, ed, st } = withMonsters();
+  click(ed, p(300, 380)); shiftClick(ed, p(340, 250));
+  const snap = UI.snapshot(s, st, { camera: 0, tint: false, active: true, selected: ed.selectedIds() });
+  assert.deepEqual(snap.selected.sort(), ['candle-1', 'moth-1']);
+});

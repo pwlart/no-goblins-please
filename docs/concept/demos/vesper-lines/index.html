@@ -61,6 +61,8 @@
     .check-scope{margin:8px 0 0;color:var(--dim);font:400 .76rem/1.4 system-ui,sans-serif}
     .check-item .warn{color:var(--gold)}.check-item .info{color:var(--mint)}
     .palette{display:flex;flex-wrap:wrap;gap:10px 28px;margin:12px 0;align-items:flex-start}.palette-group{display:grid;gap:6px;flex:1 1 230px;max-width:340px}.palette-group .eyebrow{margin:0 0 2px}
+    .palette-row{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:stretch}.palette-row .palette-item{min-width:0}
+    .field{border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:5px 9px;color:var(--paper);font:500 .84rem system-ui,sans-serif;width:12em}
     .palette-item{display:grid;gap:3px;text-align:left;border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:7px 11px;color:var(--paper)}
     .palette-item .name{font:600 .84rem system-ui,sans-serif}.palette-item .explain{font:400 .76rem/1.4 system-ui,sans-serif;color:var(--dim)}
     .palette-item[aria-pressed=true]{border-color:var(--mint);background:#16302d}
@@ -114,6 +116,12 @@
       <span class="tint-legend"><i style="background:#4a86ff"></i>Path blue<i style="background:#a0a0a0"></i>Back grey<i style="background:#b070f0"></i>Front violet</span>
       <button class="switch" type="button" id="reach-toggle" aria-pressed="true" title="Show where a jump from the courier's feet can land, and how high a spear step reaches. Worked out by running the game's own rules."><span class="lamp" aria-hidden="true"></span>Reach</button>
       <span class="tint-legend"><i style="background:#7be0c3"></i>Jump lands<i style="background:#8fd0ff"></i>Spear step</span>
+    </div>
+    <div class="builder-row">
+      <span class="eyebrow">Formation</span>
+      <input class="field" type="text" id="formation-name" maxlength="30" placeholder="Name (optional)" aria-label="Name for the new formation" autocomplete="off">
+      <button class="choice" type="button" id="save-formation" disabled title="Shift-click two or more monsters to select them, then save them as a group you can place again">Save as formation</button>
+      <span class="builder-note" id="formation-note" role="status"></span>
     </div>
   </section>
   <div class="stage">

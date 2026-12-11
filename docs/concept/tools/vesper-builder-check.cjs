@@ -8,6 +8,7 @@
 // It finishes with the practice yard: choose it, look along it, edit it and Reset level.
 //   --screenshot <png>       save the builder (toolbar, stage, palette and level check) after the last edit of the crossing
 //   --yard-screenshot <png>  save the builder with the practice yard chosen
+//   --formation-screenshot <png>  save the builder with Bat ceiling placed and two monsters shift-selected
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -15,7 +16,7 @@ const { createRequire } = require('node:module');
 const { pathToFileURL } = require('node:url');
 const { parseArgs } = require('node:util');
 const { chromium } = createRequire(path.resolve(__dirname, '../../../prototypes/first-level/package.json'))('playwright');
-const { values } = parseArgs({ options: { file: { type: 'string' }, screenshot: { type: 'string' }, 'yard-screenshot': { type: 'string' } } });
+const { values } = parseArgs({ options: { file: { type: 'string' }, screenshot: { type: 'string' }, 'yard-screenshot': { type: 'string' }, 'formation-screenshot': { type: 'string' } } });
 
 async function check(browser, file) {
   const target = pathToFileURL(path.resolve(file)).href;
@@ -357,9 +358,82 @@ async function check(browser, file) {
     assert.deepEqual((await state()).level, start.level, 'the crossing is as it was');
     assert.equal(await onStage(), true);
 
+    // Formations: Bat ceiling under a drawn block, shift-select two bats, save them as "Pair", reload, place "Pair", remove it again.
+    {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      // Pressing a palette button scrolls the page to it, so bring the whole stage into view before every mouse action on it.
+      const toStage = () => stage.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      const stageClick = async (x, y) => { await toStage(); await click(x, y); };
+      const roof = async () => { await press('tool-block'); await toStage(); await drag([100, 250], [480, 300]); await press('tool-select'); };
+      const group = (lvl, type) => lvl.entities.filter(e => e.type === type && e.group);
+      await press('level-reset');
+      await page.waitForFunction(() => __builder.state().undoDepth === 0);
+      assert.equal(await page.locator('#save-formation').isDisabled(), true, 'Save as formation is off with nothing selected');
+      await roof();
+      await press('palette-bat-ceiling');
+      await stageClick(290, 340);
+      s = await state();
+      let bats = group(s.level, 'bellbat');
+      assert.deepEqual(bats.map(b => [b.x, b.y]), [[185, 300], [255, 300], [325, 300], [395, 300]], 'four bats 70 px apart under the block');
+      assert.deepEqual(bats.map(b => b.delayRight), [36, 24, 12, 0]);
+      assert.equal(new Set(bats.map(b => b.group)).size, 1, 'one group');
+      await press('tool-select');
+      await stageClick(185, 310);
+      assert.deepEqual((await state()).selected, [bats[0].id]);
+      assert.equal(await page.locator('#save-formation').isDisabled(), true, 'one monster is not enough');
+      await page.keyboard.down('Shift');
+      await stageClick(255, 310);
+      await page.keyboard.up('Shift');
+      s = await state();
+      assert.deepEqual(s.selected, [bats[0].id, bats[1].id], 'shift-click added the second bat');
+      assert.equal(await page.locator('#save-formation').isDisabled(), false, 'two monsters can be saved');
+      if (values['formation-screenshot']) {
+        await page.mouse.move(5, 5);
+        const bar = await page.locator('#builder-bar').boundingBox(), palette = await page.locator('#level-check').boundingBox();
+        await fs.mkdir(path.dirname(path.resolve(values['formation-screenshot'])), { recursive: true });
+        await page.screenshot({ path: values['formation-screenshot'], fullPage: true,
+          clip: { x: 0, y: bar.y - 12, width: 1280, height: palette.y + palette.height - bar.y + 24 } });
+      }
+      const depth = s.undoDepth;
+      await page.locator('#formation-name').fill('Pair');
+      await press('save-formation');
+      assert.equal((await state()).undoDepth, depth, 'saving a formation is no edit of the level');
+      assert.equal(await page.locator('#palette-saved-1').count(), 1, 'the saved formation is in the palette');
+      assert.match(await page.locator('#palette-saved-1').innerText(), /Pair/);
+      assert.equal(await page.locator('#remove-saved-1').count(), 1, 'with a Remove button');
+      assert.equal(await page.locator('#formation-name').inputValue(), '', 'the name field is empty again');
+      assert.equal(await onStage(), true, 'the keyboard is back on the stage');
+      const kept = JSON.parse(await page.evaluate(() => localStorage.getItem('vesper-builder-formations')));
+      assert.deepEqual(Object.values(kept).map(f => [f.label, f.members.map(m => [m.card, m.dx, m.dy])]), [['Pair', [['bellbat', -35, 0], ['bellbat', 35, 0]]]]);
+      // Reload: the page starts again, and the formation is still there.
+      await page.reload();
+      await atRest();
+      assert.equal(await page.locator('#palette-saved-1').count(), 1, 'the saved formation survived the reload');
+      assert.equal(await page.locator('#save-formation').isDisabled(), true);
+      assert.equal(await page.locator('#formation-note').innerText(), '', 'no storage note when storage works');
+      await roof();
+      await page.locator('#palette-saved-1').click();
+      assert.equal(await page.locator('#palette-saved-1').getAttribute('aria-pressed'), 'true');
+      await stageClick(290, 340);
+      s = await state();
+      bats = group(s.level, 'bellbat');
+      assert.deepEqual(bats.map(b => [b.x, b.y, b.face]), [[255, 300, 1], [325, 300, 1]], 'Pair is placed, one bat under the block on each side of the click');
+      assert.equal(new Set(bats.map(b => b.group)).size, 1);
+      // Remove it from the palette: the button goes, the key no longer holds it, the level keeps what was placed.
+      const level = s.level;
+      await press('remove-saved-1');
+      assert.equal(await page.locator('#palette-saved-1').count(), 0, 'the item is gone from the palette');
+      assert.equal(await page.locator('#remove-saved-1').count(), 0);
+      assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('vesper-builder-formations'))), {});
+      assert.deepEqual((await state()).level, level, 'the level is as it was');
+      await press('palette-bat-ceiling');
+      assert.equal(await page.locator('#palette-bat-ceiling').getAttribute('aria-pressed'), 'true', 'the built-in formation stays');
+      assert.equal(await page.locator('#remove-bat-ceiling').count(), 0, 'a built-in formation has no Remove button');
+    }
+
     assert.deepEqual(errors, [], 'no uncaught page errors');
     assert.deepEqual(external, [], 'all resources are available offline');
-    console.log('Verified the level builder: draw, place, erase, undo, select, move, resize, delete, layers, test from here, god mode, the keyboard, the level check, the reach overlay and the practice yard.');
+    console.log('Verified the level builder: draw, place, erase, undo, select, move, resize, delete, layers, test from here, god mode, the keyboard, the level check, the reach overlay, the practice yard, and formations: Bat ceiling, shift-select, Save as formation across a reload.');
   } finally { await context.close(); }
 }
 

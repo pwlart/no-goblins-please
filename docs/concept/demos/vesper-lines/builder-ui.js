@@ -31,19 +31,30 @@
     return (e.key === 'Delete' || e.key === 'Backspace') && !modifier ? 'remove' : null;
   }
   // A small read-only view of an editor and its world for the browser checks. `s` is null until a world exists.
-  function snapshot(s, st, {camera, tint, active, reachDrawn = null, warnings = [], marked = !!st.mark}) {
+  function snapshot(s, st, {camera, tint, active, reachDrawn = null, warnings = [], marked = !!st.mark, selected}) {
     return clone({level: s?.level ?? null, player: s ? {x: s.player.x, y: s.player.y, grounded: s.player.grounded} : null,
       retries: s?.retries ?? 0, camera, monsters: s ? s.monsters.map(m => ({id: m.id, x: m.x, y: m.y})) : [],
-      tool: st.tool, layer: st.layer, god: st.god, selection: st.selection, undoDepth: st.history.records.length, tint,
+      tool: st.tool, layer: st.layer, god: st.god, selection: st.selection, selected: selected ?? (st.selection ? [st.selection] : []), undoDepth: st.history.records.length, tint,
       note: st.note, active, reach: st.reach, reachDrawn, warnings: warnings.map(w => w.id),
       look: s?.look ? {x: s.look.x} : null, mark: st.mark && marked ? {id: st.mark.id, x: st.mark.x, y: st.mark.y} : null});
   }
 
   // `world()` returns the running state the editor works on; `changed()` is called after anything the page should redraw,
-  // `hovered()` (default: the same) when only the pointer moved; `now()` is the clock for the ring around a spot.
+  // `hovered()` (default: the same) when only the pointer moved; `now()` is the clock for the ring around a spot;
+  // `storage` is where saved formations are kept (a localStorage-like object, or none for this session only).
   // All level changes go through VesperBuilder and VesperPlay.rebuild; the courier is never reset.
-  function create({world, changed = () => {}, hovered = changed, now = () => performance.now()}) {
-    const ed = {tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: null, note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null};
+  function create({world, changed = () => {}, hovered = changed, now = () => performance.now(), storage = null}) {
+    // `selection` is the selected piece (the one clicked first); `more` holds the other entities of a selection of several.
+    const ed = {tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: null, more: [], note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null};
+    const selectedIds = () => ed.selection ? [ed.selection, ...ed.more] : [];
+    // Drop selected ids the level no longer has (after an undo); the first one left becomes the selection.
+    function prune() {
+      const ids = selectedIds().filter(id => B().boundsOf(level(), id));
+      ed.selection = ids[0] ?? null; ed.more = ids.slice(1);
+    }
+    // Saved formations: {id: formation}, read once from storage. `formNote` is the one line the bar shows about them.
+    const loaded = B().loadFormations(storage);
+    let saved = loaded.formations, formNote = loaded.note;
     const level = () => world().level;
     // The world only grows: a level from before keeps the width the courier has already reached.
     const keepWidth = back => back.width < level().width ? {...back, width: level().width} : back;
@@ -67,11 +78,11 @@
     function setItem(item) {ed.tool = 'place'; ed.item = item; ed.drag = null; ed.note = ''; changed();}
     function setGod(on) {
       ed.god = on; world().god = on; ed.note = '';
-      if (!on) {ed.drag = null; ed.selection = null; ed.hover = null;}
+      if (!on) {ed.drag = null; ed.selection = null; ed.more = []; ed.hover = null;}
       changed();
     }
     function setReach(on) {ed.reach = on; changed();}
-    function reset() {ed.history = B().history(); ed.selection = null; ed.drag = null; ed.note = ''; ed.mark = null;}
+    function reset() {ed.history = B().history(); ed.selection = null; ed.more = []; ed.drag = null; ed.note = ''; ed.mark = null;}
 
     // The handle of the selected part under the point: its right edge resizes the width, a block's bottom edge its height.
     function handleAt(p) {
@@ -83,14 +94,22 @@
     }
     function place(p) {
       const at = B().snap(p), {item} = ed;
-      const result = item.kind === 'formation' ? B().placeFormation(level(), item.id, at) : B().placeEntity(level(), item.type, at);
-      if (edit(result)) {ed.selection = result.id ?? result.ids[0]; ed.note = '';}
+      const result = item.kind === 'formation' ? B().placeFormation(level(), item.formation ?? item.id, at) : B().placeEntity(level(), item.type, at);
+      if (edit(result)) {ed.selection = result.id ?? result.ids[0]; ed.more = []; ed.note = '';}
       else ed.note = 'Nothing to stand on there. Click on or above a path surface.';
       changed();
     }
 
     // The mouse. down() returns true when it took the press.
-    function down(p) {
+    // Shift-click on an entity adds it to the selection or takes it out. A selected part is never one of several, so it makes way.
+    function toggle(id) {
+      const only = ed.selection && B().boundsOf(level(), ed.selection)?.what === 'part';
+      if (!ed.selection || only) {ed.selection = id; ed.more = [];}
+      else if (id === ed.selection) {ed.selection = ed.more[0] ?? null; ed.more = ed.more.slice(1);}
+      else if (ed.more.includes(id)) ed.more = ed.more.filter(other => other !== id);
+      else ed.more = [...ed.more, id];
+    }
+    function down(p, {shift = false} = {}) {
       if (!ed.god || ed.drag) return false;
       const gesture = ++ed.gestures;
       ed.note = ''; ed.hover = p;
@@ -98,10 +117,14 @@
       if (ed.tool === 'eraser') {
         ed.drag = {kind: 'erase', gesture, last: p};
         edit(B().erase(level(), p, eraser), gesture);
+      } else if (ed.tool === 'select' && shift) {
+        const hit = B().hitTest(level(), p);
+        if (hit?.what === 'entity') toggle(hit.id);
       } else if (ed.tool === 'select') {
         const handle = handleAt(p), hit = handle ? null : B().hitTest(level(), p);
-        if (!handle) ed.selection = hit?.id ?? null;
-        if (handle || hit) ed.drag = {kind: handle ?? 'move', id: ed.selection, from: p, start: level(), gesture};
+        // Pressing one of several selected entities keeps the selection, so a drag moves them all.
+        if (!handle && !(hit && ed.more.length && selectedIds().includes(hit.id))) {ed.selection = hit?.id ?? null; ed.more = [];}
+        if (handle || hit) ed.drag = {kind: handle ?? 'move', id: ed.selection, ids: selectedIds(), from: p, start: level(), gesture};
       } else ed.drag = {kind: 'draw', from: B().snap(p), to: B().snap(p), gesture};
       changed();
       return true;
@@ -118,7 +141,7 @@
       } else {
         // Every step starts again from the level the drag began with, so a refused step shows that level, never a half move.
         const by = B().snap({x: p.x - d.from.x, y: p.y - d.from.y}), at = B().snap(p), box = B().boundsOf(d.start, d.id);
-        edit(d.kind === 'move' ? B().movePart(d.start, d.id, by.x, by.y)
+        edit(d.kind === 'move' ? (d.ids.length > 1 ? B().moveItems(d.start, d.ids, by.x, by.y) : B().movePart(d.start, d.id, by.x, by.y))
           : d.kind === 'width' ? B().resizePart(d.start, d.id, {width: at.x - box.x1})
           : B().resizePart(d.start, d.id, {height: at.y - box.y1}), d.gesture);
       }
@@ -144,7 +167,7 @@
       if (d.kind !== 'draw' && rec?.gesture === d.gesture) {
         ed.history = {...ed.history, records: ed.history.records.slice(0, -1)};
         show(keepWidth(rec.before));
-        if (ed.selection && !B().boundsOf(level(), ed.selection)) ed.selection = null;
+        prune();
       }
       finish();
     }
@@ -157,15 +180,15 @@
       ed.history = taken.history;
       const back = keepWidth(taken.level);
       show(back);
-      if (ed.selection && !B().boundsOf(back, ed.selection)) ed.selection = null;
+      prune();
       ed.note = '';
       finish();
       return true;
     }
     function remove() {
       if (!ed.god || !ed.selection) return false;
-      const result = B().removeItem(level(), ed.selection);
-      if (edit(result)) ed.selection = null; else ed.note = 'This piece is a set piece of the level and cannot be deleted.';
+      const ids = selectedIds(), result = ids.length > 1 ? B().removeItems(level(), ids) : B().removeItem(level(), ed.selection);
+      if (edit(result)) {ed.selection = null; ed.more = [];} else ed.note = ids.length > 1 ? 'A set piece of the level is in the selection and cannot be deleted.' : 'This piece is a set piece of the level and cannot be deleted.';
       changed();
       return !!result.undo;
     }
@@ -178,6 +201,29 @@
       ed.note = ''; changed();
       return done;
     }
+    // ---- saved formations ----
+    const formationId = {id: '_', label: '_'};
+    const canSaveFormation = () => ed.god && !!B().formationFrom(level(), selectedIds(), formationId);
+    // Save the selected monsters as a formation under this name (see VesperBuilder.nameFormation for the fallbacks). Not an edit of the level.
+    function saveFormation(name) {
+      if (!canSaveFormation()) return null;
+      const formation = B().formationFrom(level(), selectedIds(), B().nameFormation(saved, name));
+      saved = {...saved, [formation.id]: formation};
+      persist();
+      ed.note = ''; changed();
+      return formation;
+    }
+    const persist = () => {formNote = B().saveFormations(storage, saved) ? '' : B().loadFormations(null).note;};
+    function removeFormation(id) {
+      if (!Object.hasOwn(saved, id)) return false;
+      const {[id]: gone, ...rest} = saved;
+      saved = rest; persist();
+      if (ed.item?.id === id) {ed.item = null; ed.tool = 'select';}
+      changed();
+      return true;
+    }
+    // The built-in formations, then the saved ones (marked `saved`), each as {id, label, explain, members, saved}.
+    const formations = () => [...Object.values(globalThis.VesperFormations).map(f => ({...f, saved: false})), ...Object.values(saved).map(f => ({...f, saved: true}))];
     // The Layer buttons: the layer of new parts, and of the selected part if there is one.
     function setLayer(layer) {
       ed.layer = layer;
@@ -223,7 +269,8 @@
       const handle = handleAt(p);
       return handle === 'width' ? 'ew-resize' : handle === 'height' ? 'ns-resize' : B().hitTest(level(), p) ? 'move' : '';
     }
-    return {state: ed, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, canUngroup, ungroup, testFrom, tick, cursor, handleAt,
+    return {state: ed, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, canUngroup, ungroup,
+      selectedIds, canSaveFormation, saveFormation, removeFormation, formations, formationNote: () => formNote, testFrom, tick, cursor, handleAt,
       warnings, show: showWarning, backToCourier, markAge, marked};
   }
 
@@ -242,7 +289,8 @@
   function mount({id, canvas, world, run, changed}) {
     const bar = id('builder-bar'), palette = id('builder-palette'), overlay = id('stage-overlay'), ctx = overlay.getContext('2d');
     let active = false, last = null, tint = false, levelKey = 'crossing', cam = 0, drawn = null;
-    const editor = create({world, changed: () => {sync(); changed();}, hovered: changed}), st = editor.state;
+    const storage = (() => {try {return globalThis.localStorage ?? null;} catch {return null;}})(); // reading it can throw where storage is blocked
+    const editor = create({world, changed: () => {sync(); changed();}, hovered: changed, storage}), st = editor.state;
     const checkBox = id('level-check'), checkList = id('check-list'), checkSummary = id('check-summary'), lookBack = id('look-back');
     const levels = () => globalThis.VesperLevels;
     const newWorld = level => {
@@ -257,29 +305,59 @@
     };
 
     const items = [];
+    const paletteButton = item => {
+      const button = el('button', 'palette-item');
+      button.type = 'button'; button.id = 'palette-' + item.type; button.setAttribute('aria-pressed', 'false');
+      button.append(el('span', 'name', item.label), el('span', 'explain', item.explain));
+      button.addEventListener('click', () => editor.setItem(item));
+      return button;
+    };
     const groups = [['Monsters', Object.values(globalThis.VesperMonsters).filter(c => c.id).map(c => ({kind: 'entity', type: c.id, label: c.label, explain: c.explain}))],
-      ['Goodies', goodies], ['Markers', markers],
-      ['Formations', Object.values(globalThis.VesperFormations).map(f => ({kind: 'formation', id: f.id, type: f.id, label: f.label, explain: f.explain}))]];
+      ['Goodies', goodies], ['Markers', markers]];
     for (const [title, list] of groups) {
-      const group = el('div', 'palette-group'), heading = el('h3', 'eyebrow', title);
-      group.append(heading);
-      for (const item of list) {
-        const button = el('button', 'palette-item');
-        button.type = 'button'; button.id = 'palette-' + item.type; button.setAttribute('aria-pressed', 'false');
-        button.append(el('span', 'name', item.label), el('span', 'explain', item.explain));
-        button.addEventListener('click', () => editor.setItem(item));
-        items.push({button, item}); group.append(button);
-      }
+      const group = el('div', 'palette-group');
+      group.append(el('h3', 'eyebrow', title));
+      for (const item of list) {const button = paletteButton(item); items.push({button, item}); group.append(button);}
       palette.append(group);
     }
+    // The Formations group is built again whenever a formation is saved or removed. A saved one has a Remove button, and an item keeps
+    // its identity while its formation stays the same, so the pressed state of the palette survives.
+    const formationGroup = el('div', 'palette-group'), formationItems = new Map();
+    let shownFormations = '';
+    palette.append(formationGroup);
+    function renderFormations() {
+      const list = editor.formations(), key = JSON.stringify(list.map(f => [f.id, f.label]));
+      if (key === shownFormations) return;
+      shownFormations = key;
+      const first = items.findIndex(e => e.item.kind === 'formation');
+      if (first >= 0) items.length = first;
+      formationGroup.replaceChildren(el('h3', 'eyebrow', 'Formations'));
+      for (const f of list) {
+        const known = formationItems.get(f.id);
+        const item = known?.members === f.members ? known.item : {kind: 'formation', id: f.id, type: f.id, label: f.label, explain: f.explain, ...(f.saved ? {formation: f} : {})};
+        formationItems.set(f.id, {members: f.members, item});
+        const button = paletteButton(item);
+        items.push({button, item});
+        if (!f.saved) {formationGroup.append(button); continue;}
+        const remove = el('button', 'choice', 'Remove');
+        remove.type = 'button'; remove.id = 'remove-' + f.id; remove.setAttribute('aria-label', 'Remove formation ' + f.label);
+        remove.addEventListener('click', () => editor.removeFormation(f.id));
+        const row = el('div', 'palette-row');
+        row.append(button, remove); formationGroup.append(row);
+      }
+    }
+    renderFormations();
 
     function sync() {
       const on = st.god;
+      renderFormations();
       for (const b of bar.querySelectorAll('[data-tool]')) {b.setAttribute('aria-pressed', String(st.tool === b.dataset.tool)); b.disabled = !on;}
       for (const b of bar.querySelectorAll('[data-layer]')) {b.setAttribute('aria-pressed', String(st.layer === b.dataset.layer)); b.disabled = !on;}
       for (const {button, item} of items) {button.setAttribute('aria-pressed', String(st.item === item)); button.disabled = !on;}
       id('undo-edit').disabled = !on || !st.history.records.length;
       id('delete-item').disabled = !on || !st.selection;
+      id('save-formation').disabled = !editor.canSaveFormation();
+      if (id('formation-note').textContent !== editor.formationNote()) id('formation-note').textContent = editor.formationNote();
       id('ungroup-item').disabled = !editor.canUngroup();
       id('god-mode').setAttribute('aria-pressed', String(on));
       id('tint-layers').setAttribute('aria-pressed', String(tint));
@@ -371,6 +449,7 @@
     function draw() {
       if (!active) return;
       const s = world(), level = s.level, box = st.selection && B().boundsOf(level, st.selection);
+      const others = editor.selectedIds().slice(1).map(sel => B().boundsOf(level, sel)).filter(Boolean);
       cam = P().cameraX(s);
       if (overlay.width !== canvas.width || overlay.height !== canvas.height) {overlay.width = canvas.width; overlay.height = canvas.height;}
       ctx.setTransform(overlay.width / W, 0, 0, overlay.height / H, 0, 0);
@@ -396,6 +475,10 @@
           if (box.kind === 'block') handle((x1 + x2) / 2, box.y2);
         }
       }
+      // The other members of a selection of several: the same dashed box, thinner.
+      ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+      for (const b of others) ctx.strokeRect(b.x1 - cam, b.y1, b.x2 - b.x1, Math.min(b.y2, H) - b.y1);
+      ctx.setLineDash([]);
       const d = st.drag, colour = layerColour[st.layer];
       ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle = colour;
       if (d?.kind === 'draw') {
@@ -419,7 +502,7 @@
     // ---- the page ----
     const at = e => toWorld(canvas.getBoundingClientRect(), cam, e.clientX, e.clientY);
     canvas.addEventListener('pointerdown', e => {
-      if (active && e.button === 0 && editor.down(at(e))) canvas.setPointerCapture?.(e.pointerId);
+      if (active && e.button === 0 && editor.down(at(e), {shift: e.shiftKey})) canvas.setPointerCapture?.(e.pointerId);
     });
     canvas.addEventListener('pointermove', e => {
       if (!active) return;
@@ -445,6 +528,14 @@
     id('undo-edit').addEventListener('click', () => editor.undo());
     id('delete-item').addEventListener('click', () => editor.remove());
     id('ungroup-item').addEventListener('click', () => editor.ungroup());
+    // Save as formation: the name comes from the text field in the bar; Enter in the field saves too. The keyboard goes back to the stage.
+    const nameField = id('formation-name');
+    function saveFormation() {
+      if (!editor.saveFormation(nameField.value)) return;
+      nameField.value = ''; canvas.focus();
+    }
+    id('save-formation').addEventListener('click', saveFormation);
+    nameField.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); saveFormation();}});
     id('god-mode').addEventListener('click', () => editor.setGod(!st.god));
     id('tint-layers').addEventListener('click', () => {tint = !tint; sync(); changed();});
     id('reach-toggle').addEventListener('click', () => editor.setReach(!st.reach));
@@ -462,7 +553,7 @@
 
     // A small read-only view of the builder for the browser checks.
     globalThis.__builder = Object.freeze({
-      state: () => snapshot(world(), st, {camera: cam, tint, active, reachDrawn: drawn, warnings: world() ? editor.warnings() : [], marked: editor.marked()}),
+      state: () => snapshot(world(), st, {camera: cam, tint, active, reachDrawn: drawn, warnings: world() ? editor.warnings() : [], marked: editor.marked(), selected: editor.selectedIds()}),
     });
     const visible = on => {
       active = on;
