@@ -105,14 +105,14 @@ test('select: click picks the part on top, drag moves by whole grid steps, one u
   const { s, ed, st } = setup();
   ed.setTool('select');
   ed.down(p(300, 450)); ed.up(p(300, 450));
-  assert.equal(st.selection, 'west-bank');
+  assert.deepEqual(st.selection, ['west-bank']);
   assert.equal(st.history.records.length, 0, 'a click edits nothing');
   ed.down(p(1000, 100)); ed.up(p(1000, 100));
-  assert.equal(st.selection, null, 'a click on empty sky selects nothing');
+  assert.deepEqual(st.selection, [], 'a click on empty sky selects nothing');
   ed.down(p(700, 450));
   ed.move(p(723, 441)); ed.move(p(741, 433));
   ed.up(p(741, 433));
-  assert.equal(st.selection, 'raised-span');
+  assert.deepEqual(st.selection, ['raised-span']);
   assert.deepEqual([part(s, 'raised-span').x1, part(s, 'raised-span').y], [654, 359], 'moved by the dragged distance, snapped to the grid (40, -20)');
   assert.equal(st.history.records.length, 1);
   ed.undo();
@@ -133,7 +133,7 @@ test('the right edge resizes the width, a block\'s bottom edge its height; both 
   drag(ed, p(650, 300), p(720, 340));
   ed.setTool('select');
   ed.down(p(680, 320)); ed.up(p(680, 320));
-  assert.equal(st.selection, 'block-1');
+  assert.deepEqual(st.selection, ['block-1']);
   assert.equal(ed.handleAt(p(720, 320)), 'width');
   assert.equal(ed.handleAt(p(684, 340)), 'height');
   assert.equal(ed.handleAt(p(684, 320)), null);
@@ -154,16 +154,16 @@ test('Delete removes the selection; a set piece of the crossing stays and says w
   const { s, ed, st } = setup();
   ed.setTool('select');
   ed.down(p(905, 260)); ed.up(p(905, 260));
-  assert.equal(st.selection, 'niche');
+  assert.deepEqual(st.selection, ['niche']);
   assert.equal(ed.remove(), false);
   assert.ok(s.level.niche);
   assert.match(st.note, /cannot be deleted/);
   ed.down(p(1570, 380)); ed.up(p(1570, 380));
-  assert.equal(st.selection, 'candle-watch');
+  assert.deepEqual(st.selection, ['candle-watch']);
   assert.equal(ed.remove(), true);
   assert.equal(s.candle, undefined, 'the candle is gone from the running state');
   assert.equal(s.level.entities.some(e => e.id === 'candle-watch'), false);
-  assert.equal(st.selection, null);
+  assert.deepEqual(st.selection, []);
   run(s, 30);
   ed.undo();
   assert.ok(s.candle, 'undo brings it back');
@@ -188,7 +188,7 @@ test('the palette places an item on the path surface under the click and selects
   ed.down(p(303, 380)); ed.up(p(303, 380));
   const candle = s.level.entities.find(e => e.id === 'candle-1');
   assert.deepEqual([candle.x, candle.y, candle.face], [300, 409, 1]);
-  assert.equal(st.selection, 'candle-1');
+  assert.deepEqual(st.selection, ['candle-1']);
   assert.equal(s.monsters.some(m => m.id === 'candle-1'), true, 'and the running level has the monster');
   assert.equal(st.tool, 'place', 'the item stays chosen for the next click');
   ed.setItem({ kind: 'entity', type: 'lantern' });
@@ -420,7 +420,7 @@ test('the warnings follow the level and are worked out once for each level', () 
   assert.equal(ed.warnings(), same, 'the same level: the same list');
   ed.setTool('select');
   ed.down(p(4790, 380)); ed.up(p(4790, 380));
-  assert.equal(ed.state.selection, 'finish-bell');
+  assert.deepEqual(ed.state.selection, ['finish-bell']);
   ed.remove();
   assert.deepEqual(ed.warnings().map(w => w.id), ['no-bell', 'spear:niche-badge']);
   ed.undo();
@@ -462,7 +462,7 @@ test('Ungroup takes the selected piece out of its formation, is one undo step, a
   ed.setItem({ kind: 'formation', id: 'candle-watch' });
   ed.down(p(300, 380)); ed.up(p(300, 380));
   const [first, second] = s.level.entities.filter(e => e.group);
-  assert.equal(st.selection, first.id, 'the first member is selected');
+  assert.deepEqual(st.selection, [first.id], 'the first member is selected');
   assert.equal(ed.canUngroup(), true);
   const before = json(s.level), depth = st.history.records.length;
   assert.equal(ed.ungroup(), true);
@@ -473,7 +473,7 @@ test('Ungroup takes the selected piece out of its formation, is one undo step, a
   assert.equal(st.history.records.length, depth + 1, 'a refused ungroup leaves no record');
   // A piece that was never grouped has nothing to ungroup.
   ed.setTool('select'); ed.down(p(1570, 380)); ed.up(p(1570, 380));
-  assert.equal(st.selection, 'candle-watch');
+  assert.deepEqual(st.selection, ['candle-watch']);
   assert.equal(ed.canUngroup(), false);
   assert.equal(ed.ungroup(), false);
   // Undo gives the group back, exactly.
@@ -481,7 +481,7 @@ test('Ungroup takes the selected piece out of its formation, is one undo step, a
   assert.equal(json(s.level), before);
   assert.equal(s.level.entities.find(e => e.id === second.id).group, first.group);
   // With god mode off the tool is locked.
-  st.selection = first.id; ed.setGod(false);
+  st.selection = [first.id]; ed.setGod(false);
   assert.equal(ed.canUngroup(), false);
   assert.equal(ed.ungroup(), false);
   assert.equal(json(s.level), before);
@@ -516,7 +516,7 @@ const fakeStore = (initial = {}) => {
   return Object.assign({ data, writes: 0 }, { getItem(k) { return k in data ? data[k] : null; }, setItem(k, v) { this.writes++; data[k] = String(v); }, removeItem(k) { delete data[k]; } });
 };
 
-test('shift-click adds an entity to the selection and removes it again; parts and empty air are ignored', () => {
+test('shift-click adds an item to the selection and removes it again; parts count too, empty air changes nothing', () => {
   const { ed, st } = withMonsters();
   click(ed, p(300, 360));
   assert.deepEqual(ed.selectedIds(), ['candle-1']);
@@ -528,8 +528,11 @@ test('shift-click adds an entity to the selection and removes it again; parts an
   assert.deepEqual(ed.selectedIds().sort(), ['candle-2', 'moth-1'], 'a second shift-click takes it out');
   const before = ed.selectedIds().sort();
   shiftClick(ed, p(100, 450)); // the west bank itself: a part
+  assert.deepEqual(ed.selectedIds().sort(), [...before, 'west-bank'].sort(), 'a part joins the selection like an entity');
+  shiftClick(ed, p(100, 450));
+  assert.deepEqual(ed.selectedIds().sort(), before, 'and goes again');
   shiftClick(ed, p(40, 40));   // empty air
-  assert.deepEqual(ed.selectedIds().sort(), before, 'parts stay single-select and empty air changes nothing');
+  assert.deepEqual(ed.selectedIds().sort(), before, 'empty air changes nothing');
   assert.equal(st.history.records.length, 3, 'selecting is no edit');
   click(ed, p(300, 360));
   assert.deepEqual(ed.selectedIds(), ['candle-1'], 'a plain click selects one again');
@@ -537,12 +540,12 @@ test('shift-click adds an entity to the selection and removes it again; parts an
   assert.deepEqual(ed.selectedIds(), [], 'an empty click clears');
 });
 
-test('a shift-click while a part is selected starts a new selection with the entity, and shift-click is a no-op out of select mode or god mode', () => {
+test('a shift-click while a part is selected adds the entity to it, and shift-click is a no-op out of god mode', () => {
   const { s, ed } = withMonsters();
   click(ed, p(100, 450));
   assert.equal(ed.selectedIds().length, 1);
   shiftClick(ed, p(300, 360));
-  assert.deepEqual(ed.selectedIds(), ['candle-1'], 'a part is never part of a selection of several');
+  assert.deepEqual(ed.selectedIds().sort(), ['candle-1', 'west-bank'], 'a part and an entity are selected together');
   ed.setTool('eraser'); ed.setTool('select');
   s.god = false; ed.setGod(false);
   shiftClick(ed, p(340, 250));
@@ -670,8 +673,11 @@ test('without storage or with storage that throws, saving works for the session 
 test('the snapshot lists every selected id', () => {
   const { s, ed, st } = withMonsters();
   click(ed, p(300, 380)); shiftClick(ed, p(340, 250));
-  const snap = UI.snapshot(s, st, { camera: 0, tint: false, active: true, selected: ed.selectedIds() });
-  assert.deepEqual(snap.selected.sort(), ['candle-1', 'moth-1']);
+  const snap = UI.snapshot(s, st, { camera: 0, tint: false, active: true });
+  assert.deepEqual(snap.selection.sort(), ['candle-1', 'moth-1']);
+  assert.equal(snap.selected, undefined, 'one array, one name');
+  snap.selection.push('x');
+  assert.equal(ed.selectedIds().length, 2, 'the snapshot is a copy');
 });
 
 // ---- autosave, My levels, export and import ----
@@ -1000,4 +1006,204 @@ test('the snapshot names the open level and the question in the bar', () => {
   ed.askReset();
   const snap = UI.snapshot(s, st, { camera: 0, tint: false, active: true });
   assert.deepEqual([snap.levelKey, snap.confirm], ['crossing', 'reset']);
+});
+
+// ---- select an area, copy and paste (tools A, Task 3) ----
+const B3 = globalThis.VesperBuilder;
+const partIdsOf = s => [...s.level.platforms, ...s.level.shelves].map(q => q.id);
+const key3 = (props, tag = 'CANVAS') => UI.keyCommand({ key: 'z', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: { tagName: tag }, ...props });
+// The crossing with twenty small shelves in a row high above the courier, to select and move at once.
+function withShelves() {
+  const level = structuredClone(crossing);
+  for (let i = 0; i < 20; i++) level.shelves.push({ id: 'row' + i, kind: 'shelf', layer: 'path', x1: 100 + i * 50, x2: 130 + i * 50, y: 100 + (i % 3) * 20 });
+  return setup(level);
+}
+const rowIds = Array.from({ length: 20 }, (_, i) => 'row' + i);
+
+test('selection is a list of ids: empty when nothing is selected, one id for a click, many after a shift-click', () => {
+  const { ed, st } = setup();
+  assert.deepEqual(st.selection, []);
+  click(ed, p(300, 450));
+  assert.deepEqual(st.selection, ['west-bank']);
+  assert.deepEqual(ed.selectedIds(), st.selection);
+  assert.notEqual(ed.selectedIds(), st.selection, 'selectedIds is a copy');
+});
+
+test('a box dragged on empty stage selects what lies fully inside, never a set piece, and is no edit', () => {
+  const { ed, st } = setup();
+  ed.setTool('select');
+  ed.down(p(600, 360)); ed.move(p(800, 460)); ed.move(p(1060, 560));
+  assert.equal(st.drag.kind, 'box');
+  assert.deepEqual(st.selection, [], 'nothing is selected while the box is being drawn');
+  ed.up(p(1060, 560));
+  assert.equal(st.drag, null);
+  assert.ok(st.selection.includes('raised-span'), 'the ground that the box reaches down to the stage floor with');
+  assert.ok(!st.selection.includes('west-bank'), 'a part only half inside is not selected');
+  assert.ok(!st.selection.includes('niche'));
+  assert.equal(st.history.records.length, 0);
+  // A box around the niche takes nothing: set pieces are never part of an area.
+  click(ed, p(1000, 100));
+  ed.down(p(850, 200)); ed.move(p(960, 320)); ed.up(p(960, 320));
+  assert.deepEqual(st.selection, []);
+  // A box dragged up and to the left is the same box.
+  ed.down(p(1060, 560)); ed.move(p(600, 360)); ed.up(p(600, 360));
+  assert.ok(st.selection.includes('raised-span'));
+});
+
+test('a click on empty stage clears the selection; Shift with a box adds to it; with god mode off no box is drawn', () => {
+  const { ed, st } = withMonsters();
+  click(ed, p(300, 380));
+  assert.deepEqual(st.selection, ['candle-1']);
+  ed.down(p(320, 200), { shift: true }); ed.move(p(400, 300)); ed.up(p(400, 300));
+  assert.deepEqual(st.selection.sort(), ['candle-1', 'moth-1'], 'the moth in the box joined the candle');
+  click(ed, p(40, 40));
+  assert.deepEqual(st.selection, []);
+  ed.setGod(false);
+  assert.equal(ed.down(p(320, 200)), false);
+});
+
+test('a box move of twenty items is one undo step and undo gives the level back exactly', () => {
+  const { s, ed, st } = withShelves();
+  const start = json(s.level);
+  ed.setTool('select');
+  ed.down(p(90, 60)); ed.move(p(600, 150)); ed.move(p(1120, 200)); ed.up(p(1120, 200));
+  assert.deepEqual(rowIds.filter(id => !st.selection.includes(id)), [], 'all twenty are in the box');
+  assert.equal(st.history.records.length, 0);
+  ed.down(p(115, 102)); ed.move(p(135, 102)); ed.move(p(155, 102)); ed.up(p(155, 102));
+  assert.equal(part(s, 'row0').x1, 140, 'moved by 40, snapped');
+  assert.equal(part(s, 'row19').x1, 1090);
+  assert.equal(st.history.records.length, 1, 'one drag, one record');
+  assert.equal(st.selection.length >= 20, true, 'the selection stays');
+  ed.undo();
+  assert.equal(json(s.level), start);
+});
+
+test('a drag that starts on one of several selected parts and entities moves them all', () => {
+  const { s, ed, st } = withMonsters();
+  click(ed, p(300, 380)); shiftClick(ed, p(340, 250)); shiftClick(ed, p(100, 450));
+  assert.deepEqual(st.selection.sort(), ['candle-1', 'moth-1', 'west-bank']);
+  const before = json(s.level);
+  drag(ed, p(340, 250), p(340, 230));
+  assert.equal(part(s, 'west-bank').y, 389, 'the bank went up with them');
+  assert.equal(st.history.records.length, 4, 'three placements and one drag');
+  ed.undo();
+  assert.equal(json(s.level), before);
+});
+
+test('Copy keeps the selection as a clip; Paste puts it at the last pointer position, each paste is one undo step and the selection', () => {
+  const { s, ed, st } = withShelves();
+  const start = json(s.level);
+  assert.equal(ed.copy(), false, 'nothing selected');
+  assert.match(st.note, /select/i);
+  assert.equal(ed.paste(), false, 'nothing copied');
+  ed.setTool('select');
+  ed.down(p(90, 60)); ed.move(p(1120, 200)); ed.up(p(1120, 200));
+  assert.equal(ed.copy(), true);
+  assert.equal(st.history.records.length, 0, 'copying edits nothing');
+  assert.equal(json(s.level), start);
+  ed.move(p(1603, 207));
+  assert.equal(ed.paste(), true);
+  assert.equal(st.history.records.length, 1);
+  assert.equal(st.history.records[0].label, 'Paste');
+  const first = ed.selectedIds();
+  assert.equal(first.length, 20);
+  assert.ok(first.every(id => !rowIds.includes(id)), 'new ids');
+  assert.deepEqual([part(s, first[0]).x1, part(s, first[0]).y], [1600 + 0, 210 + (100 - B3.cornerOf(s.level, rowIds).y)], 'the first shelf sits at the snapped pointer plus its place in the clip');
+  assert.equal(ed.paste(), true, 'and again at the same place');
+  const second = ed.selectedIds();
+  assert.equal(second.length, 20);
+  assert.ok(second.every(id => !first.includes(id)));
+  assert.equal(st.history.records.length, 2);
+  assert.equal(part(s, rowIds[0]).x1, 100, 'the originals stay');
+  ed.undo(); ed.undo();
+  assert.equal(json(s.level), start, 'two undos take both pastes back');
+  assert.deepEqual(st.selection, [], 'the pasted items are gone from the selection too');
+  assert.ok(s.level.width >= 1600 + 1000, 'the world stays wide after undo, as it only ever grows');
+});
+
+test('without a pointer a paste lands at the centre of the view', () => {
+  const { s, ed, st } = setup();
+  st.selection = ['west-bank'];
+  assert.equal(ed.copy(), true);
+  const cam = game.cameraX(s);
+  assert.equal(ed.paste(), true);
+  const pasted = part(s, st.selection[0]);
+  assert.deepEqual([pasted.x1, pasted.y], [B3.snap({ x: cam + 640, y: 0 }).x, 280 + (409 - 400)], 'the corner is at the middle of the view');
+  assert.equal(pasted.x2 - pasted.x1, 520);
+});
+
+test('a paste where nothing can settle is refused with a note that names what was left out', () => {
+  const { ed, st } = withMonsters();
+  click(ed, p(300, 380));
+  assert.equal(ed.copy(), true);
+  ed.move(p(1750, 200));   // over the gap beyond the watch span: nothing to stand on
+  const depth = st.history.records.length;
+  assert.equal(ed.paste(), false);
+  assert.equal(st.history.records.length, depth);
+  assert.match(st.note, /Left out 1 candle: nothing to stand on there\./);
+  assert.deepEqual(st.selection, ['candle-1'], 'the selection stays');
+});
+
+test('Duplicate pastes the selection 40 px to the right as one undo step and selects the copy; the clipboard stays', () => {
+  const { s, ed, st } = withShelves();
+  click(ed, p(115, 102));
+  assert.deepEqual(st.selection, ['row0']);
+  const start = json(s.level);
+  assert.equal(ed.duplicate(), true);
+  assert.equal(st.history.records.length, 1);
+  assert.equal(st.history.records[0].label, 'Duplicate');
+  const copy = part(s, st.selection[0]);
+  assert.deepEqual([copy.x1, copy.x2, copy.y], [140, 170, 100]);
+  assert.equal(st.clip, null, 'duplicating does not fill the clipboard');
+  ed.undo();
+  assert.equal(json(s.level), start);
+});
+
+test('Layer changes every selected part as one undo step; entities in the selection are not touched', () => {
+  const { s, ed, st } = withMonsters();
+  click(ed, p(100, 450)); shiftClick(ed, p(300, 360));
+  const depth = st.history.records.length;
+  ed.setLayer('front');
+  assert.equal(part(s, 'west-bank').layer, 'front');
+  assert.equal(st.history.records.length, depth + 1);
+  ed.setTool('select'); click(ed, p(1000, 100));
+  ed.down(p(580, 360), { shift: true }); ed.move(p(1060, 560)); ed.up(p(1060, 560));
+  const more = st.selection.filter(id => id !== 'west-bank');
+  ed.setLayer('back');
+  assert.ok(more.every(id => !partIdsOf(s).includes(id) || part(s, id).layer === 'back'));
+  assert.equal(st.history.records.length, depth + 2, 'one record for all of them');
+  ed.undo();
+  assert.ok(more.every(id => !partIdsOf(s).includes(id) || part(s, id).layer !== 'back'));
+});
+
+test('Delete, Copy, Paste and Duplicate do nothing with god mode off', () => {
+  const { s, ed } = withShelves();
+  click(ed, p(115, 102));
+  ed.copy();
+  ed.setGod(false);
+  const before = json(s.level);
+  assert.equal(ed.paste(), false); assert.equal(ed.duplicate(), false); assert.equal(ed.copy(), false);
+  assert.equal(json(s.level), before);
+});
+
+test('keys: Ctrl+C, Ctrl+V and Ctrl+D (or Cmd) are commands; none of them works while the focus is in a form field', () => {
+  assert.equal(key3({ key: 'c', ctrlKey: true }), 'copy');
+  assert.equal(key3({ key: 'v', ctrlKey: true }), 'paste');
+  assert.equal(key3({ key: 'd', ctrlKey: true }), 'duplicate');
+  assert.equal(key3({ key: 'V', metaKey: true }), 'paste');
+  for (const tag of ['INPUT', 'SELECT', 'TEXTAREA']) for (const k of ['c', 'v', 'd']) assert.equal(key3({ key: k, ctrlKey: true }, tag), null, k + ' in ' + tag);
+  assert.equal(key3({ key: 'c' }), null, 'a plain letter is not a command');
+  assert.equal(key3({ key: 'c', ctrlKey: true, shiftKey: true }), null);
+  assert.equal(key3({ key: 'v', ctrlKey: true, altKey: true }), null);
+  assert.equal(key3({ ctrlKey: true }), 'undo', 'Ctrl+Z still undoes');
+});
+
+test('the snapshot lists the selection as one array and tells how much is copied', () => {
+  const { s, ed, st } = withMonsters();
+  click(ed, p(300, 380)); shiftClick(ed, p(340, 250));
+  assert.equal(UI.snapshot(s, st, { camera: 0, tint: false, active: true }).clip, 0);
+  ed.copy();
+  const snap = UI.snapshot(s, st, { camera: 0, tint: false, active: true });
+  assert.deepEqual(snap.selection.sort(), ['candle-1', 'moth-1']);
+  assert.equal(snap.clip, 2);
 });

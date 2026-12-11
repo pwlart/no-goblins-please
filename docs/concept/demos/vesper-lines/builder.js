@@ -261,12 +261,13 @@
       else if (found) groupOf(next, found.entity).forEach(e => mates.add(e));
       else return noop(level);
     }
+    // Parts stop together at the ends of the world, so a selection keeps its shape; the entities go the same way.
+    const moveX = parts.length ? clamp(dx, Math.max(...parts.map(part => -part.x1)), Math.min(...parts.map(part => next.width - part.x2))) : dx;
     for (const part of parts) {
-      const moveX = clamp(dx, -part.x1, next.width - part.x2);
       shift(part, moveX, dy);
       if (part === next.niche && part.badge) {part.badge.x += moveX; part.badge.y += dy;}
     }
-    if (mates.size && !moveEntities(next, [...mates], dx, dy)) return noop(level);
+    if (mates.size && !moveEntities(next, [...mates], moveX, dy)) return noop(level);
     return finish('moveItems', 'Move', level, next);
   }
   // Delete several pieces as one undo step. A set piece that cannot go, or an unknown id, refuses the whole delete.
@@ -302,6 +303,14 @@
     if (!entry || !layers.includes(layer)) return noop(level);
     entry.part.layer = layer;
     return finish('setLayer', 'Layer ' + layer, level, next);
+  }
+
+  // The layer of every part in the list, as one undo step. Entities in the list are ignored; with no part in it nothing changes.
+  function setLayerOf(level, ids, layer) {
+    if (!Array.isArray(ids) || !layers.includes(layer)) return noop(level);
+    const next = clone(level);
+    for (const id of new Set(ids)) { const entry = findPart(next, id); if (entry) entry.part.layer = layer; }
+    return finish('setLayerOf', 'Layer ' + layer, level, next);
   }
 
   const baseEntity = (level, type, id, spot) => ({id, type, x: spot.x, y: spot.y, ...(cardOf(type) ? {face: 1} : {})});
@@ -402,6 +411,125 @@
     const next = clone(level);
     next.width += amount;
     return finish('extendRight', 'Extend the world', level, next);
+  }
+
+  // ---- selecting an area, copy and paste ----
+  // The stage is 560 px high, and a box dragged on it cannot reach the 562 px floor a ground's body is drawn down to, so a
+  // body that goes further counts as ending at the bottom of the stage.
+  const stageHeight = 560, maxWidth = 60000;
+  // What an area selects and a copy takes: ordinary parts and entities. The set pieces (the niche and its badge, the galleries,
+  // the roost's span and perch) belong to the level and stay out.
+  const loose = (level, id) => {
+    const part = findPart(level, id);
+    if (part) return !!part.list && !keepsWhole(level, part.part);
+    return !!findEntity(level, id)?.list;
+  };
+  const gridDown = n => Math.floor(n / grid) * grid;
+
+  // The ids of the loose parts and entities whose body lies fully inside the box {x1, y1, x2, y2} (any two opposite corners).
+  // A grouped entity brings its whole group. Parts come first, in drawing order, then entities.
+  function itemsIn(level, box) {
+    if (!box || !finite(box.x1, box.y1, box.x2, box.y2)) return [];
+    const area = {x1: Math.min(box.x1, box.x2), y1: Math.min(box.y1, box.y2), x2: Math.max(box.x1, box.x2), y2: Math.max(box.y1, box.y2)};
+    const inside = b => b.x1 >= area.x1 && b.x2 <= area.x2 && b.y1 >= area.y1 && Math.min(b.y2, stageHeight) <= area.y2;
+    const parts = partEntries(level).filter(({part, list}) => list && !keepsWhole(level, part) && inside(bodyOf(level, part))).map(({part}) => part.id);
+    const hit = entityEntries(level).filter(({entity, list}) => list && inside(boxOf(level, entity))).map(({entity}) => entity);
+    const groups = new Set(hit.map(e => e.group).filter(g => g !== undefined));
+    return [...parts, ...level.entities.filter(e => hit.includes(e) || (e.group !== undefined && groups.has(e.group))).map(e => e.id)];
+  }
+
+  // The loose parts and entities named by the ids, in drawing order, with the mates of a formation (a group is one piece, as when moved).
+  function pickItems(level, ids) {
+    if (!Array.isArray(ids)) return {parts: [], entities: []};
+    const wanted = new Set(ids.filter(id => loose(level, id)));
+    const groups = new Set(level.entities.filter(e => wanted.has(e.id) && e.group !== undefined).map(e => e.group));
+    return {parts: partEntries(level).filter(e => e.list && wanted.has(e.part.id)).map(e => e.part),
+      entities: level.entities.filter(e => wanted.has(e.id) || (e.group !== undefined && groups.has(e.group)))};
+  }
+  const boxesOf = (level, {parts, entities}) => [...parts.map(p => bodyOf(level, p)), ...entities.map(e => boxOf(level, e))];
+  // Where the clip of a selection starts: the top-left of its bounds, rounded down to the grid so that what was drawn on the grid
+  // stays on it when pasted. Null when nothing in the list can be copied.
+  function cornerOf(level, ids) {
+    const boxes = boxesOf(level, pickItems(level, ids));
+    return boxes.length ? {x: gridDown(Math.min(...boxes.map(b => b.x1))), y: gridDown(Math.min(...boxes.map(b => b.y1)))} : null;
+  }
+
+  // The selection as a clip: plain data {width, height, parts, entities} with coordinates from its corner (see cornerOf). Items
+  // keep their ids inside the clip so that a lantern's span still names its stone; paste gives every item a new one. A span that
+  // names a part outside the clip is dropped. Null when nothing in the list can be copied.
+  function copyItems(level, ids) {
+    const picked = pickItems(level, ids), corner = cornerOf(level, ids);
+    if (!corner) return null;
+    const boxes = boxesOf(level, picked), kept = new Set(picked.parts.map(p => p.id));
+    return {width: Math.max(...boxes.map(b => b.x2)) - corner.x, height: Math.max(...boxes.map(b => b.y2)) - corner.y,
+      parts: picked.parts.map(p => ({id: p.id, kind: p.kind, layer: layerOf(p), x1: p.x1 - corner.x, x2: p.x2 - corner.x, y: p.y - corner.y,
+        ...(p.bottom === undefined ? {} : {bottom: p.bottom - corner.y})})),
+      entities: picked.entities.map(e => {
+        const c = {...clone(e), x: e.x - corner.x, y: e.y - corner.y};
+        for (const key of ['min', 'max']) if (e[key] !== undefined) c[key] = e[key] - corner.x;
+        if (e.span !== undefined && !kept.has(e.span)) delete c.span;
+        return c;
+      })};
+  }
+
+  // The placement of a type named by a clip, or undefined for one this builder does not place. Only own entries count.
+  const knownPlacement = type => typeof type === 'string' && type !== 'kit' && Object.hasOwn(cards(), type) ? cards()[type].placement
+    : typeof type === 'string' && Object.hasOwn(placements, type) ? placements[type] : undefined;
+  const plainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const wholeTicks = n => Number.isInteger(n) && n >= 0;
+  // Put a clip into the level with its corner at the point (snapped to the grid, never left of the world's start). Every item gets a
+  // new id, a formation a new group id. Parts go where they were drawn relative to the corner, on their layers. A standing or hanging
+  // entity settles by its placement rule against the level with the pasted parts already in; one that finds no place is left out and
+  // named in `notes`. A group's trigger point stays at the same place relative to the corner for every member that is left. The world
+  // widens to the right when the paste reaches past its end. Returns {level, undo, ids, notes}: the new ids, parts first.
+  function pasteItems(level, clip, point, {label = 'Paste'} = {}) {
+    const none = (notes = []) => ({...noop(level), ids: [], notes});
+    if (!plainObject(clip) || !finite(clip.width, clip.height) || !Array.isArray(clip.parts) || !Array.isArray(clip.entities) || !plainObject(point) || !finite(point.x, point.y)) return none();
+    const at = snap({x: Math.max(0, point.x), y: point.y}), right = at.x + clip.width;
+    if (right > maxWidth) return none(['The paste would reach past the largest world, so it was not made.']);
+    const next = clone(level), ids = [], parts = new Map(), groups = new Map(), left = new Map();
+    if (right > next.width) next.width = Math.ceil(right / grid) * grid;
+    for (const raw of clip.parts) {
+      if (!plainObject(raw) || !['ground', 'shelf', 'block'].includes(raw.kind) || !finite(raw.x1, raw.x2, raw.y) || (raw.bottom !== undefined && !finite(raw.bottom))) continue;
+      const x1 = clamp(at.x + Math.min(raw.x1, raw.x2), 0, next.width), x2 = clamp(at.x + Math.max(raw.x1, raw.x2), 0, next.width);
+      if (!(x2 - x1 >= minSize)) continue;
+      const part = {id: freshId(next, raw.kind), kind: raw.kind, layer: layers.includes(raw.layer) ? raw.layer : 'path', x1, x2, y: at.y + raw.y};
+      if (raw.bottom !== undefined) part.bottom = at.y + raw.bottom;
+      (raw.kind === 'shelf' ? next.shelves : next.platforms).push(part);
+      ids.push(part.id);
+      if (typeof raw.id === 'string') parts.set(raw.id, part.id);
+    }
+    for (const raw of clip.entities) {
+      const placement = plainObject(raw) && finite(raw.x, raw.y) ? knownPlacement(raw.type) : undefined;
+      if (!placement) continue;
+      const want = {x: at.x + raw.x, y: at.y + raw.y}, spot = settle(next, placement, want);
+      if (!spot) {
+        const reason = placement === 'ceiling' ? 'nothing to hang from there' : 'nothing to stand on there';
+        left.set(raw.type + ': ' + reason, (left.get(raw.type + ': ' + reason) ?? 0) + 1);
+        continue;
+      }
+      const e = {id: freshId(next, raw.type), type: raw.type, x: spot.x, y: spot.y};
+      if (cardOf(raw.type)) e.face = raw.face === -1 ? -1 : 1;
+      for (const key of ['min', 'max']) if (finite(raw[key])) e[key] = at.x + raw[key] + spot.x - want.x;
+      if (typeof raw.look === 'string' && /^[A-Za-z0-9_-]{1,30}$/.test(raw.look)) e.look = raw.look;
+      for (const key of ['delay', 'delayRight']) if (wholeTicks(raw[key])) e[key] = raw[key];
+      if (typeof raw.group === 'string') {
+        if (!groups.has(raw.group)) groups.set(raw.group, freshId(next, raw.group.replace(/[^A-Za-z0-9_-]/g, '').replace(/-\d+$/, '').slice(0, 40) || 'group'));
+        e.group = groups.get(raw.group);
+      }
+      // The trigger point is a place in the world: it moves with the corner, so a member that settled elsewhere gets other offsets.
+      if (finite(raw.triggerDx, raw.triggerDy)) { e.triggerDx = want.x + raw.triggerDx - spot.x; e.triggerDy = want.y + raw.triggerDy - spot.y; }
+      if (raw.type === 'lantern' && parts.has(raw.span)) {
+        const stone = surfaceUnder(next, spot);
+        if (stone && findPart(next, stone.id)?.list) e.span = stone.id;
+      }
+      next.entities.push(e); ids.push(e.id);
+    }
+    const notes = [...left].map(([what, n]) => {
+      const [type, reason] = what.split(': ');
+      return 'Left out ' + n + ' ' + type + (n === 1 ? '' : 's') + ': ' + reason + '.';
+    });
+    return ids.length ? finish('paste', label, level, next, {ids, notes}) : none(notes);
   }
 
   // ---- the level check ----
@@ -527,6 +655,6 @@
     return rec ? {history: {...h, records: h.records.slice(0, -1)}, level: rec.before, record: rec} : null;
   }
 
-  globalThis.VesperBuilder = Object.freeze({grid, minSize, snap, addPart, erase, hitTest, boundsOf, movePart, resizePart, setLayer, removeItem,
-    settle, placeEntity, placeFormation, formationFrom, moveItems, removeItems, formationKey, loadFormations, saveFormations, nameFormation, ungroup, extendRight, checkLevel, history, record, undo});
+  globalThis.VesperBuilder = Object.freeze({grid, minSize, snap, addPart, erase, hitTest, boundsOf, movePart, resizePart, setLayer, setLayerOf, removeItem,
+    itemsIn, cornerOf, copyItems, pasteItems, settle, placeEntity, placeFormation, formationFrom, moveItems, removeItems, formationKey, loadFormations, saveFormations, nameFormation, ungroup, extendRight, checkLevel, history, record, undo});
 })();

@@ -22,12 +22,13 @@
     return Array.from({length: n}, (_, i) => ({x: a.x + (b.x - a.x) * (i + 1) / n, y: a.y + (b.y - a.y) * (i + 1) / n}));
   }
 
-  // What a key press means to the editor, or null: Ctrl+Z (Cmd+Z) undoes, Delete and Backspace remove the selection.
-  // Neither does anything while the focus is in a form field, where the same keys belong to the field.
+  // What a key press means to the editor, or null: Ctrl+Z (Cmd+Z) undoes, Ctrl+C copies, Ctrl+V pastes, Ctrl+D duplicates, Delete and
+  // Backspace remove the selection. None of them does anything while the focus is in a form field, where the same keys belong to the field.
+  const modified = {z: 'undo', c: 'copy', v: 'paste', d: 'duplicate'};
   function keyCommand(e) {
     if (e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)) return null;
     const modifier = e.ctrlKey || e.metaKey;
-    if (modifier && !e.shiftKey && e.key.toLowerCase() === 'z') return 'undo';
+    if (modifier && !e.shiftKey && Object.hasOwn(modified, e.key.toLowerCase())) return modified[e.key.toLowerCase()];
     return (e.key === 'Delete' || e.key === 'Backspace') && !modifier ? 'remove' : null;
   }
   const autosaveDelay = 500;
@@ -36,10 +37,10 @@
   const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const contentOf = ({id, label, explain, ...rest}) => JSON.stringify(rest);   // what makes two saved formations or stamps the same
   // A small read-only view of an editor and its world for the browser checks. `s` is null until a world exists.
-  function snapshot(s, st, {camera, tint, active, reachDrawn = null, warnings = [], marked = !!st.mark, selected}) {
+  function snapshot(s, st, {camera, tint, active, reachDrawn = null, warnings = [], marked = !!st.mark}) {
     return clone({level: s?.level ?? null, player: s ? {x: s.player.x, y: s.player.y, grounded: s.player.grounded} : null,
       retries: s?.retries ?? 0, camera, monsters: s ? s.monsters.map(m => ({id: m.id, x: m.x, y: m.y})) : [],
-      levelKey: st.levelKey, confirm: st.confirm?.kind ?? null, tool: st.tool, layer: st.layer, god: st.god, selection: st.selection, selected: selected ?? (st.selection ? [st.selection] : []), undoDepth: st.history.records.length, tint,
+      levelKey: st.levelKey, confirm: st.confirm?.kind ?? null, tool: st.tool, layer: st.layer, god: st.god, selection: st.selection, clip: st.clip ? st.clip.parts.length + st.clip.entities.length : 0, undoDepth: st.history.records.length, tint,
       note: st.note, active, reach: st.reach, reachDrawn, warnings: warnings.map(w => w.id),
       look: s?.look ? {x: s.look.x} : null, mark: st.mark && marked ? {id: st.mark.id, x: st.mark.x, y: st.mark.y} : null});
   }
@@ -50,14 +51,14 @@
   // called when another level is opened and the page has to start a run on it; `schedule(fn, ms)` and `unschedule(handle)` time the autosave.
   // All level changes go through VesperBuilder and VesperPlay.rebuild; the courier is never reset.
   function create({world, changed = () => {}, hovered = changed, now = () => performance.now(), storage = null, open = () => {}, schedule = defer, unschedule = clearTimeout}) {
-    // `selection` is the selected piece (the one clicked first); `more` holds the other entities of a selection of several.
-    const ed = {levelKey: 'crossing', confirm: null, renaming: null, tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: null, more: [], note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null};
-    const selectedIds = () => ed.selection ? [ed.selection, ...ed.more] : [];
-    // Drop selected ids the level no longer has (after an undo); the first one left becomes the selection.
-    function prune() {
-      const ids = selectedIds().filter(id => B().boundsOf(level(), id));
-      ed.selection = ids[0] ?? null; ed.more = ids.slice(1);
-    }
+    // `selection` is the list of selected ids, parts and entities, in the order they were picked; empty when nothing is selected.
+    // `clip` is what Copy took (this page only, no system clipboard); `pointer` is the last place the pointer was on the stage, kept as
+    // its distance from the left edge of the view, so a paste lands under it even when the view has moved since.
+    const ed = {levelKey: 'crossing', confirm: null, renaming: null, tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: [], clip: null, pointer: null, note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null};
+    const selectedIds = () => [...ed.selection];
+    // Drop selected ids the level no longer has (after an undo).
+    function prune() { ed.selection = ed.selection.filter(id => B().boundsOf(level(), id)); }
+    const rememberPointer = p => { const s = world(); if (s) ed.pointer = {dx: p.x - P().cameraX(s), y: p.y}; };
     const L = () => globalThis.VesperLevelFile, file = L().store(storage), keys = L().keys;
     let writeFailed = false;
     const put = (key, value) => { if (!file.write(key, value)) writeFailed = true; };
@@ -148,15 +149,16 @@
     function setItem(item) {ed.tool = 'place'; ed.item = item; ed.drag = null; ed.note = ''; changed();}
     function setGod(on) {
       ed.god = on; world().god = on; ed.note = '';
-      if (!on) {ed.drag = null; ed.selection = null; ed.more = []; ed.hover = null;}
+      if (!on) {ed.drag = null; ed.selection = []; ed.hover = null;}
       changed();
     }
     function setReach(on) {ed.reach = on; changed();}
-    function reset() {ed.history = B().history(); ed.selection = null; ed.more = []; ed.drag = null; ed.note = ''; ed.mark = null; ed.confirm = ed.renaming = null;}
+    function reset() {ed.history = B().history(); ed.selection = []; ed.pointer = null; ed.drag = null; ed.note = ''; ed.mark = null; ed.confirm = ed.renaming = null;}
 
     // The handle of the selected part under the point: its right edge resizes the width, a block's bottom edge its height.
+    const soleId = () => ed.selection.length === 1 ? ed.selection[0] : null;
     function handleAt(p) {
-      const box = ed.selection && B().boundsOf(level(), ed.selection);
+      const box = soleId() && B().boundsOf(level(), soleId());
       if (!box || box.what !== 'part') return null;
       const r = Math.min(reach, (box.x2 - box.x1) / 3);
       if (box.kind === 'block' && Math.abs(p.y - box.y2) <= r && p.x >= box.x1 && p.x < box.x2 - r) return 'height';
@@ -165,44 +167,47 @@
     function place(p) {
       const at = B().snap(p), {item} = ed;
       const result = item.kind === 'formation' ? B().placeFormation(level(), item.formation ?? item.id, at) : B().placeEntity(level(), item.type, at);
-      if (edit(result)) {ed.selection = result.id ?? result.ids[0]; ed.more = []; ed.note = '';}
+      if (edit(result)) {ed.selection = [result.id ?? result.ids[0]]; ed.note = '';}
       else ed.note = 'Nothing to stand on there. Click on or above a path surface.';
       changed();
     }
 
     // The mouse. down() returns true when it took the press.
-    // Shift-click on an entity adds it to the selection or takes it out. A selected part is never one of several, so it makes way.
+    // Shift-click on a part or an entity adds it to the selection or takes it out.
     function toggle(id) {
-      const only = ed.selection && B().boundsOf(level(), ed.selection)?.what === 'part';
-      if (!ed.selection || only) {ed.selection = id; ed.more = [];}
-      else if (id === ed.selection) {ed.selection = ed.more[0] ?? null; ed.more = ed.more.slice(1);}
-      else if (ed.more.includes(id)) ed.more = ed.more.filter(other => other !== id);
-      else ed.more = [...ed.more, id];
+      ed.selection = ed.selection.includes(id) ? ed.selection.filter(other => other !== id) : [...ed.selection, id];
     }
+    // A box smaller than this (world px, each way) is a click, not an area.
+    const clickSize = 4;
     function down(p, {shift = false} = {}) {
       if (!ed.god || ed.drag) return false;
       const gesture = ++ed.gestures;
-      ed.note = ''; ed.hover = p;
+      ed.note = ''; ed.hover = p; rememberPointer(p);
       if (ed.tool === 'place') {place(p); return true;}
       if (ed.tool === 'eraser') {
         ed.drag = {kind: 'erase', gesture, last: p};
         edit(B().erase(level(), p, eraser), gesture);
-      } else if (ed.tool === 'select' && shift) {
-        const hit = B().hitTest(level(), p);
-        if (hit?.what === 'entity') toggle(hit.id);
       } else if (ed.tool === 'select') {
-        const handle = handleAt(p), hit = handle ? null : B().hitTest(level(), p);
-        // Pressing one of several selected entities keeps the selection, so a drag moves them all.
-        if (!handle && !(hit && ed.more.length && selectedIds().includes(hit.id))) {ed.selection = hit?.id ?? null; ed.more = [];}
-        if (handle || hit) ed.drag = {kind: handle ?? 'move', id: ed.selection, ids: selectedIds(), from: p, start: level(), gesture};
+        const handle = shift ? null : handleAt(p), hit = handle ? null : B().hitTest(level(), p);
+        if (shift && hit) toggle(hit.id);
+        else if (!handle && !hit) {
+          // Empty stage: a box. Shift keeps what is selected and adds the area to it.
+          ed.drag = {kind: 'box', from: p, to: p, gesture, keep: shift ? [...ed.selection] : []};
+          ed.selection = [...ed.drag.keep];
+        } else {
+          // Pressing one of several selected items keeps the selection, so a drag moves them all.
+          if (!handle && !ed.selection.includes(hit.id)) ed.selection = [hit.id];
+          ed.drag = {kind: handle ?? 'move', id: soleId() ?? ed.selection[0], ids: selectedIds(), from: p, start: level(), gesture};
+        }
       } else ed.drag = {kind: 'draw', from: B().snap(p), to: B().snap(p), gesture};
       changed();
       return true;
     }
     function move(p) {
-      ed.hover = p;
+      ed.hover = p; rememberPointer(p);
       const d = ed.drag;
       if (d?.kind === 'draw') d.to = B().snap(p);
+      else if (d?.kind === 'box') d.to = p;
       else if (d?.kind === 'erase') {
         for (const q of along(d.last, p)) edit(B().erase(level(), q, eraser), d.gesture);
         d.last = p;
@@ -211,7 +216,7 @@
       } else {
         // Every step starts again from the level the drag began with, so a refused step shows that level, never a half move.
         const by = B().snap({x: p.x - d.from.x, y: p.y - d.from.y}), at = B().snap(p), box = B().boundsOf(d.start, d.id);
-        edit(d.kind === 'move' ? (d.ids.length > 1 ? B().moveItems(d.start, d.ids, by.x, by.y) : B().movePart(d.start, d.id, by.x, by.y))
+        edit(d.kind === 'move' ? B().moveItems(d.start, d.ids, by.x, by.y)
           : d.kind === 'width' ? B().resizePart(d.start, d.id, {width: at.x - box.x1})
           : B().resizePart(d.start, d.id, {height: at.y - box.y1}), d.gesture);
       }
@@ -224,6 +229,10 @@
       if (d.kind === 'draw') {
         const {from, to} = d, spec = ed.tool === 'block' ? {kind: 'block', x1: from.x, x2: to.x, y: from.y, bottom: to.y} : {kind: ed.tool, x1: from.x, x2: to.x, y: from.y};
         if (!edit(B().addPart(level(), {...spec, layer: ed.layer}))) ed.note = 'Drag a little further to draw a part.';
+      } else if (d.kind === 'box') {
+        // A click on empty stage selects nothing (with Shift it changes nothing); a box takes what lies fully inside it.
+        const big = Math.abs(d.to.x - d.from.x) >= clickSize || Math.abs(d.to.y - d.from.y) >= clickSize;
+        if (big) ed.selection = [...new Set([...d.keep, ...B().itemsIn(level(), {x1: d.from.x, y1: d.from.y, x2: d.to.x, y2: d.to.y})])];
       } else if (d.start && d.start === level() && ed.history.records.at(-1)?.gesture === d.gesture) {
         ed.history = {...ed.history, records: ed.history.records.slice(0, -1)}; // the drag ended where it began: nothing to undo
       }
@@ -234,7 +243,8 @@
       const d = ed.drag;
       if (!d) return;
       const rec = ed.history.records.at(-1);
-      if (d.kind !== 'draw' && rec?.gesture === d.gesture) {
+      if (d.kind === 'box') ed.selection = [...d.keep];
+      else if (d.kind !== 'draw' && rec?.gesture === d.gesture) {
         ed.history = {...ed.history, records: ed.history.records.slice(0, -1)};
         show(keepWidth(rec.before));
         prune(); touch();
@@ -256,15 +266,15 @@
       return true;
     }
     function remove() {
-      if (!ed.god || !ed.selection) return false;
-      const ids = selectedIds(), result = ids.length > 1 ? B().removeItems(level(), ids) : B().removeItem(level(), ed.selection);
-      if (edit(result)) {ed.selection = null; ed.more = [];} else ed.note = ids.length > 1 ? 'A set piece of the level is in the selection and cannot be deleted.' : 'This piece is a set piece of the level and cannot be deleted.';
+      if (!ed.god || !ed.selection.length) return false;
+      const ids = selectedIds(), result = ids.length > 1 ? B().removeItems(level(), ids) : B().removeItem(level(), ids[0]);
+      if (edit(result)) ed.selection = []; else ed.note = ids.length > 1 ? 'A set piece of the level is in the selection and cannot be deleted.' : 'This piece is a set piece of the level and cannot be deleted.';
       changed();
       return !!result.undo;
     }
-    // The group of the selected entity, if it has one. Ungroup lets the members of a formation be moved and deleted one by one.
-    const groupOfSelection = () => level().entities.find(e => e.id === ed.selection)?.group;
-    const canUngroup = () => ed.god && !!ed.selection && groupOfSelection() !== undefined;
+    // The group of the first selected entity that has one. Ungroup lets the members of a formation be moved and deleted one by one.
+    const groupOfSelection = () => level().entities.find(e => ed.selection.includes(e.id) && e.group !== undefined)?.group;
+    const canUngroup = () => ed.god && groupOfSelection() !== undefined;
     function ungroup() {
       if (!canUngroup()) return false;
       const done = edit(B().ungroup(level(), groupOfSelection()));
@@ -294,11 +304,46 @@
     }
     // The built-in formations, then the saved ones (marked `saved`), each as {id, label, explain, members, saved}.
     const formations = () => [...Object.values(globalThis.VesperFormations).map(f => ({...f, saved: false})), ...Object.values(saved).map(f => ({...f, saved: true}))];
-    // The Layer buttons: the layer of new parts, and of the selected part if there is one.
+    // The Layer buttons: the layer of new parts, and of every selected part, as one undo step.
     function setLayer(layer) {
       ed.layer = layer;
-      if (ed.god && ed.selection && B().boundsOf(level(), ed.selection)?.what === 'part') edit(B().setLayer(level(), ed.selection, layer));
+      if (ed.god && ed.selection.length) edit(B().setLayerOf(level(), ed.selection, layer));
       changed();
+    }
+    // ---- copy, paste, duplicate: inside this page only ----
+    // Where a paste goes: under the last place the pointer was on the stage, else the centre of the view.
+    function pastePoint() {
+      const s = world(), cam = P().cameraX(s);
+      return ed.pointer ? {x: cam + ed.pointer.dx, y: ed.pointer.y} : {x: cam + W / 2, y: H / 2};
+    }
+    const say = text => { ed.note = text; changed(); };
+    function copy() {
+      if (!ed.god) return false;
+      const clip = ed.selection.length ? B().copyItems(level(), ed.selection) : null;
+      if (!clip) { say(ed.selection.length ? 'Set pieces of the level cannot be copied.' : 'Select something to copy first.'); return false; }
+      ed.clip = clip;
+      say('Copied ' + (clip.parts.length + clip.entities.length) + (clip.parts.length + clip.entities.length === 1 ? ' item.' : ' items.'));
+      return true;
+    }
+    // A paste is one undo step and its items become the selection. What found no place is named in the note.
+    function putClip(clip, point, label, gesture) {
+      const result = B().pasteItems(level(), clip, point, {label});
+      if (!edit(result, gesture)) { say(result.notes.join(' ') || 'There was nothing to paste.'); return false; }
+      ed.selection = result.ids;
+      say(result.notes.join(' '));
+      return true;
+    }
+    function paste(point = pastePoint()) {
+      if (!ed.god) return false;
+      if (!ed.clip) { say('Copy something first.'); return false; }
+      return putClip(ed.clip, point, 'Paste');
+    }
+    // Duplicate: the selection once more, 40 px to the right. The copy is selected; what Copy took stays as it was.
+    function duplicate() {
+      if (!ed.god) return false;
+      const clip = ed.selection.length ? B().copyItems(level(), ed.selection) : null, corner = clip && B().cornerOf(level(), ed.selection);
+      if (!clip) { say(ed.selection.length ? 'Set pieces of the level cannot be copied.' : 'Select something to duplicate first.'); return false; }
+      return putClip(clip, {x: corner.x + 40, y: corner.y}, 'Duplicate');
     }
     // "Test from here": the courier stands on the surface below the point. The run goes on as it was.
     function testFrom(p) {P().placeCourier(world(), p); changed();}
@@ -474,10 +519,9 @@
       mergeExtras(got.formations, got.stamps);
       return openLevel(ownKey(id), {note: got.notes.length ? got.notes.join(' ') : 'Opened "' + label + '".'});
     }
-    const say = text => { ed.note = text; changed(); };
     return {state: ed, start, openLevel, choices, canReset, askReset, askDelete, confirmText, cancelConfirm, answerYes, saveAs, startRename, stopRename, rename,
       exportFile, importText, say, flush, storageNote, savedStamps: () => Object.fromEntries(stamps), levelName, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, canUngroup, ungroup,
-      selectedIds, canSaveFormation, saveFormation, removeFormation, formations, formationNote: () => formNote, testFrom, tick, cursor, handleAt,
+      selectedIds, copy, paste, duplicate, canSaveFormation, saveFormation, removeFormation, formations, formationNote: () => formNote, testFrom, tick, cursor, handleAt,
       warnings, show: showWarning, backToCourier, markAge, marked};
   }
 
@@ -607,7 +651,10 @@
       for (const b of bar.querySelectorAll('[data-layer]')) {b.setAttribute('aria-pressed', String(st.layer === b.dataset.layer)); b.disabled = !on;}
       for (const {button, item} of items) {button.setAttribute('aria-pressed', String(st.item === item)); button.disabled = !on;}
       id('undo-edit').disabled = !on || !st.history.records.length;
-      id('delete-item').disabled = !on || !st.selection;
+      id('delete-item').disabled = !on || !st.selection.length;
+      id('copy-item').disabled = !on || !st.selection.length;
+      id('paste-item').disabled = !on || !st.clip;
+      id('duplicate-item').disabled = !on || !st.selection.length;
       id('save-formation').disabled = !editor.canSaveFormation();
       id('ungroup-item').disabled = !editor.canUngroup();
       id('god-mode').setAttribute('aria-pressed', String(on));
@@ -706,8 +753,8 @@
     // ---- the overlay: what the editor shows on top of the stage, in world coordinates shifted by the camera ----
     function draw() {
       if (!active) return;
-      const s = world(), level = s.level, box = st.selection && B().boundsOf(level, st.selection);
-      const others = editor.selectedIds().slice(1).map(sel => B().boundsOf(level, sel)).filter(Boolean);
+      const s = world(), level = s.level, boxes = editor.selectedIds().map(sel => B().boundsOf(level, sel)).filter(Boolean);
+      const box = boxes.length === 1 ? boxes[0] : null, others = box ? [] : boxes;
       cam = P().cameraX(s);
       if (overlay.width !== canvas.width || overlay.height !== canvas.height) {overlay.width = canvas.width; overlay.height = canvas.height;}
       ctx.setTransform(overlay.width / W, 0, 0, overlay.height / H, 0, 0);
@@ -733,13 +780,18 @@
           if (box.kind === 'block') handle((x1 + x2) / 2, box.y2);
         }
       }
-      // The other members of a selection of several: the same dashed box, thinner.
+      // The members of a selection of several: the same dashed box, thinner.
       ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
       for (const b of others) ctx.strokeRect(b.x1 - cam, b.y1, b.x2 - b.x1, Math.min(b.y2, H) - b.y1);
       ctx.setLineDash([]);
       const d = st.drag, colour = layerColour[st.layer];
       ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle = colour;
-      if (d?.kind === 'draw') {
+      if (d?.kind === 'box') {
+        // The box being dragged on empty stage.
+        const x1 = Math.min(d.from.x, d.to.x) - cam, y1 = Math.min(d.from.y, d.to.y), w = Math.abs(d.to.x - d.from.x), h = Math.abs(d.to.y - d.from.y);
+        ctx.strokeStyle = ctx.fillStyle = '#ffd98a'; ctx.globalAlpha = .12; ctx.fillRect(x1, y1, w, h); ctx.globalAlpha = 1;
+        ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.strokeRect(x1, y1, w, h); ctx.setLineDash([]);
+      } else if (d?.kind === 'draw') {
         const x1 = Math.min(d.from.x, d.to.x) - cam, w = Math.abs(d.to.x - d.from.x);
         if (st.tool === 'block') {
           const y1 = Math.min(d.from.y, d.to.y), h = Math.abs(d.to.y - d.from.y);
@@ -777,7 +829,10 @@
     });
     document.addEventListener('keydown', e => {
       const command = active && keyCommand(e);
-      if (command) {e.preventDefault(); if (command === 'undo') editor.undo(); else editor.remove();}
+      if (!command) return;
+      e.preventDefault();
+      if (command === 'undo') editor.undo(); else if (command === 'copy') editor.copy(); else if (command === 'paste') editor.paste();
+      else if (command === 'duplicate') editor.duplicate(); else editor.remove();
     });
     // A mouse press on a button must not take the keyboard away from the courier. Tab still reaches every button.
     for (const root of [bar, palette, checkBox]) root.addEventListener('mousedown', e => {if (e.target.closest('button')) e.preventDefault();});
@@ -785,6 +840,9 @@
     for (const b of bar.querySelectorAll('[data-layer]')) b.addEventListener('click', () => editor.setLayer(b.dataset.layer));
     id('undo-edit').addEventListener('click', () => editor.undo());
     id('delete-item').addEventListener('click', () => editor.remove());
+    id('copy-item').addEventListener('click', () => editor.copy());
+    id('paste-item').addEventListener('click', () => editor.paste());
+    id('duplicate-item').addEventListener('click', () => editor.duplicate());
     id('ungroup-item').addEventListener('click', () => editor.ungroup());
     // Save as formation: the name comes from the text field in the bar; Enter in the field saves too. The keyboard goes back to the stage.
     const nameField = id('formation-name');
@@ -838,7 +896,7 @@
 
     // A small read-only view of the builder for the browser checks.
     globalThis.__builder = Object.freeze({
-      state: () => snapshot(world(), st, {camera: cam, tint, active, reachDrawn: drawn, warnings: world() ? editor.warnings() : [], marked: editor.marked(), selected: editor.selectedIds()}),
+      state: () => snapshot(world(), st, {camera: cam, tint, active, reachDrawn: drawn, warnings: world() ? editor.warnings() : [], marked: editor.marked()}),
     });
     const visible = on => {
       active = on;

@@ -5,6 +5,8 @@
 // level check (the warning, its Show button, the camera and the ring) and the Reach overlay switch. The page's small read-only view, `__builder.state()`,
 // supplies the level and the courier for the assertions; every edit is made with the mouse.
 // Ungroup takes the pieces of a formation apart, and undo puts them back.
+// Select an area: a box drawn on empty stage takes two shelves and a moth; Ctrl+C copies, Ctrl+V pastes twice where the pointer was,
+// two undos take both pastes back, and the keys do nothing while the focus is in a form field.
 // A second run in a fresh browser profile checks what is kept: draw a ground piece and reload (it is still there); Export, Reset level
 // (asked once, in the bar) and Import the downloaded file (the piece is back); Save as, Rename and Delete in My levels; and that a
 // hostile file or one over 2 MB is refused with a sentence and changes nothing.
@@ -84,7 +86,7 @@ async function check(browser, file) {
     s = await state();
     const candle = s.level.entities.find(e => e.id === 'candle-1');
     assert.deepEqual([candle.x, candle.y, candle.type], [300, 409, 'candle'], 'a standing item snaps onto the path surface under the click');
-    assert.equal(s.selection, 'candle-1');
+    assert.deepEqual(s.selection, ['candle-1']);
     // Eraser: one stroke along the underside of the block takes it away, and the stroke is one undo step.
     const beforeErase = s.level, depth = s.undoDepth;
     await press('tool-eraser');
@@ -159,7 +161,7 @@ async function check(browser, file) {
     await home();
     await press('tool-select');
     await click(570, 450);
-    assert.equal((await state()).selection, 'ground-1');
+    assert.deepEqual((await state()).selection, ['ground-1']);
     {
       const d = (await state()).undoDepth;
       await drag([610, 450], [650, 450]);
@@ -177,7 +179,7 @@ async function check(browser, file) {
     assert.ok(part(await state(), 'ground-1'), 'and undo brings it back');
     // The niche belongs to the crossing: selectable, never deletable.
     await click(905, 260);
-    assert.equal((await state()).selection, 'niche');
+    assert.deepEqual((await state()).selection, ['niche']);
     await page.keyboard.press('Delete');
     s = await state();
     assert.ok(s.level.niche && /cannot be deleted/.test(s.note), 'a set piece stays and says why');
@@ -191,7 +193,7 @@ async function check(browser, file) {
     s = await state();
     const members = s.level.entities.filter(e => e.group);
     assert.equal(members.length, 2, 'the formation placed two candles in one group');
-    assert.equal(s.selection, members[0].id);
+    assert.deepEqual(s.selection, [members[0].id]);
     assert.equal(await page.locator('#ungroup-item').isDisabled(), false, 'Ungroup is on for a grouped piece');
     assert.equal(await page.getByRole('button', { name: 'Ungroup', exact: true }).count(), 1, 'the button is named Ungroup');
     await press('ungroup-item');
@@ -208,7 +210,7 @@ async function check(browser, file) {
 
     // Layers: a back ground and a front block, then the tint legend and the selection handles in the picture.
     await click(40, 100); // an empty spot: nothing selected, so the Layer buttons only choose the layer of new parts
-    assert.equal((await state()).selection, null);
+    assert.deepEqual((await state()).selection, []);
     await press('layer-back'); await press('tool-ground');
     await drag([260, 250], [480, 250]);
     await press('layer-front'); await press('tool-block');
@@ -219,7 +221,7 @@ async function check(browser, file) {
     s = await state();
     assert.deepEqual(s.level.platforms.slice(-2).map(p => p.layer), ['back', 'front']);
     assert.equal(s.tint, true);
-    assert.equal(s.selection, s.level.platforms.at(-1).id, 'the front block is selected');
+    assert.deepEqual(s.selection, [s.level.platforms.at(-1).id], 'the front block is selected');
     assert.equal(await page.locator('#layer-front').getAttribute('aria-pressed'), 'true');
     await page.mouse.move(5, 5);
     await page.waitForFunction(() => document.getElementById('check-summary').textContent !== '');
@@ -231,6 +233,55 @@ async function check(browser, file) {
       await fs.mkdir(path.dirname(path.resolve(values.screenshot)), { recursive: true });
       await page.screenshot({ path: values.screenshot, fullPage: true,
         clip: { x: 0, y: bar.y - 12, width: 1280, height: palette.y + palette.height - bar.y + 24 } });
+    }
+
+    // Select an area: draw two shelves and a moth, box-select them, copy, paste twice at the pointer, undo twice.
+    {
+      await click(40, 100); // nothing selected, so the Layer button only chooses the layer of new parts
+      const base = (await state()).level, depth = (await state()).undoDepth;
+      await press('layer-path'); await press('tool-shelf');
+      await drag([700, 120], [760, 120]); await drag([790, 150], [850, 150]);
+      await press('palette-moth');
+      await page.evaluate(() => scrollTo(0, 0)); // the palette button is far down the page, and the stage went out of view
+      await click(890, 140);
+      await press('tool-select');
+      const placed = await state();
+      assert.equal(placed.undoDepth, depth + 3);
+      await drag([680, 90], [940, 200]);
+      s = await state();
+      assert.equal(s.selection.length, 3, 'the box took both shelves and the moth');
+      assert.equal(s.selection.filter(id => /^shelf-/.test(id)).length, 2);
+      assert.ok(s.selection.some(id => /^moth-/.test(id)));
+      assert.equal(s.undoDepth, depth + 3, 'selecting is no edit');
+      assert.equal(await page.locator('#paste-item').isDisabled(), true, 'nothing is copied yet');
+      await page.keyboard.press('Control+c');
+      s = await state();
+      assert.equal(s.clip, 3);
+      assert.equal(await page.locator('#paste-item').isDisabled(), false);
+      const pasteAt = async x => { const at = await screen(x, 100); await page.mouse.move(at.x, at.y); await page.keyboard.press('Control+v'); return state(); };
+      s = await pasteAt(260);
+      const first = s.selection;
+      assert.equal(first.length, 3, 'the pasted items are the new selection');
+      assert.ok(first.every(id => !placed.level.shelves.some(q => q.id === id) && !placed.level.entities.some(e => e.id === id)), 'new ids');
+      assert.equal(Math.min(...first.filter(id => /^shelf-/.test(id)).map(id => part(s, id).x1)), 260, 'the corner of the selection went to the pointer');
+      assert.equal(s.undoDepth, depth + 4, 'a paste is one undo step');
+      s = await pasteAt(480);
+      assert.notDeepEqual(s.selection, first);
+      assert.equal(s.undoDepth, depth + 5);
+      assert.equal(s.level.shelves.length, placed.level.shelves.length + 4);
+      await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
+      s = await state();
+      assert.deepEqual(s.level, placed.level, 'two undos take both pastes back');
+      assert.equal(s.undoDepth, depth + 3);
+      // A form field keeps Ctrl+V for itself.
+      await page.locator('#level-name').click();
+      await page.keyboard.press('Control+v');
+      assert.equal((await state()).undoDepth, depth + 3, 'Ctrl+V in a form field pastes nothing into the level');
+      await stage.focus();
+      for (let i = 0; i < 3; i++) await press('undo-edit');
+      s = await state();
+      assert.deepEqual(s.level, base, 'the three placements are taken back');
+      assert.equal(s.undoDepth, depth);
     }
 
     // At another CSS size the same mouse position still means the same world position.
@@ -343,7 +394,7 @@ async function check(browser, file) {
     assert.equal(await page.locator('#course-status').textContent(), 'Knife · Last bell rung. Run complete.');
     await press('tool-select');
     await click(yard.entities.find(e => e.id === 'yard-bell').x, 340);
-    assert.equal((await state()).selection, 'yard-bell', 'the finish bell of the yard can be picked');
+    assert.deepEqual((await state()).selection, ['yard-bell'], 'the finish bell of the yard can be picked');
     await page.keyboard.press('Delete');
     s = await state();
     assert.equal(s.level.entities.some(e => e.id === 'yard-bell'), false, 'and deleted: the yard has no set piece to protect');
@@ -440,13 +491,13 @@ async function check(browser, file) {
       assert.equal(new Set(bats.map(b => b.group)).size, 1, 'one group');
       await press('tool-select');
       await stageClick(185, 310);
-      assert.deepEqual((await state()).selected, [bats[0].id]);
+      assert.deepEqual((await state()).selection, [bats[0].id]);
       assert.equal(await page.locator('#save-formation').isDisabled(), true, 'one monster is not enough');
       await page.keyboard.down('Shift');
       await stageClick(255, 310);
       await page.keyboard.up('Shift');
       s = await state();
-      assert.deepEqual(s.selected, [bats[0].id, bats[1].id], 'shift-click added the second bat');
+      assert.deepEqual(s.selection, [bats[0].id, bats[1].id], 'shift-click added the second bat');
       assert.equal(await page.locator('#save-formation').isDisabled(), false, 'two monsters can be saved');
       if (values['formation-screenshot']) {
         await page.mouse.move(5, 5);
@@ -498,7 +549,7 @@ async function check(browser, file) {
 
     assert.deepEqual(errors, [], 'no uncaught page errors');
     assert.deepEqual(external, [], 'all resources are available offline');
-    console.log('Verified the level builder: draw, place, erase, undo, select, move, resize, delete, layers, test from here, god mode, the keyboard, the level check, the reach overlay, the practice yard, the monster yard, and formations: Bat ceiling, shift-select, Save as formation across a reload.');
+    console.log('Verified the level builder: draw, place, erase, undo, select, move, resize, delete, layers, test from here, god mode, the keyboard, the level check, the reach overlay, the practice yard, the monster yard, formations: Bat ceiling, shift-select, Save as formation across a reload, and selecting an area with copy, paste and undo.');
   } finally { await context.close(); }
 }
 
