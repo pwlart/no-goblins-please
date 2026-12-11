@@ -1,0 +1,248 @@
+// Golden trace of the Vesper Crossing as it plays today. Scripted inputs drive the public API only
+// (create, step, input objects, events, state fields), so the same trace must come out of any later
+// restructuring of play.js. `RECORD=1 node --test <this file>` rewrites the fixture after the goals
+// below have been checked; a normal run compares every sampled value and event exactly.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = path.resolve(__dirname, '../../demos/vesper-lines/play.js');
+const fixturePath = path.resolve(__dirname, 'fixtures/vesper-golden.json');
+const box = vm.createContext({});
+vm.runInContext(fs.readFileSync(source, 'utf8'), box, { filename: source });
+const game = box.VesperPlay;
+
+// Nothing in play.js is random. The simulation is a pure function of the input list.
+const every = 10;
+const columns = ['tick', 'x', 'y', 'grounded', 'crouched', 'candleX', 'candleAlert', 'candleHp',
+  'toadPhase', 'toadX', 'toadY', 'checkpoint', 'bridgeTicks', 'finished', 'retries',
+  // Extra columns beyond the required ones: projectiles in flight, embedded spears, senses and noise.
+  'shots', 'shotX', 'shotY', 'stuck', 'candleAwareness', 'toadHp', 'noise'];
+const keyNames = { l: 'left', r: 'right', u: 'up', d: 'down', j: 'jump', t: 'throw', s: 'sneak', w: 'swap', p: 'drop' };
+
+// Each script lists the ticks at which the held buttons change: [steps already run, buttons].
+// Buttons: l r u d = directions, j jump, t throw, s sneak, w swap weapon, p drop. A throw is a fresh
+// press, so it shows up as a one-tick entry. The last entry holds until the scenario's final tick.
+const scenarios = {
+  crossing:{ticks:1371,script:[
+    [0,'r'],[34,'j'],[74,'d'],[90,'dj'],[91,''],[107,'r'],[131,'jr'],[159,'r'],[198,'w'],
+    [199,'j'],[243,'t'],[244,'j'],[287,''],[288,'jr'],[306,'j'],[327,'w'],[328,'r'],[339,'jr'],
+    [367,'r'],[401,'t'],[402,''],[411,'t'],[412,''],[421,'t'],[422,''],[466,'r'],[524,'jr'],
+    [552,'r'],[570,''],[594,'r'],[612,''],[758,'r'],[937,'t'],[938,''],[996,'r'],[1097,'jr'],
+    [1112,'j'],[1136,''],[1137,'jr'],[1171,'j'],[1177,''],[1178,'jr'],[1213,'j'],[1222,''],[1223,'r'],
+    [1257,'jr'],[1287,'r'],
+  ]},
+  'crouch-throws':{ticks:176,script:[
+    [0,'dr'],[40,'dt'],[41,'dr'],[81,'w'],[82,'rt'],[83,'r'],[113,'w'],[114,'rt'],[115,''],
+    [135,'tu'],[136,''],
+  ]},
+  'grace-jump':{ticks:241,script:[
+    [0,'r'],[79,'jr'],[80,'r'],[103,''],[108,'r'],[186,'jr'],[230,'r'],[231,''],
+  ]},
+  'watch-sneak':{ticks:163,script:[
+    [0,'rs'],
+  ]},
+  'watch-run':{ticks:62,script:[
+    [0,'r'],
+  ]},
+  'watch-chime':{ticks:132,script:[
+    [0,'t'],[1,''],[66,'tu'],[67,''],
+  ]},
+  dive:{ticks:473,script:[
+    [0,'r'],[5,''],[152,'r'],[157,''],[181,'r'],[199,''],[345,'r'],
+  ]},
+  belfry:{ticks:901,script:[
+    [0,'r'],[59,'w'],[60,'t'],[61,''],[113,'t'],[114,''],[174,'r'],[275,'jr'],[290,'j'],
+    [314,''],[315,'jr'],[349,'j'],[355,''],[356,'jr'],[391,'j'],[400,''],[401,'r'],[480,''],
+    [510,'r'],[718,'jr'],[748,'r'],[788,'jr'],[818,'r'],
+  ]},
+  'fall-respawn':{ticks:392,script:[
+    [0,'r'],[103,''],[143,'r'],[201,'jr'],[229,'r'],[264,''],[274,'r'],[352,''],
+  ]},
+};
+
+function inputAt(script, tick) {
+  let keys = '';
+  for (const [from, held] of script) if (from <= tick) keys = held;
+  return Object.fromEntries([...keys].map(k => [keyNames[k], true]));
+}
+const flag = v => (v ? 1 : 0);
+function sample(s) {
+  const p = s.player, c = s.candle, b = s.toad;
+  return [s.ticks, p.x, p.y, flag(p.grounded), flag(p.crouched), c.x, c.alert, c.hp,
+    b.phase, b.x, b.y, s.checkpoint, s.bridgeTicks, flag(s.finished), s.retries,
+    s.shots.length, s.shots.length ? s.shots[0].x : null, s.shots.length ? s.shots[0].y : null, s.stuck.length,
+    c.awareness, b.hp, p.noise];
+}
+
+const options = {
+  crossing: {}, 'grace-jump': {}, 'crouch-throws': { practiceWatch: true }, 'fall-respawn': {}, 'watch-sneak': { practiceWatch: true }, 'watch-run': { practiceWatch: true },
+  'watch-chime': { practiceWatch: true }, dive: { practiceToad: true }, belfry: { practiceBelfry: true },
+};
+
+// Play a scenario and keep what a later goal check needs next to the trace.
+function play(name) {
+  const { ticks, script } = scenarios[name];
+  const s = game.create(options[name]);
+  const rows = [], events = [], seen = {
+    alerts: new Set(), crouched: false, phases: new Set(), groundedY: new Set(), respawns: [], droppedFromFirstShelf: false,
+  };
+  const shelf = game.level.shelves[0];
+  let retries = 0, onShelf = false;
+  for (let i = 0; i < ticks; ++i) {
+    game.step(s, inputAt(script, i));
+    for (const e of s.events) events.push([s.ticks, e.id]);
+    if (s.ticks % every === 0 || i === ticks - 1) rows.push(sample(s));
+    const p = s.player;
+    seen.alerts.add(s.candle.alert);
+    if (p.crouched) seen.crouched = true;
+    seen.phases.add(s.toad.phase);
+    if (p.grounded) seen.groundedY.add(p.y);
+    if (p.grounded && p.y === shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) onShelf = true;
+    if (onShelf && !p.grounded && p.y > shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) seen.droppedFromFirstShelf = true;
+    if (s.retries > retries) { retries = s.retries; seen.respawns.push({ x: p.x, y: p.y }); }
+  }
+  const final = {
+    ticks: s.ticks, x: s.player.x, y: s.player.y, retries: s.retries, checkpoint: s.checkpoint,
+    finished: s.finished, weapon: s.weapon, nicheFound: s.nicheFound, tokenFound: s.tokenFound,
+    bridgeTicks: s.bridgeTicks, candleHp: s.candle.hp, toadPhase: s.toad.phase,
+    watchSpotted: s.watchSpotted,
+  };
+  return { rows, events, final, seen, state: s };
+}
+
+const count = (run, id) => run.events.filter(e => e[1] === id).length;
+const has = (run, id) => count(run, id) > 0;
+
+// These make sure each trace follows the route it is named for, not a courier stuck near the start.
+const goals = {
+  crossing(run) {
+    const { final, seen } = run, b = game.level.belfry;
+    assert.ok(seen.droppedFromFirstShelf, 'landed on the first shelf and dropped through it');
+    assert.equal(final.checkpoint, 2);
+    assert.ok(final.nicheFound && has(run, 'throw-spear'), 'spear niche reached with a planted spear');
+    assert.equal(final.candleHp, 0);
+    assert.ok(has(run, 'break-scarab'), 'the candle shell broke under the knives');
+    assert.ok(seen.phases.has('dive') && final.toadPhase === 'spent' && count(run, 'toad-windup') === 1,
+      'the gargoyle woke, dived once and was sidestepped');
+    assert.equal(final.bridgeTicks, b.openTicks, 'the chime opened the bridge');
+    assert.ok(final.tokenFound, 'the upper gallery token was taken');
+    assert.ok(final.finished && final.x >= game.level.finish.x && has(run, 'bell-greeting'));
+    assert.equal(final.retries, 0);
+  },
+  'watch-sneak'(run) {
+    const { final, seen } = run;
+    assert.ok(final.finished && final.x >= game.level.watch.exit.x);
+    assert.equal(final.watchSpotted, false);
+    assert.deepEqual([...seen.alerts], ['unaware']);
+    assert.ok(!has(run, 'enemy-wake'));
+    assert.equal(final.retries, 0);
+    assert.equal(final.candleHp, 2);
+  },
+  'watch-run'(run) {
+    const { final, seen } = run;
+    assert.ok(final.finished && final.x >= game.level.watch.exit.x);
+    assert.equal(final.watchSpotted, true);
+    assert.ok(seen.alerts.has('suspicious') && seen.alerts.has('alert'), 'a warning and then the alarm');
+    assert.equal(count(run, 'enemy-wake'), 1);
+    assert.equal(final.retries, 0);
+  },
+  'watch-chime'(run) {
+    const { final, seen } = run;
+    assert.ok(has(run, 'throw-knife') && has(run, 'bell-greeting'), 'the bell above the loft was rung');
+    assert.ok(Number.isInteger(run.state.watchChimeTick));
+    assert.ok(seen.alerts.has('alert') && final.watchSpotted, 'the candle heard the chime');
+    assert.equal(final.finished, false);
+  },
+  dive(run) {
+    const { final, seen } = run;
+    assert.equal(final.retries, 1, 'the first dive hit and sent the courier back');
+    assert.deepEqual(seen.respawns, [{ x: game.level.toad.practiceX, y: game.level.toadSpan.y }]);
+    assert.equal(count(run, 'toad-windup'), 2);
+    assert.ok(seen.phases.has('dive') && final.toadPhase === 'spent');
+    assert.ok(final.finished && has(run, 'lantern-lift') && has(run, 'bell-greeting'));
+  },
+  belfry(run) {
+    const { final } = run, b = game.level.belfry;
+    assert.equal(final.bridgeTicks, b.openTicks);
+    assert.ok(final.tokenFound);
+    assert.equal(final.retries, 1, 'one fall from the lower route back to the bell');
+    assert.equal(final.checkpoint, 2);
+    assert.ok(final.finished && final.x >= game.level.finish.x && has(run, 'throw-spear'));
+  },
+  'grace-jump'(run) {
+    const { final, seen } = run;
+    assert.equal(final.retries, 1, 'a jump one tick after the grace window ran out fell into the gap');
+    assert.deepEqual(seen.respawns, [{ x: game.level.start.x, y: game.level.start.y }]);
+    assert.equal(count(run, 'lantern-lift'), 2, 'respawn lantern, then the checkpoint lantern');
+    assert.equal(final.checkpoint, 1, 'the last-tick jump cleared the gap and reached the checkpoint');
+  },
+  'crouch-throws'(run) {
+    const { final, seen } = run;
+    assert.ok(seen.crouched && count(run, 'throw-knife') === 3 && count(run, 'throw-spear') === 1,
+      'crouched walking and throwing with both weapons, one of them upward');
+    assert.equal(final.retries, 0);
+    assert.equal(final.finished, false);
+  },
+  'fall-respawn'(run) {
+    const { final, seen } = run;
+    assert.equal(final.retries, 2);
+    assert.deepEqual(seen.respawns.map(r => r.x), [game.level.start.x, game.level.checkpoint.x],
+      'first at the start, then at the checkpoint');
+    assert.equal(final.checkpoint, 1);
+    assert.equal(final.finished, false);
+  },
+};
+
+function describe(value) { return typeof value === 'string' ? JSON.stringify(value) : String(value); }
+function compare(name, actual, expected) {
+  assert.equal(actual.rows.length, expected.rows.length, name + ': number of samples');
+  actual.rows.forEach((row, n) => row.forEach((value, i) => {
+    if (value !== expected.rows[n][i]) {
+      assert.fail(name + ' tick ' + row[0] + ' ' + columns[i] + ': expected ' + describe(expected.rows[n][i]) +
+        ', got ' + describe(value));
+    }
+  }));
+  const shared = Math.min(actual.events.length, expected.events.length);
+  for (let n = 0; n < shared; ++n) {
+    const [tick, id] = actual.events[n], [wantTick, wantId] = expected.events[n];
+    if (tick !== wantTick || id !== wantId) {
+      assert.fail(name + ' event #' + n + ': expected ' + wantId + ' at tick ' + wantTick + ', got ' + id + ' at tick ' + tick);
+    }
+  }
+  assert.equal(actual.events.length, expected.events.length, name + ': number of events');
+  assert.deepEqual(actual.final, expected.final, name + ': final state');
+}
+
+// One row per line keeps the committed fixture diffable.
+function format(recorded) {
+  const entries = Object.entries(recorded).map(([name, r]) =>
+    '  ' + JSON.stringify(name) + ': {\n    "final": ' + JSON.stringify(r.final) + ',\n    "events": ' +
+    JSON.stringify(r.events) + ',\n    "rows": [\n' + r.rows.map(row => '      ' + JSON.stringify(row)).join(',\n') + '\n    ]\n  }');
+  return '{\n  "columns": ' + JSON.stringify(columns) + ',\n  "every": ' + every + ',\n' + entries.join(',\n') + '\n}\n';
+}
+
+const runs = Object.fromEntries(Object.keys(scenarios).map(name => [name, play(name)]));
+for (const name of Object.keys(scenarios)) {
+  test(name + ' reaches its goal', () => goals[name](runs[name]));
+}
+if (process.env.RECORD) {
+  test('record the golden fixture', () => {
+    for (const name of Object.keys(scenarios)) goals[name](runs[name]);
+    const recorded = Object.fromEntries(Object.entries(runs).map(([name, r]) => [name, { rows: r.rows, events: r.events, final: r.final }]));
+    fs.mkdirSync(path.dirname(fixturePath), { recursive: true });
+    fs.writeFileSync(fixturePath, format(recorded));
+  });
+} else {
+  const golden = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
+  test('the fixture describes the same scenarios and columns', () => {
+    assert.deepEqual(golden.columns, columns);
+    assert.equal(golden.every, every);
+    assert.deepEqual(Object.keys(golden).filter(k => k !== 'columns' && k !== 'every'), Object.keys(scenarios));
+  });
+  for (const name of Object.keys(scenarios)) {
+    test(name + ' matches the golden trace tick for tick', () => compare(name, runs[name], golden[name]));
+  }
+}
