@@ -4,6 +4,7 @@
 // and that the keyboard keeps driving the courier while the mouse edits. It also puts a badge out of reach and follows the
 // level check (the warning, its Show button, the camera and the ring) and the Reach overlay switch. The page's small read-only view, `__builder.state()`,
 // supplies the level and the courier for the assertions; every edit is made with the mouse.
+// The minimap above the level check: a click near its right end moves the view there and Back to courier returns.
 // Ungroup takes the pieces of a formation apart, and undo puts them back.
 // Select an area: a box drawn on empty stage takes two shelves and a moth; Ctrl+C copies, Ctrl+V pastes twice where the pointer was,
 // two undos take both pastes back, and the keys do nothing while the focus is in a form field.
@@ -332,6 +333,24 @@ async function check(browser, file) {
     await page.keyboard.down('ArrowRight');
     await page.waitForFunction(() => __builder.state().look === null);
     await page.keyboard.up('ArrowRight');
+    // Minimap: a click near its right end moves the view there and it stays; Back to courier returns; a movement key returns too.
+    const strip = page.locator('#minimap');
+    assert.equal(await strip.isVisible(), true, 'the minimap is above the level check');
+    const stripAt = async share => { const b = await strip.boundingBox(); await page.mouse.click(b.x + b.width * share, b.y + b.height / 2); };
+    await stripAt(0.95);
+    await page.waitForFunction(() => { const b = __builder.state(); return b.look && b.look.x > b.level.width * 0.9 && b.camera > b.level.width * 0.6; });
+    s = await state();
+    assert.equal(s.camera, s.level.width - 1280, 'the view is clamped to the end of the level');
+    await frames(); await frames();
+    assert.notEqual((await state()).look, null, 'the minimap view stays');
+    await page.locator('#look-back').click();
+    await page.waitForFunction(() => __builder.state().look === null && __builder.state().camera < 800);
+    await stripAt(0.5);
+    await page.waitForFunction(() => { const b = __builder.state(); return b.look && Math.abs(b.look.x - b.level.width / 2) < 120; });
+    await page.keyboard.down('ArrowRight');
+    await page.waitForFunction(() => __builder.state().look === null);
+    await page.keyboard.up('ArrowRight');
+    await page.screenshot({ path: path.join(process.env.TEMP || os.tmpdir(), 'minimap-check.png'), clip: await page.locator('#level-check').boundingBox() });
     // Reach switch: the overlay is drawn from the courier's feet while he stands, and the switch turns it off and on.
     await home();
     await page.waitForFunction(() => __builder.state().reachDrawn?.spans > 0 && __builder.state().reachDrawn.spear);

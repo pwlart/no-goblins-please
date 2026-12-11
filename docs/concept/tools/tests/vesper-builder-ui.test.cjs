@@ -1407,3 +1407,32 @@ test('an import never takes the saved stamps or formations past their limits, an
   // What is kept can still be exported.
   assert.equal(ed.exportFile() !== null, true, 'the export is not refused');
 });
+
+test('a view set from the minimap holds while the courier moves and ends on Back to courier or a movement key', () => {
+  const { s, ed } = setup();
+  ed.setView(3000);
+  assert.equal(s.look.x, 3000);
+  assert.equal(game.cameraX(s), 3000 - 640);
+  run(s, 30, { right: true }); ed.tick();
+  assert.equal(game.cameraX(s), 3000 - 640, 'the courier ran, the view stayed');
+  run(s, 60, {}); ed.tick();
+  assert.equal(s.look?.x, 3000, 'and stays while he stands or falls');
+  ed.setView(99999);
+  assert.equal(game.cameraX(s), s.level.width - 1280, 'clamped to the end of the world');
+  ed.setView(-500);
+  assert.equal(game.cameraX(s), 0, 'and to the start');
+  ed.setView(2000);
+  ed.backToCourier();
+  assert.equal(s.look, undefined);
+  ed.setView(2000);
+  ed.movementKey('KeyQ');
+  assert.equal(s.look?.x, 2000, 'a key that does not move him leaves the view');
+  ed.movementKey('ArrowRight');
+  assert.equal(s.look, undefined, 'a movement key ends it');
+  // The Show buttons keep their rule: the view goes back when the courier moves.
+  ed.show({ id: 'x', severity: 'info', text: 'x.', x: 3000, y: 100 });
+  ed.movementKey('ArrowRight');
+  assert.equal(s.look?.x, 3000, 'a movement key does not end the view of a Show button; his moving does');
+  run(s, 3, { right: true }); ed.tick();
+  assert.equal(s.look, undefined);
+});

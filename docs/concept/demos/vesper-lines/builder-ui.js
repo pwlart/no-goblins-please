@@ -395,7 +395,7 @@
         show(B().extendRight(s.level, growBy).level);
         if (ed.drag?.start) ed.drag.start = {...ed.drag.start, width: level().width};
       }
-      if (s.look && (Math.abs(s.player.x - s.look.fromX) > 2 || Math.abs(s.player.y - s.look.fromY) > 2)) backToCourier();
+      if (s.look && !s.look.held && (Math.abs(s.player.x - s.look.fromX) > 2 || Math.abs(s.player.y - s.look.fromY) > 2)) backToCourier();
     }
     // ---- the level check: warnings of the level, and a way to look at one ----
     let checked = null;
@@ -410,6 +410,17 @@
       s.look = {x: w.x, fromX: s.player.x, fromY: s.player.y};
       ed.mark = {id: w.id, x: w.x, y: w.y, at: now()};
       changed();
+    }
+    // A view set from the minimap: centred on a world x, and held. The courier moving does not end it; "Back to courier" or a movement key does.
+    function setView(x) {
+      const s = world();
+      if (!s || !Number.isFinite(x)) return;
+      s.look = {x: Math.min(Math.max(x, 0), s.level.width), held: true};
+      changed();
+    }
+    const movementKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'KeyZ']);
+    function movementKey(code) {
+      if (movementKeys.has(code) && world()?.look?.held) backToCourier();
     }
     function backToCourier() {
       const s = world();
@@ -567,7 +578,7 @@
     return {state: ed, start, openLevel, choices, canReset, askReset, askDelete, confirmText, cancelConfirm, answerYes, saveAs, startRename, stopRename, rename,
       exportFile, importText, say, flush, storageNote, savedStamps: () => Object.fromEntries(stamps), levelName, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, canUngroup, ungroup,
       selectedIds, copy, paste, duplicate, canSaveFormation, saveFormation, removeFormation, formations, stamps: stampList, canSaveStamp, saveStamp, removeStamp, formationNote: () => formNote, testFrom, tick, cursor, handleAt,
-      warnings, show: showWarning, backToCourier, markAge, marked};
+      warnings, show: showWarning, setView, movementKey, backToCourier, markAge, marked};
   }
 
   // Palette items beyond the monster cards and formations, which come from their registries.
@@ -880,7 +891,34 @@
         ctx.beginPath(); ctx.arc(st.hover.x - cam, st.hover.y, st.tool === 'eraser' ? eraser : 6, 0, Math.PI * 2); ctx.stroke();
       }
       drawMark();
+      drawMinimap();
     }
+
+    // ---- the minimap: the whole level on a strip above the level check; a click or drag looks there ----
+    const strip = id('minimap'), stripCtx = strip.getContext('2d');
+    const stripColours = {path: '#a89070', monster: '#e0644c', marker: '#8fd0a0', bell: '#f5d490', courier: '#ffffff'};
+    const stripModel = s => globalThis.VesperMinimap.model(s.level, s, {width: strip.width, height: strip.height, camera: cam, viewWidth: W});
+    function drawMinimap() {
+      const s = world();
+      if (!s || checkBox.hidden) return;
+      stripCtx.clearRect(0, 0, strip.width, strip.height);
+      for (const item of stripModel(s).items) {
+        if (item.kind === 'view') {
+          stripCtx.fillStyle = 'rgba(255,217,138,.16)'; stripCtx.fillRect(item.x, item.y, item.w, item.h);
+          stripCtx.strokeStyle = '#ffd98a'; stripCtx.lineWidth = 2; stripCtx.strokeRect(item.x + 1, item.y + 1, Math.max(0, item.w - 2), Math.max(0, item.h - 2));
+        } else {stripCtx.fillStyle = stripColours[item.kind]; stripCtx.fillRect(item.x, item.y, item.w, item.h);}
+      }
+    }
+    function lookFromStrip(e) {
+      const s = world(), rect = strip.getBoundingClientRect();
+      if (!s || !rect.width) return;
+      editor.setView(globalThis.VesperMinimap.toWorldX(stripModel(s), (e.clientX - rect.left) * strip.width / rect.width));
+    }
+    let looking = false;
+    strip.addEventListener('pointerdown', e => {if (e.button !== 0) return; looking = true; strip.setPointerCapture?.(e.pointerId); lookFromStrip(e);});
+    strip.addEventListener('pointermove', e => {if (looking) lookFromStrip(e);});
+    strip.addEventListener('pointerup', () => {looking = false;});
+    strip.addEventListener('pointercancel', () => {looking = false;});
 
     // ---- the page ----
     const at = e => toWorld(canvas.getBoundingClientRect(), cam, e.clientX, e.clientY);
@@ -899,6 +937,10 @@
     canvas.addEventListener('contextmenu', e => {
       if (!active) return;
       e.preventDefault(); editor.testFrom(at(e));
+    });
+    // A movement key ends a view set from the minimap (not while typing in a field, nor with a command modifier).
+    document.addEventListener('keydown', e => {
+      if (active && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, textarea, select')) editor.movementKey(e.code);
     });
     document.addEventListener('keydown', e => {
       const command = active && keyCommand(e);
