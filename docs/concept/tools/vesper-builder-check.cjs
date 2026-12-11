@@ -5,12 +5,16 @@
 // level check (the warning, its Show button, the camera and the ring) and the Reach overlay switch. The page's small read-only view, `__builder.state()`,
 // supplies the level and the courier for the assertions; every edit is made with the mouse.
 // Ungroup takes the pieces of a formation apart, and undo puts them back.
+// A second run in a fresh browser profile checks what is kept: draw a ground piece and reload (it is still there); Export, Reset level
+// (asked once, in the bar) and Import the downloaded file (the piece is back); Save as, Rename and Delete in My levels; and that a
+// hostile file or one over 2 MB is refused with a sentence and changes nothing.
 // Then the practice yard: choose it, look along it, edit it and Reset level. Then the monster yard: choose it, wake its monsters, ring its bell.
 //   --screenshot <png>       save the builder (toolbar, stage, palette and level check) after the last edit of the crossing
 //   --yard-screenshot <png>  save the builder with the practice yard chosen
 //   --formation-screenshot <png>  save the builder with Bat ceiling placed and two monsters shift-selected
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const { pathToFileURL } = require('node:url');
@@ -20,7 +24,7 @@ const { values } = parseArgs({ options: { file: { type: 'string' }, screenshot: 
 
 async function check(browser, file) {
   const target = pathToFileURL(path.resolve(file)).href;
-  const context = await browser.newContext({ offline: true, reducedMotion: 'no-preference', viewport: { width: 1280, height: 900 } });
+  const context = await browser.newContext({ offline: true, reducedMotion: 'no-preference', viewport: { width: 1280, height: 1100 } });
   const errors = [], external = [];
   context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
   try {
@@ -294,7 +298,7 @@ async function check(browser, file) {
     }
 
     // Reset level starts the chosen level again: the edits and the undo steps are gone, the courier is at the start.
-    await press('level-reset');
+    await press('level-reset'); await press('confirm-yes');
     await page.waitForFunction(() => __builder.state().level.platforms.length === 8 && __builder.state().undoDepth === 0);
     s = await state();
     assert.deepEqual([s.player.x, s.player.y, s.retries, s.god], [132, 409, 0, true]);
@@ -346,7 +350,7 @@ async function check(browser, file) {
     await page.waitForFunction(() => __builder.state().warnings.some(id => id === 'no-bell'));
     assert.equal(s.undoDepth, 1);
     // Reset level brings the yard back as it was, not the crossing.
-    await press('level-reset');
+    await press('level-reset'); await press('confirm-yes');
     await page.waitForFunction(() => __builder.state().undoDepth === 0 && __builder.state().level.id === 'practice-yard');
     s = await state();
     assert.deepEqual(s.level, yard, 'Reset level restores the practice yard');
@@ -404,7 +408,7 @@ async function check(browser, file) {
       await page.waitForFunction(() => /complete/.test(document.getElementById('course-status').textContent));
       await page.keyboard.up('ArrowRight');
       assert.equal(await page.locator('#course-status').textContent(), 'Knife · Last bell rung. Run complete.');
-      await press('level-reset');
+      await press('level-reset'); await press('confirm-yes');
       await page.waitForFunction(() => __builder.state().undoDepth === 0 && __builder.state().level.id === 'monster-yard' && __builder.state().player.x === 132);
       s = await state();
       assert.deepEqual(s.level, mine, 'Reset level starts the monster yard again');
@@ -423,7 +427,7 @@ async function check(browser, file) {
       const stageClick = async (x, y) => { await toStage(); await click(x, y); };
       const roof = async () => { await press('tool-block'); await toStage(); await drag([100, 250], [480, 300]); await press('tool-select'); };
       const group = (lvl, type) => lvl.entities.filter(e => e.type === type && e.group);
-      await press('level-reset');
+      await press('level-reset'); await press('confirm-yes');
       await page.waitForFunction(() => __builder.state().undoDepth === 0);
       assert.equal(await page.locator('#save-formation').isDisabled(), true, 'Save as formation is off with nothing selected');
       await roof();
@@ -468,6 +472,10 @@ async function check(browser, file) {
       assert.equal(await page.locator('#palette-saved-1').count(), 1, 'the saved formation survived the reload');
       assert.equal(await page.locator('#save-formation').isDisabled(), true);
       assert.equal(await page.locator('#formation-note').innerText(), '', 'no storage note when storage works');
+      assert.equal(await page.locator('#storage-note').innerText(), '', 'nor the line about nothing being saved');
+      assert.equal(group((await state()).level, 'bellbat').length, 4, 'the page reopens the monster yard with the edits it was left with');
+      await press('level-reset'); await press('confirm-yes');
+      await page.waitForFunction(() => __builder.state().undoDepth === 0 && !__builder.state().level.entities.some(e => e.group));
       await roof();
       await page.locator('#palette-saved-1').click();
       assert.equal(await page.locator('#palette-saved-1').getAttribute('aria-pressed'), 'true');
@@ -494,12 +502,152 @@ async function check(browser, file) {
   } finally { await context.close(); }
 }
 
+// What is kept in the browser and what travels in a file. Runs in a fresh profile, so storage starts empty.
+async function persistence(browser, file) {
+  const target = pathToFileURL(path.resolve(file)).href;
+  const context = await browser.newContext({ offline: true, acceptDownloads: true, reducedMotion: 'no-preference', viewport: { width: 1280, height: 1100 } });
+  const errors = [], external = [], dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vesper-builder-'));
+  context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
+  try {
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.setDefaultTimeout(7000);
+    const stage = page.locator('#stage');
+    const state = () => page.evaluate(() => __builder.state());
+    const press = name => page.locator('#' + name).click();
+    const note = () => page.locator('#builder-note').innerText();
+    const atRest = () => page.waitForFunction(() => document.getElementById('stage').dataset.grounded === 'true');
+    const drag = async (from, to) => {
+      const s = await state(), box = await stage.boundingBox();
+      const at = ([x, y]) => ({ x: box.x + (x - s.camera) / 1280 * box.width, y: box.y + y / 560 * box.height });
+      const a = at(from), b = at(to);
+      await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up();
+    };
+    const grounds = s => s.level.platforms.filter(q => q.id === 'ground-1');
+    const refused = async (name, text, pattern) => {
+      const before = await state(), file = path.join(dir, name);
+      await fs.writeFile(file, text);
+      await page.setInputFiles('#import-file', file);
+      await page.waitForFunction(re => new RegExp(re).test(document.getElementById('builder-note').textContent), pattern);
+      const after = await state();
+      assert.equal(after.levelKey, before.levelKey, name + ': the open level is the same');
+      assert.deepEqual(after.level, before.level, name + ': the level is untouched');
+    };
+
+    await page.goto(target + '#builder');
+    await atRest();
+    assert.equal(await page.locator('#storage-note').innerText(), '', 'storage works here, so no line about it');
+    assert.deepEqual((await page.locator('#level-choice button').allInnerTexts()), ['The crossing', 'Practice yard', 'Monster yard'], 'the level choice is built from the built-in levels');
+    assert.equal(await page.locator('#own-row').isVisible(), false, 'no My levels yet');
+
+    // Autosave: draw a ground piece and reload at once; the piece is still there and the undo history is empty.
+    await press('tool-ground');
+    await drag([530, 400], [610, 400]);
+    assert.equal(grounds(await state()).length, 1);
+    await page.reload();
+    await atRest();
+    let s = await state();
+    assert.equal(s.levelKey, 'crossing');
+    assert.deepEqual(grounds(s), [{ id: 'ground-1', kind: 'ground', layer: 'path', x1: 530, x2: 610, y: 400 }], 'the piece is there after the reload');
+    assert.equal(s.undoDepth, 0, 'an opened level starts with an empty undo history');
+    const kept = s.level;
+
+    // Export: a download named after the level, in the file format.
+    const [download] = await Promise.all([page.waitForEvent('download'), press('export-level')]);
+    assert.equal(download.suggestedFilename(), 'the-crossing.vesper.json');
+    const exported = path.join(dir, 'exported.vesper.json');
+    await download.saveAs(exported);
+    const text = await fs.readFile(exported, 'utf8');
+    const data = JSON.parse(text);
+    assert.deepEqual([data.format, data.version, data.name], ['vesper-level', 1, 'The crossing']);
+    assert.deepEqual(data.level.platforms.at(-1).id, 'ground-1');
+
+    // Reset level asks once in the bar: Keep keeps, Reset throws the edits away.
+    await press('level-reset');
+    assert.equal(await page.locator('#confirm-text').innerText(), 'Reset and lose your edits?');
+    await press('confirm-no');
+    assert.equal(await page.locator('#confirm-row').isVisible(), false);
+    assert.equal(grounds(await state()).length, 1, 'Keep changed nothing');
+    await press('level-reset');
+    await press('confirm-yes');
+    await page.waitForFunction(() => __builder.state().level.platforms.length === 8);
+    assert.equal(grounds(await state()).length, 0, 'Reset gave the built-in level back');
+    await page.reload();
+    await atRest();
+    assert.equal(grounds(await state()).length, 0, 'and the reload does not bring the edits back');
+
+    // Import the downloaded file: it is added to My levels and opened, with the piece.
+    await page.setInputFiles('#import-file', exported);
+    await page.waitForFunction(() => __builder.state().levelKey === 'own:l1');
+    s = await state();
+    assert.deepEqual(s.level, kept, 'the imported level is the level that was exported');
+    assert.equal(s.undoDepth, 0);
+    assert.match(await note(), /Opened "The crossing"/);
+    assert.equal(await page.locator('#own-open-l1').innerText(), 'The crossing');
+    assert.equal(await page.locator('#own-open-l1').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#level-reset').isVisible(), false, 'an own level has no Reset');
+    // Edits of an own level are kept in its entry.
+    await press('tool-ground');
+    await drag([700, 400], [780, 400]);
+    await page.reload();
+    await atRest();
+    s = await state();
+    assert.equal(s.levelKey, 'own:l1', 'the level opened last is opened on entering');
+    assert.deepEqual(s.level.platforms.slice(-2).map(q => q.id), ['ground-1', 'ground-2'], 'with the edit made in it');
+    assert.equal(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('vesper-builder-autosave') || '{}')).join()), '', 'the built-in autosave holds no copy of it');
+
+    // Save as, Rename, Delete.
+    await page.locator('#level-name').fill('Second try');
+    await press('save-as');
+    assert.equal((await state()).levelKey, 'own:l2');
+    assert.equal(await page.locator('#own-open-l2').innerText(), 'Second try');
+    await press('own-rename-l2');
+    await page.locator('#own-rename-field').fill('Third try');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#own-open-l2').innerText(), 'Third try');
+    await press('level-crossing');
+    await page.waitForFunction(() => __builder.state().levelKey === 'crossing');
+    await press('own-open-l1');
+    await page.waitForFunction(() => __builder.state().levelKey === 'own:l1');
+    await press('own-delete-l2');
+    assert.equal(await page.locator('#confirm-text').innerText(), 'Delete "Third try" for good?');
+    await press('confirm-no');
+    assert.equal(await page.locator('#own-open-l2').count(), 1, 'Keep keeps it');
+    await press('own-delete-l2');
+    await press('confirm-yes');
+    assert.equal(await page.locator('#own-open-l2').count(), 0, 'Delete removed it');
+    assert.equal((await state()).levelKey, 'own:l1', 'the open level stays open');
+    await press('own-delete-l1');
+    await press('confirm-yes');
+    await page.waitForFunction(() => __builder.state().levelKey === 'crossing');
+    assert.equal(await page.locator('#own-row').isVisible(), false, 'with nothing left the row goes');
+
+    // A hostile or too large file is refused with a sentence and changes nothing.
+    await refused('proto.json', '{"format":"vesper-level","version":1,"name":"x","level":{"__proto__":{"polluted":true}}}', '__proto__');
+    await refused('newer.json', JSON.stringify({ ...data, version: 2 }), 'newer version');
+    await refused('damaged.json', '{"format":"vesper-level","ver', 'damaged|not a level');
+    await refused('large.json', ' '.repeat(3 * 1024 * 1024), '2 MB');
+    await refused('nan.json', text.replace(/"width": \d+/, '"width": "wide"'), 'width');
+    assert.equal(await page.evaluate(() => ({}).polluted), undefined);
+    assert.equal(await page.locator('#own-row').isVisible(), false, 'nothing was added');
+
+    assert.deepEqual(errors, [], 'no uncaught page errors');
+    assert.deepEqual(external, [], 'all resources are available offline');
+    console.log('Verified what is kept: autosave across a reload, Reset level, Export, Import, Save as, Rename, Delete, and refused files.');
+  } finally { await context.close(); await fs.rm(dir, { recursive: true, force: true }); }
+}
+
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
     args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader']
   });
-  try { await check(browser, values.file || path.join(__dirname, '../demos/vesper-lines/index.html')); }
+  try {
+    const file = values.file || path.join(__dirname, '../demos/vesper-lines/index.html');
+    await check(browser, file);
+    await persistence(browser, file);
+  }
   finally { await browser.close(); }
 })().catch(err => {
   if (process.env.GITHUB_ACTIONS) {

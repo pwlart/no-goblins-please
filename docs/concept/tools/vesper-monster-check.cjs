@@ -62,7 +62,7 @@ async function check(browser, file) {
     await page.waitForFunction(() => __builder.state().level.id === 'monster-yard');
     await press('god-mode');
     assert.equal(await page.locator('#god-mode').getAttribute('aria-pressed'), 'false', 'god mode is off: the yard plays as it would for anyone else');
-    await press('level-reset');
+    await press('level-reset'); await press('confirm-yes');
     await page.waitForFunction(() => __builder.state().level.id === 'monster-yard' && __builder.state().player.x === 132);
     const level = (await state()).level;
     assert.equal((await state()).god, false, 'resetting the level keeps god mode off');

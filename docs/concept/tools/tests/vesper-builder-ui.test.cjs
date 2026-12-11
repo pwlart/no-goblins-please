@@ -6,6 +6,7 @@ require('../../demos/vesper-lines/level-data.js');
 require('../../demos/vesper-lines/monsters.js');
 require('../../demos/vesper-lines/play.js');
 require('../../demos/vesper-lines/reach.js');
+require('../../demos/vesper-lines/level-file.js');
 require('../../demos/vesper-lines/builder.js');
 require('../../demos/vesper-lines/builder-ui.js');
 const game = globalThis.VesperPlay;
@@ -512,7 +513,7 @@ function withMonsters(storage) {
 }
 const fakeStore = (initial = {}) => {
   const data = { ...initial };
-  return Object.assign({ data, writes: 0 }, { getItem(k) { return k in data ? data[k] : null; }, setItem(k, v) { this.writes++; data[k] = String(v); } });
+  return Object.assign({ data, writes: 0 }, { getItem(k) { return k in data ? data[k] : null; }, setItem(k, v) { this.writes++; data[k] = String(v); }, removeItem(k) { delete data[k]; } });
 };
 
 test('shift-click adds an entity to the selection and removes it again; parts and empty air are ignored', () => {
@@ -671,4 +672,332 @@ test('the snapshot lists every selected id', () => {
   click(ed, p(300, 380)); shiftClick(ed, p(340, 250));
   const snap = UI.snapshot(s, st, { camera: 0, tint: false, active: true, selected: ed.selectedIds() });
   assert.deepEqual(snap.selected.sort(), ['candle-1', 'moth-1']);
+});
+
+// ---- autosave, My levels, export and import ----
+const File = globalThis.VesperLevelFile;
+const key = { autosave: 'vesper-builder-autosave', levels: 'vesper-builder-levels', last: 'vesper-builder-last', stamps: 'vesper-builder-stamps', formations: 'vesper-builder-formations' };
+function timers() {
+  const t = { queue: [], calls: [] };
+  t.schedule = (fn, ms) => { const h = { fn, ms, dead: false }; t.queue.push(h); t.calls.push(ms); return h; };
+  t.unschedule = h => { h.dead = true; };
+  t.fire = () => { for (const h of t.queue.splice(0)) if (!h.dead) h.fn(); };
+  return t;
+}
+// An editor on a store, with a manual clock for the autosave and a record of the levels it was asked to open.
+function on(storage, level = structuredClone(crossing)) {
+  const s = game.create({ level });
+  s.god = true;
+  const t = timers(), opened = [];
+  const ed = UI.create({ world: () => s, changed() {}, storage, schedule: t.schedule, unschedule: t.unschedule, open: o => opened.push(o) });
+  return { s, ed, t, opened, st: ed.state };
+}
+const drawGround = (ed, from = p(533, 398), to = p(607, 402)) => { ed.setTool('ground'); drag(ed, from, to); };
+const stored = (store, k) => JSON.parse(store.data[k]);
+
+test('an edit is saved 500 ms after the last one, and a new editor opens the level as it was left', () => {
+  const store = fakeStore(), { s, ed, t } = on(store);
+  assert.equal(ed.start().key, 'crossing');
+  drawGround(ed);
+  assert.deepEqual(t.calls.at(-1), 500, 'the delay is 500 ms');
+  assert.equal(key.autosave in store.data, false, 'nothing is written before the delay is over');
+  drawGround(ed, p(700, 398), p(780, 398));
+  assert.equal(t.queue.filter(h => !h.dead).length, 1, 'a later edit moves the single timer');
+  t.fire();
+  assert.deepEqual(Object.keys(stored(store, key.autosave)), ['crossing']);
+  const again = on(store).ed.start();
+  assert.equal(again.key, 'crossing');
+  assert.equal(json(again.level), json(s.level), 'the level comes back as it was');
+  assert.equal(on(store, again.level).s.level.platforms.length, crossing.platforms.length + 2);
+});
+
+test('leaving the builder writes what is waiting; with nothing changed nothing is written', () => {
+  const store = fakeStore(), { ed, st } = on(store);
+  ed.flush();
+  assert.equal(key.autosave in store.data, false, 'an untouched level is not saved');
+  drawGround(ed);
+  ed.flush();
+  assert.equal(stored(store, key.autosave).crossing.platforms.at(-1).id, 'ground-1');
+  const writes = store.writes;
+  ed.flush();
+  assert.equal(store.writes, writes, 'flushing twice writes once');
+  ed.undo();
+  assert.equal(st.history.records.length, 0);
+  ed.flush();
+  assert.equal(stored(store, key.autosave).crossing.platforms.length, crossing.platforms.length, 'undo is an edit too');
+});
+
+test('Reset level asks once, Keep changes nothing, Reset throws the saved edits away and opens the built-in level', () => {
+  const store = fakeStore(), { ed, st, opened } = on(store);
+  drawGround(ed); ed.flush();
+  assert.equal(ed.askReset(), true);
+  assert.equal(ed.confirmText(), 'Reset and lose your edits?');
+  ed.cancelConfirm();
+  assert.equal(ed.confirmText(), '');
+  assert.ok(stored(store, key.autosave).crossing, 'Keep keeps the edits');
+  assert.equal(opened.length, 0);
+  ed.askReset();
+  assert.equal(ed.answerYes(), true);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].key, 'crossing');
+  assert.equal(json(opened[0].level), json(crossing), 'the built-in level, without the edits');
+  assert.equal('crossing' in stored(store, key.autosave), false, 'the saved edits are gone');
+  assert.equal(st.history.records.length, 0, 'an opened level starts with an empty undo history');
+  assert.equal(json(on(store).ed.start().level), json(crossing));
+});
+
+test('Reset level is for built-in levels only, with god mode on or off', () => {
+  const store = fakeStore(), { ed } = on(store);
+  ed.setGod(false);
+  assert.equal(ed.canReset(), true);
+  ed.setGod(true);
+  ed.saveAs('Mine');
+  assert.equal(ed.canReset(), false);
+  assert.equal(ed.askReset(), false);
+  assert.equal(ed.confirmText(), '');
+});
+
+test('Save as copies the current state into My levels, opens the copy, and its edits go to its own entry', () => {
+  const store = fakeStore(), { s, ed, st } = on(store);
+  drawGround(ed); ed.flush();
+  const autosaved = store.data[key.autosave];
+  const made = ed.saveAs('My yard');
+  assert.deepEqual(made, { id: 'l1', name: 'My yard' });
+  assert.equal(st.levelKey, 'own:l1');
+  assert.equal(st.history.records.length, 0, 'the copy starts with an empty undo history');
+  assert.deepEqual(stored(store, key.levels).l1.name, 'My yard');
+  assert.equal(stored(store, key.levels).l1.level.platforms.length, crossing.platforms.length + 1, 'the edits were copied');
+  assert.deepEqual(stored(store, key.last), { key: 'own:l1' });
+  drawGround(ed, p(700, 398), p(780, 398));
+  ed.flush();
+  assert.equal(stored(store, key.levels).l1.level.platforms.length, crossing.platforms.length + 2, 'later edits go into the entry');
+  assert.equal(store.data[key.autosave], autosaved, 'the built-in level\'s autosave stays as it was');
+  assert.equal(json(s.level.platforms), json(stored(store, key.levels).l1.level.platforms));
+  const again = on(store).ed;
+  assert.equal(again.start().key, 'own:l1', 'the level opened last is opened on entering');
+  assert.deepEqual(again.choices().own, [{ id: 'l1', key: 'own:l1', name: 'My yard' }]);
+  assert.deepEqual(again.choices().builtin.map(c => c.key), ['crossing', 'yard', 'monsters'], 'built-in first, from data');
+  assert.equal(ed.saveAs('My yard').name, 'My yard 2', 'a name that is taken gets a number');
+  assert.equal(ed.saveAs('  ').name, 'My level');
+  assert.equal(ed.saveAs('<b>x</b>').name, '-b-x--b-', 'characters a file would refuse are cleaned');
+});
+
+test('rename keeps the level and its place; delete asks once and opens a built-in level when the open one goes', () => {
+  const store = fakeStore(), { ed, opened, st } = on(store);
+  ed.saveAs('One'); ed.saveAs('Two');
+  assert.equal(ed.startRename('l1'), true);
+  assert.equal(st.renaming, 'l1');
+  assert.equal(ed.rename('l1', 'Uno'), true);
+  assert.equal(st.renaming, null);
+  assert.deepEqual(ed.choices().own.map(o => o.name), ['Uno', 'Two']);
+  assert.equal(ed.rename('l1', 'Two'), true);
+  assert.deepEqual(ed.choices().own.map(o => o.name), ['Two 2', 'Two'], 'a taken name gets a number');
+  assert.equal(ed.rename('nope', 'x'), false);
+  // Delete l1 while l2 is open: no level is opened.
+  assert.equal(ed.askDelete('l1'), true);
+  assert.equal(ed.confirmText(), 'Delete "Two 2" for good?');
+  ed.cancelConfirm();
+  assert.equal(ed.choices().own.length, 2);
+  ed.askDelete('l1'); ed.answerYes();
+  assert.deepEqual(ed.choices().own.map(o => o.id), ['l2']);
+  assert.deepEqual(Object.keys(stored(store, key.levels)), ['l2']);
+  assert.equal(opened.length, 0);
+  assert.equal(st.levelKey, 'own:l2');
+  // Delete the open one: the crossing is opened.
+  ed.askDelete('l2'); ed.answerYes();
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].key, 'crossing');
+  assert.equal(st.levelKey, 'crossing');
+  assert.deepEqual(stored(store, key.levels), {});
+  assert.equal(on(store).ed.start().key, 'crossing', 'a deleted level is not opened again');
+});
+
+test('opening a level from the choice saves the one left, starts a run and an empty history', () => {
+  const store = fakeStore(), { ed, st, opened } = on(store);
+  drawGround(ed);
+  assert.equal(st.history.records.length, 1);
+  assert.equal(ed.openLevel('yard'), true);
+  assert.equal(opened.at(-1).key, 'yard');
+  assert.equal(json(opened.at(-1).level), json(globalThis.VesperLevels.practiceYard));
+  assert.equal(st.history.records.length, 0);
+  assert.equal(st.levelKey, 'yard');
+  assert.equal(stored(store, key.autosave).crossing.platforms.at(-1).id, 'ground-1', 'the level left was saved first');
+  ed.openLevel('crossing');
+  assert.equal(opened.at(-1).level.platforms.at(-1).id, 'ground-1', 'and comes back with its edits');
+  assert.equal(ed.openLevel('own:nope'), false);
+  assert.match(st.note, /not available/);
+  assert.equal(st.levelKey, 'crossing');
+});
+
+const sampleFile = (name = 'Imported yard') => File.toFile({ name, level: globalThis.VesperLevels.practiceYard,
+  formations: { 'saved-1': { id: 'saved-1', label: 'Pair', explain: 'x', members: [{ card: 'candle', dx: -30, dy: 0, delay: 0, face: 1 }, { card: 'candle', dx: 30, dy: 0, delay: 0, face: 1 }] } },
+  stamps: { 'stamp-1': { id: 'stamp-1', label: 'Step', explain: '', width: 80, height: 40, parts: [{ kind: 'shelf', layer: 'path', x1: 0, x2: 80, y: 20 }], entities: [] } } });
+
+test('importing a valid file adds it to My levels, opens it, and merges its formations and stamps once', () => {
+  const store = fakeStore(), { ed, st, opened } = on(store);
+  drawGround(ed);
+  assert.equal(ed.importText(sampleFile()), true);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].key, 'own:l1');
+  assert.equal(json(opened[0].level), json(globalThis.VesperLevels.practiceYard));
+  assert.equal(st.levelKey, 'own:l1');
+  assert.equal(st.history.records.length, 0, 'undo after an import has nothing to take back');
+  assert.match(st.note, /Opened "Imported yard"/);
+  assert.equal(stored(store, key.levels).l1.name, 'Imported yard');
+  assert.deepEqual(Object.values(stored(store, key.formations)).map(f => f.label), ['Pair']);
+  assert.deepEqual(Object.values(stored(store, key.stamps)).map(f => f.label), ['Step']);
+  assert.deepEqual(Object.keys(ed.savedStamps()), ['stamp-1']);
+  // The same file again: a second level, but the formation and the stamp are not doubled.
+  ed.importText(sampleFile());
+  assert.deepEqual(ed.choices().own.map(o => o.name), ['Imported yard', 'Imported yard 2']);
+  assert.equal(Object.keys(stored(store, key.formations)).length, 1);
+  assert.equal(Object.keys(stored(store, key.stamps)).length, 1);
+  assert.equal(ed.formations().filter(f => f.saved).length, 1);
+  // A formation with the same name and other content is added under a new id and a numbered label.
+  const other = JSON.parse(sampleFile());
+  other.formations['saved-1'].members[0].dx = -50;
+  other.stamps['stamp-1'].width = 90;
+  ed.importText(JSON.stringify(other));
+  assert.deepEqual(Object.values(stored(store, key.formations)).map(f => f.label), ['Pair', 'Pair 2']);
+  assert.deepEqual(Object.values(stored(store, key.stamps)).map(f => f.label), ['Step', 'Step 2']);
+  assert.deepEqual(new Set(Object.keys(stored(store, key.stamps))).size, 2);
+});
+
+test('an invalid file changes nothing and says why; unknown monsters load without them and say so', () => {
+  const store = fakeStore(), { ed, st, opened } = on(store);
+  drawGround(ed);
+  const before = { levels: ed.choices(), data: JSON.stringify(store.data), level: st.levelKey, depth: st.history.records.length };
+  const bad = [['not json', /not a level|damaged/], [JSON.stringify({ format: 'vesper-level', version: 2 }), /newer/], ['x'.repeat(3 * 1024 * 1024), /2 MB/],
+    ['{"format":"vesper-level","version":1,"name":"a","level":{"__proto__":{}}}', /__proto__/]];
+  for (const [text, message] of bad) {
+    assert.equal(ed.importText(text), false);
+    assert.match(st.note, message);
+  }
+  assert.equal(opened.length, 0);
+  assert.equal(st.levelKey, before.level);
+  assert.equal(st.history.records.length, before.depth, 'the undo history is kept');
+  assert.equal(JSON.stringify(ed.choices()), JSON.stringify(before.levels));
+  assert.equal(JSON.stringify(store.data), before.data, 'nothing was written');
+  const withDragon = JSON.parse(sampleFile());
+  withDragon.level.entities.push({ id: 'dragon-1', type: 'dragon', x: 300, y: 300 });
+  assert.equal(ed.importText(JSON.stringify(withDragon)), true);
+  assert.match(st.note, /dragon/);
+});
+
+test('export gives a file that opens again, with the saved formations and stamps; a level that would not open is not offered', () => {
+  const store = fakeStore(), first = on(store);
+  first.ed.importText(sampleFile());
+  const { ed } = on(store, first.opened[0].level);
+  assert.equal(ed.start().key, 'own:l1');
+  const out = ed.exportFile();
+  assert.equal(out.name, 'Imported yard');
+  assert.equal(out.filename, 'imported-yard.vesper.json');
+  const back = File.parse(out.text);
+  assert.equal(back.ok, true, back.error);
+  assert.equal(json(back.level), json(globalThis.VesperLevels.practiceYard));
+  assert.deepEqual(Object.values(back.formations).map(f => f.label), ['Pair']);
+  assert.deepEqual(Object.values(back.stamps).map(f => f.label), ['Step']);
+  // A built-in level is named by its label.
+  ed.openLevel('crossing');
+  assert.equal(ed.exportFile().filename, 'the-crossing.vesper.json');
+  // A level toFile writes but parse refuses (NaN becomes null in JSON): no file, and the reason in the note line.
+  const here = on(store);
+  here.s.level = { ...here.s.level, width: NaN };
+  assert.equal(here.ed.exportFile(), null);
+  assert.match(here.st.note, /cannot be exported/);
+  assert.ok(!here.st.note.includes('\n'));
+});
+
+test('Review focus 3: the world widened while building and the courier stands beyond the original width; autosave keeps the width', () => {
+  const store = fakeStore(), { s, ed, t } = on(store);
+  const original = s.level.width;
+  game.placeCourier(s, p(original - 100, 300));
+  s.player.x = original - 100;
+  ed.tick();
+  assert.ok(s.level.width > original, 'the world grew');
+  s.player.x = original + 200;
+  drawGround(ed, p(original + 100, 398), p(original + 180, 398));
+  assert.equal(part(s, 'ground-1').x1, original + 100, 'a part drawn in the new stretch');
+  t.fire();
+  const got = on(store).ed.start();
+  assert.equal(got.level.width, s.level.width, 'the width comes back with the edits');
+  assert.ok(got.level.width > original);
+  const again = game.create({ level: got.level });
+  game.placeCourier(again, p(original + 140, 300));
+  run(again, 60);
+  assert.equal(again.player.y, 400, 'a courier put beyond the old width stands on the part drawn there');
+  const open = on(store, got.level);
+  open.ed.undo();
+  assert.equal(open.s.level.width, got.level.width, 'undo never shrinks it');
+});
+
+test('Review focus 2: no storage, blocked storage and a full one: building goes on, and the bar says once that nothing is saved', () => {
+  const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('quota'); }, removeItem() { throw new Error('denied'); } };
+  const full = fakeStore(); full.setItem = () => { throw new Error('quota'); };
+  const late = fakeStore();
+  for (const storage of [null, undefined, throwing, full, {}]) {
+    const { ed, st, t } = on(storage);
+    assert.match(ed.storageNote(), /Nothing is being saved/, String(storage));
+    assert.equal(ed.start().key, 'crossing');
+    drawGround(ed); t.fire();
+    assert.equal(st.history.records.length, 1);
+    assert.ok(ed.saveAs('Mine'), 'Save as still works for the session');
+    assert.equal(ed.choices().own.length, 1);
+    assert.ok(ed.exportFile().text, 'and so does Export');
+    assert.match(ed.storageNote(), /^[^\n]+$/);
+  }
+  // A storage that works at first and then refuses a write: the line appears when it happens.
+  const { ed, t } = on(late);
+  assert.equal(ed.storageNote(), '');
+  late.setItem = () => { throw new Error('quota'); };
+  drawGround(ed); t.fire();
+  assert.match(ed.storageNote(), /Nothing is being saved/);
+  // Within the session an edited level is kept in memory when another is opened and left again.
+  const mem = on(null);
+  drawGround(mem.ed);
+  mem.ed.openLevel('yard'); mem.ed.openLevel('crossing');
+  assert.equal(mem.opened.at(-1).level.platforms.at(-1).id, 'ground-1');
+});
+
+test('damaged storage from an older version: the level opens as built, the line says what was left out, the page keeps working', () => {
+  const bad = fakeStore({ [key.autosave]: JSON.stringify({ crossing: { width: 'wide' }, yard: 5 }), [key.last]: JSON.stringify({ key: 'own:gone' }),
+    [key.levels]: JSON.stringify({ l1: { name: 'Broken', level: { id: 'x' } }, 'bad id!': { name: 'x', level: crossing }, l3: 5 }) });
+  const { ed, st } = on(bad);
+  const got = ed.start();
+  assert.equal(got.key, 'crossing', 'an unknown last level falls back to the crossing');
+  assert.equal(json(got.level), json(crossing));
+  assert.match(st.note, /saved edits of The crossing could not be read/, 'edits that cannot be read are dropped with a sentence');
+  assert.match(st.note, /3 saved levels were left out/);
+  assert.deepEqual(ed.choices().own, []);
+  assert.equal(ed.openLevel('crossing'), true);
+  assert.equal(json(on(bad).ed.start().level), json(crossing));
+  for (const raw of ['{nope', '[1]', 'null', '7']) {
+    const r = on(fakeStore({ [key.autosave]: raw, [key.levels]: raw, [key.last]: raw, [key.stamps]: raw }));
+    assert.equal(r.ed.start().key, 'crossing', raw);
+    assert.deepEqual(r.ed.choices().own, []);
+  }
+});
+
+test('ids that are special on a plain object are ordinary ids here', () => {
+  const store = fakeStore();
+  const a = on(store);
+  a.ed.saveAs('Mine');
+  const raw = stored(store, key.levels);
+  store.data[key.levels] = JSON.stringify({ toString: raw.l1, hasOwnProperty: { ...raw.l1, name: 'Second' } });
+  store.data[key.last] = JSON.stringify({ key: 'own:toString' });
+  const b = on(store);
+  assert.equal(b.ed.start().key, 'own:toString');
+  assert.deepEqual(b.ed.choices().own.map(o => o.id), ['toString', 'hasOwnProperty']);
+  b.ed.rename('toString', 'Renamed');
+  assert.deepEqual(Object.keys(stored(store, key.levels)), ['toString', 'hasOwnProperty']);
+  b.ed.askDelete('hasOwnProperty'); b.ed.answerYes();
+  assert.deepEqual(Object.keys(stored(store, key.levels)), ['toString']);
+  assert.equal(Object.hasOwn(stored(store, key.levels), 'constructor'), false);
+});
+
+test('the snapshot names the open level and the question in the bar', () => {
+  const { s, ed, st } = on(fakeStore());
+  ed.askReset();
+  const snap = UI.snapshot(s, st, { camera: 0, tint: false, active: true });
+  assert.deepEqual([snap.levelKey, snap.confirm], ['crossing', 'reset']);
 });

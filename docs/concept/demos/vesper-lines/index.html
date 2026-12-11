@@ -88,15 +88,31 @@
   <section class="builder" id="builder-bar" aria-label="Level builder tools" hidden>
     <div class="builder-row" role="group" aria-label="Level">
       <span class="eyebrow">Level</span>
-      <button class="choice" type="button" id="level-crossing" aria-pressed="true">The crossing</button>
-      <button class="choice" type="button" id="level-yard" aria-pressed="false" title="A short level with a lesson in every stretch: jump, crouch, sneak, throw, spear">Practice yard</button>
-      <button class="choice" type="button" id="level-monsters" aria-pressed="false" title="Three monsters and two formations, one stretch each, with a lantern before every stretch: bellbat, thurible, moth, bat ceiling, moth trio">Monster yard</button>
+      <span class="builder-group" id="level-choice" role="group" aria-label="Built-in levels"></span>
       <button class="choice" type="button" id="level-reset">Reset level</button>
+      <span class="builder-group" id="confirm-row" role="group" aria-label="Please confirm" hidden>
+        <span class="builder-note" id="confirm-text" role="alert"></span>
+        <button class="choice" type="button" id="confirm-yes">Reset</button>
+        <button class="choice" type="button" id="confirm-no">Keep</button>
+      </span>
       <button class="switch" type="button" id="god-mode" aria-pressed="true" title="No damage, and edits apply at once. Off: the level plays as it would for a player and the tools lock."><span class="lamp" aria-hidden="true"></span>God mode</button>
       <button class="choice" type="button" id="undo-edit" disabled>Undo</button>
       <button class="choice" type="button" id="delete-item" disabled>Delete</button>
       <button class="choice" type="button" id="ungroup-item" disabled title="Take the selected piece out of its formation, so the pieces can be moved and deleted one by one">Ungroup</button>
       <span class="builder-note" id="builder-note" role="status"></span>
+    </div>
+    <div class="builder-row" id="own-row" role="group" aria-label="My levels" hidden>
+      <span class="eyebrow">My levels</span>
+      <span class="builder-group" id="own-levels"></span>
+    </div>
+    <div class="builder-row">
+      <span class="eyebrow">File</span>
+      <input class="field" type="text" id="level-name" maxlength="60" placeholder="Name (optional)" aria-label="Name for the level" autocomplete="off">
+      <button class="choice" type="button" id="save-as" title="Keep a copy of this level under this name in My levels">Save as</button>
+      <button class="choice" type="button" id="export-level" title="Download this level, with your saved formations and stamps, as one file">Export</button>
+      <button class="choice" type="button" id="import-level" title="Open a level file; it is added to My levels">Import</button>
+      <input type="file" id="import-file" accept=".json,application/json" hidden aria-label="Level file to import">
+      <span class="builder-note" id="storage-note" role="status"></span>
     </div>
     <div class="builder-row">
       <span class="eyebrow">Tool</span>

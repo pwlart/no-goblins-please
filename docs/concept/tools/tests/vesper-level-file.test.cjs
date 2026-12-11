@@ -60,9 +60,11 @@ test('formations and stamps travel in the file', () => {
 });
 
 test('a name with other characters is written cleaned, so the file opens again', () => {
-  const r = File.parse(File.toFile({ name: "Justin's <b>level</b>!", level: levels.practiceYard }));
+  const r = File.parse(File.toFile({ name: "Level <b>one</b>!", level: levels.practiceYard }));
   assert.equal(r.ok, true, r.error);
   assert.match(r.name, /^[A-Za-z0-9 _-]+$/);
+  assert.equal(File.cleanName('A<b>', 'x'), 'A-b-');
+  assert.equal(File.cleanName('', 'Level'), 'Level');
   assert.equal(File.parse(File.toFile({ name: '', level: levels.practiceYard })).name, 'Level');
 });
 
@@ -107,7 +109,7 @@ test('a number that is missing, null, a string or beyond range is refused', () =
   const text = fileOf().replace('"fallY":630', '"fallY":1e999');
   assert.ok(text.includes('1e999'));
   refused(text, /fallY/);
-  refused(fileOf(d => { d.level.entities[0].delay = 1.5; }).replace('"face": -1,', '"face": -1, "delay": 1.5,'), /delay|whole number/);
+  refused(fileOf(d => { d.level.entities[0].delay = 1.5; }), /delay|whole number/);
 });
 
 test('a part that does not start left of its end is refused', () => {
@@ -384,6 +386,13 @@ test('store with a storage that throws on read, or damaged or odd values: read g
     assert.equal(File.store(fakeStorage({ k: raw })).read('k'), null, raw);
   }
   assert.deepEqual(File.store(fakeStorage({ k: ' {"fine": true} ' })).read('k'), { fine: true });
+});
+
+test('store status tells missing, ok, damaged and unreadable apart', () => {
+  const s = File.store(fakeStorage({ good: '{"a":1}', bad: '{nope', list: '[1]' }));
+  assert.deepEqual(['nothing', 'good', 'bad', 'list'].map(k => s.status(k)), ['missing', 'ok', 'damaged', 'damaged']);
+  assert.equal(File.store(fakeStorage({}, { get: true })).status('k'), 'unreadable');
+  for (const nothing of [undefined, null, {}]) assert.equal(File.store(nothing).status('k'), 'unreadable');
 });
 
 test('store without a storage: unavailable, empty, and nothing throws', () => {

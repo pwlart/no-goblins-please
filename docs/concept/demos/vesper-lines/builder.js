@@ -355,14 +355,14 @@
   // ---- saved formations: one localStorage key holding {id: formation}. The functions take the storage object, so Node can test them ----
   const formationKey = 'vesper-builder-formations', maxName = 30;
   const sessionOnly = 'Saved formations last for this session only.';
+  // `storage` is a localStorage-like object or a VesperLevelFile.store; either way the reads and writes go through the store.
+  const fileStore = storage => typeof storage?.status === 'function' ? storage : globalThis.VesperLevelFile.store(storage);
   function loadFormations(storage) {
-    let raw;
-    try {raw = storage.getItem(formationKey);} catch {return {formations: {}, note: sessionOnly};}
-    if (raw === null || raw === undefined) return {formations: {}, note: ''};
-    let data;
-    try {data = JSON.parse(raw);} catch {data = undefined;}
-    if (data === null) return {formations: {}, note: ''};
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return {formations: {}, note: 'Saved formations could not be read and were ignored.'};
+    const file = fileStore(storage), status = file.status(formationKey);
+    if (status === 'unreadable') return {formations: {}, note: sessionOnly};
+    if (status === 'missing') return {formations: {}, note: ''};
+    const data = file.read(formationKey);
+    if (!data) return {formations: {}, note: 'Saved formations could not be read and were ignored.'};
     const formationsOut = {};
     let skipped = 0;
     for (const [key, f] of Object.entries(data)) {
@@ -371,9 +371,7 @@
     }
     return {formations: formationsOut, note: skipped ? skipped + (skipped === 1 ? ' saved formation was' : ' saved formations were') + ' skipped: not usable here.' : ''};
   }
-  function saveFormations(storage, map) {
-    try {storage.setItem(formationKey, JSON.stringify(map)); return true;} catch {return false;}
-  }
+  const saveFormations = (storage, map) => fileStore(storage).write(formationKey, map);
   // The id and label for a new saved formation. An empty name becomes "Formation N"; a name already taken (by a saved or a built-in
   // formation, ignoring case and spaces) gets the next free number. A saved formation's id is "saved-N", never a built-in id.
   function nameFormation(saved, name) {

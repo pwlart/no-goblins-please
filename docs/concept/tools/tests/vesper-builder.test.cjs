@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 require('../../demos/vesper-lines/level-data.js');
 require('../../demos/vesper-lines/monsters.js');
 require('../../demos/vesper-lines/play.js');
+require('../../demos/vesper-lines/level-file.js');
 require('../../demos/vesper-lines/builder.js');
 const game = globalThis.VesperPlay;
 const B = globalThis.VesperBuilder;

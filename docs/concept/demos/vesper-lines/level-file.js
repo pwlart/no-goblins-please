@@ -361,6 +361,14 @@
   // ---- storage ----
   // `storage` is localStorage-like, or missing. Nothing here throws: a store that cannot be used reads as empty and refuses writes.
   function store(storage) {
+    const read = key => {
+      try {
+        const raw = storage.getItem(key);
+        if (typeof raw !== 'string') return null;
+        const value = JSON.parse(raw);
+        return isObject(value) && !scan(value) ? value : null;
+      } catch { return null; }
+    };
     const probe = () => {
       try {
         storage.setItem('vesper-builder-probe', '1');
@@ -371,13 +379,13 @@
     const available = !!storage && typeof storage === 'object' && probe();
     return Object.freeze({
       available,
-      read(key) {
-        try {
-          const raw = storage.getItem(key);
-          if (typeof raw !== 'string') return null;
-          const value = JSON.parse(raw);
-          return isObject(value) && !scan(value) ? value : null;
-        } catch { return null; }
+      read,
+      // 'missing' (nothing under the key), 'ok', 'damaged' (something that read cannot use) or 'unreadable' (no storage, or it throws).
+      status(key) {
+        let raw;
+        try { raw = storage.getItem(key); } catch { return 'unreadable'; }
+        if (raw === null || raw === undefined) return 'missing';
+        return read(key) === null ? 'damaged' : 'ok';
       },
       write(key, value) {
         try {
@@ -390,5 +398,5 @@
     });
   }
 
-  globalThis.VesperLevelFile = Object.freeze({version, maxBytes, limits, keys, toFile, parse, checkLevel, checkClip, store});
+  globalThis.VesperLevelFile = Object.freeze({version, maxBytes, limits, keys, toFile, parse, checkLevel, checkClip, store, cleanName});
 })();
