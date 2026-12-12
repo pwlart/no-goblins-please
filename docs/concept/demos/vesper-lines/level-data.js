@@ -209,10 +209,10 @@
       {id:'tower-bell', type:'bell', x:2260, y:-720},
     ],
   };
-  // Stamps: pieces of level the builder can place, as clips (see builder.js copyItems and pasteItems). Coordinates are from the
+  // Stamps: pieces of level the builder can place, as clips (see the builder's copyItems and pasteItems). Coordinates are from the
   // clip's top-left corner. `base` is the clip's base line: placing a stamp puts that line on the path surface under the pointer
   // (or at the pointer when there is none). Every step and shelf is one jump from the one before it, by the reach envelope
-  // (reach.js): a running jump of 60 px up crosses 263 px, one of 70 px up 257 px, one of 80 px up 246 px, and a drop of 80 px down 345 px.
+  // (the reach study): a running jump of 60 px up crosses 263 px, one of 70 px up 257 px, one of 80 px up 246 px, and a drop of 80 px down 345 px.
   const stampGround = (id, x1, x2, y) => ({id, kind:'ground', layer:'path', x1, x2, y});
   const stampShelf = (id, x1, x2, y) => ({id, kind:'shelf', layer:'path', x1, x2, y});
   const stamps = {

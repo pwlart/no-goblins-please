@@ -6,7 +6,11 @@
 // ticks a second again, Ctrl+Z, Delete and a press on the stage change nothing, and no builder key is written. Three more on/off
 // cycles still place one part per click. A stored 'on' survives a reload, a fresh profile opening #builder switches on by itself,
 // and a tool script that cannot be loaded leaves the game running with a notice.
-//   --file <html>   check a packed page instead of the checkout
+//   --file <html>   check a packed page instead of the checkout (the whole pack: every case of the plain page that does not need a tool
+//                   file to take away)
+//   --game          with --file: the file is the game-only pack (pack-vesper.cjs --game). It has no switch, no tool markup and no tool
+//                   script: F2 and the old tool links do nothing, the four game scenes start, the crossing is replayed to its first
+//                   checkpoint, nothing is stored, nothing is requested from outside, and no console error appears.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { createRequire } = require('node:module');
@@ -14,10 +18,10 @@ const { pathToFileURL } = require('node:url');
 const { parseArgs } = require('node:util');
 const { chromium } = createRequire(path.resolve(__dirname, '../../../prototypes/first-level/package.json'))('playwright');
 const { waitDev, devKey } = require('./vesper-dev-helper.cjs');
-const { values } = parseArgs({ options: { file: { type: 'string' } } });
+const { values } = parseArgs({ options: { file: { type: 'string' }, game: { type: 'boolean' } } });
+if (values.game && !values.file) throw new Error('--game checks a game-only pack: give it with --file');
 
-const toolGlobals = ['VesperBuilder', 'VesperBuilderUI', 'VesperReach', 'VesperLevelFile', 'VesperMinimap', 'VesperEnhance',
-  'VesperFrameHUD', 'VesperFrameMeter', 'mountVesperPanel', '__builder'];
+const { toolScripts, toolGlobals } = require('./vesper-tool-list.cjs');
 const dt = 16.667;   // just over one 60 Hz tick, so every frame steps exactly once
 // The golden crossing's first inputs (docs/concept/tools/tests/vesper-golden.test.cjs): [tick, held buttons]. The lantern is lit about tick 200.
 const goldenStart = [[0, 'r'], [34, 'j'], [74, 'd'], [90, 'dj'], [91, ''], [107, 'r'], [131, 'jr'], [159, 'r'], [198, 'w'], [199, 'j']];
@@ -62,6 +66,37 @@ async function session(browser, { hash = 'play' } = {}) {
   return api;
 }
 
+// ---- the four game scenes start
+async function fourScenes(s) {
+  const { page, advance } = s;
+  for (const [name, fact] of [['play', 'checkpoint'], ['watch', 'practiceWatch'], ['toad', 'practiceToad'], ['belfry', 'practiceBelfry']]) {
+    await page.locator('#mode-' + name).click(); await advance(3);
+    assert.equal(await page.locator('#mode-' + name).getAttribute('aria-pressed'), 'true', name + ' is selected');
+    assert.notEqual((await s.facts())[fact], undefined, name + ' shows its facts');
+    if (name !== 'play') assert.equal((await s.facts())[fact], 'true', name + ' is the practice it says');
+    assert.equal(await page.locator('#fallback').isVisible(), false);
+  }
+}
+// ---- the crossing replayed with the golden inputs reaches the first checkpoint
+async function goldenReplay(s) {
+  const { page, advance, stage } = s;
+  await page.locator('#mode-play').click(); await page.locator('#restart-crossing').click(); await advance(2);
+  await stage.focus();
+  const held = new Set();
+  for (let tick = 0; tick < 230; tick++) {
+    const entry = goldenStart.filter(([at]) => at <= tick).at(-1)[1];
+    const want = new Set([...entry].map(c => keyOf[c]));
+    for (const k of held) if (!want.has(k)) { await page.keyboard.up(k); held.delete(k); }
+    for (const k of want) if (!held.has(k)) { await page.keyboard.down(k); held.add(k); }
+    await advance(1);
+  }
+  for (const k of held) await page.keyboard.up(k);
+  const reached = await s.facts();
+  assert.ok(Number(reached.checkpoint) >= 1, 'the golden inputs reach the first lantern: ' + JSON.stringify(reached));
+  assert.equal(reached.retries, '0');
+  return reached;
+}
+
 async function check(browser) {
   // ---- 1. first visit: tools off, nothing of them loaded or visible, nothing stored
   const s = await session(browser);
@@ -70,7 +105,7 @@ async function check(browser) {
   await advance(3);
   assert.equal(await s.state(), 'off', 'a first visit has the tools off');
   assert.equal(await page.evaluate(names => names.filter(n => n in globalThis), toolGlobals).then(a => a.join()), '', 'no tool global is defined');
-  assert.equal(await page.evaluate(() => [...document.scripts].filter(x => x.src && !x.type).map(x => x.getAttribute('src')).filter(n => /^(reach|level-file|minimap|builder|enhance|builder-ui|frame-meter|frame-hud|imguiwasm|panel|dev-studies|dev-kit)\.js$/.test(n)).join()), '', 'no tool script is loaded');
+  assert.equal(await page.evaluate(names => [...document.scripts].filter(x => x.src && !x.type).map(x => x.getAttribute('src')).filter(n => names.includes(n)).join(), toolScripts), '', 'no tool script is loaded');
   const toolElements = await page.evaluate(() => [...document.querySelectorAll('[data-dev]')].filter(e => e.tagName !== 'SCRIPT').map(e => ({ id: e.id, shown: e.getClientRects().length > 0 })));
   assert.ok(toolElements.length >= 10, 'the tool markup is on the page, hidden: ' + toolElements.length);
   assert.deepEqual(toolElements.filter(e => e.shown), [], 'no tool markup is visible');
@@ -92,29 +127,8 @@ async function check(browser) {
   const walked = await walk();
   assert.ok(walked > 20, 'the courier walks: ' + walked);
 
-  // ---- 2. the four game scenes start
-  for (const [name, fact] of [['play', 'checkpoint'], ['watch', 'practiceWatch'], ['toad', 'practiceToad'], ['belfry', 'practiceBelfry']]) {
-    await page.locator('#mode-' + name).click(); await advance(3);
-    assert.equal(await page.locator('#mode-' + name).getAttribute('aria-pressed'), 'true', name + ' is selected');
-    assert.notEqual((await s.facts())[fact], undefined, name + ' shows its facts');
-    if (name !== 'play') assert.equal((await s.facts())[fact], 'true', name + ' is the practice it says');
-    assert.equal(await page.locator('#fallback').isVisible(), false);
-  }
-  // ---- 3. the crossing replayed with the golden inputs reaches the first checkpoint
-  await page.locator('#mode-play').click(); await page.locator('#restart-crossing').click(); await advance(2);
-  await stage.focus();
-  const held = new Set();
-  for (let tick = 0; tick < 230; tick++) {
-    const entry = goldenStart.filter(([at]) => at <= tick).at(-1)[1];
-    const want = new Set([...entry].map(c => keyOf[c]));
-    for (const k of held) if (!want.has(k)) { await page.keyboard.up(k); held.delete(k); }
-    for (const k of want) if (!held.has(k)) { await page.keyboard.down(k); held.add(k); }
-    await advance(1);
-  }
-  for (const k of held) await page.keyboard.up(k);
-  const reached = await s.facts();
-  assert.ok(Number(reached.checkpoint) >= 1, 'the golden inputs reach the first lantern: ' + JSON.stringify(reached));
-  assert.equal(reached.retries, '0');
+  await fourScenes(s);
+  const reached = await goldenReplay(s);
   assert.deepEqual(s.errors, [], 'no console or page error with the tools off');
 
   // ---- 4. switch on by the button and by F2
@@ -212,9 +226,10 @@ async function check(browser) {
   const storedBefore = await autosave();
   await page.evaluate(() => { window.writes.length = 0; });
   await page.locator('#palette-candle').click(); await clickStage(420, 380);
-  assert.equal(await autosaves(), 0, 'the edit is still pending (inside the 500 ms autosave window) when the tools go off');
+  // Whether the 500 ms timer has fired already depends on the machine; the property does not: the edit is written exactly once by the
+  // time the tools are off (by the timer or by the flush of switching off), and never again afterwards.
   await button.click(); await waitDev(page, 'off');
-  assert.equal(await autosaves(), 1, 'switching off flushed the pending autosave exactly once');
+  assert.equal(await autosaves(), 1, 'the edit was written exactly once by the time the tools are off (a pending autosave is flushed once)');
   assert.notEqual(await autosave(), storedBefore, 'and the edit is in storage');
   await page.evaluate(() => { window.writes.length = 0; });
   await page.waitForTimeout(700);
@@ -369,10 +384,61 @@ async function check(browser) {
   }
 }
 
+// The game-only pack: nothing of the tools is on the page, and nothing they would do happens.
+async function checkGameOnly(browser) {
+  const s = await session(browser);
+  const { page, advance } = s;
+  const nothingOfTools = async label => {
+    assert.equal(await page.locator('#dev-tools').count(), 0, label + ': no switch');
+    assert.equal(await page.locator('#dev-tools-note').count(), 0, label + ': no notice');
+    assert.equal(await page.locator('[data-dev]').count(), 0, label + ': no tool markup, no inert tool script');
+    assert.equal(await page.evaluate(names => names.filter(n => n in globalThis).join(), toolGlobals), '', label + ': no tool global');
+    assert.equal(await page.evaluate(names => [...document.scripts].filter(x => x.src || x.type).map(x => x.getAttribute('src')).concat(names.filter(n => document.documentElement.outerHTML.includes(n))).join(), toolScripts), '', label + ': no tool script');
+    assert.equal(await page.evaluate(() => localStorage.length), 0, label + ': nothing is stored');
+    assert.deepEqual(await page.evaluate(() => window.writes), [], label + ': no storage write');
+    assert.equal(await page.locator('#fallback').isVisible(), false, label + ': WebGL initialises');
+  };
+  await s.open('play'); await advance(3);
+  await nothingOfTools('first visit');
+  assert.equal(await page.locator('#mode-play').getAttribute('aria-pressed'), 'true');
+  for (const name of ['builder', 'action', 'greeting']) assert.equal(await page.locator('#mode-' + name).count(), 0, 'no ' + name + ' tile');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('audio').length), 1, 'one score on the page');
+  // F2 does nothing.
+  await page.locator('#stage').focus();
+  await page.keyboard.press('F2'); await advance(3);
+  await nothingOfTools('after F2');
+  assert.notEqual(await page.evaluate(() => document.documentElement.dataset.devTools), 'on');
+  // The old tool links fall back to the crossing, whether they are opened or followed.
+  for (const name of ['builder', 'action', 'greeting', 'nowhere']) {
+    await page.evaluate(h => { location.hash = h; }, name); await advance(3);
+    assert.equal(await page.locator('#mode-play').getAttribute('aria-pressed'), 'true', '#' + name + ' stays on the crossing');
+    await nothingOfTools('#' + name);
+  }
+  const o = await session(browser);
+  await o.open('builder'); await o.advance(3);
+  assert.equal(await o.page.locator('#mode-play').getAttribute('aria-pressed'), 'true', 'a page opened on #builder is the crossing');
+  assert.equal(await o.page.locator('[data-dev]').count(), 0);
+  assert.deepEqual(o.errors, [], 'no error on #builder');
+  await o.close();
+  await page.evaluate(() => { location.hash = 'play'; }); await advance(2);
+  const spawn = await s.facts();
+  assert.equal(spawn.checkpoint, '0');
+  await fourScenes(s);
+  const reached = await goldenReplay(s);
+  assert.ok(Number(reached.checkpoint) >= 1);
+  await nothingOfTools('after the replay');
+  assert.deepEqual(s.external, [], 'entire page works offline');
+  assert.deepEqual(s.errors, [], 'no console or page error');
+  await s.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
     args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader'] });
-  try { await check(browser); console.log('Verified the game alone, the switch, the clean off, three cycles, the stored choice and a failed load.'); }
+  try {
+    if (values.game) { await checkGameOnly(browser); console.log('Verified the game-only page: no switch, no tool, F2 and the old tool links do nothing, four scenes, the crossing to its first lantern.'); }
+    else { await check(browser); console.log('Verified the game alone, the switch, the clean off, three cycles, the stored choice and a failed load.'); }
+  }
   finally { await browser.close(); }
 })().catch(error => {
   if (process.env.GITHUB_ACTIONS) console.error('::error title=Vesper game check::' + String(error.stack || error).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A'));

@@ -94,11 +94,16 @@ async function check(browser, file) {
     // frame a tick falls on depends on the phase of the clock's 16 ms grid, which shifts with the real time the page took to load.
     // Run in steps that cannot overshoot, then frame by frame until the tick is there.
     const toTick = async n => {
-      for (;;) {
+      let last = -1, still = 0;
+      for (let round = 0; round < 2000; round++) {   // a page that does not advance fails here instead of hanging the run
         const { ticks } = await state();
         if (ticks >= n) return ticks;
+        still = ticks === last ? still + 1 : 0;
+        if (still >= 30) assert.fail('the ticks did not advance from ' + ticks + ' towards ' + n + ' (a stalled page)');
+        last = ticks;
         await page.clock.runFor(16 * Math.max(1, Math.floor((n - ticks) / .96) - 2));
       }
+      assert.fail('tick ' + n + ' was not reached in 2000 rounds');
     };
     const seen = [];
     for (const event of events) {

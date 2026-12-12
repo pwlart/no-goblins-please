@@ -24,7 +24,7 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,10 +32,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Test the scene and build the portable HTML
+      - name: Test the scene and build both portable pages
         run: |
           node --test docs/concept/tools/tests/vesper-*.test.cjs
           node docs/concept/tools/pack-vesper.cjs build/vesper-lines/the-vesper-crossing.html
+          node docs/concept/tools/pack-vesper.cjs --game build/vesper-lines/the-vesper-crossing-game.html
       - name: Install Chromium
         working-directory: prototypes/first-level
         run: |
@@ -45,6 +46,11 @@ jobs:
         run: |
           node docs/concept/tools/vesper-web-smoke.cjs
           node docs/concept/tools/vesper-web-smoke.cjs --file build/vesper-lines/the-vesper-crossing.html --screenshot build/vesper-lines/vesper-crossing.png
+      - name: Run the game alone, switch the tools on and off, and play the game-only page
+        run: |
+          node docs/concept/tools/vesper-game-check.cjs
+          node docs/concept/tools/vesper-game-check.cjs --file build/vesper-lines/the-vesper-crossing.html
+          node docs/concept/tools/vesper-game-check.cjs --game --file build/vesper-lines/the-vesper-crossing-game.html
       - name: Play the crossing offline from a checkout and a single file
         run: |
           node docs/concept/tools/vesper-play-check.cjs

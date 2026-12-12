@@ -5,6 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { toolScripts, toolGlobals } = require('../vesper-tool-list.cjs');   // the one list, shared with the pack script
 
 const dir = path.resolve(__dirname, '../../demos/vesper-lines');
 const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
@@ -17,9 +18,6 @@ const game = scripts.filter(s => !s.tool).map(s => s.file);
 const tools = scripts.filter(s => s.tool).map(s => s.file);
 const logic = ['play.js', 'level-data.js', 'monsters.js'];
 
-// The globals a tool publishes, and the one debugging handle the builder leaves on `globalThis`.
-const toolGlobals = ['VesperBuilder', 'VesperBuilderUI', 'VesperReach', 'VesperLevelFile', 'VesperMinimap', 'VesperEnhance',
-  'VesperFrameHUD', 'VesperFrameMeter', 'mountVesperPanel', '__builder'];
 // The markup of the tools sits between marker comments, <!--dev--> and <!--/dev-->, and every element of it carries `data-dev`.
 const blocks = [...html.matchAll(/<!--dev-->([\s\S]*?)<!--\/dev-->/g)].map(m => ({from: m.index, to: m.index + m[0].length, text: m[1]}));
 const toolIds = blocks.flatMap(block => [...block.text.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]));
@@ -80,8 +78,8 @@ test('the page lists its scripts: the game first, the dock first of all, app.js 
   assert.equal(game[0], 'shell-dock.js', 'the dock exists before any tool registers');
   assert.equal(scripts.at(-1).file, 'app.js');
   assert.ok(!scripts.at(-1).tool);
-  for (const name of ['reach.js', 'level-file.js', 'minimap.js', 'builder.js', 'enhance.js', 'builder-ui.js', 'frame-meter.js',
-    'frame-hud.js', 'imguiwasm.js', 'panel.js', 'dev-studies.js', 'dev-kit.js']) {
+  assert.deepEqual(tools, toolScripts, 'the page lists the tool scripts of the shared list, in its order');
+  for (const name of toolScripts) {
     assert.ok(tools.includes(name), name + ' is a development tool');
   }
   for (const name of ['app.js', 'scene.js', 'scenery.js', 'cast.js', 'action.js', 'play-art.js', 'play-input.js', 'renderer.js', 'sound.js',

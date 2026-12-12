@@ -64,7 +64,7 @@ Beyond the bridge, the paving leads to two running jumps and the last bell. For 
 
 ## Build a level
 
-**Developer tools.** The builder, level check, minimap, frame meter, scene settings and the two film studies are development tools. They are off on a first visit and their scripts are not loaded until you switch them on with the **Developer tools** button in the header or the `F2` key. The choice is kept in this browser (`localStorage['vesper-dev-tools']`). Switching off removes every listener and timer of the tools and leaves the game as a page that never had them: god mode, slow motion and a look-away view are gone, and a tool scene gives way to a fresh crossing. A link to `#builder`, `#action` or `#greeting` switches the tools on by itself. `node docs/concept/tools/vesper-game-check.cjs` proves all of this in a browser.
+**Developer tools.** The builder, level check, minimap, frame meter, scene settings and the two film studies are development tools. They are off on a first visit and their scripts are not loaded until you switch them on with the **Developer tools** button in the header or the `F2` key. The choice is kept in this browser (`localStorage['vesper-dev-tools']`). Switching off removes every listener and timer of the tools and leaves the game as a page that never had them: god mode, slow motion and a look-away view are gone, and a tool scene gives way to a fresh crossing. A link to `#builder`, `#action` or `#greeting` switches the tools on by itself. `node docs/concept/tools/vesper-game-check.cjs` proves all of this in a browser. How the page is divided, and how to add a tool of your own, is described in [Three layers: the game, the dock and the tools](#three-layers-the-game-the-dock-and-the-tools).
 
 Open [the level builder](index.html#builder), the first tile in the scene row, to edit while you play. The keyboard still drives the courier and the mouse changes the level. Every edit applies at once, so you can draw a ledge, jump onto it and move it, all without a pause. Run a built level from the start with **Restart run**.
 
@@ -229,15 +229,85 @@ Open **Scene settings** beneath the timeline. Practice, the full crossing and bo
 
 On the settings canvas, use ↑ and ↓ to choose a slider, ← and → for fine adjustments, and Home or End to reach either limit. The **Numeric controls** work with a keyboard or screen reader. The scene and its settings panel work offline.
 
-## Share an offline copy
+## Three layers: the game, the dock and the tools
 
-To rebuild the single-file copy used for local playtests, run this from the repository root. Git ignores this generated HTML only. The editable sources are in this directory.
+The page is built in three layers, and the arrows only point down.
 
-```sh
-node docs/concept/tools/pack-vesper.cjs prototypes/vector/the-vesper-crossing.html
+| Layer | Files | Knows |
+|---|---|---|
+| The game | `app.js` (the shell), `play.js`, `level-data.js`, `monsters.js`, `play-art.js`, `play-input.js`, `renderer.js`, `scene.js`, `scenery.js`, `cast.js`, `action.js`, `sound.js`, `soundevents.js`, `soundbank.js` | No tool: no name, no global, no element id of a tool |
+| The dock | `shell-dock.js` | Only that tools exist: a registry, `register` and the hooks below. It never touches the page |
+| The tools | `reach.js`, `level-file.js`, `minimap.js`, `builder.js`, `enhance.js`, `builder-ui.js`, `frame-meter.js`, `frame-hud.js`, `imguiwasm.js`, `panel.js`, `dev-studies.js`, `dev-kit.js` | The game, through the dock's services only |
+
+`vesper-boundary.test.cjs` checks the line as text (no game file names a tool global, `app.js` names no id inside a tool block); `vesper-game-check.cjs` proves it in a browser. The list of tool scripts and tool globals lives in one place, [`vesper-tool-list.cjs`](../../tools/vesper-tool-list.cjs), which the test and the pack script share.
+
+**The switch.** The tools are off on a first visit. Their scripts are inert tags in `index.html` (`<script type="text/plain" data-dev src="...">`): the browser neither fetches nor runs them. The **Developer tools** button in the header, or `F2`, loads them once, in page order, and the dock starts them. A link to a tool scene (`#builder`, `#action`, `#greeting`) switches them on by itself for that visit. The state is `data-dev-tools` on `<html>`: `off`, `loading`, `on` or `failed` (a script that could not load or threw: the game goes on and a notice says so). Only a switch by hand writes `localStorage['vesper-dev-tools']`; switching off removes it. Storage that throws counts as off.
+
+**Tools can be switched off at run time.** Switching off aborts every signal the dock gave the tools and calls each `stop()` in reverse order. Nothing of a tool may be left behind: no listener, no timer, no cursor, no god mode or look-away view on the running world, no pending write (the builder flushes its autosave once, then no more). The scene of a tool gives way to a fresh crossing. A switch-on after that starts everything again, so a tool must be restartable: `start` runs once per switch-on, never twice in a row.
+
+**Tool markup.** Every element a tool needs sits in `index.html`, carries the attribute `data-dev` (hidden by one rule while the tools are not on) and lies between `<!--dev-->` and `<!--/dev-->` comments, so the pack script can cut it out. Never wrap tool markup in a new element: it would change the layout. A tool element that takes the Space key itself carries `data-own-keys`.
+
+### The dock contract
+
+A tool registers once, at the top level of its script, and does nothing else until the dock starts it:
+
+```js
+globalThis.VesperShell?.register({
+  name: 'my-tool',                      // unique
+  scenes: {mine: {kind: 'play', track: 'action', restart: '...', hint: '...', intro: '...', stage: '...', opponent: '...', world: from => newWorld()}},   // optional
+  start(services, signal) {             // called on every switch-on; `signal` aborts on switch-off
+    document.addEventListener('keydown', onKey, {signal});
+    return {enter(key) {}, tick(world) {}, stop() {}};   // the hooks, all optional
+  }
+});
 ```
 
-The [study build](https://github.com/pwlart/no-goblins-please/actions/workflows/vesper-lines.yml) also contains the action film with stereo sound and **vesper-sfx.zip**, a standalone WAV library for other games.
+`services` (frozen, filled by `app.js`): `id`, `canvas`, `world()`, `scene()`, `run`, `redraw`, `snapCamera`, `setRunning`, `running()`, `focusStage`, `seek`, `time()`, `select`, `schedule`, `repaint`, and `sound` (`enable`, `audition`, `enabled`). A scene of a tool has `kind: 'play'` (a world stepped at 60 Hz; `world(from)` makes a new one) or `kind: 'film'` (a 24 s clock; `start()` gives its first second); its mode button is `#mode-<key>` and its score `#music-<track>`.
+
+| Hook | Called | With | Used for |
+|---|---|---|---|
+| `enter(key)` | A scene of this tool is chosen, after its world exists | The scene key | Show the tool's controls |
+| `leave(key, world)` | The scene of this tool is left | The key and the world it had | Hide the controls, drop the state tied to the world |
+| `tick(world)` | Before every 60 Hz step of the game | The world | Edit the world, count, record |
+| `speed()` | Every frame, to scale the clock | Nothing; return a number above 0 and up to 1 | Slow motion (the dock multiplies the answers of all tools) |
+| `view(options)` | Every draw, before the picture is made | The draw options | Return what to change (`depth`, `glow`, `settings`, `tint`, ...); the dock merges the answers |
+| `draw(cameraY)` | After the picture is drawn | The vertical camera offset | Draw on the overlay canvas |
+| `marks(count)` | After the picture is drawn | How many impact marks it used | Show the count |
+| `show(status)` | The shell changed what it shows | `{scene, kind, time, running, finished}` | Update a clock, a button label |
+| `reset(status)` | The clock restarts, or the page is hidden | `{kind, renderable, running, hidden}` | Restart a meter |
+| `frame({now, workMs})` | After each frame | The frame time and the work in it | Frame meter |
+| `available(ok)` | The renderer started, or could not | `true` or `false` | Disable controls that need WebGL |
+| `stop()` | Switch-off, after the signal is aborted | Nothing | Undo everything the tool did to the page |
+
+A hook that throws is reported once and the dock stops that tool; the game goes on. A `start` that throws gets only its signal aborted. Scene keys and tool names must be unique; `register` throws otherwise.
+
+### Write a new tool
+
+1. Write `my-tool.js` in this directory as a classic script. Wrap it in an IIFE, create no global (or add the one global to the list below), and end with `VesperShell?.register(...)` as above. Reach the game only through `services` and the hooks.
+2. Put its markup into `index.html` with `data-dev` on every element, between `<!--dev-->` and `<!--/dev-->`, and its CSS into the style block.
+3. Add `<script type="text/plain" data-dev src="my-tool.js"></script>` after the last game script and before `app.js`, in the order the tools should load.
+4. Add the file name to `toolScripts` and a global it publishes to `toolGlobals` in `docs/concept/tools/vesper-tool-list.cjs`. `vesper-boundary.test.cjs` and the pack script now keep it out of the game.
+5. Use `{signal}` for every listener, clear every timer and restore every page change in `stop()`, and make `start` safe to run again. Test it as the builder is tested: start, stop, start in Node (`vesper-shell-dock.test.cjs` shows how), and a browser case in `vesper-game-check.cjs` that counts what is left after off.
+6. Run `node --test docs/concept/tools/tests/vesper-*.test.cjs`, then the game check on all three forms (see the [tools README](../../tools/README.md)).
+
+### The known limit
+
+The game-only page still carries the drawing code of the two film studies. `cast.js` and `action.js` stay in the game set: the game draws the courier with `VesperRunner` from `cast.js` and the thrown weapons with `VesperAction.weapon`, and `soundevents.js` collects cue names from both. The code is unreachable there but present (roughly 600 lines). Moving the shared drawing into its own file is a later, separate cut. Unused tool rules also stay in the page's style block of the game-only page.
+
+## Share an offline copy
+
+To rebuild the single-file copies used for local playtests, run these from the repository root. Git ignores this generated HTML only. The editable sources are in this directory. There are two forms:
+
+```sh
+# The whole page: the game and the developer tools (the tool scripts sit inside it, inert until they are switched on), both scores
+node docs/concept/tools/pack-vesper.cjs prototypes/vector/the-vesper-crossing.html
+# The game alone: no tool script, no tool markup, no switch, one score
+node docs/concept/tools/pack-vesper.cjs --game prototypes/vector/the-vesper-crossing-game.html
+```
+
+The game-only page is the one to hand to someone who only wants to play: it is about half the size, it has no **Developer tools** button, `F2` does nothing, and `#builder`, `#action` and `#greeting` show the crossing. The script checks its own output and fails if a tool script name, a tool global name, a `data-dev` element or a marker comment is left in it, or if the markers in `index.html` do not come in balanced pairs. [`vesper-game-check.cjs --game --file`](../../tools/vesper-game-check.cjs) plays that page in a browser.
+
+The [study build](https://github.com/pwlart/no-goblins-please/actions/workflows/vesper-lines.yml) builds both forms, runs the game check on the checkout, the whole page and the game-only page, and also contains the action film with stereo sound and **vesper-sfx.zip**, a standalone WAV library for other games.
 
 ## Drawing the scene
 
