@@ -26,6 +26,7 @@
   const entitiesOf = level => [...level.entities, ...(level.niche?.badge ? [level.niche.badge] : [])];
   const isMonster = e => typeof M()[e.type]?.create === 'function';
   const standsOn = (e, f) => e.y === f.y && e.x >= f.x1 && e.x <= f.x2;
+  const rank = {info: 0, warn: 1};
   const checked = level => new Map(B().checkLevel(level).map(w => [w.id, w.severity]));
 
   function enhance(level) {
@@ -43,7 +44,10 @@
     // ---- what stands where ----
     const lanternXs = () => cur.entities.filter(e => e.type === 'lantern').map(e => e.x);
     const lights = () => [startX, ...lanternXs()].sort((a, b) => a - b);
-    const monsterXs = () => [...entitiesOf(cur).filter(isMonster).map(e => e.x), ...(perch ? [(perch.x1 + perch.x2) / 2] : [])];
+    // What a monster covers: its place, and for a candle with a patrol range (`min`, `max`) the whole range. A candle without a range patrols its whole stone and a
+    // Moth flutters up to 520 px from home; those are measured by their place only (a known limit).
+    const monsterSpans = () => [...entitiesOf(cur).filter(isMonster).map(e => Number.isFinite(e.min) && Number.isFinite(e.max) ? [Math.min(e.min, e.x), Math.max(e.max, e.x)] : [e.x, e.x]),
+      ...(perch ? [[(perch.x1 + perch.x2) / 2, (perch.x1 + perch.x2) / 2]] : [])];
     const badgesOf = () => entitiesOf(cur).filter(e => e.type === 'badge');
     // Room for a thing that stands on stone: no solid within its height over the spot.
     const clear = (x, y) => !compiled.solids.some(s => s.y < y && s.bottom > y - tune.headroom && s.x1 < x + 16 && s.x2 > x - 16);
@@ -53,7 +57,7 @@
       const ls = lights();
       return !ls.some(l => x >= l && x <= l + tune.ambush) && x - Math.max(...ls.filter(l => l <= x)) <= tune.spacing;
     };
-    const room = (a, b = a) => monsterXs().every(m => m <= a - tune.crowd || m >= b + tune.crowd);
+    const room = (a, b = a) => monsterSpans().every(([p, q]) => q <= a - tune.crowd || p >= b + tune.crowd);
 
     // Put one thing in through placeEntity and keep it only if it settles where it was asked and the level check has nothing new to say.
     function put(type, point, {patch, spear = false} = {}) {
@@ -64,25 +68,26 @@
       if (!e || e.x !== point.x || e.y !== point.y) return false;
       if (patch) Object.assign(e, patch);
       const now = checked(next);
-      for (const [id, severity] of now) if (!known.has(id) && !(spear && severity === 'info' && id.startsWith('spear:'))) return false;
+      for (const [id, severity] of now) if ((!known.has(id) || rank[severity] > rank[known.get(id)]) && !(spear && severity === 'info' && id.startsWith('spear:'))) return false;
       cur = next; known = now; added[type]++;
       return true;
     }
 
     // ---- 1: lanterns ----
     const wide = stones.filter(f => f.x2 - f.x1 >= tune.wide);
-    const spotOk = (x, f) => !monsterXs().some(m => Math.abs(m - x) < tune.ambush) && clear(x, f.y);
+    const spotOk = (x, f) => !monsterSpans().some(([p, q]) => x > p - tune.ambush && x < q + tune.ambush) && clear(x, f.y);
     // Try the spots of a stone from `from` towards `to` in steps of one grid cell; the first free spot gets the lantern, whatever the verdict.
-    function lanternOn(f, from, to, step) {
+    // `covered(x)` may name a lantern that already serves this spot (a number): it counts as the answer, so a second press finds the first one's lantern.
+    function lanternOn(f, from, to, step, covered = () => null) {
       for (let x = from; step > 0 ? x <= to : x >= to; x += step * tune.grid) {
-        if (spotOk(x, f)) return put('lantern', {x, y: f.y}) ? x : false;
+        if (spotOk(x, f)) return covered(x) ?? (put('lantern', {x, y: f.y}) ? x : false);
       }
       return false;
     }
     // One before each monster group: a group is monsters less than 400 px apart. When no light stands within 900 px before it, the lantern goes
     // as close as possible to 300 px before its first monster.
     const groups = [];
-    for (const x of monsterXs().sort((a, b) => a - b)) if (!groups.length || x - groups.at(-1).last > tune.group) groups.push({first: x, last: x}); else groups.at(-1).last = x;
+    for (const [p, q] of monsterSpans().sort((a, b) => a[0] - b[0])) if (!groups.length || p - groups.at(-1).last > tune.group) groups.push({first: p, last: q}); else groups.at(-1).last = Math.max(groups.at(-1).last, q);
     for (const {first} of groups) {
       if (lights().some(l => l >= first - tune.spacing && l <= first)) continue;
       for (const f of [...wide].sort((a, b) => b.x2 - a.x2)) {
@@ -98,9 +103,7 @@
       for (const f of wide) {
         const low = snapUp(Math.max(f.x1 + tune.edge, after)), high = Math.min(f.x2 - tune.edge, endX - tune.wide);
         if (low > high) continue;
-        const near = lanternXs().filter(l => l > cursor && l <= low + 150);
-        if (near.length) { cursor = Math.max(...near); moved = true; break; }
-        const at = lanternOn(f, low, high, 1);
+        const at = lanternOn(f, low, high, 1, x => { const near = lanternXs().filter(l => l > cursor && l <= x + 150); return near.length ? Math.max(...near) : null; });
         if (at !== false) { cursor = at; moved = true; break; }
       }
       if (!moved) break;

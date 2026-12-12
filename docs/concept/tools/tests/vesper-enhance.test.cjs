@@ -199,7 +199,7 @@ test('badges: one on a stone that needs a spear step, one on the highest stone o
   for (let i = 0; i < 10; i++) platforms.push(block('wall-' + i, 600 + i * 700, 680 + i * 700, 224, 302));
   const level = made({ platforms, width: 8000, entities: [{ id: 'bell', type: 'bell', x: 7900, y: 409 }] });
   const many = E.enhance(level);
-  assert.ok(many.added.badge <= 6, 'at most six per press: ' + many.added.badge);
+  assert.ok(many.added.badge <= 6, 'at most six badges in the level: ' + many.added.badge);
   assertNoNewWarning(level, many.level);
   assert.equal(E.enhance(many.level).undo, null);
 });
@@ -273,4 +273,46 @@ test('on forty hand-made levels: no new warning, no new monster within 300 px af
     if (r.undo) dressed++;
   }
   assert.ok(dressed >= 20, 'most of them get something: ' + dressed);
+});
+
+test('a Thurible hangs 180 px above a flat stretch with room for it and no ceiling', () => {
+  const level = made({ platforms: [ground('a', 0, 700, 409)], width: 800, entities: [{ id: 'bell', type: 'bell', x: 690, y: 409 }] });
+  const r = E.enhance(level);
+  assert.equal(r.added.thurible, 1);
+  assert.equal(r.added.candle, 0, 'the free stretch is too short for a guard');
+  const t = r.level.entities.find(e => e.type === 'thurible');
+  assert.equal(t.y, 409 - 180);
+  assert.ok(t.x > 400 && t.x < 700);
+  assertNoNewWarning(level, r.level);
+  const roofed = made({ platforms: [ground('a', 0, 700, 409), block('roof', 380, 700, 150, 250)], width: 800, entities: [{ id: 'bell', type: 'bell', x: 690, y: 409 }] });
+  assert.equal(E.enhance(roofed).added.thurible, 0, 'no censer under a ceiling');
+});
+
+test('the highest stone of each 1200 px gets a badge, with no spear step needed', () => {
+  const level = made({ platforms: [ground('floor', 0, 3000, 409), ground('ledge', 1300, 1500, 330)], width: 3000, entities: [{ id: 'bell', type: 'bell', x: 2900, y: 409 }] });
+  assert.ok(!B.checkLevel(level).some(w => w.id.startsWith('spear:')));
+  const r = E.enhance(level);
+  const badges = r.level.entities.filter(e => e.type === 'badge');
+  assert.equal(r.added.badge, 1);
+  assert.equal(badges[0].y, 330, 'on the ledge');
+  assert.ok(badges[0].x >= 1300 && badges[0].x <= 1500);
+  assertNoNewWarning(level, r.level);
+});
+
+test('a level that already holds six badges gets no more, and a second press adds nothing', () => {
+  const platforms = [ground('floor', 0, 8000, 409), block('wall', 3000, 3080, 224, 302), ground('ledge', 5000, 5200, 330)];
+  const entities = [{ id: 'bell', type: 'bell', x: 7900, y: 409 }];
+  for (let i = 0; i < 6; i++) entities.push({ id: 'b' + i, type: 'badge', x: 300 + i * 40, y: 409 });
+  const level = made({ platforms, entities, width: 8000 });
+  const r = E.enhance(level);
+  assert.equal(r.added.badge, 0);
+  assert.equal(E.enhance(r.level).undo, null);
+});
+
+test('an old candle with a patrol range counts by its whole range: no lantern within 300 px of it', () => {
+  const level = made({ platforms: [ground('floor', 0, 5000, 409)], width: 5000,
+    entities: [{ id: 'g', type: 'candle', x: 2000, y: 409, face: 1, min: 1700, max: 2300 }, { id: 'bell', type: 'bell', x: 4800, y: 409 }] });
+  const r = E.enhance(level);
+  for (const e of r.level.entities.filter(e => e.type === 'lantern')) assert.ok(e.x <= 1400 || e.x >= 2600, 'lantern at ' + e.x);
+  assert.equal(E.enhance(r.level).undo, null);
 });
