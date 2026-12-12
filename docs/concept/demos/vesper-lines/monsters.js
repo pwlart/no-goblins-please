@@ -548,7 +548,7 @@
   const gargoyle = {
     id: 'gargoyle',
     label: 'Gargoyle',
-    explain: 'A stone toad that sits on a ledge as a statue. When the courier stands on the stone below it, it wakes, marks the spot on the floor, and dives once at that spot. Step aside once the mark closes; it stays where it lands. Three hits break it, and a hit during its dive sends it back up.',
+    explain: 'A stone toad that sits on a ledge as a statue. When the courier stands on the stone below it, it wakes, marks the spot on the floor, and dives once at that spot. Step aside once the mark closes; it then flies back to its perch and stays there. Three hits break it, and a hit during its dive sends it back up.',
     placement: 'ground',
     tuning: gargoyleTuning,
     create(entity) {
