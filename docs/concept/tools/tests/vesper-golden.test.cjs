@@ -96,6 +96,19 @@ const scenarios = {
     [1410,'t'],[1411,''],[1420,'t'],[1421,''],[1430,'t'],[1431,''],[1440,'t'],[1441,''],[1450,'t'],[1451,''],
     [1460,'t'],[1461,''],[1470,'t'],[1471,''],[1480,'t'],[1481,''],[1490,'t'],[1491,''],[1505,'r'],
   ]},
+  // The Bell tower, from the start to the bell with god mode off: a wait of eleven ticks and then under the thurible while it is closed, the three stages of ledges, shelves and a block up to the
+  // gallery, crouched under the Bat ceiling with six throws straight up, the ceiling top and a ledge to the terrace where the gargoyle wakes, marks the spot where he
+  // stood and dives once while he is already on the block above, then the last steps and the walk along the loft to the bell. Found by a search over run-up and jump
+  // lengths on the real simulation, one hop at a time; it holds no tuning of its own.
+  'bell-tower':{ticks:1570,script:[
+    [0,''],[11,'r'],[107,'jr'],[119,'r'],[134,''],[154,'r'],[163,'jr'],[175,'r'],[189,''],[209,'l'],[219,'jl'],[231,'l'],
+    [245,''],[265,'l'],[267,'jl'],[279,'l'],[293,''],[313,'r'],[324,'jr'],[384,''],[404,'r'],[416,'d'],[512,'dut'],[513,'d'],
+    [526,'dut'],[527,'d'],[540,'dut'],[541,'d'],[554,'dut'],[555,'d'],[568,'dut'],[569,'d'],[582,'dut'],[583,'d'],[596,''],
+    [597,'r'],[702,'jr'],[714,'r'],[728,''],[748,'l'],[758,'jl'],[770,'l'],[775,''],[804,'l'],[813,'jl'],[853,'j'],[873,''],
+    [893,'l'],[923,'jl'],[935,'l'],[949,''],[969,'r'],[979,'jr'],[1039,''],[1059,'r'],[1111,'jr'],[1127,'r'],[1142,''],
+    [1162,'jl'],[1178,'l'],[1191,''],[1213,'jl'],[1225,'l'],[1239,''],[1259,'l'],[1269,'jl'],[1281,'l'],[1292,''],[1315,'l'],
+    [1320,'jl'],[1332,'l'],[1346,''],[1366,'r'],[1378,'jr'],[1438,''],[1458,'r'],
+  ]},
 };
 
 function inputAt(script, tick) {
@@ -117,7 +130,7 @@ function sample(s) {
 const options = {
   crossing: {}, 'grace-jump': {}, 'crouch-throws': { practiceWatch: true }, 'fall-respawn': {}, 'watch-sneak': { practiceWatch: true }, 'watch-run': { practiceWatch: true },
   'watch-chime': { practiceWatch: true }, dive: { practiceToad: true }, belfry: { practiceBelfry: true },
-  'candle-contact': {}, 'gargoyle-hits': { practiceToad: true }, yard: { level: box.VesperLevels.practiceYard }, 'monster-yard': { level: box.VesperLevels.monsterYard },
+  'candle-contact': {}, 'gargoyle-hits': { practiceToad: true }, yard: { level: box.VesperLevels.practiceYard }, 'monster-yard': { level: box.VesperLevels.monsterYard }, 'bell-tower': { level: box.VesperLevels.bellTower },
 };
 
 // Play a scenario and keep what a later goal check needs next to the trace.
@@ -129,6 +142,8 @@ function play(name) {
     respawnCues: [], toadHits: [], alertsOf: {}, lowThrows: 0, upThrows: [], underBlock: false,
     // The monster yard: the tick each monster was put out, and what the thurible and the bellbats were doing around the courier.
     killedAt: {}, ducked: false, cloudSeen: false, underCensers: [],
+    // The Bell tower: the phases the placed gargoyle went through.
+    gargoylePhases: new Set(),
   };
   const level = s.level, shelf = level.shelves[0] ?? null;
   let retries = 0, onShelf = false, toadHp = s.toad.hp;
@@ -140,6 +155,7 @@ function play(name) {
     if (s.candle) seen.alerts.add(s.candle.alert);
     for (const m of s.monsters) (seen.alertsOf[m.id] ??= new Set()).add(m.alert);
     for (const m of s.monsters) {
+      if (m.card === 'gargoyle') seen.gargoylePhases.add(m.phase);
       if (m.hp <= 0 && seen.killedAt[m.id] === undefined) seen.killedAt[m.id] = s.ticks;
       // Ducking: crouched with a bat on him at a height that a standing courier's head would meet.
       if (m.card === 'bellbat' && m.hp > 0 && p.crouched && Math.abs(m.x - p.x) < 25 && m.y > p.y - level.bodyHeight) seen.ducked = true;
@@ -310,6 +326,24 @@ const goals = {
     assert.equal(killed('bat-ceiling-bat').length, 4, 'all four bats of the ceiling were put out');
     assert.equal(killed('moth-trio-moth').length, 3, 'all three moths of the trio were put out');
     assert.ok(count(run, 'hit-moth') >= 1 + 1 + killed('bat-ceiling-bat').length + killed('moth-trio-moth').length, 'every kill sounded');
+  },
+  'bell-tower'(run) {
+    const { final, seen } = run, tower = box.VesperLevels.bellTower, bell = tower.entities.find(e => e.type === 'bell');
+    const killed = prefix => Object.keys(seen.killedAt).filter(id => id.startsWith(prefix)), s = run.state;
+    assert.ok(final.finished && final.x >= bell.x && final.y === bell.y && has(run, 'bell-greeting'), 'rang the finish bell on top');
+    assert.equal(final.retries, 0, 'never caught, never fell, god mode off');
+    assert.ok(!s.god);
+    assert.equal(final.checkpoint, tower.entities.filter(e => e.type === 'lantern').length, 'every lantern was lit, one at each stage');
+    assert.ok(seen.cloudSeen || seen.underCensers.length > 0, 'went under the thurible');
+    assert.ok(seen.underCensers.length > 0 && seen.underCensers.every(c => !c.open && !c.cloud), 'passed under the thurible while it was closed');
+    assert.equal(s.monsters.find(m => m.id === 'tower-thurible').hp, 2, 'the thurible was passed, not broken');
+    assert.ok(seen.ducked, 'crouched under the Bat ceiling');
+    assert.equal(killed('bat-ceiling-bat').length, 4, 'all four bats of the ceiling were put out');
+    const gargoyle = s.monsters.find(m => m.id === 'tower-gargoyle');
+    for (const phase of ['statue', 'wake', 'windup', 'dive', 'recover', 'rise', 'spent']) assert.ok(phase === 'recover' || seen.gargoylePhases.has(phase), 'the gargoyle was a ' + phase);
+    assert.equal(gargoyle.phase, 'spent', 'it woke, dived once and settled again, never touching the courier');
+    assert.equal(gargoyle.hp, 3);
+    assert.equal(count(run, 'toad-windup'), 1);
   },
   'fall-respawn'(run) {
     const { final, seen } = run;

@@ -111,7 +111,8 @@
     const builtins = () => {
       const l = globalThis.VesperLevels ?? {};
       return [['crossing', 'The crossing', l.crossing, ''], ['yard', 'Practice yard', l.practiceYard, 'A short level with a lesson in every stretch: jump, crouch, sneak, throw, spear'],
-        ['monsters', 'Monster yard', l.monsterYard, 'Three monsters and two formations, one stretch each, with a lantern before every stretch: bellbat, thurible, moth, bat ceiling, moth trio']]
+        ['monsters', 'Monster yard', l.monsterYard, 'Three monsters and two formations, one stretch each, with a lantern before every stretch: bellbat, thurible, moth, bat ceiling, moth trio'],
+        ['tower', 'Bell tower', l.bellTower, 'A climb three stages high over ledges, shelves and blocks: a thurible, a Bat ceiling and a gargoyle on the way, a lantern at each stage and the finish bell on top']]
         .filter(entry => entry[2]).map(([key, label, base, title]) => ({key, label, base, title}));
     };
     const builtin = key => builtins().find(entry => entry.key === key);

@@ -510,6 +510,25 @@ async function check(browser, file) {
       assert.deepEqual((await state()).level, start.level, 'the crossing is one click away');
     }
 
+    // Bell tower, the fourth level: choosing it swaps the level (three stages high), restarts the run and the level check finds nothing.
+    {
+      await press('level-tower');
+      await page.waitForFunction(() => __builder.state().level.id === 'bell-tower');
+      await page.waitForFunction(() => document.getElementById('check-summary').textContent === 'No problems found by these checks.');
+      s = await state();
+      for (const [id, on] of [['level-tower', 'true'], ['level-monsters', 'false'], ['level-yard', 'false'], ['level-crossing', 'false']]) {
+        assert.equal(await page.locator('#' + id).getAttribute('aria-pressed'), on, id);
+      }
+      assert.deepEqual([s.level.top, s.player.x, s.player.y, s.retries, s.undoDepth], [-1120, 132, 409, 0, 0], 'a fresh run at the foot of the tower');
+      assert.deepEqual(s.warnings, [], 'no warning and no note');
+      assert.equal(s.level.entities.filter(e => ['gargoyle', 'thurible'].includes(e.type)).length, 2);
+      assert.deepEqual(s.monsters.map(m => m.id).sort(), ['bat-ceiling-bat-1', 'bat-ceiling-bat-2', 'bat-ceiling-bat-3', 'bat-ceiling-bat-4', 'tower-gargoyle', 'tower-thurible'], 'the six monsters of the tower stand in it');
+      assert.equal(await onStage(), true);
+      await press('level-crossing');
+      await page.waitForFunction(() => __builder.state().level.id === 'crossing');
+      assert.deepEqual((await state()).level, start.level, 'the crossing is one click away');
+    }
+
     // Formations: Bat ceiling under a drawn block, shift-select two bats, save them as "Pair", reload, place "Pair", remove it again.
     {
       await page.setViewportSize({ width: 1280, height: 900 });
@@ -707,7 +726,7 @@ async function persistence(browser, file) {
     await page.goto(target + '#builder');
     await atRest();
     assert.equal(await page.locator('#storage-note').innerText(), '', 'storage works here, so no line about it');
-    assert.deepEqual((await page.locator('#level-choice button').allInnerTexts()), ['The crossing', 'Practice yard', 'Monster yard'], 'the level choice is built from the built-in levels');
+    assert.deepEqual((await page.locator('#level-choice button').allInnerTexts()), ['The crossing', 'Practice yard', 'Monster yard', 'Bell tower'], 'the level choice is built from the built-in levels');
     assert.equal(await page.locator('#own-row').isVisible(), false, 'no My levels yet');
 
     // Autosave: draw a ground piece and reload at once; the piece is still there and the undo history is empty.

@@ -170,6 +170,45 @@
       {id:'yard-bell', type:'bell', x:5700, y:409},
     ],
   };
+  // The Bell tower is a climb three stages high (`top` -1120), built from plain parts and entities like the yards. Ledges above the base
+  // stage (y < 0) are drawn as ledges. Each hop is one jump: a rise of 70 to 75 px over a gap of 10 to 90 px. From bottom to top:
+  //   the floor     a lantern, then a thurible that hovers over the flat floor on its beat: walk under it while it is closed
+  //   stage one     a shelf, a ledge and a block step up and back; a second lantern on the ledge at its top
+  //   stage two     a long gallery under a stone ceiling with the Bat ceiling (four bellbats) hanging from it: crouch and throw straight up;
+  //                 then a ledge, a shelf and the top of the ceiling lead to a third lantern
+  //   stage three   a terrace over which a gargoyle sleeps on the block above the next step: it wakes when the courier stands on the stone below,
+  //                 marks his spot and dives once, so he goes on up; a fourth lantern, five more steps and the finish bell on top
+  const bellTower = {
+    id:'bell-tower', width:2400, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304,
+    fallY:630, top:-1120,
+    start:{x:132, y:409},
+    platforms:[
+      ground('tower-floor', 0, 700, 409),
+      ground('stair-2', 930, 1070, 264), block('stair-3', 760, 850, 189, 215), ground('landing-1', 590, 710, 114),
+      ground('gallery', 790, 1700, 39), block('ceiling', 1240, 1580, -120, -94),
+      ground('stair-4', 1750, 1900, -36), ground('stair-6', 1020, 1180, -195),
+      ground('terrace', 1220, 1820, -270), ground('stair-7', 1880, 2000, -345),
+      block('stair-9', 1580, 1700, -495, -469), ground('stair-10', 1400, 1520, -570), ground('loft', 1430, 2300, -720),
+      // Scenery: two tall walls behind the path.
+      block('wall-west', 440, 480, -760, 409, 'back'), block('wall-east', 2360, 2400, -760, 409, 'back'),
+    ],
+    shelves:[shelf('stair-1', 740, 880, 339), shelf('stair-5', 1620, 1730, -111), shelf('stair-8', 1720, 1840, -420), shelf('stair-11', 1230, 1350, -645)],
+    entities:[
+      {id:'tower-lantern-1', type:'lantern', x:300, y:409},
+      {id:'tower-thurible', type:'thurible', x:480, y:300, face:1},
+      {id:'tower-lantern-2', type:'lantern', x:620, y:114, span:'landing-1'},
+      // Bat ceiling: four bats around the spot (1410, -40), as placeFormation writes them.
+      {id:'bat-ceiling-bat-1', type:'bellbat', x:1305, y:-94, face:1, delayRight:36, group:'bat-ceiling-1', triggerDx:105, triggerDy:54},
+      {id:'bat-ceiling-bat-2', type:'bellbat', x:1375, y:-94, face:1, delay:12, delayRight:24, group:'bat-ceiling-1', triggerDx:35, triggerDy:54},
+      {id:'bat-ceiling-bat-3', type:'bellbat', x:1445, y:-94, face:1, delay:24, delayRight:12, group:'bat-ceiling-1', triggerDx:-35, triggerDy:54},
+      {id:'bat-ceiling-bat-4', type:'bellbat', x:1515, y:-94, face:1, delay:36, delayRight:0, group:'bat-ceiling-1', triggerDx:-105, triggerDy:54},
+      {id:'tower-lantern-3', type:'lantern', x:1100, y:-195, span:'stair-6'},
+      {id:'tower-lantern-4', type:'lantern', x:1240, y:-270, span:'terrace'},
+      {id:'tower-gargoyle', type:'gargoyle', x:1640, y:-495},
+      {id:'tower-lantern-5', type:'lantern', x:1440, y:-570, span:'stair-10'},
+      {id:'tower-bell', type:'bell', x:2260, y:-720},
+    ],
+  };
   // Stamps: pieces of level the builder can place, as clips (see builder.js copyItems and pasteItems). Coordinates are from the
   // clip's top-left corner. `base` is the clip's base line: placing a stamp puts that line on the path surface under the pointer
   // (or at the pointer when there is none). Every step and shelf is one jump from the one before it, by the reach envelope
@@ -196,5 +235,5 @@
       entities:[],
     },
   };
-  globalThis.VesperLevels = deepFreeze({crossing, practiceYard, monsterYard, stamps});
+  globalThis.VesperLevels = deepFreeze({crossing, practiceYard, monsterYard, bellTower, stamps});
 })();

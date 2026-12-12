@@ -70,7 +70,7 @@ Open [the level builder](index.html#builder), the first tile in the scene row, t
 
 | To do this | Use |
 |---|---|
-| Choose a level | **The crossing** is an editable copy of the course above. **Practice yard** is a short level with a lesson in every stretch, and **Monster yard** a long floor with one stretch for each monster (both below). **Reset level** asks once, in the bar, and then returns a built-in level to the way it ships, throwing away the edits kept for it. Your own levels have no Reset (see [Keep and share your levels](#keep-and-share-your-levels)). |
+| Choose a level | **The crossing** is an editable copy of the course above. **Practice yard** is a short level with a lesson in every stretch, and **Monster yard** a long floor with one stretch for each monster (both below). **Bell tower** is a climb three stages high (see [Climb the Bell tower](#climb-the-bell-tower)). **Reset level** asks once, in the bar, and then returns a built-in level to the way it ships, throwing away the edits kept for it. Your own levels have no Reset (see [Keep and share your levels](#keep-and-share-your-levels)). |
 | Play with or without risk | **God mode** is on at first: the courier takes no damage, and edits apply at once. Switch it off and the level plays as it would for anyone else, with the edit tools locked. |
 | Draw stone | **Ground** drags a horizontal line at any height, and stone fills down to the floor of the stage. **Shelf** draws a thin one-way board. **Block** drags a rectangle that is solid on every side and may float. Lines and corners snap to a 10 px grid. |
 | Erase | **Eraser** trims what it passes over. A stroke along a line cuts one stretch out of it. A monster, badge or marker under the eraser goes first, and only it. |
@@ -162,6 +162,34 @@ Choose **Monster yard** in the builder, or look at its [level data](level-data.j
 ![A moth with open wings fluttering after the courier along the floor.](../../../screenshots/vesper-moth-chasing.png)
 
 The level passes its own level check, and a recorded run with God mode off ducks the first bellbat, passes the thurible while it is closed, puts out the moth, the bats and moths of the formations and rings the bell. The same run is played with real key events in the browser, from the checkout and from the single-file copy. Further pictures in `docs/screenshots` show the bellbat hanging and dropping, the thurible closed and with its cloud falling, and the moth sitting.
+
+## Tools B: build upwards, place a gargoyle, dress a level, read a run
+
+These four tools and one showcase level extend the builder. They are described where they belong above (see [Building upwards](#building-upwards) and [Enhance level](#enhance-level)); this section is the short tour.
+
+- **Building upwards.** A level can be up to five stages high. Draw within 200 px of the top and it grows by 280 px; the camera follows the courier up and snaps at every jump of its target, and the walk, the jump, the reach overlay, the Show buttons, the minimap and Test from here work at every height. Ledges above the base stage are ground parts with a negative `y`; the builder draws them as ledges 160 px deep.
+- **The gargoyle card.** **Gargoyle** is in the Monsters palette. A placed gargoyle sleeps on its stone, wakes when the courier stands on the nearest stone 60 to 400 px below it (within 360 px either side), marks the spot, dives once and settles again. Three hits break it. The level check says so when it has nothing below it to watch.
+- **Enhance level.** One button dresses a level by fixed rules, as one undo step, and adds nothing on a second press.
+- **Trail and marks.** The **Trail** switch shows a dotted trail of the courier's last run and a cross where he fell or was caught; **Clear marks** takes the crosses away. They are builder aids only and are never saved or exported.
+
+![The practice yard after Enhance level, with the note line saying what it added.](../../../screenshots/vesper-enhanced.png)
+
+![The dotted trail of a run and the cross where the courier fell.](../../../screenshots/vesper-trail.png)
+
+### Climb the Bell tower
+
+Choose **Bell tower** in the builder, or look at its [level data](level-data.js). It is a climb three stages high (`top` -1120), built from ledges, shelves and blocks, with every step one jump from the one below it and a lantern at each stage, so a respawn never sends the courier back to the start. From bottom to top:
+
+1. **The floor.** A lantern, then a **Thurible** hovering over the flat floor. Walk under it while it is closed.
+2. **Stage one.** A shelf, a ledge and a block step up to a second lantern.
+3. **Stage two.** A long gallery under a stone ceiling with the **Bat ceiling** hanging from it. Crouch, let the bats gather overhead and throw straight up. The top of the ceiling leads on to a ledge with the third lantern.
+4. **Stage three.** A terrace, then a **Gargoyle** asleep on the block above the next step. It wakes when you stand on the stone below it, marks your spot and dives once, so keep climbing. Two more lanterns, a few more steps and a long loft to the bell on top.
+
+![The Bell tower: the terrace, the sleeping gargoyle on its block, a lantern on each ledge and the loft above.](../../../screenshots/vesper-bell-tower.png)
+
+![The gargoyle of the tower in its wind-up, the mark closing on the shelf the courier has just left.](../../../screenshots/vesper-gargoyle-card.png)
+
+The level passes its own level check with no warning and every stone is reachable on foot. The game rings the first bell the courier stands at or past, at any height, so the bell is on the highest stone and east of every other. A recorded run with God mode off (the `bell-tower` scenario of the golden test, replayed with real key presses by `vesper-tower-check.cjs`) passes the thurible, puts out the four bats, outruns the gargoyle's dive and rings the bell without being caught.
 
 ## Read the frame meter
 
