@@ -1937,3 +1937,157 @@ test('the snapshot tells the trail, the fading trail, the marks and the toggle',
   assert.deepEqual(snap.marks, []);
   assert.equal(UI.snapshot(null, st, { camera: 0, tint: false, active: false }).trail, 0);
 });
+
+// ---- the builder as a tool: mount, stop, mount again, on a fake page ----
+// The fake page keeps its listeners, honours an abort signal and lets a test press the canvas.
+function fakePage() {
+  const elements = new Map();
+  const context = new Proxy({}, { get: (target, name) => name in target ? target[name] : () => {}, set: (target, name, value) => { target[name] = value; return true; } });
+  const make = name => {
+    const listeners = [], attributes = {};
+    const classes = new Set();
+    const node = {
+      name, hidden: false, disabled: false, textContent: '', value: '', className: '', style: {}, dataset: {}, children: [], width: 1280, height: 560,
+      classList: { toggle: (c, on) => { if (on) classes.add(c); else classes.delete(c); }, contains: c => classes.has(c) },
+      addEventListener(type, fn, options) {
+        if (options?.signal?.aborted) return;
+        const entry = { type, fn };
+        listeners.push(entry);
+        options?.signal?.addEventListener('abort', () => { const i = listeners.indexOf(entry); if (i >= 0) listeners.splice(i, 1); });
+      },
+      fire(type, event = {}) { for (const l of [...listeners]) if (l.type === type) l.fn({ preventDefault() {}, target: node, ...event }); },
+      listenerCount: () => listeners.length,
+      append(...nodes) { node.children.push(...nodes); },
+      replaceChildren(...nodes) { node.children = nodes; },
+      setAttribute: (k, v) => { attributes[k] = v; }, getAttribute: k => attributes[k] ?? null,
+      querySelectorAll: () => [], closest: () => null, focus() {}, select() {}, setPointerCapture() {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 560 }), getContext: () => context,
+    };
+    return node;
+  };
+  const id = name => { if (!elements.has(name)) elements.set(name, make(name)); return elements.get(name); };
+  const stage = id('stage');
+  stage.parentElement = make('stage-box');
+  const page = { elements, id, stage, box: stage.parentElement, document: make('document'), window: make('window') };
+  page.document.createElement = () => make('created');
+  page.document.hidden = false;
+  page.listeners = () => [...elements.values(), page.document, page.window].reduce((sum, node) => sum + node.listenerCount(), 0);
+  return page;
+}
+const walk = (node, visit) => { visit(node); for (const child of node.children ?? []) walk(child, visit); };
+const storageOf = () => { const data = new Map(), writes = []; return { writes, getItem: k => data.has(k) ? data.get(k) : null, setItem: (k, v) => { writes.push(k); data.set(k, String(v)); }, removeItem: k => data.delete(k) }; };
+
+// Mounts the builder on a fake page with a running crossing, as the shell does; the fake globals are put back by `done`.
+function mountOnPage({ storage = null } = {}) {
+  const page = fakePage(), s = game.create({ level: structuredClone(crossing) });
+  s.god = true;
+  const saved = ['document', 'window', 'localStorage'].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  Object.assign(globalThis, { document: page.document, window: page.window });
+  Object.defineProperty(globalThis, 'localStorage', { value: storage ?? undefined, configurable: true, writable: true });
+  const services = { id: page.id, canvas: page.stage, world: () => s, run: () => {}, redraw: () => {}, snapCamera: () => {} };
+  const mountAgain = () => {
+    const controller = new AbortController();
+    const hooks = UI.mount(services, controller.signal);
+    // What the dock does on switch-off: abort the signal, then call stop().
+    return { ...hooks, halt() { controller.abort(); hooks.stop(); } };
+  };
+  const done = () => { for (const [name, descriptor] of saved) { if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name]; } delete globalThis.__builder; };
+  return { page, s, mountAgain, done };
+}
+const paletteButton = (page, type) => { let found; walk(page.id('builder-palette'), n => { if (n.id === 'palette-' + type) found = n; }); return found; };
+const placeCandle = (page, hooks) => {
+  hooks.enter();
+  paletteButton(page, 'candle').fire('click');
+  page.stage.fire('pointerdown', { button: 0, clientX: 303, clientY: 380, shiftKey: false, pointerId: 1 });
+  page.stage.fire('pointerup', { button: 0, clientX: 303, clientY: 380, pointerId: 1 });
+};
+
+test('start, stop, start: one pointer press reaches the editor once', () => {
+  const { page, s, mountAgain, done } = mountOnPage();
+  try {
+    const first = mountAgain();
+    const count = page.listeners();
+    assert.ok(count > 40, 'the builder listens on many elements: ' + count);
+    first.halt();
+    assert.equal(page.listeners(), 0, 'every listener went with the signal');
+    assert.equal(page.stage.listenerCount('pointerdown'), 0);
+    const second = mountAgain();
+    assert.equal(page.listeners(), count, 'the same listeners as the first time, none doubled');
+    const before = s.level.entities.length;
+    placeCandle(page, second);
+    assert.equal(s.level.entities.length, before + 1, 'one press, one candle');
+    assert.equal(globalThis.__builder.state().undoDepth, 1);
+    second.leave('builder', s);
+  } finally { done(); }
+});
+
+test('while the signal is aborted the page is deaf: a press and Ctrl+Z change nothing', () => {
+  const { page, s, mountAgain, done } = mountOnPage();
+  try {
+    const hooks = mountAgain();
+    placeCandle(page, hooks);
+    const after = structuredClone(s.level);
+    hooks.halt();
+    page.stage.fire('pointerdown', { button: 0, clientX: 600, clientY: 380, pointerId: 1 });
+    page.document.fire('keydown', { key: 'z', ctrlKey: true, code: 'KeyZ' });
+    assert.deepEqual(s.level, after);
+  } finally { done(); }
+});
+
+test('stop clears look and god on the running state, the cursor, the building class, and takes its page globals away', () => {
+  const { page, s, mountAgain, done } = mountOnPage();
+  try {
+    const hooks = mountAgain();
+    hooks.enter();
+    assert.equal(page.box.classList.contains('building'), true);
+    assert.equal(page.id('builder-bar').hidden, false);
+    page.stage.style.cursor = 'copy';
+    s.look = { x: 500, held: true };
+    assert.equal(s.god, true);
+    assert.equal(typeof globalThis.__builder, 'object');
+    hooks.halt();
+    assert.equal('look' in s, false, 'look is deleted');
+    assert.equal(s.god, false);
+    assert.equal(page.stage.style.cursor, '');
+    assert.equal(page.box.classList.contains('building'), false);
+    for (const name of ['builder-bar', 'builder-palette', 'stage-overlay', 'level-check']) assert.equal(page.id(name).hidden, true, name);
+    assert.equal(page.id('builder-palette').children.length, 0, 'the palette is empty');
+    assert.equal(page.id('check-list').children.length, 0);
+    assert.equal(page.id('level-choice').children.length, 0);
+    assert.equal(globalThis.__builder, undefined);
+    assert.deepEqual(hooks.view(), { tint: false });
+    assert.equal(hooks.speed(), 1);
+  } finally { done(); }
+});
+
+test('stop cancels the pending autosave timer after flushing once', async () => {
+  const storage = storageOf(), { page, s, mountAgain, done } = mountOnPage({ storage });
+  try {
+    const hooks = mountAgain();
+    placeCandle(page, hooks);
+    const key = globalThis.VesperLevelFile.keys.autosave;
+    assert.equal(storage.writes.filter(k => k === key).length, 0, 'the edit waits for the timer');
+    hooks.halt();
+    assert.equal(storage.writes.filter(k => k === key).length, 1, 'stop writes it once');
+    const saved = JSON.parse(storage.getItem(key));
+    assert.ok(saved.crossing.entities.some(e => e.id === 'candle-1'), 'and it is the edited level');
+    await new Promise(resolve => setTimeout(resolve, 700));
+    assert.equal(storage.writes.filter(k => k === key).length, 1, 'the cancelled timer does not write again');
+    assert.equal(s.god, false);
+  } finally { done(); }
+});
+
+test('each start builds a fresh editor from storage', () => {
+  const storage = storageOf(), { page, s, mountAgain, done } = mountOnPage({ storage });
+  try {
+    const first = mountAgain();
+    placeCandle(page, first);
+    first.halt();
+    assert.equal(globalThis.__builder, undefined);
+    const second = mountAgain();
+    second.enter();
+    assert.equal(globalThis.__builder.state().undoDepth, 0, 'no undo history from before');
+    assert.equal(globalThis.__builder.state().tool, 'select');
+    assert.ok(second.newWorld().level.entities.some(e => e.id === 'candle-1'), 'the kept edit comes back from storage');
+  } finally { done(); }
+});

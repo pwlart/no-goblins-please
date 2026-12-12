@@ -1,7 +1,7 @@
 // The level builder's interface. create() is the editor: tools, the selection and a pointer gesture machine over the
 // pure edit operations in builder.js, working on a running state (VesperPlay.create) and nothing else. mount() wires one
 // editor to the page: toolbar, palette, the overlay with ghosts, handles and the reach of a jump, the level check list and
-// the mouse and keyboard. Load it after builder.js and reach.js. Nothing here runs until mount() is called, and Node can load the file to test the editor.
+// the mouse and keyboard. Load it after builder.js and reach.js. Nothing here runs until the shell starts the builder tool (mount), and Node can load the file to test the editor.
 (() => {
   'use strict';
   const W = 1280, H = 560;            // the stage's design size; the canvas shows it at any pixel size
@@ -687,9 +687,12 @@
     {kind: 'entity', type: 'bell', label: 'Finish bell', explain: 'Ends the run when the courier reaches it. You can keep building past it.'},
   ];
 
-  // Wire an editor to the page. `world()` is the running state; `run(state)` starts a run on a new state; `changed()`
-  // asks for a repaint when the game is not running by itself.
-  function mount({id, canvas, world, run, changed, jumped = () => {}}) {
+  // Wire an editor to the page; this is the body of the builder tool. `services` is what the shell offers (see VesperShell.services):
+  // `world()` is the running state, `run(state)` starts a run on a new state, `redraw()` asks for a repaint when the game is not running
+  // by itself, `snapCamera()` sends the view where it is told to look. Every listener takes `signal`, so aborting it takes them all
+  // away, and stop() puts back everything else the builder set on the page and on the running state. Each mount builds a fresh editor
+  // from storage, so a stopped builder can mount again.
+  function mount({id, canvas, world, run, redraw: changed, snapCamera: jumped = () => {}}, signal) {
     const bar = id('builder-bar'), palette = id('builder-palette'), overlay = id('stage-overlay'), ctx = overlay.getContext('2d');
     let active = false, last = null, tint = false, cam = 0, camY = 0, drawn = null;
     const storage = (() => {try {return globalThis.localStorage ?? null;} catch {return null;}})(); // reading it can throw where storage is blocked
@@ -714,7 +717,7 @@
       const button = el('button', 'palette-item');
       button.type = 'button'; button.id = 'palette-' + item.type; button.setAttribute('aria-pressed', 'false');
       button.append(el('span', 'name', item.label), el('span', 'explain', item.explain));
-      button.addEventListener('click', () => editor.setItem(item));
+      button.addEventListener('click', () => editor.setItem(item), {signal});
       return button;
     };
     const groups = [['Monsters', Object.values(globalThis.VesperMonsters).filter(c => c.id).map(c => ({kind: 'entity', type: c.id, label: c.label, explain: c.explain}))],
@@ -746,7 +749,7 @@
         if (!f.saved) {formationGroup.append(button); continue;}
         const remove = el('button', 'choice', 'Remove');
         remove.type = 'button'; remove.id = 'remove-' + f.id; remove.setAttribute('aria-label', 'Remove formation ' + f.label);
-        remove.addEventListener('click', () => editor.removeFormation(f.id));
+        remove.addEventListener('click', () => editor.removeFormation(f.id), {signal});
         const row = el('div', 'palette-row');
         row.append(button, remove); formationGroup.append(row);
       }
@@ -772,7 +775,7 @@
         if (!t.saved) {stampGroup.append(button); continue;}
         const remove = el('button', 'choice', 'Remove');
         remove.type = 'button'; remove.id = 'remove-' + t.id; remove.setAttribute('aria-label', 'Remove stamp ' + t.label);
-        remove.addEventListener('click', () => editor.removeStamp(t.id));
+        remove.addEventListener('click', () => editor.removeStamp(t.id), {signal});
         const row = el('div', 'palette-row');
         row.append(button, remove); stampGroup.append(row);
       }
@@ -788,7 +791,7 @@
       shownLevels = key;
       const button = (text, buttonId, onClick, className = 'choice') => {
         const b = el('button', className, text);
-        b.type = 'button'; b.id = buttonId; b.addEventListener('click', onClick);
+        b.type = 'button'; b.id = buttonId; b.addEventListener('click', onClick, {signal});
         return b;
       };
       levelChoice.replaceChildren(...c.builtin.map(level => {
@@ -808,7 +811,7 @@
           field.addEventListener('keydown', e => {
             if (e.key === 'Enter') {e.preventDefault(); editor.rename(own.id, field.value);}
             else if (e.key === 'Escape') {e.preventDefault(); editor.stopRename();}
-          });
+          }, {signal});
           group.append(field, button('OK', 'own-rename-ok', () => editor.rename(own.id, field.value)), button('Cancel', 'own-rename-cancel', () => editor.stopRename()));
           return group;
         }
@@ -874,7 +877,7 @@
         sign.setAttribute('aria-hidden', 'true');
         const button = el('button', 'choice', 'Show');
         button.type = 'button'; button.setAttribute('aria-label', 'Show where: ' + w.text);
-        button.addEventListener('click', () => editor.show(w));
+        button.addEventListener('click', () => editor.show(w), {signal});
         item.append(sign, el('span', 'sr', w.severity === 'warn' ? 'Warning: ' : 'Note: '), el('span', 'text', w.text), button);
         return item;
       }));
@@ -1061,87 +1064,87 @@
     }
     let looking = false;
     // A press on the strip must not take the keyboard away from the courier, as with the Show buttons.
-    strip.addEventListener('mousedown', e => e.preventDefault());
-    strip.addEventListener('pointerdown', e => {if (e.button !== 0) return; looking = true; strip.setPointerCapture?.(e.pointerId); lookFromStrip(e);});
-    strip.addEventListener('pointermove', e => {if (looking) lookFromStrip(e);});
-    strip.addEventListener('pointerup', () => {looking = false;});
-    strip.addEventListener('pointercancel', () => {looking = false;});
-    strip.addEventListener('lostpointercapture', () => {looking = false;});
+    strip.addEventListener('mousedown', e => e.preventDefault(), {signal});
+    strip.addEventListener('pointerdown', e => {if (e.button !== 0) return; looking = true; strip.setPointerCapture?.(e.pointerId); lookFromStrip(e);}, {signal});
+    strip.addEventListener('pointermove', e => {if (looking) lookFromStrip(e);}, {signal});
+    strip.addEventListener('pointerup', () => {looking = false;}, {signal});
+    strip.addEventListener('pointercancel', () => {looking = false;}, {signal});
+    strip.addEventListener('lostpointercapture', () => {looking = false;}, {signal});
 
     // ---- the page ----
     const at = e => toWorld(canvas.getBoundingClientRect(), cam, camY, e.clientX, e.clientY);
     canvas.addEventListener('pointerdown', e => {
       if (active && e.button === 0 && editor.down(at(e), {shift: e.shiftKey})) canvas.setPointerCapture?.(e.pointerId);
-    });
+    }, {signal});
     canvas.addEventListener('pointermove', e => {
       if (!active) return;
       const p = at(e);
       editor.move(p);
       if (!st.drag) canvas.style.cursor = editor.cursor(p);
-    });
-    canvas.addEventListener('pointerup', e => {if (active) editor.up(at(e));});
-    canvas.addEventListener('pointercancel', () => {if (active) editor.cancel();});
-    canvas.addEventListener('pointerleave', () => {if (active && !st.drag) editor.leave();});
+    }, {signal});
+    canvas.addEventListener('pointerup', e => {if (active) editor.up(at(e));}, {signal});
+    canvas.addEventListener('pointercancel', () => {if (active) editor.cancel();}, {signal});
+    canvas.addEventListener('pointerleave', () => {if (active && !st.drag) editor.leave();}, {signal});
     canvas.addEventListener('contextmenu', e => {
       if (!active) return;
       e.preventDefault(); editor.testFrom(at(e));
-    });
+    }, {signal});
     // A movement key ends a view set from the minimap (not while typing in a field, nor with a command modifier).
     document.addEventListener('keydown', e => {
       if (active && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.target.closest?.('input, textarea, select')) editor.movementKey(e.code);
-    });
+    }, {signal});
     document.addEventListener('keydown', e => {
       const command = active && keyCommand(e);
       if (!command) return;
       e.preventDefault();
       if (command === 'undo') editor.undo(); else if (command === 'copy') editor.copy(); else if (command === 'paste') editor.paste();
       else if (command === 'duplicate') editor.duplicate(); else editor.remove();
-    });
+    }, {signal});
     // A mouse press on a button must not take the keyboard away from the courier. Tab still reaches every button.
-    for (const root of [bar, palette, checkBox]) root.addEventListener('mousedown', e => {if (e.target.closest('button')) e.preventDefault();});
-    for (const b of bar.querySelectorAll('[data-tool]')) b.addEventListener('click', () => editor.setTool(b.dataset.tool));
-    for (const b of bar.querySelectorAll('[data-layer]')) b.addEventListener('click', () => editor.setLayer(b.dataset.layer));
-    id('undo-edit').addEventListener('click', () => editor.undo());
-    id('delete-item').addEventListener('click', () => editor.remove());
-    id('copy-item').addEventListener('click', () => editor.copy());
-    id('paste-item').addEventListener('click', () => editor.paste());
-    id('duplicate-item').addEventListener('click', () => editor.duplicate());
-    id('enhance-level').addEventListener('click', () => {editor.enhance(); canvas.focus();});
-    id('ungroup-item').addEventListener('click', () => editor.ungroup());
+    for (const root of [bar, palette, checkBox]) root.addEventListener('mousedown', e => {if (e.target.closest('button')) e.preventDefault();}, {signal});
+    for (const b of bar.querySelectorAll('[data-tool]')) b.addEventListener('click', () => editor.setTool(b.dataset.tool), {signal});
+    for (const b of bar.querySelectorAll('[data-layer]')) b.addEventListener('click', () => editor.setLayer(b.dataset.layer), {signal});
+    id('undo-edit').addEventListener('click', () => editor.undo(), {signal});
+    id('delete-item').addEventListener('click', () => editor.remove(), {signal});
+    id('copy-item').addEventListener('click', () => editor.copy(), {signal});
+    id('paste-item').addEventListener('click', () => editor.paste(), {signal});
+    id('duplicate-item').addEventListener('click', () => editor.duplicate(), {signal});
+    id('enhance-level').addEventListener('click', () => {editor.enhance(); canvas.focus();}, {signal});
+    id('ungroup-item').addEventListener('click', () => editor.ungroup(), {signal});
     // Save as formation: the name comes from the text field in the bar; Enter in the field saves too. The keyboard goes back to the stage.
     const nameField = id('formation-name');
     function saveFormation() {
       if (!editor.saveFormation(nameField.value)) return;
       nameField.value = ''; canvas.focus();
     }
-    id('save-formation').addEventListener('click', saveFormation);
-    nameField.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); saveFormation();}});
+    id('save-formation').addEventListener('click', saveFormation, {signal});
+    nameField.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); saveFormation();}}, {signal});
     // Save as stamp: the same way, with its own name field.
     const stampField = id('stamp-name');
     function saveStamp() {
       if (!editor.saveStamp(stampField.value)) return;
       stampField.value = ''; canvas.focus();
     }
-    id('save-stamp').addEventListener('click', saveStamp);
-    stampField.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); saveStamp();}});
-    id('god-mode').addEventListener('click', () => editor.setGod(!st.god));
-    id('slow-motion').addEventListener('click', () => {editor.cycleSpeed(); canvas.focus();});
-    id('tint-layers').addEventListener('click', () => {tint = !tint; sync(); changed();});
-    id('reach-toggle').addEventListener('click', () => editor.setReach(!st.reach));
-    id('trail-toggle').addEventListener('click', () => editor.setTrail(!st.trailOn));
-    id('clear-marks').addEventListener('click', () => editor.clearMarks());
-    lookBack.addEventListener('click', () => editor.backToCourier());
-    id('level-reset').addEventListener('click', () => editor.askReset());
-    id('confirm-yes').addEventListener('click', () => editor.answerYes());
-    id('confirm-no').addEventListener('click', () => editor.cancelConfirm());
+    id('save-stamp').addEventListener('click', saveStamp, {signal});
+    stampField.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); saveStamp();}}, {signal});
+    id('god-mode').addEventListener('click', () => editor.setGod(!st.god), {signal});
+    id('slow-motion').addEventListener('click', () => {editor.cycleSpeed(); canvas.focus();}, {signal});
+    id('tint-layers').addEventListener('click', () => {tint = !tint; sync(); changed();}, {signal});
+    id('reach-toggle').addEventListener('click', () => editor.setReach(!st.reach), {signal});
+    id('trail-toggle').addEventListener('click', () => editor.setTrail(!st.trailOn), {signal});
+    id('clear-marks').addEventListener('click', () => editor.clearMarks(), {signal});
+    lookBack.addEventListener('click', () => editor.backToCourier(), {signal});
+    id('level-reset').addEventListener('click', () => editor.askReset(), {signal});
+    id('confirm-yes').addEventListener('click', () => editor.answerYes(), {signal});
+    id('confirm-no').addEventListener('click', () => editor.cancelConfirm(), {signal});
     // Save as: the name comes from the field in the bar; Enter in the field saves too.
     const levelName = id('level-name');
     function saveAs() {
       if (!editor.saveAs(levelName.value)) return;
       levelName.value = ''; canvas.focus();
     }
-    id('save-as').addEventListener('click', saveAs);
-    levelName.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); saveAs();}});
+    id('save-as').addEventListener('click', saveAs, {signal});
+    levelName.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); saveAs();}}, {signal});
     // Export: a download from a temporary link. Nothing is offered when the file would not open again.
     id('export-level').addEventListener('click', () => {
       const out = editor.exportFile();
@@ -1151,10 +1154,10 @@
       link.href = url; link.download = out.filename; link.hidden = true;
       document.body.append(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    });
+    }, {signal});
     // Import: a hidden file input. Its text goes to the editor, which checks it before anything else looks at it.
     const importFile = id('import-file');
-    id('import-level').addEventListener('click', () => importFile.click());
+    id('import-level').addEventListener('click', () => importFile.click(), {signal});
     importFile.addEventListener('change', async () => {
       const picked = importFile.files?.[0];
       try {
@@ -1165,10 +1168,10 @@
         if (!active) return;
         editor.importText(text);
       } finally {importFile.value = '';}
-    });
+    }, {signal});
     // What is not yet written is kept when the page goes away.
-    window.addEventListener('pagehide', () => editor.flush());
-    document.addEventListener('visibilitychange', () => {if (document.hidden) editor.flush();});
+    window.addEventListener('pagehide', () => editor.flush(), {signal});
+    document.addEventListener('visibilitychange', () => {if (document.hidden) editor.flush();}, {signal});
 
     // A small read-only view of the builder for the browser checks.
     globalThis.__builder = Object.freeze({
@@ -1180,12 +1183,48 @@
       canvas.parentElement.classList.toggle('building', on);
       canvas.style.cursor = '';
     };
+    let stopped = false;
+    // Everything the builder put on the page and on the running state goes back: what is not yet written is saved once, timers and the
+    // ring's animation frame are cancelled, the lists it filled are emptied, and the courier is no longer in god mode or looking away.
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      editor.flush();
+      clearTimeout(checkTimer); checkTimer = 0;
+      clearTimeout(later); later = 0;
+      if (ringFrame) { cancelAnimationFrame(ringFrame); ringFrame = 0; }
+      visible(false);
+      for (const list of [palette, formationGroup, stampGroup, levelChoice, ownList, checkList]) list.replaceChildren();
+      items.length = 0;
+      checkSummary.textContent = '';
+      lookBack.hidden = true;
+      delete globalThis.__builder;
+      const s = world();
+      if (s) { delete s.look; s.god = false; }
+    }
     return {
-      newWorld, draw, tick: editor.tick, tint: () => tint, speed: editor.speed,
+      newWorld, draw, stop,
+      tick: () => { if (active) editor.tick(); },
+      speed: () => active ? editor.speed() : 1,
+      view: () => ({tint: active && tint}),
       enter() {editor.resetSpeed(); visible(true); cam = P().cameraX(world()); camY = P().cameraY(world()); renderChecks(); sync();},
-      leave(s) {editor.flush(); editor.resetSpeed(); last = s.level; st.drag = st.hover = null; visible(false);},
+      leave(key, s) {editor.flush(); editor.resetSpeed(); if (s) last = s.level; st.drag = st.hover = null; visible(false);},
     };
   }
+
+  // The builder as a tool of the page. Its scene is the playable level under the mouse; the first world of a run is
+  // the level that was open last. `mounted` is the editor of the running tool, or null while the tool is stopped.
+  const intro = 'Build while you play. The keyboard drives the courier, the mouse edits the level, and every change applies at once.';
+  const stage = 'Level builder. The courier plays on the level while the mouse draws, places, moves and erases. Right-click to test from a spot.';
+  const hint = 'Arrow keys play while the mouse builds. Right-click the stage to test from there. Drag on empty stage to select an area. Ctrl+Z undoes, Delete removes the selection, Ctrl+C, Ctrl+V and Ctrl+D copy, paste and duplicate it.';
+  let mounted = null;
+  const scenes = {builder: {kind: 'play', intro, stage, opponent: 'Candle guard', hint, restart: 'Restart run', track: 'action', world: from => mounted.newWorld(from?.level)}};
+  function start(services, signal) {
+    const {newWorld, ...hooks} = mount(services, signal);
+    mounted = {newWorld};
+    return {...hooks, stop() { mounted = null; hooks.stop(); }};
+  }
+  globalThis.VesperShell?.register({name: 'builder', scenes, start});
 
   globalThis.VesperBuilderUI = Object.freeze({create, mount, toWorld, toClient, needsRoom, needsHeadroom, keyCommand, snapshot});
 })();
