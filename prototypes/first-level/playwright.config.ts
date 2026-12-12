@@ -5,6 +5,13 @@ const chromiumArgs = process.env.CI
   ? ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader']
   : [];
 
+// Firefox on CI: headless it finds no GL driver at all, so the game cannot create its WebGL2 context
+// and never starts. With a window on a virtual display (the workflow runs e2e under xvfb-run) it uses
+// Mesa's software driver (llvmpipe), which it blocks unless WebGL is forced on.
+const firefoxCI = process.env.CI
+  ? { headless: false, launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } } }
+  : {};
+
 // Another checkout may use 4173 at the same time: set E2E_PORT to pick a different port.
 const PORT = Number(process.env.E2E_PORT ?? 4173);
 
@@ -25,7 +32,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium', launchOptions: { args: chromiumArgs } } },
-    { name: 'firefox', use: { browserName: 'firefox' } },
+    { name: 'firefox', use: { browserName: 'firefox', ...firefoxCI } },
     { name: 'webkit', use: { browserName: 'webkit' } },
   ],
 });

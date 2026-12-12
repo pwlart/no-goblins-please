@@ -72,7 +72,9 @@ jobs:
           cache-dependency-path: prototypes/first-level/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run e2e
+      # Firefox gets WebGL on the runner only with a window: Mesa's software driver behind a virtual display.
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libgl1-mesa-dri libegl-mesa0 xvfb
+      - run: xvfb-run -a npm run e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
