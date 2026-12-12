@@ -12,7 +12,7 @@
 // (asked once, in the bar) and Import the downloaded file (the piece is back); Save as, Rename and Delete in My levels; and that a
 // hostile file or one over 2 MB is refused with a sentence and changes nothing.
 // The run trail and the fall marks (frames driven by hand): dots while walking, a fresh trail after Test from here, a cross where he fell in god mode, Clear marks, the Trail switch, and nothing of it in the export or in storage.
-// Then the practice yard: choose it, look along it, edit it and Reset level. Then the monster yard: choose it, wake its monsters, ring its bell.
+// Then the practice yard: choose it, look along it, edit it and Reset level; Enhance level dresses it (one undo step, counts in the note, a second press adds nothing). Then the monster yard: choose it, wake its monsters, ring its bell.
 //   --screenshot <png>       save the builder (toolbar, stage, palette and level check) after the last edit of the crossing
 //   --yard-screenshot <png>  save the builder with the practice yard chosen
 //   --formation-screenshot <png>  save the builder with Bat ceiling placed and two monsters shift-selected
@@ -288,7 +288,7 @@ async function check(browser, file) {
 
     // At another CSS size the same mouse position still means the same world position.
     await click(40, 100);
-    await page.setViewportSize({ width: 760, height: 900 });
+    await page.setViewportSize({ width: 760, height: 1000 });
     await page.waitForFunction(() => document.getElementById('stage').getBoundingClientRect().width < 720);
     await press('layer-path'); await press('tool-ground');
     await drag([110, 480], [190, 480]);
@@ -428,6 +428,25 @@ async function check(browser, file) {
     assert.deepEqual(s.level, yard, 'Reset level restores the practice yard');
     assert.deepEqual([s.player.x, s.player.y, s.retries], [132, 409, 0]);
     await page.waitForFunction(() => __builder.state().warnings.join() === 'spear:yard-badge');
+    // Enhance level on the yard: one press dresses it by the rules and says what it added, the note is the count, one Undo takes it all back,
+    // a second press adds nothing and records nothing.
+    await press('enhance-level');
+    await page.waitForFunction(() => /^Added /.test(__builder.state().note));
+    s = await state();
+    assert.match(s.note, /^Added (\d+ [A-Za-z ]+)(, \d+ [A-Za-z ]+)*\.$/, 'the note is the count: ' + s.note);
+    assert.equal(s.undoDepth, 1, 'the whole enhancement is one undo step');
+    assert.ok(s.level.entities.length > yard.entities.length, 'things were added');
+    for (const e of yard.entities) assert.deepEqual(s.level.entities.find(q => q.id === e.id), e, 'it only adds: ' + e.id + ' is as it was');
+    const dressed = s.level;
+    assert.ok(s.warnings.every(id => id.startsWith('spear:')), 'the level check has nothing new to say: ' + s.warnings);
+    await press('enhance-level');
+    await page.waitForFunction(() => /^Nothing to add/.test(__builder.state().note));
+    s = await state();
+    assert.equal(s.undoDepth, 1, 'a second press records nothing');
+    assert.deepEqual(s.level, dressed, 'and adds nothing');
+    await press('undo-edit');
+    s = await state();
+    assert.deepEqual([s.undoDepth, s.level], [0, yard], 'one undo removes everything it added');
     // The crossing is one click away, untouched.
     await press('level-crossing');
     await page.waitForFunction(() => __builder.state().level.id === 'crossing');

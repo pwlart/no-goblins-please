@@ -640,6 +640,15 @@
     return {foot: search(false), spear: search(true)};
   }
 
+  // The surface graph the level check reasons over, for tools that place things by it (the enhancer): the stone he can stand on (`compiled`
+  // holds the ordinary ones, `surfaces` also the open drawbridge), the stone he starts on, and which stone is reached on foot or only with a spear step.
+  // Null when no stone lies under the start. Same limits as the level check: a graph, not a simulated path.
+  function reachOf(level, {envelope = globalThis.VesperReach.envelope()} = {}) {
+    const compiled = play().compile(level), surfaces = [...compiled.surfaces, ...compiled.decks.slice(-1).filter(Boolean)];
+    const links = linksOf(level, compiled, surfaces, envelope, gapMemo(envelope));
+    return links ? {compiled, surfaces, start: links.start, ...reachable(links, surfaces)} : null;
+  }
+
   function checkLevel(level, {envelope = globalThis.VesperReach.envelope()} = {}) {
     const compiled = play().compile(level), found = [], gapAt = gapMemo(envelope);
     const surfaces = [...compiled.surfaces, ...compiled.decks.slice(-1).filter(Boolean)];
@@ -718,5 +727,5 @@
   }
 
   globalThis.VesperBuilder = Object.freeze({grid, minSize, snap, addPart, erase, hitTest, boundsOf, movePart, resizePart, setLayer, setLayerOf, removeItem,
-    itemsIn, cornerOf, copyItems, pasteItems, settle, placeEntity, placeFormation, formationFrom, moveItems, removeItems, formationKey, loadFormations, saveFormations, nameFormation, ungroup, extendRight, extendUp, minTop, checkLevel, history, record, undo});
+    itemsIn, cornerOf, copyItems, pasteItems, settle, placeEntity, placeFormation, formationFrom, moveItems, removeItems, formationKey, loadFormations, saveFormations, nameFormation, ungroup, extendRight, extendUp, minTop, checkLevel, reachOf, history, record, undo});
 })();

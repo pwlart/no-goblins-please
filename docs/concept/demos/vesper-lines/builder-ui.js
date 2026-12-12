@@ -457,6 +457,17 @@
       if (!clip) { say(ed.selection.length ? 'Set pieces of the level cannot be copied.' : 'Select something to duplicate first.'); return false; }
       return putClip(clip, {x: corner.x + 40, y: corner.y}, 'Duplicate');
     }
+    // Enhance level: the rules of VesperEnhance dress the level, as one undo step. The note says what came and what did not.
+    const nouns = {lantern: ['lantern', 'lanterns'], badge: ['badge', 'badges'], candle: ['candle guard', 'candle guards'], bellbat: ['Bellbat', 'Bellbats'], thurible: ['Thurible', 'Thuribles'], moth: ['Moth', 'Moths']};
+    function enhance() {
+      if (!ed.god) return false;
+      const done = globalThis.VesperEnhance.enhance(level());
+      if (!done.undo) { say('Nothing to add: the rules find nothing more to put in this level.'); return false; }
+      edit(done);
+      const told = Object.entries(done.added).filter(([, n]) => n).map(([type, n]) => n + ' ' + nouns[type][n === 1 ? 0 : 1]);
+      say('Added ' + told.join(', ') + '.');
+      return true;
+    }
     // "Test from here": the courier stands on the surface below the point. The run goes on as it was.
     // Slow motion: the game speed of the builder, 1, 1/2 or 1/4. The simulation keeps its fixed 60 Hz step; the page feeds the step loop
     // `speed` of each frame's time, so every second or fourth frame steps once. Leaving the builder sets it back to 1.
@@ -661,7 +672,7 @@
     }
     return {state: ed, start, openLevel, choices, canReset, askReset, askDelete, confirmText, cancelConfirm, answerYes, saveAs, startRename, stopRename, rename,
       exportFile, importText, say, flush, storageNote, savedStamps: () => Object.fromEntries(stamps), levelName, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, canUngroup, ungroup,
-      selectedIds, copy, paste, duplicate, canSaveFormation, saveFormation, removeFormation, formations, stamps: stampList, canSaveStamp, saveStamp, removeStamp, formationNote: () => formNote, testFrom, tick, cycleSpeed, resetSpeed, speed: () => ed.speed, cursor, handleAt,
+      selectedIds, copy, paste, duplicate, enhance, canSaveFormation, saveFormation, removeFormation, formations, stamps: stampList, canSaveStamp, saveStamp, removeStamp, formationNote: () => formNote, testFrom, tick, cycleSpeed, resetSpeed, speed: () => ed.speed, cursor, handleAt,
       warnings, show: showWarning, aids, trail: () => ({points: trail.map(q => ({...q})), fading: fading && {points: fading.points.map(q => ({...q})), until: fading.until}}), clearMarks, setTrail, setView, movementKey, backToCourier, markAge, marked};
   }
 
@@ -822,6 +833,7 @@
       id('copy-item').disabled = !on || !st.selection.length;
       id('paste-item').disabled = !on || !st.clip;
       id('duplicate-item').disabled = !on || !st.selection.length;
+      id('enhance-level').disabled = !on;
       id('save-formation').disabled = !editor.canSaveFormation();
       id('save-stamp').disabled = !editor.canSaveStamp();
       id('ungroup-item').disabled = !editor.canUngroup();
@@ -1093,6 +1105,7 @@
     id('copy-item').addEventListener('click', () => editor.copy());
     id('paste-item').addEventListener('click', () => editor.paste());
     id('duplicate-item').addEventListener('click', () => editor.duplicate());
+    id('enhance-level').addEventListener('click', () => {editor.enhance(); canvas.focus();});
     id('ungroup-item').addEventListener('click', () => editor.ungroup());
     // Save as formation: the name comes from the text field in the bar; Enter in the field saves too. The keyboard goes back to the stage.
     const nameField = id('formation-name');
