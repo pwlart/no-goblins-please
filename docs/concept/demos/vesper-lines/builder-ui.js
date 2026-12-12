@@ -10,6 +10,7 @@
   const nearTop = 200, growUpBy = 280; // and upwards by growUpBy when his head or a new part comes within nearTop of its top
   const B = () => globalThis.VesperBuilder, P = () => globalThis.VesperPlay;
   const clone = value => structuredClone(value);
+  const trailEvery = 4, trailMax = 1500, trailFade = 120, markNear = 40;  // the run trail: a point every 4 ticks, at most 1500, a finished one fades for 120 ticks; marks within 40 px of each other are one
   const markTime = 2000;              // how long the ring around a spot from the level check stays, in ms
   const layerColour = {path: '#4a86ff', back: '#a0a0a0', front: '#b070f0'};
 
@@ -40,11 +41,11 @@
   const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const contentOf = ({id, label, explain, ...rest}) => JSON.stringify(rest);   // what makes two saved formations or stamps the same
   // A small read-only view of an editor and its world for the browser checks. `s` is null until a world exists.
-  function snapshot(s, st, {camera, cameraY = 0, tint, active, reachDrawn = null, warnings = [], marked = !!st.mark}) {
+  function snapshot(s, st, {camera, cameraY = 0, tint, active, reachDrawn = null, warnings = [], marked = !!st.mark, aids = {trail: 0, fading: 0, marks: []}}) {
     return clone({level: s?.level ?? null, player: s ? {x: s.player.x, y: s.player.y, grounded: s.player.grounded} : null,
       retries: s?.retries ?? 0, ticks: s?.ticks ?? 0, speed: st.speed, camera, cameraY, monsters: s ? s.monsters.map(m => ({id: m.id, x: m.x, y: m.y})) : [],
       levelKey: st.levelKey, confirm: st.confirm?.kind ?? null, tool: st.tool, layer: st.layer, god: st.god, selection: st.selection, clip: st.clip ? st.clip.parts.length + st.clip.entities.length : 0, undoDepth: st.history.records.length, tint,
-      note: st.note, active, reach: st.reach, reachDrawn, warnings: warnings.map(w => w.id),
+      note: st.note, active, reach: st.reach, reachDrawn, trailOn: st.trailOn, trail: aids.trail, fading: aids.fading, marks: aids.marks, warnings: warnings.map(w => w.id),
       look: s?.look ? {x: s.look.x, ...(s.look.y === undefined ? {} : {y: s.look.y})} : null, mark: st.mark && marked ? {id: st.mark.id, x: st.mark.x, y: st.mark.y} : null});
   }
 
@@ -58,11 +59,43 @@
     // `clip` is what Copy took (this page only, no system clipboard); `pointer` is the last place the pointer was on the stage, kept as
     // its distance from the left and top edges of the view, so a paste lands under it even when the view has moved since.
     // `jumped()` tells the page that the view is sent somewhere (Test from here, Show, the minimap, Back to courier): it snaps there.
-    const ed = {levelKey: 'crossing', confirm: null, renaming: null, tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: [], clip: null, pointer: null, note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null, speed: 1, headTop: 0};
+    const ed = {levelKey: 'crossing', confirm: null, renaming: null, tool: 'select', item: null, layer: 'path', god: true, reach: true, selection: [], clip: null, pointer: null, note: '', history: B().history(), gestures: 0, drag: null, hover: null, mark: null, speed: 1, headTop: 0, trailOn: true};
     const selectedIds = () => [...ed.selection];
     // Drop selected ids the level no longer has (after an undo).
     function prune() { ed.selection = ed.selection.filter(id => B().boundsOf(level(), id)); }
     const rememberPointer = p => { const s = world(); if (s) ed.pointer = {dx: p.x - P().cameraX(s), y: p.y - P().cameraY(s)}; };
+    // ---- the run trail and the fall marks: aids of the builder, kept here and nowhere else ----
+    // They are not part of the level, the play state, an autosave, a saved level, a stamp or an exported file, and an edit or an undo does not touch them.
+    // `trail` is the courier's feet every 4 ticks since the last respawn, lantern or Test from here; `fading` is the trail before that, for 120 ticks.
+    // `marks` are the places of a fall or a catch, {x, y, kind, count}. `seen` is what the last tick() saw of the state: the courier's place and what a respawn would change.
+    let trail = [], fading = null, marks = [], seen = null;
+    const restartTrail = ticks => { if (trail.length) fading = {points: trail, until: ticks + trailFade}; trail = []; };
+    function mark(x, y, kind) {
+      const near = marks.find(m => m.kind === kind && Math.hypot(m.x - x, m.y - y) <= markNear);
+      if (near) near.count++; else marks.push({x, y, kind, count: 1});
+    }
+    // Called from tick(). The play state does not say why a respawn happened; what can be seen is the place one tick before it. He counts as
+    // fallen when that place was within six fastest fall steps of `fallY` (the page can step up to six ticks between two calls; the only way down there is the fall); anything else (a monster's
+    // touch, a hit) is a catch. With god mode on only a fall can respawn him.
+    function watch(s) {
+      if (!seen || seen.state !== s || s.ticks < seen.ticks) { trail = []; fading = null; seen = {state: s, ticks: s.ticks, quarter: Math.floor(s.ticks / trailEvery), retries: s.retries, checkpoint: s.checkpoint, at: null}; }
+      else if (s.retries > seen.retries) {
+        const at = seen.at ?? s.player, fell = at.y + 6 * 1400 / P().hz > s.level.fallY;
+        mark(at.x, at.y, fell ? 'fall' : 'caught');
+        restartTrail(s.ticks); seen.quarter = Math.floor(s.ticks / trailEvery);
+      } else if (s.checkpoint > seen.checkpoint) { restartTrail(s.ticks); seen.quarter = Math.floor(s.ticks / trailEvery); }
+      else if (Math.floor(s.ticks / trailEvery) > seen.quarter) {
+        seen.quarter = Math.floor(s.ticks / trailEvery);
+        trail.push({x: s.player.x, y: s.player.y});
+        if (trail.length > trailMax) trail.shift();
+      }
+      if (fading && s.ticks >= fading.until) fading = null;
+      seen.ticks = s.ticks; seen.retries = s.retries; seen.checkpoint = s.checkpoint; seen.at = {x: s.player.x, y: s.player.y};
+    }
+    const aids = () => ({trail: trail.length, fading: fading?.points.length ?? 0, marks: clone(marks)});
+    const clearAids = () => { trail = []; fading = null; marks = []; seen = null; };
+    function clearMarks() { marks = []; changed(); }
+    function setTrail(on) { ed.trailOn = !!on; changed(); }
     const L = () => globalThis.VesperLevelFile, file = L().store(storage), keys = L().keys;
     // The keys whose last write failed: the "nothing is saved" line shows while any is left, and goes when a write of it works again.
     const failedKeys = new Set();
@@ -430,12 +463,13 @@
     const speeds = [1, 0.5, 0.25];
     const cycleSpeed = () => {ed.speed = speeds[(speeds.indexOf(ed.speed) + 1) % speeds.length]; changed(); return ed.speed;};
     const resetSpeed = () => {ed.speed = 1;};
-    function testFrom(p) {P().placeCourier(world(), p); jumped(); changed();}
+    function testFrom(p) {const s = world(); restartTrail(s.ticks); P().placeCourier(s, p); if (seen?.state === s) seen.at = {x: s.player.x, y: s.player.y}; jumped(); changed();}
     // Called once per frame while the game runs: the world grows to the right as the courier nears its end.
     // A drag in progress goes on from the grown level, so its next step does not give the old width back.
     // A view sent to a warning goes back to the courier as soon as he moves.
     function tick() {
       const s = world();
+      watch(s);
       if (needsRoom(s.level, s.player) && s.level.width < L().limits.width) {
         show(B().extendRight(s.level, growBy).level);
         if (ed.drag?.start) ed.drag.start = {...ed.drag.start, width: level().width};
@@ -515,7 +549,7 @@
       flush();
       const got = resolve(key, fresh);
       if (got.error) { ed.note = got.error; changed(); return false; }
-      reset();
+      reset(); clearAids();
       ed.levelKey = key; ed.note = note || got.note;
       put(keys.last, {key});
       open({key, level: got.level});
@@ -628,7 +662,7 @@
     return {state: ed, start, openLevel, choices, canReset, askReset, askDelete, confirmText, cancelConfirm, answerYes, saveAs, startRename, stopRename, rename,
       exportFile, importText, say, flush, storageNote, savedStamps: () => Object.fromEntries(stamps), levelName, setTool, setItem, setGod, setLayer, setReach, reset, down, move, up, cancel, leave, undo, remove, canUngroup, ungroup,
       selectedIds, copy, paste, duplicate, canSaveFormation, saveFormation, removeFormation, formations, stamps: stampList, canSaveStamp, saveStamp, removeStamp, formationNote: () => formNote, testFrom, tick, cycleSpeed, resetSpeed, speed: () => ed.speed, cursor, handleAt,
-      warnings, show: showWarning, setView, movementKey, backToCourier, markAge, marked};
+      warnings, show: showWarning, aids, trail: () => ({points: trail.map(q => ({...q})), fading: fading && {points: fading.points.map(q => ({...q})), until: fading.until}}), clearMarks, setTrail, setView, movementKey, backToCourier, markAge, marked};
   }
 
   // Palette items beyond the monster cards and formations, which come from their registries.
@@ -795,6 +829,7 @@
       const slowBtn = id('slow-motion'); slowBtn.setAttribute('aria-pressed', String(st.speed !== 1)); slowBtn.textContent = 'Speed ' + (st.speed === 1 ? '1' : st.speed === 0.5 ? '1/2' : '1/4');
       id('tint-layers').setAttribute('aria-pressed', String(tint));
       id('reach-toggle').setAttribute('aria-pressed', String(st.reach));
+      id('trail-toggle').setAttribute('aria-pressed', String(st.trailOn));
       lookBack.hidden = !world()?.look;
       scheduleChecks();
       renderLevels();
@@ -873,6 +908,27 @@
       }
       ctx.restore();
     }
+    // The run trail (dots of the last run, the one before it fading out) and the marks of a fall or a catch with a count when several are close.
+    // In world coordinates under the camera's translation; a mark below the view (a fall is below the stage) is drawn at its lower edge.
+    function drawTrail(s) {
+      if (!st.trailOn) return;
+      const t = editor.trail(), lastTick = s.ticks;
+      ctx.save();
+      const dots = (points, alpha) => {
+        ctx.globalAlpha = alpha; ctx.fillStyle = '#a5eddc';
+        for (const q of points) {ctx.beginPath(); ctx.arc(q.x - cam, q.y - 3, 2.5, 0, Math.PI * 2); ctx.fill();}
+      };
+      if (t.fading) dots(t.fading.points, Math.max(0, Math.min(1, (t.fading.until - lastTick) / 120)) * .45);
+      dots(t.points, .8);
+      ctx.globalAlpha = 1; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.font = '700 13px ui-monospace, monospace'; ctx.textAlign = 'left';
+      for (const m of editor.aids().marks) {
+        const x = m.x - cam, y = Math.min(m.y, camY + H - 16) - 3, r = 7;
+        ctx.strokeStyle = ctx.fillStyle = m.kind === 'fall' ? '#ff7f7f' : '#ffb86b';
+        ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
+        if (m.count > 1) ctx.fillText('×' + m.count, x + r + 3, y + 4);
+      }
+      ctx.restore();
+    }
     // A pulsing ring around the spot of a warning for about two seconds.
     let ringFrame = 0;
     function drawMark() {
@@ -916,6 +972,7 @@
       // Everything from here on is in world coordinates: the view's top is at camY.
       ctx.translate(0, -camY);
       drawReach(s, line);
+      drawTrail(s);
       if (box) {
         const x1 = box.x1 - cam, x2 = box.x2 - cam, y2 = Math.min(box.y2, H);
         ctx.strokeStyle = '#ffd98a'; ctx.fillStyle = '#ffd98a'; ctx.lineWidth = 2; ctx.setLineDash([6, 3]);
@@ -1057,6 +1114,8 @@
     id('slow-motion').addEventListener('click', () => {editor.cycleSpeed(); canvas.focus();});
     id('tint-layers').addEventListener('click', () => {tint = !tint; sync(); changed();});
     id('reach-toggle').addEventListener('click', () => editor.setReach(!st.reach));
+    id('trail-toggle').addEventListener('click', () => editor.setTrail(!st.trailOn));
+    id('clear-marks').addEventListener('click', () => editor.clearMarks());
     lookBack.addEventListener('click', () => editor.backToCourier());
     id('level-reset').addEventListener('click', () => editor.askReset());
     id('confirm-yes').addEventListener('click', () => editor.answerYes());
@@ -1099,7 +1158,7 @@
 
     // A small read-only view of the builder for the browser checks.
     globalThis.__builder = Object.freeze({
-      state: () => snapshot(world(), st, {camera: cam, cameraY: camY, tint, active, reachDrawn: drawn, warnings: world() ? editor.warnings() : [], marked: editor.marked()}),
+      state: () => snapshot(world(), st, {camera: cam, cameraY: camY, tint, active, reachDrawn: drawn, warnings: world() ? editor.warnings() : [], marked: editor.marked(), aids: editor.aids()}),
     });
     const visible = on => {
       active = on;

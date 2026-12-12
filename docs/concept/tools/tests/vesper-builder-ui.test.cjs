@@ -1779,3 +1779,161 @@ test('stamps and formations carry no height: a `top` in one is dropped, and plac
   assert.equal(formation.ok, true);
   assert.equal('top' in formation.formation, false);
 });
+
+// ---- the run trail and the fall marks (builder aids: never part of the level, the play state or a file) ----
+const stepTick = (s, ed, ticks, input = {}) => { for (let i = 0; i < ticks; i++) { game.step(s, input); ed.tick(); } };
+const flat = () => { const level = structuredClone(globalThis.VesperLevels.monsterYard); level.entities = level.entities.filter(e => e.type !== 'lantern'); return level; };   // a long walk without a gap or a lantern
+
+test('400 ticks of walking leave 100 trail points, the newest at his feet', () => {
+  const { s, ed } = setup(flat());
+  ed.tick();
+  stepTick(s, ed, 400, { right: true });
+  assert.equal(ed.aids().trail, 100);
+  const t = ed.trail();
+  assert.equal(t.points.length, 100);
+  assert.equal(t.fading, null);
+  assert.ok(t.points[0].x < t.points.at(-1).x, 'the dots follow the run');
+  assert.deepEqual(Object.keys(t.points[0]).sort(), ['x', 'y']);
+  assert.equal(ed.state.trailOn, true, 'the trail is on by default');
+});
+
+test('the trail holds at most 1500 points, the oldest going first', () => {
+  const { s, ed } = setup(flat());
+  ed.tick();
+  for (let i = 0; i < 1520; i++) { s.ticks += 4; s.player.x = 100 + i; ed.tick(); }
+  const t = ed.trail();
+  assert.equal(t.points.length, 1500);
+  assert.equal(t.points[0].x, 100 + 20, 'the first twenty were dropped');
+  assert.equal(t.points.at(-1).x, 100 + 1519);
+});
+
+test('Test from here starts a new trail and the old one fades for 120 ticks', () => {
+  const { s, ed } = setup(flat());
+  ed.tick();
+  stepTick(s, ed, 80, { right: true });
+  assert.equal(ed.aids().trail, 20);
+  ed.testFrom(p(300, 300));
+  assert.equal(ed.aids().trail, 0, 'a new trail');
+  assert.equal(ed.aids().fading, 20, 'the old one fades');
+  stepTick(s, ed, 119);
+  assert.equal(ed.aids().fading, 20);
+  stepTick(s, ed, 1);
+  assert.equal(ed.aids().fading, 0, 'gone after 120 ticks');
+  assert.equal(ed.aids().marks.length, 0, 'moving him by hand is no fall');
+});
+
+test('a lantern restarts the trail', () => {
+  const { s, ed } = setup(flat());
+  ed.tick();
+  stepTick(s, ed, 40, { right: true });
+  assert.ok(ed.aids().trail > 0);
+  s.checkpoint++;
+  stepTick(s, ed, 1, {});
+  assert.equal(ed.aids().trail, 0);
+  assert.ok(ed.aids().fading > 0);
+});
+
+test('a respawn leaves one mark at the place before it and restarts the trail', () => {
+  const { s, ed } = setup(flat());
+  ed.tick();
+  stepTick(s, ed, 30, { right: true });
+  const place = { x: s.player.x, y: s.player.y };
+  s.player.grounded = false; s.player.y = s.level.fallY - 5; s.player.vy = 10;
+  const before = { x: s.player.x, y: s.player.y };
+  ed.tick();                                   // he is seen up there
+  stepTick(s, ed, 1, {});                       // and falls below fallY: the game respawns him
+  assert.equal(s.retries, 1);
+  const marks = ed.aids().marks;
+  assert.equal(marks.length, 1);
+  assert.equal(marks[0].kind, 'fall');
+  assert.equal(marks[0].count, 1);
+  assert.ok(Math.abs(marks[0].x - before.x) < 1e-9 && Math.abs(marks[0].y - before.y) < 1e-9, 'at the place one tick before');
+  assert.notEqual(marks[0].y, place.y);
+  assert.equal(ed.aids().trail, 0);
+  assert.ok(ed.aids().fading > 0);
+  stepTick(s, ed, 3, {});
+  assert.equal(ed.aids().marks.length, 1, 'one respawn, one mark');
+});
+
+test('a respawn far above the fall line is a catch', () => {
+  const { s, ed } = setup(flat());
+  s.god = false; ed.state.god = false;
+  ed.tick();
+  s.player.x += 5;
+  ed.tick();
+  const at = { x: s.player.x, y: s.player.y };
+  s.retries++; s.player = { ...s.player, x: 132 };   // what a monster's touch does: respawn() raises retries and moves him
+  ed.tick();
+  const [m] = ed.aids().marks;
+  assert.equal(m.kind, 'caught');
+  assert.deepEqual([m.x, m.y], [at.x, at.y]);
+});
+
+test('two falls 20 px apart are one mark with a count of 2; a far one or another kind is its own', () => {
+  const { s, ed } = setup(flat());
+  const fall = x => { s.player.x = x; s.player.y = s.level.fallY - 5; s.player.grounded = false; ed.tick(); s.retries++; ed.tick(); };
+  ed.tick();
+  fall(500); fall(520);
+  assert.equal(ed.aids().marks.length, 1);
+  assert.equal(ed.aids().marks[0].count, 2);
+  fall(560.5);
+  assert.equal(ed.aids().marks.length, 2, '60 px from the first is a new mark');
+  const grounded = { x: 520, y: 300 };
+  s.player.x = grounded.x; s.player.y = grounded.y; ed.tick(); s.retries++; ed.tick();
+  assert.deepEqual(ed.aids().marks.map(m => [m.kind, m.count]), [['fall', 2], ['fall', 1], ['caught', 1]]);
+});
+
+test('Clear marks removes them and keeps the trail; the trail toggle only hides', () => {
+  const { s, ed } = setup(flat());
+  ed.tick(); stepTick(s, ed, 40, { right: true });
+  s.player.y = s.level.fallY - 5; s.player.grounded = false; ed.tick(); stepTick(s, ed, 1);
+  stepTick(s, ed, 8);
+  assert.equal(ed.aids().marks.length, 1);
+  const kept = ed.aids().trail;
+  ed.clearMarks();
+  assert.equal(ed.aids().marks.length, 0);
+  assert.equal(ed.aids().trail, kept);
+  ed.setTrail(false);
+  assert.equal(ed.state.trailOn, false);
+  assert.equal(ed.aids().trail, kept, 'recording goes on while hidden');
+});
+
+test('the trail and the marks are not in the level, the play state, the autosave, My levels, a stamp or the exported file; undo and edits leave them be; Reset level clears them', () => {
+  const store = fakeStore(), { s, ed, t } = on(store);
+  ed.start();
+  const levelBefore = json(s.level);
+  ed.tick(); stepTick(s, ed, 60, { right: true });
+  s.player.y = s.level.fallY - 5; s.player.grounded = false; ed.tick(); stepTick(s, ed, 1);
+  stepTick(s, ed, 8, { right: true });
+  const aids = ed.aids();
+  assert.equal(aids.marks.length, 1);
+  assert.ok(aids.trail > 0);
+  assert.equal(json(s.level), levelBefore, 'the level did not change');
+  assert.deepEqual(Object.keys(s).filter(k => /trail|mark/i.test(k)), [], 'nothing in the play state');
+  assert.doesNotThrow(() => structuredClone(s));
+  // An edit, a flush to the autosave, an undo: the aids stay as they were.
+  drawGround(ed); t.fire(); ed.undo();
+  assert.deepEqual(ed.aids().marks, aids.marks);
+  assert.ok(ed.aids().trail >= aids.trail);
+  ed.saveAs('Tested');
+  const exported = ed.exportFile();
+  const everything = Object.values(store.data).join('\n') + exported.text;
+  assert.doesNotMatch(everything, /trail|"marks"|"fall"|"caught"|fading/i);
+  assert.equal(JSON.stringify(File.parse(exported.text).level).includes('"count"'), false);
+  assert.equal(ed.aids().marks.length, 1, 'Save as does not touch them');
+  // Reset level clears both.
+  ed.openLevel('crossing');
+  assert.equal(ed.askReset(), true);
+  ed.answerYes();
+  assert.deepEqual(ed.aids(), { trail: 0, fading: 0, marks: [] });
+});
+
+test('the snapshot tells the trail, the fading trail, the marks and the toggle', () => {
+  const { s, ed, st } = setup(flat());
+  ed.tick(); stepTick(s, ed, 40, { right: true });
+  const snap = UI.snapshot(s, st, { camera: 0, tint: false, active: true, aids: ed.aids() });
+  assert.equal(snap.trail, 10);
+  assert.equal(snap.trailOn, true);
+  assert.deepEqual(snap.marks, []);
+  assert.equal(UI.snapshot(null, st, { camera: 0, tint: false, active: false }).trail, 0);
+});

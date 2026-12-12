@@ -11,6 +11,7 @@
 // A second run in a fresh browser profile checks what is kept: draw a ground piece and reload (it is still there); Export, Reset level
 // (asked once, in the bar) and Import the downloaded file (the piece is back); Save as, Rename and Delete in My levels; and that a
 // hostile file or one over 2 MB is refused with a sentence and changes nothing.
+// The run trail and the fall marks (frames driven by hand): dots while walking, a fresh trail after Test from here, a cross where he fell in god mode, Clear marks, the Trail switch, and nothing of it in the export or in storage.
 // Then the practice yard: choose it, look along it, edit it and Reset level. Then the monster yard: choose it, wake its monsters, ring its bell.
 //   --screenshot <png>       save the builder (toolbar, stage, palette and level check) after the last edit of the crossing
 //   --yard-screenshot <png>  save the builder with the practice yard chosen
@@ -843,6 +844,76 @@ async function slowMotion(browser, file) {
   } finally { await context.close(); }
 }
 
+// The run trail and the fall marks: the page's animation frames are driven by hand. He walks and leaves a trail; a Test from here over the
+// gap makes him fall in god mode and leaves a cross; Clear marks takes it away; a draw, a key press in the autosave and the exported file hold nothing of it.
+async function trailAndMarks(browser, file) {
+  const target = pathToFileURL(path.resolve(file)).href;
+  const context = await browser.newContext({ offline: true, reducedMotion: 'no-preference', viewport: { width: 1280, height: 1600 }, acceptDownloads: true });
+  const errors = [];
+  try {
+    await context.addInitScript(() => {
+      let queue = [], now = 0, nextId = 1;
+      window.requestAnimationFrame = cb => { const id = nextId++; queue.push([id, cb]); return id; };
+      window.cancelAnimationFrame = id => { queue = queue.filter(q => q[0] !== id); };
+      window.__pump = n => { for (let i = 0; i < n; i++) { now += 1000 / 60; const run = queue; queue = []; for (const [, cb] of run) cb(now); } };
+    });
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    page.setDefaultTimeout(7000);
+    const state = () => page.evaluate(() => __builder.state());
+    const pump = n => page.evaluate(n => window.__pump(n), n);
+    await page.goto(target + '#builder');
+    await pump(5);
+    const trailButton = page.locator('#trail-toggle'), stage = page.locator('#stage');
+    assert.equal(await trailButton.getAttribute('aria-pressed'), 'true', 'the trail is on by default');
+    assert.equal(await page.locator('#clear-marks').isVisible(), true);
+    assert.equal(await page.locator('#clear-marks').textContent(), 'Clear marks');
+    await stage.focus();
+    await page.keyboard.down('ArrowRight');
+    await pump(60);   // about 330 px: short of the first gap
+    await page.keyboard.up('ArrowRight');
+    const walked = await state();
+    assert.ok(walked.trail >= 10 && walked.trail <= 20, 'about a point every 4 ticks: ' + walked.trail);
+    assert.equal(walked.marks.length, 0);
+    // The overlay shows dots: some pixel of its trail colour is there.
+    const dots = await page.evaluate(() => { const c = document.getElementById('stage-overlay'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0 && d[i] < 200 && d[i + 1] > 200 && d[i + 2] > 180) n++; return n; });
+    assert.ok(dots > 20, 'the trail is drawn on the overlay: ' + dots);
+    // Test from here over the gap (right click in the air where no stone lies below): in god mode he falls, and the game puts him back.
+    const gap = { x: (await state()).player.x + 250 };   // about 700: and low in the view, where no stone lies below
+    const at = async (x, y) => { const box = await stage.boundingBox(), s = await state(); return { x: box.x + (x - s.camera) / 1280 * box.width, y: box.y + (y - s.cameraY) / 560 * box.height }; };
+    const spot = await at(gap.x, 550);
+    await page.mouse.click(spot.x, spot.y, { button: 'right' });
+    assert.equal((await state()).fading > 0, true, 'Test from here sends the trail so far to fade');
+    await pump(1);
+    assert.ok((await state()).trail <= 1, 'and starts a new one');
+    await pump(200);
+    const fell = await state();
+    assert.ok(fell.retries >= 1, 'he fell and was put back');
+    assert.equal(fell.marks.length, 1);
+    assert.equal(fell.marks[0].kind, 'fall');
+    assert.equal(fell.marks[0].count, 1);
+    // Nothing of it is in the level, the autosave or the exported file.
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export-level').click()]);
+    const exported = await fs.readFile(await download.path(), 'utf8');
+    assert.doesNotMatch(exported, /trail|marks|"fall"|"caught"|fading/i, 'the exported file holds no trail or mark');
+    const stored = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
+    assert.doesNotMatch(stored, /trail|"marks"|"fall"|"caught"|fading/i, 'storage holds no trail or mark');
+    assert.equal(JSON.stringify((await state()).level).includes('"count"'), false);
+    // The toggle hides the drawing and Clear marks takes the cross away.
+    await trailButton.click();
+    assert.equal((await state()).trailOn, false);
+    await pump(2);
+    assert.equal(await page.evaluate(() => { const c = document.getElementById('stage-overlay'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0 && d[i] > 240 && d[i + 1] > 100 && d[i + 1] < 140) n++; return n; }), 0, 'a hidden trail draws no cross');
+    await trailButton.click();
+    assert.equal((await state()).trailOn, true);
+    await page.locator('#clear-marks').click();
+    assert.equal((await state()).marks.length, 0, 'Clear marks removed the cross');
+    assert.ok((await state()).trail > 0 || (await state()).retries >= 1, 'the run goes on');
+    assert.deepEqual(errors, [], 'no uncaught page errors');
+    console.log('Verified the run trail and fall marks: dots while walking, a fresh trail after Test from here, a cross where he fell, Clear marks, the toggle, and nothing of it in the export or storage.');
+  } finally { await context.close(); }
+}
+
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
@@ -854,6 +925,7 @@ async function slowMotion(browser, file) {
     await persistence(browser, file);
     await stamps(browser, file);
     await slowMotion(browser, file);
+    await trailAndMarks(browser, file);
   }
   finally { await browser.close(); }
 })().catch(err => {
