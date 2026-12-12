@@ -5,8 +5,10 @@ const source = path.resolve(__dirname, '../demos/vesper-lines');
 const output = process.argv[2];
 if (!output) throw new Error('Usage: node docs/concept/tools/pack-vesper.cjs OUTPUT.html');
 const page = fs.readFileSync(path.join(source, 'index.html'), 'utf8');
-const inlined = page.replace(/<script(?: data-dev)? src="([a-z]+(?:-[a-z]+)*\.js)"><\/script>/g, (_, file) =>
-  '<script>\n' + fs.readFileSync(path.join(source, file), 'utf8').replace(/<\/script/gi, '<\\/script') + '\n</script>');
+// A game script becomes an inline script. A tool script is inert on the page (type text/plain, attribute data-dev, nothing runs it
+// until the page's loader does) and stays inert, with its source inside: the loader runs a tag without `src` from its text.
+const inlined = page.replace(/<script((?: type="text\/plain")?(?: data-dev)?) src="([a-z]+(?:-[a-z]+)*\.js)"><\/script>/g, (_, attributes, file) =>
+  '<script' + attributes + '>\n' + fs.readFileSync(path.join(source, file), 'utf8').replace(/<\/script/gi, '<\\/script') + '\n</script>');
 if (inlined === page || /<script\b[^>]*\ssrc=/i.test(inlined)) throw new Error('An external script was left in the page');
 // Keep one canonical FLAC per score in Git. The checkout uses local media URLs,
 // while the shareable copy carries those exact lossless bytes alongside the sound bank.

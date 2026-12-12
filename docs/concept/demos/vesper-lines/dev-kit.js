@@ -79,7 +79,10 @@
     soundChoice.value = 'throw-knife';
     id('audition-sound').addEventListener('click', async () => {
       services.setRunning(false);
-      if (await services.sound.enable() && services.sound.audition(soundChoice.value)) {
+      const ready = await services.sound.enable();
+      // The tool may have stopped while the sound was unlocking: then nothing plays and nothing is written.
+      if (stopped || !ready) return;
+      if (services.sound.audition(soundChoice.value)) {
         id('sound-status').textContent = 'Auditioning ' + soundChoice.selectedOptions[0].textContent + '.';
       }
     }, options);

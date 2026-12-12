@@ -5,6 +5,7 @@ const path=require('node:path');
 const {createRequire}=require('node:module');
 const {pathToFileURL}=require('node:url');
 const {parseArgs}=require('node:util');
+const {devOn,followDev}=require('./vesper-dev-helper.cjs');
 const {chromium}=createRequire(path.resolve(__dirname,'../../../prototypes/first-level/package.json'))('playwright');
 
 function installClock(){
@@ -33,9 +34,10 @@ function installClock(){
 async function check(browser,file,screenshot,checks){
   const ctx=await browser.newContext({offline:true,reducedMotion:'no-preference',viewport:{width:1100,height:800}});
   const remote=[],errors=[];
+  await devOn(ctx);
   ctx.on('request',r=>{if(/^(https?|wss?):/i.test(r.url()))remote.push(r.url());});
   try{
-    const page=await ctx.newPage();page.setDefaultTimeout(7500);
+    const page=followDev(await ctx.newPage());page.setDefaultTimeout(7500);
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(installClock);
     const open=async mode=>{await page.goto(pathToFileURL(path.resolve(file)).href+'#'+mode);};

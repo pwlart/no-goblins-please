@@ -9,7 +9,7 @@
   // The tools attach to the dock; the page asks it, and never names a tool.
   const dock=VesperDockHost.take();
   let world=null, fraction=0, throws=0, sceneKey;
-  const modeButtons=new Map();   // scene key -> its mode button, for the scenes that have one; fixed when the dock starts
+  const modeButtons=new Map();   // scene key -> its mode button, for the scenes that have one; the tools' buttons come and go with them
   const isPlaying=()=>mode==='play';
   const focusStage=()=>canvas.focus({preventScroll:true});
   const chimeHint=id('chime-hint');
@@ -27,7 +27,7 @@
   const controls=[play];   // the game's own controls; a tool answers `available(ok)` for the ones it owns
   let mode,t=0,running=!reduce.matches,last=null,raf=0,paint=null;
   const resetMeter=()=>dock.call('reset',{kind:isPlaying()?'play':'film',renderable:!!paint,running,hidden:document.hidden});
-  const tracks={};   // the scores by scene key and track name, found by the scenes when the dock starts
+  const tracks={};   // the scores by scene key and track name, found by the scenes when they are bound
   const sound=VesperAudio.create({music:tracks,onMusicError:()=>{
     id('sound-status').textContent='The score could not play. The sound effects are still available.';
   }}), soundSwitch=id('sound-enable');
@@ -94,7 +94,16 @@
     for(const [key,button] of modeButtons)button.setAttribute('aria-pressed',String(key===name));
     showState();redraw();schedule(true);
   }
-  function route(){const hash=location.hash.slice(1), desired=Object.hasOwn(sceneTable(),hash)?hash:'play';if(sceneKey!==desired)selectScene(desired);}
+  // A hash that names a scene of the tools (their mode buttons are the tool markup) switches the tools on first; any other hash that is no scene shows the crossing.
+  function route(){
+    const hash=location.hash.slice(1);
+    if(toolScripts.length&&toolSceneKeys.has(hash)&&(toolState==='loading'||toolState==='off')){
+      if(toolState==='off')void switchOn().then(route);
+      return;
+    }
+    const desired=Object.hasOwn(sceneTable(),hash)?hash:'play';
+    if(sceneKey!==desired)selectScene(desired);
+  }
   window.addEventListener('hashchange',route);
   function chooseScene(key){
     key=VesperDock.pick(sceneTable(),key);
@@ -250,6 +259,10 @@
   play.addEventListener('click',toggle);
   function seek(seconds){t=seconds;running=false;status.textContent='';showState();schedule(true);redraw();}
   document.addEventListener('keydown',e=>{
+    if(e.code==='F2'&&toolScripts.length){
+      if(!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();void toggleTools();}
+      return;
+    }
     if(isPlaying()){
       if(e.target!==canvas||e.altKey||e.ctrlKey||e.metaKey)return;
       if(e.code==='KeyP'||e.code==='Escape'){
@@ -297,10 +310,11 @@
   reduce.addEventListener('change',()=>{if(reduce.matches)setRunning(false);});
   window.addEventListener('resize',redraw);
   function unavailable(message){
-    keys.clear();paint=null;resetClock();syncSound();id('reason').textContent=message;
+    initialised=true;keys.clear();paint=null;resetClock();syncSound();id('reason').textContent=message;
     id('fallback').hidden=false;controls.forEach(c=>c.disabled=true);dock.call('available',false);
   }
   function initialise(){
+    initialised=true;
     try{
       const gl=canvas.getContext('webgl',{alpha:false,antialias:true,depth:false,stencil:false});
       if(!gl){unavailable('This browser could not start WebGL. Try enabling graphics acceleration or opening the file in another browser.');return;}
@@ -317,15 +331,100 @@
     sound:{enable:enableSound,audition:key=>sound.audition(key),get enabled(){return sound.enabled;}}
   });
   Object.freeze(VesperShell.services);
-  dock.start(VesperShell.services);
-  for(const [key,scene] of Object.entries(sceneTable())){
-    // A scene's score is the element `music-<track>`; the sound reads it by the scene's key. Its mode button, `mode-<key>`, may be missing.
-    const score=id('music-'+scene.track);
-    if(score){tracks[scene.track]=score;if(scene.kind==='film')tracks[key]=score;}
-    const button=id('mode-'+key);
-    if(!button)continue;
-    modeButtons.set(key,button);controls.push(button);
-    button.addEventListener('click',()=>chooseScene(key));
+  // ---- the tools: off on a first visit; their scripts load on the first switch-on and the dock starts and stops them after that
+  const toolScripts=[...document.querySelectorAll('script[data-dev]')];   // inert in the page: a browser neither fetches nor runs them
+  const toolSceneKeys=new Set([...document.querySelectorAll('[data-dev][id^="mode-"]')].map(button=>button.id.slice(5)));
+  const toolSwitch=id('dev-tools'), toolNote=id('dev-tools-note'), toolKey='vesper-dev-tools';
+  let toolState='off', toolsLoading=null, initialised=false, toolBinding=null;
+  const toolOwned=[];   // what binding the tools' scenes added: mode buttons and score names, taken away again when they stop
+  function setToolState(state){
+    toolState=state;document.documentElement.dataset.devTools=state;
+    if(toolSwitch){toolSwitch.setAttribute('aria-pressed',String(state==='on'));toolSwitch.disabled=state==='loading'||state==='failed';}
   }
-  route();initialise();
+  // The one storage access of the page while the tools are off, and only after a switch by hand. Storage that throws counts as off.
+  const storedOn=()=>{try{return localStorage.getItem(toolKey)==='on';}catch{return false;}};
+  const remember=on=>{try{if(on)localStorage.setItem(toolKey,'on');else localStorage.removeItem(toolKey);}catch{/* no storage: the choice is for this visit only */}};
+  // Run the tool scripts once, in page order: a script with `src` as a script element that keeps the order (`async=false`), an inline one at once.
+  // The first failed load or error in a script ends it. Scripts that did run stay defined, but nothing starts them.
+  function loadTools(){
+    if(toolsLoading)return toolsLoading;
+    return toolsLoading=new Promise(resolve=>{
+      let failed=false, pending=[];
+      const fail=()=>{failed=true;};
+      window.addEventListener('error',fail);
+      (async()=>{
+        for(const original of toolScripts){
+          if(failed)return;
+          const script=document.createElement('script'), src=original.getAttribute('src');
+          if(src){
+            script.async=false;script.src=src;
+            pending.push(new Promise(done=>{script.addEventListener('load',done);script.addEventListener('error',()=>{fail();done();});}));
+          }else{
+            await Promise.all(pending);pending=[];
+            if(failed)return;
+            script.text=original.text;
+          }
+          document.body.append(script);
+        }
+        await Promise.all(pending);
+      })().catch(fail).then(()=>{window.removeEventListener('error',fail);resolve(!failed);});
+    });
+  }
+  // A scene's score is the element `music-<track>`; the sound reads it by the scene's key. Its mode button, `mode-<key>`, may be missing.
+  function bindScene(key,scene,signal,owned){
+    const score=id('music-'+scene.track);
+    for(const name of scene.kind==='film'?[scene.track,key]:[scene.track]){
+      if(score&&!(name in tracks)){tracks[name]=score;owned?.push(()=>delete tracks[name]);}
+    }
+    const button=id('mode-'+key);
+    if(!button)return;
+    modeButtons.set(key,button);controls.push(button);
+    if(initialised)button.disabled=!paint;
+    button.addEventListener('click',()=>chooseScene(key),{signal});
+    owned?.push(()=>{
+      modeButtons.delete(key);controls.splice(controls.indexOf(button),1);
+      button.setAttribute('aria-pressed','false');button.disabled=false;
+    });
+  }
+  function startTools(){
+    dock.start(VesperShell.services);
+    toolBinding=new AbortController();
+    for(const [key,scene] of Object.entries(dock.scenes()))bindScene(key,scene,toolBinding.signal,toolOwned);
+    // The tools missed what was said before they started: whether the renderer works, the state of the clock, the scene on show.
+    if(initialised){dock.call('available',Boolean(paint));resetMeter();if(sceneKey!==undefined)showState();redraw();}
+  }
+  function stopTools(){
+    dock.stop();
+    toolBinding?.abort();toolBinding=null;
+    for(const undo of toolOwned.splice(0))undo();
+    // The scene of a tool is gone with it: a fresh crossing. Any other scene goes on at its own speed, with the game's own settings.
+    if(initialised&&!settle()){showState();redraw();}
+  }
+  async function switchOn({keep=false}={}){
+    if(toolState!=='off'||!toolScripts.length)return toolState==='on';
+    setToolState('loading');
+    if(!await loadTools()){
+      setToolState('failed');
+      if(toolNote){toolNote.textContent='The developer tools could not be loaded. Reload the page to try again.';toolNote.hidden=false;}
+      return false;
+    }
+    startTools();setToolState('on');
+    if(keep)remember(true);
+    return true;
+  }
+  function switchOff(){
+    if(toolState!=='on')return;
+    stopTools();setToolState('off');remember(false);
+  }
+  const toggleTools=()=>toolState==='on'?Promise.resolve(switchOff()):toolState==='off'?switchOn({keep:true}):Promise.resolve();
+  setToolState('off');
+  if(toolSwitch){toolSwitch.hidden=!toolScripts.length;toolSwitch.addEventListener('click',()=>void toggleTools());}
+  for(const [key,scene] of Object.entries(gameScenes))bindScene(key,scene,undefined,null);
+  (async()=>{
+    // A stored choice or a link to a scene of the tools: the tools are up before the first scene is chosen.
+    if(toolScripts.length&&(storedOn()||toolSceneKeys.has(location.hash.slice(1)))){
+      try{await switchOn();}catch(error){console.error(error);}
+    }
+    route();initialise();
+  })();
 })();

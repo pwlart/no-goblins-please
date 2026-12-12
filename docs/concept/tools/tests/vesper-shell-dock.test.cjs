@@ -243,3 +243,17 @@ test('a tool that registers badly is refused', () => {
   assert.throws(() => dock.register({ start: () => ({}) }));
   assert.throws(() => dock.register({ name: 'x' }));
 });
+
+test('a tool that registers after the dock was taken and started waits for the next start; each start starts all of them again', () => {
+  const log = [], { dock } = dockWith();
+  dock.register(tool(log, 'a'));
+  dock.start({});
+  dock.register(tool(log, 'late'));
+  assert.deepEqual(log, ['a:start'], 'a late tool is not started by a start that has happened');
+  assert.deepEqual(Object.keys(dock.scenes()), []);
+  dock.stop();
+  dock.start({});
+  assert.deepEqual(log, ['a:start', 'a:stop:aborted', 'a:start', 'late:start']);
+  dock.stop();
+  assert.deepEqual(log.slice(-2), ['late:stop:aborted', 'a:stop:aborted']);
+});

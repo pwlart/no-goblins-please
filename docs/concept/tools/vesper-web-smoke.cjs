@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 const { pathToFileURL } = require('node:url');
 const { parseArgs } = require('node:util');
+const { devOn, followDev } = require('./vesper-dev-helper.cjs');
 const { chromium } = createRequire(path.resolve(__dirname, '../../../prototypes/first-level/package.json'))('playwright');
 const { values } = parseArgs({ options: { file: { type: 'string' }, screenshot: { type: 'string' } } });
 const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '../demos/vesper-lines/index.html'))).href;
@@ -16,7 +17,8 @@ const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '.
   });
   try {
     const context = await browser.newContext({ offline: true, reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } });
-    const page = await context.newPage();
+    await devOn(context);
+    const page = followDev(await context.newPage());
     const errors = [], external = [];
     context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
     page.on('pageerror', e => errors.push(e.message));

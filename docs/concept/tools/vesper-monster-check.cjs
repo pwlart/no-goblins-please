@@ -14,6 +14,7 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 const { pathToFileURL } = require('node:url');
 const { parseArgs } = require('node:util');
+const { followDev } = require('./vesper-dev-helper.cjs');
 const { chromium } = createRequire(path.resolve(__dirname, '../../../prototypes/first-level/package.json'))('playwright');
 const { values } = parseArgs({ options: { file: { type: 'string' }, screenshots: { type: 'string' } } });
 
@@ -46,7 +47,7 @@ async function check(browser, file) {
   const errors = [], external = [];
   context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
   try {
-    const page = await context.newPage();
+    const page = followDev(await context.newPage());
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     page.setDefaultTimeout(15000);

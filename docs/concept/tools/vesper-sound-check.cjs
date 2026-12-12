@@ -1,7 +1,8 @@
 // Exercise actual offline Web Audio output and local FLAC playback in a fresh browser tab.
 const assert=require('node:assert/strict');
+const {followDev}=require('./vesper-dev-helper.cjs');
 module.exports=async function checkSound(context,target){
-  const page=await context.newPage();
+  const page=followDev(await context.newPage());
   const errors=[],remote=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',req=>{if(/^https?:/i.test(req.url()))remote.push(req.url());});

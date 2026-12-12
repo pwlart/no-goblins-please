@@ -66,6 +66,8 @@
     .palette-item{display:grid;gap:3px;text-align:left;border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:7px 11px;color:var(--paper)}
     .palette-item .name{font:600 .84rem system-ui,sans-serif}.palette-item .explain{font:400 .76rem/1.4 system-ui,sans-serif;color:var(--dim)}
     .palette-item[aria-pressed=true]{border-color:var(--mint);background:#16302d}
+    html:not([data-dev-tools="on"]) [data-dev]{display:none!important}
+    .dev-toggle{min-height:30px;border:1px solid var(--edge);border-radius:4px;background:#101a1d;color:var(--dim);padding:0 10px;font:600 .62rem/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase}.dev-toggle[aria-pressed=true]{border-color:#566a66;color:var(--paper)}.dev-note{color:var(--gold);font:500 .78rem system-ui,sans-serif}
     .dive-warning{pointer-events:none;position:absolute;left:15px;bottom:12px;margin:0;padding:4px 8px;border-left:3px solid #e1bc84;background:#17212bea;color:#fff4d9;font:600 clamp(.64rem,1.3vw,.84rem)/1.4 system-ui,sans-serif}
   </style>
 </head>
@@ -73,19 +75,21 @@
   <header class="mast">
     <svg class="insignia" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true"><path d="M2 19h24M4 23V11l5-6 5 6 5-6 5 6v12M8 19v-5l2-3 2 3v5m4 0v-5l2-3 2 3v5"/></svg>
     <span class="wordmark">No Goblins Please</span><span class="folio">Art studies &nbsp; / &nbsp; Vectors</span>
+    <button class="dev-toggle" type="button" id="dev-tools" aria-pressed="false" title="Show the level builder, the level check, the frame meter, the scene settings and the studies (F2)" hidden>Developer tools</button><span class="dev-note" id="dev-tools-note" role="status" hidden></span>
   </header>
   <section class="intro" aria-labelledby="title"><div><p class="eyebrow">Monastery causeway</p><h1 id="title">The <em>Vesper</em> Crossing</h1></div>
     <p class="lede" id="synopsis">Cross the monastery causeway and bring the eastern bell tower back to life.</p></section>
   <div class="studies" role="group" aria-label="Choose a scene"><span class="eyebrow">Scene</span>
-    <button class="choice" type="button" id="mode-builder" aria-pressed="false">Level builder</button>
+    <!--dev--><button class="choice" type="button" id="mode-builder" data-dev aria-pressed="false">Level builder</button><!--/dev-->
     <button class="choice" type="button" id="mode-play" aria-pressed="true">Play the crossing</button>
     <button class="choice" type="button" id="mode-watch" aria-pressed="false">Practise the candle watch</button>
     <button class="choice" type="button" id="mode-toad" aria-pressed="false">Practise the dive</button>
     <button class="choice" type="button" id="mode-belfry" aria-pressed="false">Start at Belfry Reach</button>
-    <button class="choice" type="button" id="mode-action" aria-pressed="false">Causeway run</button>
-    <button class="choice" type="button" id="mode-greeting" aria-pressed="false">Evening greeting</button>
+    <!--dev--><button class="choice" type="button" id="mode-action" data-dev aria-pressed="false">Causeway run</button><!--/dev-->
+    <!--dev--><button class="choice" type="button" id="mode-greeting" data-dev aria-pressed="false">Evening greeting</button><!--/dev-->
   </div>
-  <section class="builder" id="builder-bar" aria-label="Level builder tools" hidden>
+  <!--dev-->
+  <section class="builder" id="builder-bar" data-dev aria-label="Level builder tools" hidden>
     <div class="builder-row" role="group" aria-label="Level">
       <span class="eyebrow">Level</span>
       <span class="builder-group" id="level-choice" role="group" aria-label="Built-in levels"></span>
@@ -153,17 +157,21 @@
       <button class="choice" type="button" id="save-stamp" disabled title="Select parts and monsters, then keep them as a stamp you can place again, here or in another level">Save as stamp</button>
     </div>
   </section>
+  <!--/dev-->
   <div class="stage">
     <canvas id="stage" tabindex="0" aria-label="Playable vector platformer on a broken stone viaduct." aria-describedby="hint">A WebGL browser is required to draw this study.</canvas>
-    <canvas id="stage-overlay" class="overlay" aria-hidden="true" hidden></canvas>
-    <div class="field-meter" id="perf-hud" hidden><output id="frame-meter" aria-label="Frame performance" aria-live="off"></output><span id="cpu-state" aria-live="off" hidden></span></div>
+    <!--dev--><canvas id="stage-overlay" data-dev class="overlay" aria-hidden="true" hidden></canvas><!--/dev-->
+    <!--dev--><div class="field-meter" id="perf-hud" data-dev hidden><output id="frame-meter" aria-label="Frame performance" aria-live="off"></output><span id="cpu-state" aria-live="off" hidden></span></div><!--/dev-->
     <p class="dive-warning" id="dive-warning" aria-hidden="true" hidden>Dive incoming · leave the marked stone</p>
     <p class="dive-warning" id="chime-hint" aria-hidden="true" hidden>Strike the hanging chime · throw from this bank</p>
     <div class="fallback" id="fallback" role="status" hidden><strong>The crossing is waiting.</strong><p id="reason">A WebGL context is needed to draw the scene.</p></div>
     <i class="mark tl"></i><i class="mark tr"></i><i class="mark bl"></i><i class="mark br"></i>
   </div>
-  <section class="palette" id="builder-palette" aria-label="Palette: click an item, then click the stage to place it" hidden></section>
-  <section class="level-check" id="level-check" aria-label="Level check" hidden>
+  <!--dev-->
+  <section class="palette" id="builder-palette" data-dev aria-label="Palette: click an item, then click the stage to place it" hidden></section>
+  <!--/dev-->
+  <!--dev-->
+  <section class="level-check" id="level-check" data-dev aria-label="Level check" hidden>
     <canvas class="minimap" id="minimap" width="800" height="60" role="img" aria-label="Minimap of the whole level. Click or drag to look somewhere else; Back to courier returns."></canvas>
     <div class="check-head">
       <h2 class="eyebrow">Level check</h2>
@@ -173,13 +181,14 @@
     <ul class="check-list" id="check-list"></ul>
     <p class="check-scope" id="check-scope">These checks cover gaps, floating items, the finish bell and badge reach. They do not see walls or ceilings in the way.</p>
   </section>
+  <!--/dev-->
   <noscript><p class="noscript">Enable JavaScript to see the animated study.</p></noscript>
   <div class="deck" role="group" aria-label="Scene controls">
     <button class="transport" type="button" id="play-toggle"><span class="symbol" aria-hidden="true">Ⅱ</span><span class="verb">Pause</span></button>
     <span class="field-status" id="course-status" role="status" hidden></span>
     <button class="choice" type="button" id="restart-crossing" hidden>Restart crossing</button>
-    <div class="timeline" id="film-clock"><label class="sr" for="scrub">Position in the 24-second loop</label><input id="scrub" type="range" min="0" max="24" step="0.01" value="6"><div class="clock" aria-hidden="true"><span id="time">00:06</span> / 00:24</div></div>
-    <div class="switches"><button type="button" class="switch" id="toggle-meter" aria-pressed="true" aria-controls="perf-hud" title="Frame rate, interval and time spent in the game callback">FPS</button><button type="button" class="switch" id="slow" aria-pressed="false" aria-label="Quarter speed">¼ speed</button><button type="button" class="switch" id="depth" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Parallax</button><button type="button" class="switch" id="glow" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Afterglow</button></div>
+    <!--dev--><div class="timeline" id="film-clock" data-dev><label class="sr" for="scrub">Position in the 24-second loop</label><input id="scrub" type="range" min="0" max="24" step="0.01" value="6"><div class="clock" aria-hidden="true"><span id="time">00:06</span> / 00:24</div></div><!--/dev-->
+    <!--dev--><div class="switches" data-dev><button type="button" class="switch" id="toggle-meter" aria-pressed="true" aria-controls="perf-hud" title="Frame rate, interval and time spent in the game callback">FPS</button><button type="button" class="switch" id="slow" aria-pressed="false" aria-label="Quarter speed">¼ speed</button><button type="button" class="switch" id="depth" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Parallax</button><button type="button" class="switch" id="glow" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Afterglow</button></div><!--/dev-->
   </div>
   <div class="field-controls" id="field-controls" hidden>
     <p><b>← → / A D</b> move · <b>Shift</b> sneak · <b>↓ / S</b> crouch · <b>Space / Z</b> jump · <b>J / X</b> throw · <b>↑ / W + throw</b> aim straight up · <b>K</b> swap knife/spear · <b>C</b> jump &amp; throw · <b>Down + Jump</b> drop through a shelf · <b>P</b> pause</p>
@@ -188,7 +197,7 @@
       <button class="choice field-key" data-move="jump">Jump</button><button class="choice field-key" data-move="throw">Throw</button><button class="choice field-key" data-move="swap">Swap</button><button class="choice field-key" data-move="drop">Drop</button>
       <button class="choice field-key" data-move="up">Aim up</button><button class="choice field-key" data-move="down">Crouch</button><button class="choice field-key" data-move="sneak">Sneak</button>
     </div>
-    <button class="choice" type="button" id="toggle-pressure" aria-pressed="false" aria-controls="cpu-state" title="Optional system-wide pressure signal, where the browser supports it">CPU pressure</button>
+    <!--dev--><button class="choice" type="button" data-dev id="toggle-pressure" aria-pressed="false" aria-controls="cpu-state" title="Optional system-wide pressure signal, where the browser supports it">CPU pressure</button><!--/dev-->
   </div>
   <div class="sound-strip" role="group" aria-label="MAM soundtrack">
     <button class="choice" type="button" id="sound-enable" aria-pressed="false">Enable sound</button>
@@ -197,8 +206,9 @@
     <span class="score-credit">MAM score · <em id="score-title"></em></span>
     <output id="sound-status" class="sound-status" role="status"></output>
   </div>
-  <div class="cues" id="cues" role="group" aria-label="Pause on an action"><span class="eyebrow">Hold a frame</span></div>
-  <details class="tuning" id="tuning" data-own-keys><summary><span>Scene settings</span><small>Starfield, impact marks &amp; wildlife</small></summary>
+  <!--dev--><div class="cues" id="cues" data-dev role="group" aria-label="Pause on an action"><span class="eyebrow">Hold a frame</span></div><!--/dev-->
+  <!--dev-->
+  <details class="tuning" id="tuning" data-dev data-own-keys><summary><span>Scene settings</span><small>Starfield, impact marks &amp; wildlife</small></summary>
     <div class="settings-grid">
       <div><canvas id="tuning-canvas" tabindex="0" aria-label="Dear ImGui scene settings" aria-describedby="tuning-help panel-keys">Use the numeric controls below to adjust this scene.</canvas><p class="panel-fault" id="panel-fault" role="status" hidden></p></div>
       <div class="settings-notes"><p id="tuning-help">Adjust the sky above the crescent. At <b>Impact</b>, change the decal limit to compare the marks that sparks leave on the stone. In the playable crossing, rear critter density controls the wildlife on the distant ledge.</p>
@@ -213,13 +223,16 @@
       </div></details>
     </div>
   </details>
-  <details class="sound-library"><summary>Audition the MAM sound library</summary>
+  <!--/dev-->
+  <!--dev-->
+  <details class="sound-library" data-dev><summary>Audition the MAM sound library</summary>
     <p>Hear one effect on its own. Auditioning pauses the scene and enables sound.</p>
     <div class="audition-controls"><label for="sound-choice">Effect</label><select id="sound-choice"></select>
       <button class="choice" type="button" id="audition-sound">Audition effect</button></div>
   </details>
+  <!--/dev-->
   <audio id="music-action" data-title="The Missing Span" src="../../music/storm-bridge.flac" preload="none" loop></audio>
-  <audio id="music-greeting" data-title="After Vespers" src="../../music/moonlit-monastery.flac" preload="none" loop></audio>
+  <!--dev--><audio id="music-greeting" data-dev data-title="After Vespers" src="../../music/moonlit-monastery.flac" preload="none" loop></audio><!--/dev-->
   <footer class="foot"><span class="legend"><i class="thread"></i>Courier <i class="thread wisp" id="opponent-colour"></i><span id="opponent">Candle patrol</span></span><small id="hint">Focus the scene and press Space to pause or resume. Drag the timeline to study a pose.</small></footer>
 </main>
 <script src="shell-dock.js"></script>
@@ -236,17 +249,17 @@
 <script src="soundbank.js"></script>
 <script src="sound.js"></script>
 <script src="renderer.js"></script>
-<script data-dev src="reach.js"></script>
-<script data-dev src="level-file.js"></script>
-<script data-dev src="minimap.js"></script>
-<script data-dev src="builder.js"></script>
-<script data-dev src="enhance.js"></script>
-<script data-dev src="builder-ui.js"></script>
-<script data-dev src="frame-meter.js"></script>
-<script data-dev src="frame-hud.js"></script>
-<script data-dev src="imguiwasm.js"></script>
-<script data-dev src="panel.js"></script>
-<script data-dev src="dev-studies.js"></script>
-<script data-dev src="dev-kit.js"></script>
+<script type="text/plain" data-dev src="reach.js"></script>
+<script type="text/plain" data-dev src="level-file.js"></script>
+<script type="text/plain" data-dev src="minimap.js"></script>
+<script type="text/plain" data-dev src="builder.js"></script>
+<script type="text/plain" data-dev src="enhance.js"></script>
+<script type="text/plain" data-dev src="builder-ui.js"></script>
+<script type="text/plain" data-dev src="frame-meter.js"></script>
+<script type="text/plain" data-dev src="frame-hud.js"></script>
+<script type="text/plain" data-dev src="imguiwasm.js"></script>
+<script type="text/plain" data-dev src="panel.js"></script>
+<script type="text/plain" data-dev src="dev-studies.js"></script>
+<script type="text/plain" data-dev src="dev-kit.js"></script>
 <script src="app.js"></script>
 </body></html>

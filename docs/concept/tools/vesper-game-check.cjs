@@ -1,0 +1,260 @@
+// Prove that the game runs alone, and that the development tools come and go cleanly.
+// A first visit has the tools off: none of their scripts is loaded, none of their globals exists, none of their markup shows, nothing
+// is written to storage. The four game scenes start and the crossing is replayed to its first checkpoint with the golden inputs.
+// Then the tools are switched on (button and F2), the builder places one part per click, god mode, slow motion and a look-away view are
+// set, and the tools are switched off: the page is a fresh crossing, the courier has no god mode and no look, the game runs at 60
+// ticks a second again, Ctrl+Z, Delete and a press on the stage change nothing, and no builder key is written. Three more on/off
+// cycles still place one part per click. A stored 'on' survives a reload, a fresh profile opening #builder switches on by itself,
+// and a tool script that cannot be loaded leaves the game running with a notice.
+//   --file <html>   check a packed page instead of the checkout
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+const { pathToFileURL } = require('node:url');
+const { parseArgs } = require('node:util');
+const { chromium } = createRequire(path.resolve(__dirname, '../../../prototypes/first-level/package.json'))('playwright');
+const { waitDev, devKey } = require('./vesper-dev-helper.cjs');
+const { values } = parseArgs({ options: { file: { type: 'string' } } });
+
+const toolGlobals = ['VesperBuilder', 'VesperBuilderUI', 'VesperReach', 'VesperLevelFile', 'VesperMinimap', 'VesperEnhance',
+  'VesperFrameHUD', 'VesperFrameMeter', 'mountVesperPanel', '__builder'];
+const dt = 16.667;   // just over one 60 Hz tick, so every frame steps exactly once
+// The golden crossing's first inputs (docs/concept/tools/tests/vesper-golden.test.cjs): [tick, held buttons]. The lantern is lit about tick 200.
+const goldenStart = [[0, 'r'], [34, 'j'], [74, 'd'], [90, 'dj'], [91, ''], [107, 'r'], [131, 'jr'], [159, 'r'], [198, 'w'], [199, 'j']];
+const keyOf = { r: 'ArrowRight', j: 'Space', d: 'ArrowDown', w: 'KeyK' };
+
+// A frame clock the check drives by hand, a record of the view the game draws last (it holds the running state), and a log of storage writes.
+function install() {
+  let now = performance.now(), next = 0; const queue = new Map();
+  window.requestAnimationFrame = fn => { queue.set(++next, fn); return next; };
+  window.cancelAnimationFrame = id => queue.delete(id);
+  window.advance = (n, step) => { for (let i = 0; i < n; ++i) { now += step; for (const [id, fn] of [...queue]) if (queue.delete(id)) fn(now); } };
+  window.writes = [];
+  for (const name of ['setItem', 'removeItem', 'clear']) {
+    const original = Storage.prototype[name];
+    Storage.prototype[name] = function (k, ...rest) { window.writes.push(name + ':' + k); return original.call(this, k, ...rest); };
+  }
+}
+const watchView = () => {
+  const draw = VesperPlayArt.draw;
+  VesperPlayArt.draw = (d, v) => { window.lastView = v; return draw(d, v); };
+};
+
+async function session(browser, { hash = 'play' } = {}) {
+  const context = await browser.newContext({ offline: true, reducedMotion: 'no-preference', viewport: { width: 1280, height: 1100 } });
+  const errors = [], external = [];
+  context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
+  await context.addInitScript(install);
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  const target = pathToFileURL(path.resolve(values.file || path.join(__dirname, '../demos/vesper-lines/index.html'))).href;
+  const api = {
+    context, page, errors, external, target,
+    advance: (n = 1) => page.evaluate(([n, step]) => window.advance(n, step), [n, dt]),
+    stage: page.locator('#stage'),
+    state: () => page.evaluate(() => document.documentElement.dataset.devTools),
+    facts: () => page.locator('#stage').evaluate(s => ({ ...s.dataset })),
+    open: async (h = hash) => { await page.goto(target + '#' + h); await page.waitForSelector('#stage'); },
+    close: () => context.close(),
+  };
+  return api;
+}
+
+async function check(browser) {
+  // ---- 1. first visit: tools off, nothing of them loaded or visible, nothing stored
+  const s = await session(browser);
+  const { page, advance, stage } = s;
+  await s.open('play');
+  await advance(3);
+  assert.equal(await s.state(), 'off', 'a first visit has the tools off');
+  assert.equal(await page.evaluate(names => names.filter(n => n in globalThis), toolGlobals).then(a => a.join()), '', 'no tool global is defined');
+  assert.equal(await page.evaluate(() => [...document.scripts].filter(x => x.src && !x.type).map(x => x.getAttribute('src')).filter(n => /^(reach|level-file|minimap|builder|enhance|builder-ui|frame-meter|frame-hud|imguiwasm|panel|dev-studies|dev-kit)\.js$/.test(n)).join()), '', 'no tool script is loaded');
+  const toolElements = await page.evaluate(() => [...document.querySelectorAll('[data-dev]')].filter(e => e.tagName !== 'SCRIPT').map(e => ({ id: e.id, shown: e.getClientRects().length > 0 })));
+  assert.ok(toolElements.length >= 10, 'the tool markup is on the page, hidden: ' + toolElements.length);
+  assert.deepEqual(toolElements.filter(e => e.shown), [], 'no tool markup is visible');
+  assert.equal(await page.locator('#fallback').isVisible(), false, 'WebGL must initialise');
+  assert.equal(await page.evaluate(() => localStorage.length), 0, 'the tools off write nothing to storage');
+  const button = page.locator('#dev-tools');
+  const hasSources = await page.evaluate(() => Boolean(document.querySelector('script[data-dev][src]')));
+  assert.equal(await button.isVisible(), true, 'the switch is on the page');
+  assert.equal(await button.getAttribute('aria-pressed'), 'false');
+  // The crossing at rest, then its walk: 60 frames of ArrowRight are the measure of the tick rate for the rest of the run.
+  const spawn = await s.facts();
+  assert.equal(spawn.checkpoint, '0');
+  const walk = async () => {
+    await page.locator('#restart-crossing').click(); await advance(2);
+    const from = Number((await s.facts()).playerX);
+    await stage.focus(); await page.keyboard.down('ArrowRight'); await advance(60); await page.keyboard.up('ArrowRight');
+    return Number((await s.facts()).playerX) - from;
+  };
+  const walked = await walk();
+  assert.ok(walked > 20, 'the courier walks: ' + walked);
+
+  // ---- 2. the four game scenes start
+  for (const [name, fact] of [['play', 'checkpoint'], ['watch', 'practiceWatch'], ['toad', 'practiceToad'], ['belfry', 'practiceBelfry']]) {
+    await page.locator('#mode-' + name).click(); await advance(3);
+    assert.equal(await page.locator('#mode-' + name).getAttribute('aria-pressed'), 'true', name + ' is selected');
+    assert.notEqual((await s.facts())[fact], undefined, name + ' shows its facts');
+    if (name !== 'play') assert.equal((await s.facts())[fact], 'true', name + ' is the practice it says');
+    assert.equal(await page.locator('#fallback').isVisible(), false);
+  }
+  // ---- 3. the crossing replayed with the golden inputs reaches the first checkpoint
+  await page.locator('#mode-play').click(); await page.locator('#restart-crossing').click(); await advance(2);
+  await stage.focus();
+  const held = new Set();
+  for (let tick = 0; tick < 230; tick++) {
+    const entry = goldenStart.filter(([at]) => at <= tick).at(-1)[1];
+    const want = new Set([...entry].map(c => keyOf[c]));
+    for (const k of held) if (!want.has(k)) { await page.keyboard.up(k); held.delete(k); }
+    for (const k of want) if (!held.has(k)) { await page.keyboard.down(k); held.add(k); }
+    await advance(1);
+  }
+  for (const k of held) await page.keyboard.up(k);
+  const reached = await s.facts();
+  assert.ok(Number(reached.checkpoint) >= 1, 'the golden inputs reach the first lantern: ' + JSON.stringify(reached));
+  assert.equal(reached.retries, '0');
+  assert.deepEqual(s.errors, [], 'no console or page error with the tools off');
+
+  // ---- 4. switch on by the button and by F2
+  await button.click(); await waitDev(page, 'on');
+  assert.equal(await button.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => localStorage.getItem('vesper-dev-tools')), 'on', 'the choice is kept');
+  assert.equal(await page.evaluate(names => names.filter(n => !(n in globalThis) && n !== '__builder').join(), toolGlobals), '', 'the tool globals are defined');
+  assert.equal(await page.locator('#mode-builder').isVisible(), true, 'the builder tile appears');
+  await page.keyboard.press('F2'); await waitDev(page, 'off');
+  assert.equal(await page.evaluate(() => localStorage.getItem('vesper-dev-tools')), null, 'off leaves no key');
+  assert.equal(await page.locator('#mode-builder').isVisible(), false);
+  await page.keyboard.press('F2'); await waitDev(page, 'on');
+  assert.equal(await page.locator('#mode-builder').isVisible(), true, 'F2 switches on again');
+
+  // ---- 5. the builder: one click, one part
+  await page.evaluate(watchView);
+  const builder = () => page.evaluate(() => __builder.state());
+  const clickStage = async (x, y) => {
+    const box = await stage.boundingBox(), st = await builder();
+    await page.mouse.click(box.x + (x - st.camera) / 1280 * box.width, box.y + y / 560 * box.height);
+  };
+  const enterBuilder = async () => { await page.locator('#mode-builder').click(); await advance(3); await page.evaluate(watchView); };
+  const place = async x => {
+    const before = await builder();
+    await page.locator('#palette-candle').click();
+    await clickStage(x, 380); await advance(2);
+    const after = await builder();
+    assert.equal(after.level.entities.length, before.level.entities.length + 1, 'one click places one part');
+    assert.equal(after.undoDepth, before.undoDepth + 1, 'and is one undo step');
+  };
+  await enterBuilder();
+  assert.equal(await page.locator('#mode-builder').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#builder-bar').isVisible(), true);
+  await place(300);
+
+  // ---- 6. god mode, slow motion and a look-away view, then off
+  assert.equal((await builder()).god, true, 'god mode starts on in the builder');
+  await page.locator('#slow-motion').click(); await page.locator('#slow-motion').click();
+  assert.equal((await builder()).speed, 0.25);
+  const ticksOf = () => page.evaluate(() => window.lastView.playState.ticks);
+  const t0 = await ticksOf(); await advance(60); const slowTicks = (await ticksOf()) - t0;
+  assert.ok(slowTicks <= 20, 'slow motion runs the builder at a quarter: ' + slowTicks + ' ticks in 60 frames');
+  const strip = await page.locator('#minimap').boundingBox();
+  await page.locator('#minimap').click({ position: { x: strip.width * .8, y: strip.height / 2 } }); await advance(2);
+  assert.ok((await builder()).look, 'a look-away view is set');
+  const oldWorld = await page.evaluateHandle(() => window.lastView.playState);
+  assert.equal(await oldWorld.evaluate(w => w.god === true && Boolean(w.look)), true, 'the running state carries god and look');
+  await page.evaluate(() => { window.writes.length = 0; });
+  await button.click(); await waitDev(page, 'off');
+  const storedAfterOff = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('vesper-builder')).map(k => [k, localStorage.getItem(k)])));
+  await page.evaluate(() => { window.writes.length = 0; });
+  assert.equal(await page.locator('#mode-play').getAttribute('aria-pressed'), 'true', 'the scene is play');
+  await advance(3);
+  assert.equal(await oldWorld.evaluate(w => w.god === false && !('look' in w)), true, 'the old state lost god mode and its look');
+  assert.deepEqual(await page.evaluate(() => ({ god: window.lastView.playState.god ?? false, look: 'look' in window.lastView.playState, tint: window.lastView.tint ?? false })),
+    { god: false, look: false, tint: false }, 'the new state has no god mode, no look and no tint');
+  const fresh = await s.facts();
+  assert.equal(fresh.checkpoint, '0'); assert.equal(fresh.retries, '0'); assert.equal(fresh.throws, '0');
+  assert.equal(fresh.playerX, spawn.playerX, 'a fresh crossing stands where the first one began');
+  assert.equal(await stage.evaluate(c => c.style.cursor), '', 'no cursor of the builder is left');
+  assert.equal(await stage.evaluate(c => c.parentElement.classList.contains('building')), false);
+  assert.equal(await page.locator('#builder-bar').isVisible(), false);
+  assert.equal(await page.evaluate(() => '__builder' in globalThis), false);
+  const walkedAgain = await walk();
+  assert.equal(walkedAgain, walked, 'the game runs at its own speed again');
+  const t1 = await ticksOf(); await advance(60); assert.ok((await ticksOf()) - t1 >= 58, 'sixty ticks a second');
+  // Keys and pointer of the builder do nothing now.
+  await page.keyboard.press('KeyP'); await advance(1);
+  const levelBefore = await page.evaluate(() => JSON.stringify(window.lastView.playState.level));
+  const factsBefore = await s.facts();
+  await stage.focus();
+  await page.keyboard.press('Control+z'); await page.keyboard.press('Delete'); await page.keyboard.press('Backspace');
+  const box = await stage.boundingBox();
+  await page.mouse.click(box.x + box.width * .4, box.y + box.height * .5); await page.mouse.click(box.x + box.width * .6, box.y + box.height * .5, { button: 'right' });
+  await advance(3);
+  assert.equal(await page.evaluate(() => JSON.stringify(window.lastView.playState.level)), levelBefore, 'the level did not change');
+  assert.deepEqual(await s.facts(), factsBefore, 'the courier did not move');
+  assert.deepEqual(await page.evaluate(() => window.writes.filter(w => /vesper-builder/.test(w))), [], 'no builder key is written after off');
+  assert.deepEqual(await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('vesper-builder')).map(k => [k, localStorage.getItem(k)]))), storedAfterOff, 'no builder key changed after off');
+
+  // ---- 7. three more cycles: still one part per click
+  for (let cycle = 0; cycle < 3; cycle++) {
+    await button.click(); await waitDev(page, 'on');
+    await enterBuilder();
+    await place(340 + cycle * 30);
+    if (cycle < 2) { await button.click(); await waitDev(page, 'off'); }
+  }
+  assert.deepEqual(s.errors, [], 'no error in the cycles');
+  await button.click(); await waitDev(page, 'off');
+
+  // ---- 8. a stored 'on' survives a reload
+  await button.click(); await waitDev(page, 'on');
+  await page.reload(); await waitDev(page, 'on');
+  assert.equal(await button.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => typeof VesperBuilderUI), 'object');
+  assert.deepEqual(s.external, [], 'entire page works offline');
+  assert.deepEqual(s.errors, []);
+  await s.close();
+
+  // ---- 9. a fresh profile opening #builder switches on by itself
+  const f = await session(browser);
+  await f.open('builder'); await waitDev(f.page, 'on');
+  assert.equal(await f.page.locator('#mode-builder').getAttribute('aria-pressed'), 'true');
+  assert.equal(await f.page.locator('#builder-bar').isVisible(), true);
+  assert.equal(await f.page.evaluate(() => __builder.state().active), true);
+  assert.deepEqual(f.errors, []);
+  await f.close();
+  // An unknown hash is the crossing, with the tools still off.
+  const u = await session(browser);
+  await u.open('nowhere'); await u.advance(2);
+  assert.equal(await u.state(), 'off');
+  assert.equal(await u.page.locator('#mode-play').getAttribute('aria-pressed'), 'true');
+  await u.close();
+
+  // ---- 10. a tool script that is missing: state failed, a notice, the crossing still plays
+  // (A packed page carries its tool scripts inside the page; there is no file to take away.)
+  if (hasSources) {
+    const m = await session(browser);
+    await m.context.addInitScript(storageKey => { try { localStorage.setItem(storageKey, 'on'); } catch { /* blocked */ } }, devKey);
+    await m.context.route(/panel\.js$/, route => route.abort());
+    await m.open('play'); await waitDev(m.page, 'failed');
+    assert.equal(await m.page.locator('#dev-tools-note').isVisible(), true, 'the notice shows');
+    assert.match(await m.page.locator('#dev-tools-note').innerText(), /could not be loaded/);
+    assert.equal(await m.page.locator('#dev-tools').isDisabled(), true);
+    assert.equal(await m.page.locator('#mode-builder').isVisible(), false, 'no tool is started');
+    assert.equal(await m.page.locator('#fallback').isVisible(), false);
+    await m.advance(2);
+    const home = Number((await m.facts()).playerX);
+    await m.stage.focus(); await m.page.keyboard.down('ArrowRight'); await m.advance(60); await m.page.keyboard.up('ArrowRight');
+    assert.ok(Number((await m.facts()).playerX) > home + 20, 'the crossing still plays');
+    await m.close();
+  }
+}
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
+    args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader'] });
+  try { await check(browser); console.log('Verified the game alone, the switch, the clean off, three cycles, the stored choice and a failed load.'); }
+  finally { await browser.close(); }
+})().catch(error => {
+  if (process.env.GITHUB_ACTIONS) console.error('::error title=Vesper game check::' + String(error.stack || error).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A'));
+  console.error(error); process.exitCode = 1;
+});

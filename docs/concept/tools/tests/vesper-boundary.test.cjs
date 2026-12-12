@@ -11,6 +11,7 @@ const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script\b([^>]*)><\/script>/g)].map(m => ({
   file: /\ssrc="([^"]+)"/.exec(m[1])[1],
   tool: /(^|\s)data-dev(\s|=|$)/.test(m[1]),
+  inert: /\stype="text\/plain"/.test(m[1]),
 }));
 const game = scripts.filter(s => !s.tool).map(s => s.file);
 const tools = scripts.filter(s => s.tool).map(s => s.file);
@@ -19,10 +20,9 @@ const logic = ['play.js', 'level-data.js', 'monsters.js'];
 // The globals a tool publishes, and the one debugging handle the builder leaves on `globalThis`.
 const toolGlobals = ['VesperBuilder', 'VesperBuilderUI', 'VesperReach', 'VesperLevelFile', 'VesperMinimap', 'VesperEnhance',
   'VesperFrameHUD', 'VesperFrameMeter', 'mountVesperPanel', '__builder'];
-// Elements that belong to a tool. Task 3 finds them between marker comments; until then this list stands in.
-const toolIds = ['scrub', 'time', 'film-clock', 'slow', 'cues', 'depth', 'glow', 'tuning', 'tuning-canvas', 'numeric-settings',
-  'marks-used', 'sound-choice', 'audition-sound', 'toggle-meter', 'toggle-pressure', 'frame-meter', 'perf-hud', 'cpu-state',
-  'music-greeting', 'mode-builder', 'mode-action', 'mode-greeting'];
+// The markup of the tools sits between marker comments, <!--dev--> and <!--/dev-->, and every element of it carries `data-dev`.
+const blocks = [...html.matchAll(/<!--dev-->([\s\S]*?)<!--\/dev-->/g)].map(m => ({from: m.index, to: m.index + m[0].length, text: m[1]}));
+const toolIds = blocks.flatMap(block => [...block.text.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]));
 
 // Split a script into its code (comments dropped, string and template text emptied, so only code is left) and its string
 // literals. Regular expression literals are skipped by the usual guess: a slash after an operator or an opening bracket.
@@ -76,6 +76,7 @@ const read = file => scan(fs.readFileSync(path.join(dir, file), 'utf8'));
 
 test('the page lists its scripts: the game first, the dock first of all, app.js last', () => {
   assert.ok(game.length > 10 && tools.length > 5);
+  for (const script of scripts) assert.equal(script.inert, script.tool, script.file + (script.tool ? ' is inert: a loader runs it' : ' is an ordinary script'));
   assert.equal(game[0], 'shell-dock.js', 'the dock exists before any tool registers');
   assert.equal(scripts.at(-1).file, 'app.js');
   assert.ok(!scripts.at(-1).tool);
@@ -106,20 +107,36 @@ test('no game-logic file names document, window, localStorage or navigator', () 
   }
 });
 
-test('app.js names no tool element id', () => {
+test('every data-dev element lies inside a marker block, and the blocks hold only tool markup', () => {
+  const elements = [...html.matchAll(/<(?!script\b)([a-z][a-z0-9]*)\b[^>]*\sdata-dev(?=[\s>=])[^>]*>/g)];
+  assert.ok(elements.length >= 12, 'the page has tool markup: ' + elements.length);
+  for (const element of elements) {
+    assert.ok(blocks.some(block => element.index > block.from && element.index < block.to), 'outside every marker block: ' + element[0].slice(0, 70));
+  }
+  assert.ok(blocks.length >= 12);
+  for (const block of blocks) {
+    const first = /<([a-z][a-z0-9]*)\b[^>]*>/.exec(block.text.trim());
+    assert.ok(first && /\sdata-dev(\s|>|=)/.test(first[0]), 'a marker block starts with a data-dev element: ' + block.text.trim().slice(0, 70));
+  }
+  assert.equal((html.match(/<!--dev-->/g) ?? []).length, (html.match(/<!--\/dev-->/g) ?? []).length, 'markers come in pairs');
+});
+
+test('app.js names no id of an element inside a marker block', () => {
   const {code, strings} = read('app.js');
+  assert.ok(toolIds.length > 40, 'the marker blocks hold the tool ids: ' + toolIds.length);
   for (const name of toolIds) {
     for (const literal of strings) {
-      assert.ok(literal !== name && !literal.includes('#' + name) && !new RegExp('^' + name + '$').test(literal.trim()),
+      assert.ok(literal.trim() !== name && !literal.includes('#' + name),
         'app.js names the element "' + name + '" in the string "' + literal + '"');
     }
-    assert.ok(!/\.dataset\.\w+/.test(name), name);
   }
   assert.ok(!/#tuning/.test(strings.join('\n')), 'the Space guard asks for [data-own-keys], not for #tuning');
   assert.ok(code.length > 1000, 'the scan reached the code of app.js');
 });
 
-test('every tool script comes after every game script, app.js (which starts the dock) last of all', () => {
+// The inert tool tags stay between the game scripts and app.js: tool scripts after every game script, app.js last of all.
+// (app.js starts the loader that runs them; their order among themselves is the order the loader runs them in.)
+test('every tool script comes after every game script, app.js (which runs the tool scripts) last of all', () => {
   const files = scripts.map(s => s.file), lastGame = Math.max(...game.filter(f => f !== 'app.js').map(f => files.indexOf(f)));
   for (const file of tools) assert.ok(files.indexOf(file) > lastGame, file + ' is loaded before a game script');
   assert.ok(files.indexOf('app.js') > Math.max(...tools.map(f => files.indexOf(f))), 'app.js starts the dock: it follows the tools it starts');

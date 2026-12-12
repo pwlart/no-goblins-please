@@ -15,6 +15,7 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 const { pathToFileURL } = require('node:url');
 const { parseArgs } = require('node:util');
+const { followDev } = require('./vesper-dev-helper.cjs');
 const { chromium } = createRequire(path.resolve(__dirname, '../../../prototypes/first-level/package.json'))('playwright');
 const { values } = parseArgs({ options: { file: { type: 'string' }, screenshots: { type: 'string' } } });
 
@@ -42,7 +43,7 @@ async function play(browser, file) {
   const errors = [], external = [];
   context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
   try {
-    const page = await context.newPage();
+    const page = followDev(await context.newPage());
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     page.setDefaultTimeout(15000);
@@ -141,7 +142,7 @@ async function builderShots(browser, file, dir) {
       window.cancelAnimationFrame = id => { queue = queue.filter(q => q[0] !== id); };
       window.__pump = n => { for (let i = 0; i < n; i++) { now += 1000 / 60; const run = queue; queue = []; for (const [, cb] of run) cb(now); } };
     });
-    const page = await context.newPage();
+    const page = followDev(await context.newPage());
     page.setDefaultTimeout(8000);
     const state = () => page.evaluate(() => __builder.state());
     const pump = n => page.evaluate(n => window.__pump(n), n);

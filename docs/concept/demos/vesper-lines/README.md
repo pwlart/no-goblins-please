@@ -64,6 +64,8 @@ Beyond the bridge, the paving leads to two running jumps and the last bell. For 
 
 ## Build a level
 
+**Developer tools.** The builder, level check, minimap, frame meter, scene settings and the two film studies are development tools. They are off on a first visit and their scripts are not loaded until you switch them on with the **Developer tools** button in the header or the `F2` key. The choice is kept in this browser (`localStorage['vesper-dev-tools']`). Switching off removes every listener and timer of the tools and leaves the game as a page that never had them: god mode, slow motion and a look-away view are gone, and a tool scene gives way to a fresh crossing. A link to `#builder`, `#action` or `#greeting` switches the tools on by itself. `node docs/concept/tools/vesper-game-check.cjs` proves all of this in a browser.
+
 Open [the level builder](index.html#builder), the first tile in the scene row, to edit while you play. The keyboard still drives the courier and the mouse changes the level. Every edit applies at once, so you can draw a ledge, jump onto it and move it, all without a pause. Run a built level from the start with **Restart run**.
 
 ![The level builder: toolbar, the crossing with its layers tinted and one front block selected, the palette and the level check.](../../../screenshots/vesper-builder.png)
