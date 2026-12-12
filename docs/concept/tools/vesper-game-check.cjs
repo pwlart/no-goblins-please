@@ -205,6 +205,54 @@ async function check(browser) {
   assert.deepEqual(s.errors, [], 'no error in the cycles');
   await button.click(); await waitDev(page, 'off');
 
+  // ---- 7b. an edit followed at once by off: the pending autosave is flushed once, and nothing is written after
+  await button.click(); await waitDev(page, 'on'); await enterBuilder();
+  const autosave = () => page.evaluate(() => localStorage.getItem('vesper-builder-autosave'));
+  const autosaves = () => page.evaluate(() => window.writes.filter(w => w === 'setItem:vesper-builder-autosave').length);
+  const storedBefore = await autosave();
+  await page.evaluate(() => { window.writes.length = 0; });
+  await page.locator('#palette-candle').click(); await clickStage(420, 380);
+  assert.equal(await autosaves(), 0, 'the edit is still pending (inside the 500 ms autosave window) when the tools go off');
+  await button.click(); await waitDev(page, 'off');
+  assert.equal(await autosaves(), 1, 'switching off flushed the pending autosave exactly once');
+  assert.notEqual(await autosave(), storedBefore, 'and the edit is in storage');
+  await page.evaluate(() => { window.writes.length = 0; });
+  await page.waitForTimeout(700);
+  assert.deepEqual(await page.evaluate(() => window.writes.filter(w => /vesper-builder/.test(w))), [], 'no timer of the builder writes after off (waited past the autosave delay)');
+
+  // ---- 7c. what the kit and the studies leave behind
+  const until = async (label, test) => {
+    for (let i = 0; i < 60; i++) { if (await test()) return; await advance(5); await page.waitForTimeout(40); }
+    assert.fail('gave up waiting for ' + label);
+  };
+  await button.click(); await waitDev(page, 'on');
+  assert.ok(await page.locator('#cues .cue').count() > 0 && await page.locator('#sound-choice option').count() > 0, 'the tools filled their lists');
+  await page.locator('#tuning > summary').click();
+  await until('the panel', () => page.locator('#tuning-canvas[data-ready=true]').count());
+  await page.locator('#glow').click(); await page.locator('#depth').click();
+  await page.locator('#mode-action').click(); await advance(3);
+  await page.locator('#slow').click();
+  assert.equal(await page.locator('#slow').getAttribute('aria-pressed'), 'true');
+  await page.locator('.sound-library > summary').click();
+  await page.locator('#audition-sound').click();
+  await button.click(); await waitDev(page, 'off');   // at once: the audition may still be unlocking the sound
+  await advance(3); await page.waitForTimeout(300);
+  assert.equal(await page.locator('#cues .cue').count(), 0, 'the cue buttons are gone');
+  assert.equal(await page.locator('#sound-choice option').count(), 0, 'the sound list is empty');
+  assert.equal(await page.locator('#tuning-canvas[data-ready=true]').count(), 0, 'the panel is destroyed');
+  assert.equal(await page.evaluate(() => document.getElementById('tuning').open), false, 'the drawer is closed');
+  assert.equal(await page.locator('#sound-status').innerText(), '', 'no audition text is left');
+  for (const [name, pressed] of [['glow', 'true'], ['depth', 'true'], ['slow', 'false']]) {
+    assert.equal(await page.locator('#' + name).getAttribute('aria-pressed'), pressed, name + ' is back to how a fresh page has it');
+  }
+  assert.equal(await page.locator('#mode-play').getAttribute('aria-pressed'), 'true');
+  await button.click(); await waitDev(page, 'on');
+  assert.equal(await page.evaluate(() => document.getElementById('tuning').open), false, 'on again: the drawer starts closed');
+  await page.locator('#tuning > summary').click();
+  await until('the panel again', () => page.locator('#tuning-canvas[data-ready=true]').count());
+  await button.click(); await waitDev(page, 'off');
+  assert.deepEqual(s.errors, [], 'no error in the kit and studies cleanup');
+
   // ---- 8. a stored 'on' survives a reload
   await button.click(); await waitDev(page, 'on');
   await page.reload(); await waitDev(page, 'on');
@@ -246,6 +294,78 @@ async function check(browser) {
     await m.stage.focus(); await m.page.keyboard.down('ArrowRight'); await m.advance(60); await m.page.keyboard.up('ArrowRight');
     assert.ok(Number((await m.facts()).playerX) > home + 20, 'the crossing still plays');
     await m.close();
+  }
+
+  // ---- 11. the loader and the routing
+  // A double click and F2 while the scripts load start one load only, and a hash that changes meanwhile is honoured afterwards.
+  // (A packed page runs its inline tool scripts at once: there is no time to load in.)
+  if (hasSources) {
+    const l = await session(browser);
+    const requests = [];
+    l.context.on('request', r => { if (/\/reach\.js$/.test(r.url())) requests.push(r.url()); });
+    await l.context.route(/builder-ui\.js$/, async route => { await new Promise(done => setTimeout(done, 600)); await route.continue(); });
+    await l.open('play');
+    const b = l.page.locator('#dev-tools');
+    await b.dblclick();
+    assert.equal(await l.state(), 'loading');
+    assert.equal(await b.isDisabled(), true, 'the button is disabled while loading');
+    await l.page.keyboard.press('F2'); await l.page.keyboard.press('F2');
+    await l.page.evaluate(() => { location.hash = 'builder'; });
+    await waitDev(l.page, 'on');
+    await l.page.waitForFunction(() => document.getElementById('mode-builder').getAttribute('aria-pressed') === 'true', null, { polling: 50 });
+    assert.equal(requests.length, 1, 'one load only: ' + requests.length);
+    assert.equal(await l.page.evaluate(() => document.querySelectorAll('script[src="reach.js"]:not([type])').length), 1, 'one script element per tool');
+    assert.deepEqual(l.errors, []);
+    await l.close();
+  }
+  // A hash change to a tool scene while the tools are off switches them on and selects the scene; a hash that is no scene does not.
+  {
+    const h = await session(browser);
+    await h.open('play'); await h.advance(2);
+    await h.page.evaluate(() => { location.hash = 'nowhere'; }); await h.advance(2);
+    assert.equal(await h.state(), 'off');
+    await h.page.evaluate(() => { location.hash = 'greeting'; });
+    await waitDev(h.page, 'on');
+    await h.page.waitForFunction(() => document.getElementById('mode-greeting').getAttribute('aria-pressed') === 'true', null, { polling: 50 });
+    assert.equal(await h.page.evaluate(() => localStorage.getItem('vesper-dev-tools')), null, 'a link switches on for this visit and keeps nothing');
+    assert.deepEqual(h.errors, []);
+    await h.close();
+  }
+  // A tool script that throws while it loads: the window error path. State failed, the notice, the crossing plays.
+  if (hasSources) {
+    const t = await session(browser);
+    await t.context.route(/minimap\.js$/, route => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'throw new Error("tool script boom");' }));
+    await t.open('play');
+    await t.page.locator('#dev-tools').click(); await waitDev(t.page, 'failed');
+    assert.match(await t.page.locator('#dev-tools-note').innerText(), /could not be loaded/);
+    assert.equal(await t.page.locator('#dev-tools').isDisabled(), true);
+    assert.equal(await t.page.locator('#mode-builder').isVisible(), false, 'no tool was started');
+    assert.deepEqual(t.errors.filter(e => !/tool script boom/.test(e)), [], 'the only error is the one thrown');
+    await t.advance(2);
+    const home = Number((await t.facts()).playerX);
+    await t.stage.focus(); await t.page.keyboard.down('ArrowRight'); await t.advance(60); await t.page.keyboard.up('ArrowRight');
+    assert.ok(Number((await t.facts()).playerX) > home + 20, 'the crossing still plays');
+    await t.close();
+  }
+  // Storage that throws counts as off: the page works, nothing is written, the choice is for this visit only.
+  {
+    const q = await session(browser);
+    await q.context.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('denied', 'SecurityError'); } });
+    });
+    await q.open('play'); await q.advance(3);
+    assert.equal(await q.state(), 'off');
+    assert.equal(await q.page.locator('#fallback').isVisible(), false);
+    await q.page.locator('#dev-tools').click(); await waitDev(q.page, 'on');
+    assert.equal(await q.page.locator('#mode-builder').isVisible(), true, 'the tools switch on without storage');
+    await q.page.locator('#mode-builder').click(); await q.advance(3);
+    assert.equal(await q.page.locator('#builder-bar').isVisible(), true);
+    await q.page.locator('#dev-tools').click(); await waitDev(q.page, 'off');
+    await q.page.locator('#dev-tools').click(); await waitDev(q.page, 'on');
+    await q.page.reload(); await q.advance(2);
+    assert.equal(await q.state(), 'off', 'nothing was kept');
+    assert.deepEqual(q.errors, [], 'no error without storage');
+    await q.close();
   }
 }
 

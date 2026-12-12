@@ -46,7 +46,7 @@
         slider.value = String(status.time); time.textContent = stamp; slider.setAttribute('aria-valuetext', stamp);
       },
       available(ok) { slider.disabled = slow.disabled = !ok; for (const btn of buttons) btn.disabled = !ok; },
-      stop() { for (const btn of buttons) btn.remove(); buttons.length = 0; active = null; hide(); }
+      stop() { for (const btn of buttons) btn.remove(); buttons.length = 0; active = null; hide(); slow.setAttribute('aria-pressed', 'false'); slider.disabled = slow.disabled = false; }
     };
   }
   globalThis.VesperShell?.register({name: 'studies', scenes, start});

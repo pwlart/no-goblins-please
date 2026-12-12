@@ -98,7 +98,7 @@
   function route(){
     const hash=location.hash.slice(1);
     if(toolScripts.length&&toolSceneKeys.has(hash)&&(toolState==='loading'||toolState==='off')){
-      if(toolState==='off')void switchOn().then(route);
+      if(toolState==='off')void switchOn();   // route() runs again when the switch-on is over
       return;
     }
     const desired=Object.hasOwn(sceneTable(),hash)?hash:'play';
@@ -400,17 +400,27 @@
     // The scene of a tool is gone with it: a fresh crossing. Any other scene goes on at its own speed, with the game's own settings.
     if(initialised&&!settle()){showState();redraw();}
   }
+  function failTools(){
+    setToolState('failed');
+    if(toolNote){toolNote.textContent='The developer tools could not be loaded. Reload the page to try again.';toolNote.hidden=false;}
+  }
+  // Load, start and show. Whatever the outcome, the scene the link asks for is chosen afterwards (a hash that changed while loading).
   async function switchOn({keep=false}={}){
     if(toolState!=='off'||!toolScripts.length)return toolState==='on';
     setToolState('loading');
-    if(!await loadTools()){
-      setToolState('failed');
-      if(toolNote){toolNote.textContent='The developer tools could not be loaded. Reload the page to try again.';toolNote.hidden=false;}
-      return false;
+    let ok=await loadTools();
+    if(ok){
+      try{startTools();}
+      catch(error){
+        console.error(error);ok=false;
+        try{dock.stop();}catch{/* already reported by the dock */}
+        toolBinding?.abort();toolBinding=null;for(const undo of toolOwned.splice(0))undo();
+      }
     }
-    startTools();setToolState('on');
-    if(keep)remember(true);
-    return true;
+    if(!ok)failTools();
+    else{setToolState('on');if(keep)remember(true);}
+    if(initialised)route();
+    return ok;
   }
   function switchOff(){
     if(toolState!=='on')return;

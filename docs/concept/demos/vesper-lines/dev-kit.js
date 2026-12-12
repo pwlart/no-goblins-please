@@ -13,7 +13,7 @@
   function start(services, signal) {
     const {id} = services, options = {signal};
     const depth = id('depth'), glow = id('glow');
-    let stopped = false;
+    let stopped = false, auditioned = false;
 
     // The frame meter. The page tells it when the clock restarts (`reset`) and after each frame (`frame`).
     const meter = VesperFrameHUD.create(id, () => { if (services.world() && services.running()) services.focusStage(); }, options);
@@ -83,6 +83,7 @@
       // The tool may have stopped while the sound was unlocking: then nothing plays and nothing is written.
       if (stopped || !ready) return;
       if (services.sound.audition(soundChoice.value)) {
+        auditioned = true;
         id('sound-status').textContent = 'Auditioning ' + soundChoice.selectedOptions[0].textContent + '.';
       }
     }, options);
@@ -99,6 +100,11 @@
         panel?.destroy(); panel = null;
         delete panelCanvas.dataset.ready;
         soundChoice.replaceChildren();
+        // What the tool changed on the page goes back to how a fresh page has it: the drawer closed, the fault message gone, depth and glow on.
+        tuning.open = false; numerical.open = false; panelCanvas.hidden = false; id('panel-fault').hidden = true;
+        id('marks-used').textContent = '';
+        for (const btn of [depth, glow]) { btn.setAttribute('aria-pressed', 'true'); btn.disabled = false; }
+        if (auditioned) id('sound-status').textContent = '';
       }
     };
   }

@@ -52,7 +52,7 @@ async function check(browser, file) {
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     page.setDefaultTimeout(15000);
     await page.clock.install({ time: 0 });
-    await page.clock.pauseAt(100); // from here on the page's time moves only when the script says so
+    await page.clock.pauseAt(10000); // well past any real time between the two calls, even under load; from here on the page's time moves only when the script says so
     await page.goto(target + '#builder');
     await page.clock.runFor(300);
     const stage = page.locator('#stage');
@@ -90,16 +90,19 @@ async function check(browser, file) {
     for (const look of looks) events.push({ at: look.tick, look });
     events.sort((a, b) => a.at - b.at || (a.look ? 1 : 0) - (b.look ? 1 : 0));
     const held = new Set();
-    let clock = 0;
-    const advance = async ms => {
-      const step = Math.round(ms - clock);
-      if (step > 0) { await page.clock.runFor(step); clock += step; }
+    // Keys and looks go by the page's own tick count, not by the fake clock's milliseconds: a frame makes at most one tick, and which
+    // frame a tick falls on depends on the phase of the clock's 16 ms grid, which shifts with the real time the page took to load.
+    // Run in steps that cannot overshoot, then frame by frame until the tick is there.
+    const toTick = async n => {
+      for (;;) {
+        const { ticks } = await state();
+        if (ticks >= n) return ticks;
+        await page.clock.runFor(16 * Math.max(1, Math.floor((n - ticks) / .96) - 2));
+      }
     };
-    // One frame of the fake clock is 16 ms, which is .96 of a tick, and the first frame of a run takes no step: the key times are in
-    // ticks of 1000/60 ms from the second frame.
-    const tickMs = 1000 / 60, seen = [];
+    const seen = [];
     for (const event of events) {
-      await advance((event.at + 1) * tickMs);
+      assert.equal(await toTick(event.at), event.at, 'the script reached tick ' + event.at + ' exactly');
       if (event.keys !== undefined) {
         const want = new Set([...event.keys].map(k => keyOf[k]));
         for (const k of [...held]) if (!want.has(k)) { await page.keyboard.up(k); held.delete(k); }
