@@ -1,52 +1,40 @@
 (() => {
   'use strict';
   const id = name => document.getElementById(name);
-  const canvas=id('stage'),play=id('play-toggle'),slider=id('scrub'),depth=id('depth'),glow=id('glow');
+  const canvas=id('stage'),play=id('play-toggle');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)'), duration=VesperScene.duration;
   const keys=VesperInput.create();
   // The view's own camera height, eased while it follows the courier. Not part of the state: the page steps it.
   const camera=VesperPlay.cameraRig();
   // The tools attach to the dock; the page asks it, and never names a tool.
   const dock=VesperDockHost.take();
-  let world=null, fraction=0, throws=0, sceneKey, modeKeys=[];   // modeKeys: the scenes that have a mode button, fixed when the dock starts
+  let world=null, fraction=0, throws=0, sceneKey;
+  const modeButtons=new Map();   // scene key -> its mode button, for the scenes that have one; fixed when the dock starts
   const isPlaying=()=>mode==='play';
   const focusStage=()=>canvas.focus({preventScroll:true});
   const chimeHint=id('chime-hint');
   // The scenes of the page. A `play` scene is a world stepped at 60 Hz and `world(from)` makes a new one (`from` is the one before);
-  // a `film` scene is a 24 s clock. The tools bring their own scenes through the dock (`dock.scenes()`, each marked with its `tool`).
+  // a `film` scene is a 24 s clock whose `start()` gives its first second. The tools bring their own scenes through the dock (`dock.scenes()`, each marked with its `tool`).
   const crossing=practice=>()=>VesperPlay.create({practiceToad:false,practiceBelfry:false,practiceWatch:false,...practice});
-  const fieldHint='Focus the scene to use the keyboard or a standard gamepad. Reach the bell to finish.', filmHint='Focus the scene and press Space to pause or resume. Drag the timeline to study a pose.';
+  const fieldHint='Focus the scene to use the keyboard or a standard gamepad. Reach the bell to finish.';
   const gameScenes={
     play:{kind:'play',track:'action',restart:'Restart crossing',hint:fieldHint,world:crossing({}),intro:'Beyond the stone gargoyle, a silent drawbridge cuts off the eastern bell tower. A well-aimed throw can wake its machinery.',stage:'Playable vector platformer. The courier, the candle and the pale stone edges share the walkable plane. Small creatures scurry along a recessed ledge.',opponent:'Candle patrol and toad gargoyle'},
     watch:{kind:'play',track:'action',restart:'Retry the watch',hint:'Cross the gallery. Run on one attempt and hold Shift on another. Retry the watch to compare.',world:crossing({practiceWatch:true}),intro:'A candle keeps watch under the gallery. Slip past on quiet feet, or try a throw at the little chime above your head.',stage:'Practise crouching, aiming upwards and passing one candle guard. Reach the far end of the gallery.',opponent:'Candle watch'},
     toad:{kind:'play',track:'action',restart:'Retry the dive',hint:fieldHint,world:crossing({practiceToad:true}),intro:'On the last span of the causeway, a winged stone toad guards the checkpoint bell. Watch its wings and the mark on the paving.',stage:'Practise one toad gargoyle dive on the causeway. Move right to wake it. A mark on the paving shows where it will strike.',opponent:'Toad gargoyle'},
-    belfry:{kind:'play',track:'action',restart:'Restart Belfry Reach',hint:fieldHint,thread:'gold',world:crossing({practiceBelfry:true}),intro:'The eastern drawbridge is drawn up. Look for the bronze chime, then choose the paving or climb the bell-ringers’ gallery.',stage:'Start at the Belfry Reach checkpoint. The bronze chime controls the bridge. Beyond it, a grounded route and an upper gallery lead towards the last bell.',opponent:'Bronze chime'},
-    action:{kind:'film',track:'action',restart:'Restart crossing',hint:filmHint,intro:'A courier races along the viaduct as the night watch breaks into sparks.',stage:'A cyan courier runs and throws knives, a spear and a grenade at airborne enemies.',opponent:'Night watch'},
-    greeting:{kind:'film',track:'greeting',restart:'Restart crossing',hint:filmHint,thread:'gold',intro:'At the evening bell, a courier crosses the viaduct to greet its keeper.',stage:'A cyan courier and an amber bell-keeper greet each other on a stone viaduct.',opponent:'Bell-keeper'}
+    belfry:{kind:'play',track:'action',restart:'Restart Belfry Reach',hint:fieldHint,thread:'gold',world:crossing({practiceBelfry:true}),intro:'The eastern drawbridge is drawn up. Look for the bronze chime, then choose the paving or climb the bell-ringers’ gallery.',stage:'Start at the Belfry Reach checkpoint. The bronze chime controls the bridge. Beyond it, a grounded route and an upper gallery lead towards the last bell.',opponent:'Bronze chime'}
   };
   const sceneTable=()=>({...gameScenes,...dock.scenes()});
-  const labels={run:'Sprint',knife:'Knives',spear:'Spear',grenade:'Grenade',burst:'Impact'};
-  const cues=id('cues');
-  const slow=id('slow'), controls=[play,slider,slow,depth,glow];
-  for(const [i,c] of VesperAction.cues.entries()){
-    const btn=document.createElement('button'), number=document.createElement('span');
-    btn.type='button';btn.className='cue';btn.dataset.cue=c.kind;
-    number.setAttribute('aria-hidden','true');number.textContent=String(i+1).padStart(2,'0');
-    btn.append(number,labels[c.kind]);btn.addEventListener('click',()=>seek(c.time));
-    controls.push(btn);cues.append(btn);
-  }
+  const controls=[play];   // the game's own controls; a tool answers `available(ok)` for the ones it owns
   let mode,t=0,running=!reduce.matches,last=null,raf=0,paint=null;
-  const frameHud=VesperFrameHUD.create(id,()=>{if(isPlaying()&&running)focusStage();});
-  const resetMeter=()=>frameHud.reset(isPlaying(),!!paint,running&&!document.hidden);
-  const tracks={action:id('music-action'),greeting:id('music-greeting')};
+  const resetMeter=()=>dock.call('reset',{kind:isPlaying()?'play':'film',renderable:!!paint,running,hidden:document.hidden});
+  const tracks={};   // the scores by scene key and track name, found by the scenes when the dock starts
   const sound=VesperAudio.create({music:tracks,onMusicError:()=>{
     id('sound-status').textContent='The score could not play. The sound effects are still available.';
   }}), soundSwitch=id('sound-enable');
-  const effectsLevel=id('effects-level'), musicLevel=id('music-level'), soundChoice=id('sound-choice');
+  const effectsLevel=id('effects-level'), musicLevel=id('music-level');
   const status=id('sound-status');
-  const playbackSpeed=()=>slow.getAttribute('aria-pressed')==='true' ? .25 : 1;
   function syncSound(discontinuity=false){
-    if(mode)sound.sync({t,mode,playing:running&&!document.hidden&&Boolean(paint),speed:isPlaying()?1:playbackSpeed(),discontinuity});
+    if(mode)sound.sync({t,mode,playing:running&&!document.hidden&&Boolean(paint),speed:isPlaying()?1:dock.speed(),discontinuity});
   }
   function applyLevels(){
     sound.setMix({effects:Number(effectsLevel.value)/100,music:Number(musicLevel.value)/100});
@@ -55,16 +43,6 @@
   musicLevel.value=String(Math.round(100*VesperAudio.mix.music));
   for(const field of [effectsLevel,musicLevel])field.addEventListener('input',applyLevels);
   applyLevels();
-  const cueLabels={
-    'step-stone':'Footstep on stone','throw-knife':'Knife throw','throw-spear':'Spear throw',
-    'throw-grenade':'Grenade throw','blast-grenade':'Grenade blast','hit-moth':'Glass moth breaking',
-    'hit-censer':'Censer impact','break-scarab':'Scarab shell cracking','debris-stone':'Fragment on paving',
-    'enemy-wake':'Enemy stirring','toad-windup':'Toad warning croak','lantern-lift':'Lantern chain','bell-greeting':'Greeting bell'
-  };
-  for(const [key,label] of Object.entries(cueLabels)){
-    const opt=document.createElement('option');opt.value=key;opt.textContent=label;soundChoice.append(opt);
-  }
-  soundChoice.value='throw-knife';
   function showSound(){
     soundSwitch.textContent=sound.enabled?'Mute sound':'Enable sound';
     soundSwitch.setAttribute('aria-pressed',String(sound.enabled));
@@ -91,62 +69,13 @@
     if(!sound.enabled){void enableSound();return;}
     sound.disable();status.textContent='';showSound();
   });
-  id('audition-sound').addEventListener('click',async()=>{
-    setRunning(false);
-    if(await enableSound() && sound.audition(soundChoice.value)){
-      status.textContent='Auditioning '+soundChoice.selectedOptions[0].textContent+'.';
-    }
-  });
-  const tuning=id('tuning'), panelCanvas=id('tuning-canvas'), numerical=id('numeric-settings');
-  const fields={starDensity:[id('star-density'),100],orbit:[id('orbital-drift'),100],decalLimit:[id('decal-limit'),1],critterDensity:[id('critter-density'),100]};
-  let settings=VesperScene.defaults, panel, opening, liveMarks=0;
-  function showMarkCount(){
-    if(!tuning.open)return;
-    const message=liveMarks+' / '+settings.decalLimit+' impact marks on the paving';
-    if(id('marks-used').textContent!==message)id('marks-used').textContent=message;
-  }
-  function showSettings(){
-    for(const [key,[input,scale]] of Object.entries(fields))input.value=String(Math.round(settings[key]*scale));
-  }
-  function applySettings(next,fromPanel=false){
-    settings=VesperScene.normaliseSettings(next);showSettings();
-    if(!fromPanel)panel?.set(settings);
-    redraw();
-  }
-  for(const [key,[input,scale]] of Object.entries(fields)){
-    input.addEventListener('input',()=>{
-      if(Number.isFinite(input.valueAsNumber))applySettings({...settings,[key]:input.valueAsNumber/scale});
-    });
-    input.addEventListener('blur',showSettings);
-  }
-  id('reset-settings').addEventListener('click',()=>applySettings(VesperScene.defaults));
-  tuning.addEventListener('toggle',async()=>{
-    if(!tuning.open)return;
-    if(isPlaying()&&running)setRunning(false);
-    showMarkCount();
-    if(panel){panel.refresh();return;}
-    if(opening)return;
-    panelCanvas.hidden=false;id('panel-fault').hidden=true;
-    try{
-      opening=mountVesperPanel(panelCanvas,settings,next=>applySettings(next,true));
-      panel=await opening;panel.set(settings);
-      panelCanvas.dataset.ready='true';
-      if(tuning.open)panel.refresh();
-    }catch(error){
-      console.warn('Dear ImGui could not initialise.',error);
-      panelCanvas.hidden=true;id('panel-fault').hidden=false;
-      id('panel-fault').textContent='The visual panel is unavailable. The numeric controls below adjust the same settings.';
-      numerical.open=true;
-    }finally{opening=null;}
-  });
-  showSettings();
   function selectScene(name){
     const table=sceneTable();
     name=VesperDock.pick(table,name);   // a scene of a tool that has stopped is gone: show the crossing
     const previous=mode, scene=table[name], before=table[sceneKey];
     if(before?.tool)dock.callTool(before.tool,'leave',sceneKey,world);
     sceneKey=name;
-    mode=scene.kind==='play'?'play':name;const action=name==='action', field=isPlaying();
+    mode=scene.kind==='play'?'play':name;const field=isPlaying();
     if(field||previous==='play')running=!reduce.matches;
     keys.clear();fraction=0;
     world=field?scene.world():null;throws=0;
@@ -155,16 +84,14 @@
     id('dive-warning').hidden=chimeHint.hidden=true;
     id('field-controls').hidden=id('restart-crossing').hidden=id('course-status').hidden=!field;
     canvas.setAttribute('aria-describedby',field?'field-controls hint':'hint');
-    id('film-clock').hidden=slow.hidden=field;
     id('hint').textContent=scene.hint;
     if(field)focusStage();
     else for(const key of ['playerX','playerY','grounded','checkpoint','throws','finished','retries','weapon','stuck','nicheFound','practiceToad','toadState','toadX','toadY','toadTargetX','toadTargetY','practiceBelfry','bridgeTicks','bridgeStruck','bellToken','practiceWatch','crouched','sneaking','throwAim','alert','watchSpotted','watchChimeTick'])delete canvas.dataset[key];
-    t=field?0:action?VesperAction.cues.find(c=>c.kind===(reduce.matches?'knife':'run')).time:6;
+    t=field?0:scene.start?.()??0;
     id('score-title').textContent=tracks[scene.track].dataset.title;status.textContent='';
     id('synopsis').textContent=scene.intro;canvas.setAttribute('aria-label',scene.stage);
     id('opponent').textContent=scene.opponent;id('opponent-colour').className='thread '+(scene.thread??'wisp');
-    cues.hidden=!action;
-    for(const key of modeKeys)id('mode-'+key).setAttribute('aria-pressed',String(key===name));
+    for(const [key,button] of modeButtons)button.setAttribute('aria-pressed',String(key===name));
     showState();redraw();schedule(true);
   }
   function route(){const hash=location.hash.slice(1), desired=Object.hasOwn(sceneTable(),hash)?hash:'play';if(sceneKey!==desired)selectScene(desired);}
@@ -233,6 +160,7 @@
   function showState(){
     textIfChanged(verb,world?.finished?(world.practiceToad||world.practiceBelfry||world.practiceWatch?'Try again':'Cross again'):running?'Pause':'Play');
     textIfChanged(symbol,running?'Ⅱ':'▶');
+    dock.call('show',{scene:sceneKey,kind:isPlaying()?'play':'film',time:t,running,finished:Boolean(world?.finished)});
     if(isPlaying()){
       const p=world.player, toad=world.toad;
       const facts={playerX:p.x,playerY:p.y,grounded:p.grounded,checkpoint:world.checkpoint,
@@ -254,11 +182,7 @@
       }
       const note=(world.weapon==='spear'?'Spear':'Knife')+' · '+courseGoal(world,showChime)+(world.retries?' · Retries '+world.retries:'');
       textIfChanged(courseStatus,note);
-      return;
     }
-    slider.value=String(t);
-    const stamp='00:'+t.toFixed(2).padStart(5,'0');
-    id('time').textContent=stamp;slider.setAttribute('aria-valuetext',stamp);
   }
   function resize(){
     const r=canvas.getBoundingClientRect(),scale=Math.min(devicePixelRatio||1,2,2560/Math.max(1,r.width));
@@ -275,10 +199,12 @@
     if(!paint)return;
     resize();
     const cameraY=viewY();
-    const options={mode,playState:world,settings,depth:depth.getAttribute('aria-pressed')==='true',glow:glow.getAttribute('aria-pressed')==='true',cameraY};
-    liveMarks=paint(VesperScene.viewAt(t,{...options,...dock.view(options)}));
+    // Without tools the page draws with the default settings, depth on and glow on; a tool may change any of them.
+    const options={mode,playState:world,settings:VesperScene.defaults,depth:true,glow:true,cameraY};
+    const marks=paint(VesperScene.viewAt(t,{...options,...dock.view(options)}));
     dock.call('draw',cameraY);
-    showMarkCount();showState();
+    dock.call('marks',marks);
+    showState();
   }
   function resetClock(){cancelAnimationFrame(raf);raf=0;last=null;fraction=0;resetMeter();}
   function consumeEvents(){
@@ -290,8 +216,7 @@
   function frame(now){
     raf=0;if(!running||document.hidden||!paint)return;
     if(settle())return;
-    const start=frameHud.measuring?performance.now():null;
-    const speed=playbackSpeed();
+    const start=performance.now();
     if(last!==null && isPlaying()){
       // Limit catch-up to six ticks. Restoring a tab must never walk the player into a gap.
       fraction+=Math.min(.1,Math.max(0,(now-last)/1000))*VesperPlay.hz*dock.speed();
@@ -312,23 +237,18 @@
       if(settle())return;
       camera.follow(world);camera.ease();
       t=world.ticks/VesperPlay.hz;
-    }else if(last!==null)t=(t+speed*(now-last)/1000)%duration;
+    }else if(last!==null)t=(t+dock.speed()*(now-last)/1000)%duration;
     last=now;syncSound();redraw();
     if(!isPlaying()||!world.finished){
       raf=requestAnimationFrame(frame);
-      if(start!==null)frameHud.sample(now,performance.now()-start);
+      dock.call('frame',{now,workMs:performance.now()-start});
     }else resetMeter();
   }
   function schedule(discontinuity=false){resetClock();syncSound(discontinuity);if(running&&paint&&!document.hidden)raf=requestAnimationFrame(frame);}
   function setRunning(value){if(isPlaying()){keys.clear();if(value)focusStage();}running=value;status.textContent='';showState();schedule();}
   function toggle(){if(!paint)return;if(world?.finished)restartCrossing();else setRunning(!running);}
   play.addEventListener('click',toggle);
-  slow.addEventListener('click',()=>{slow.setAttribute('aria-pressed',String(slow.getAttribute('aria-pressed')!=='true'));schedule();});
   function seek(seconds){t=seconds;running=false;status.textContent='';showState();schedule(true);redraw();}
-  slider.addEventListener('input',()=>seek(Number(slider.value)));
-  for(const btn of [depth,glow])btn.addEventListener('click',()=>{
-    btn.setAttribute('aria-pressed',String(btn.getAttribute('aria-pressed')!=='true'));redraw();
-  });
   document.addEventListener('keydown',e=>{
     if(isPlaying()){
       if(e.target!==canvas||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -340,7 +260,7 @@
       }
       return;
     }
-    if(e.code==='Space'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.target.closest?.('button,input,textarea,select,summary,a,#tuning,[contenteditable=true]')){
+    if(e.code==='Space'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.target.closest?.('button,input,textarea,select,summary,a,[data-own-keys],[contenteditable=true]')){
       if(!paint)return;e.preventDefault();toggle();
     }
   });
@@ -372,19 +292,19 @@
   function background(){if(isPlaying()&&running)setRunning(false);else keys.clear();}
   window.addEventListener('blur',background);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)background();schedule();});
-  window.addEventListener('pagehide',()=>{frameHud.reset(false,false,false);sound.disable();showSound();});
+  window.addEventListener('pagehide',()=>{dock.call('reset',{kind:'film',renderable:false,running:false,hidden:false});sound.disable();showSound();});
   window.addEventListener('pageshow',e=>{if(e.persisted)schedule(true);});
   reduce.addEventListener('change',()=>{if(reduce.matches)setRunning(false);});
   window.addEventListener('resize',redraw);
   function unavailable(message){
     keys.clear();paint=null;resetClock();syncSound();id('reason').textContent=message;
-    id('fallback').hidden=false;controls.forEach(c=>c.disabled=true);
+    id('fallback').hidden=false;controls.forEach(c=>c.disabled=true);dock.call('available',false);
   }
   function initialise(){
     try{
       const gl=canvas.getContext('webgl',{alpha:false,antialias:true,depth:false,stencil:false});
       if(!gl){unavailable('This browser could not start WebGL. Try enabling graphics acceleration or opening the file in another browser.');return;}
-      paint=makeVesperRenderer(gl);id('fallback').hidden=true;controls.forEach(c=>c.disabled=false);
+      paint=makeVesperRenderer(gl);id('fallback').hidden=true;controls.forEach(c=>c.disabled=false);dock.call('available',true);
       redraw();schedule();
     }catch(error){console.error(error);unavailable('The graphics renderer could not start. Reload the page or try another WebGL browser.');}
   }
@@ -393,15 +313,18 @@
   // The services a tool may call. The tools register before this script runs (see shell-dock.js); the dock starts them here.
   Object.assign(VesperShell.services,{
     id,canvas,world:()=>world,scene:()=>sceneKey,run:startRun,redraw:()=>{if(!running)redraw();},snapCamera:()=>camera.snap(),
-    setRunning,running:()=>running,focusStage,seek,time:()=>t,select:chooseScene,
+    setRunning,running:()=>running,focusStage,seek,time:()=>t,select:chooseScene,schedule:()=>schedule(),repaint:()=>redraw(),
     sound:{enable:enableSound,audition:key=>sound.audition(key),get enabled(){return sound.enabled;}}
   });
   Object.freeze(VesperShell.services);
   dock.start(VesperShell.services);
-  modeKeys=Object.keys(sceneTable());
-  for(const key of modeKeys){
+  for(const [key,scene] of Object.entries(sceneTable())){
+    // A scene's score is the element `music-<track>`; the sound reads it by the scene's key. Its mode button, `mode-<key>`, may be missing.
+    const score=id('music-'+scene.track);
+    if(score){tracks[scene.track]=score;if(scene.kind==='film')tracks[key]=score;}
     const button=id('mode-'+key);
-    controls.push(button);
+    if(!button)continue;
+    modeButtons.set(key,button);controls.push(button);
     button.addEventListener('click',()=>chooseScene(key));
   }
   route();initialise();

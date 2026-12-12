@@ -405,8 +405,8 @@
         s.line([[x * w + Math.sin(t * 5 + i) * 2, -h], [x * w * .8, -h * .4], [x * w, 0]], eye, 1.2, .22 * fade);
       }
     },
-    // A censer needs air, not stone. Info: higher than a jump and an upward throw reach from any path surface below it.
-    check(level, entity, {envelope = globalThis.VesperReach?.envelope()} = {}) {
+    // A censer needs air, not stone. The caller passes the reach envelope (builder.js does); without one the rule does not judge. Info: higher than a jump and an upward throw reach from any path surface below it.
+    check(level, entity, {envelope} = {}) {
       const found = [], box = thurible.hitBox(thurible.create(entity, level)), play = VesperPlay.compile(level);
       if (play.solids.some(f => box.x2 > f.x1 && box.x1 < f.x2 && box.y2 > f.y && box.y1 < f.bottom)) {
         found.push({code: 'in-stone', entity: entity.id, x: entity.x, y: entity.y, message: 'A thurible hangs inside stone.'});

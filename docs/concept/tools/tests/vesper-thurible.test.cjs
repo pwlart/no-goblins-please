@@ -335,7 +335,7 @@ test('check: a body higher than the upward throw reaches from every surface belo
   assert.deepEqual([far[0].code, far[0].severity, far[0].entity], ['out-of-throw', 'info', 't1']);
   const withShelf = yard({ shelves: [shelf('board', 700, 900, 409 - reach)] });
   assert.deepEqual(card.check(withShelf, at(reach + 5), { envelope: env }), [], 'a surface that is near enough below it');
-  assert.deepEqual(card.check(level, at(reach + 5)).map(w => w.code), ['out-of-throw'], 'without the envelope given it takes the standard one');
+  assert.deepEqual(card.check(level, at(reach + 5)), [], 'without an envelope given the rule does not judge (the game logic knows no reach tool)');
   assert.deepEqual(card.check(pit(), at(reach + 5), { envelope: env }), [], 'with no surface under it the rule does not judge');
   const builder = require('../../demos/vesper-lines/builder.js') && globalThis.VesperBuilder;
   const warned = builder.checkLevel(yard({ entities: [at(reach + 5)] }));

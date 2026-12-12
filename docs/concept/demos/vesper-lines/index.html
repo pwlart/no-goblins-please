@@ -198,7 +198,7 @@
     <output id="sound-status" class="sound-status" role="status"></output>
   </div>
   <div class="cues" id="cues" role="group" aria-label="Pause on an action"><span class="eyebrow">Hold a frame</span></div>
-  <details class="tuning" id="tuning"><summary><span>Scene settings</span><small>Starfield, impact marks &amp; wildlife</small></summary>
+  <details class="tuning" id="tuning" data-own-keys><summary><span>Scene settings</span><small>Starfield, impact marks &amp; wildlife</small></summary>
     <div class="settings-grid">
       <div><canvas id="tuning-canvas" tabindex="0" aria-label="Dear ImGui scene settings" aria-describedby="tuning-help panel-keys">Use the numeric controls below to adjust this scene.</canvas><p class="panel-fault" id="panel-fault" role="status" hidden></p></div>
       <div class="settings-notes"><p id="tuning-help">Adjust the sky above the crescent. At <b>Impact</b>, change the decal limit to compare the marks that sparks leave on the stone. In the playable crossing, rear critter density controls the wildlife on the distant ledge.</p>
@@ -230,21 +230,23 @@
 <script src="level-data.js"></script>
 <script src="monsters.js"></script>
 <script src="play.js"></script>
-<script src="reach.js"></script>
-<script src="level-file.js"></script>
-<script src="minimap.js"></script>
-<script src="builder.js"></script>
-<script src="enhance.js"></script>
-<script src="builder-ui.js"></script>
 <script src="play-art.js"></script>
 <script src="play-input.js"></script>
-<script src="frame-meter.js"></script>
-<script src="frame-hud.js"></script>
 <script src="soundevents.js"></script>
 <script src="soundbank.js"></script>
 <script src="sound.js"></script>
 <script src="renderer.js"></script>
-<script src="imguiwasm.js"></script>
-<script src="panel.js"></script>
+<script data-dev src="reach.js"></script>
+<script data-dev src="level-file.js"></script>
+<script data-dev src="minimap.js"></script>
+<script data-dev src="builder.js"></script>
+<script data-dev src="enhance.js"></script>
+<script data-dev src="builder-ui.js"></script>
+<script data-dev src="frame-meter.js"></script>
+<script data-dev src="frame-hud.js"></script>
+<script data-dev src="imguiwasm.js"></script>
+<script data-dev src="panel.js"></script>
+<script data-dev src="dev-studies.js"></script>
+<script data-dev src="dev-kit.js"></script>
 <script src="app.js"></script>
 </body></html>
