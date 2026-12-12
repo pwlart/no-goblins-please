@@ -19,9 +19,35 @@ function tool(log, name, extra = {}) {
 }
 const dockWith = () => { const reports = []; return { reports, dock: create({ report: (...args) => reports.push(args) }) }; };
 
-test('VesperDock is frozen and offers create', () => {
+test('VesperDock is frozen and offers create and pick', () => {
   assert.ok(Object.isFrozen(globalThis.VesperDock));
-  assert.deepEqual(Object.keys(globalThis.VesperDock), ['create']);
+  assert.deepEqual(Object.keys(globalThis.VesperDock), ['create', 'pick']);
+});
+
+test('tools see only register and services of VesperShell; the dock is taken once by the page', () => {
+  assert.deepEqual(Object.keys(globalThis.VesperShell).sort(), ['register', 'services']);
+  assert.equal(typeof globalThis.VesperDockHost.take(), 'object');
+  assert.throws(() => globalThis.VesperDockHost.take());
+});
+
+test('pick keeps a scene that is in the table and falls back to play for one that is gone', () => {
+  const table = { play: {}, watch: {} };
+  assert.equal(globalThis.VesperDock.pick(table, 'watch'), 'watch');
+  assert.equal(globalThis.VesperDock.pick(table, 'builder'), 'play');
+  assert.equal(globalThis.VesperDock.pick(table, undefined), 'play');
+  assert.equal(globalThis.VesperDock.pick(table, 'toString'), 'play');
+});
+
+test('a tool whose hook throws while its scene is active takes the scene out of the table, and pick then gives play', () => {
+  const { dock } = dockWith(), game = { play: { kind: 'play' }, watch: { kind: 'play' } };
+  dock.register({ name: 'b', scenes: { builder: { kind: 'play' } }, start: () => ({ tick() { throw new Error('boom'); } }) });
+  dock.start({});
+  const table = () => ({ ...game, ...dock.scenes() });
+  assert.equal(globalThis.VesperDock.pick(table(), 'builder'), 'builder');
+  dock.call('tick');
+  assert.equal('builder' in table(), false);
+  assert.equal(globalThis.VesperDock.pick(table(), 'builder'), 'play');
+  assert.equal(dock.callTool('b', 'enter', 'builder'), undefined, 'a halted tool is not called');
 });
 
 test('registers and starts in order', () => {

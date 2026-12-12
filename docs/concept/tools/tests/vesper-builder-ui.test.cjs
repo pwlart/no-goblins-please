@@ -1960,7 +1960,7 @@ function fakePage() {
       append(...nodes) { node.children.push(...nodes); },
       replaceChildren(...nodes) { node.children = nodes; },
       setAttribute: (k, v) => { attributes[k] = v; }, getAttribute: k => attributes[k] ?? null,
-      querySelectorAll: () => [], closest: () => null, focus() {}, select() {}, setPointerCapture() {},
+      querySelectorAll: selector => name === 'builder-bar' ? (page.standIns[selector] ?? []) : [], closest: () => null, focus() {}, select() {}, setPointerCapture() {},
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 560 }), getContext: () => context,
     };
     return node;
@@ -1969,9 +1969,12 @@ function fakePage() {
   const stage = id('stage');
   stage.parentElement = make('stage-box');
   const page = { elements, id, stage, box: stage.parentElement, document: make('document'), window: make('window') };
-  page.document.createElement = () => make('created');
+  // Stand-ins for the tool and layer buttons that index.html holds in the bar, and every node the builder creates, so that their listeners count too.
+  page.standIns = { '[data-tool]': ['select', 'ground'].map(tool => Object.assign(make('tool-' + tool), { dataset: { tool } })), '[data-layer]': ['path', 'back'].map(layer => Object.assign(make('layer-' + layer), { dataset: { layer } })) };
+  page.created = [];
+  page.document.createElement = () => { const node = make('created'); page.created.push(node); return node; };
   page.document.hidden = false;
-  page.listeners = () => [...elements.values(), page.document, page.window].reduce((sum, node) => sum + node.listenerCount(), 0);
+  page.listeners = () => [...elements.values(), page.document, page.window, ...page.created, ...Object.values(page.standIns).flat()].reduce((sum, node) => sum + node.listenerCount(), 0);
   return page;
 }
 const walk = (node, visit) => { visit(node); for (const child of node.children ?? []) walk(child, visit); };
@@ -2018,6 +2021,20 @@ test('start, stop, start: one pointer press reaches the editor once', () => {
     assert.equal(s.level.entities.length, before + 1, 'one press, one candle');
     assert.equal(globalThis.__builder.state().undoDepth, 1);
     second.leave('builder', s);
+  } finally { done(); }
+});
+
+test('Ctrl+Z undoes once after start, stop, start', () => {
+  const { page, s, mountAgain, done } = mountOnPage();
+  try {
+    mountAgain().halt();
+    const hooks = mountAgain(), before = s.level.entities.length;
+    placeCandle(page, hooks);
+    page.stage.fire('pointerdown', { button: 0, clientX: 183, clientY: 380, shiftKey: false, pointerId: 1 });
+    page.stage.fire('pointerup', { button: 0, clientX: 183, clientY: 380, pointerId: 1 });
+    assert.equal(s.level.entities.length, before + 2);
+    page.document.fire('keydown', { key: 'z', ctrlKey: true, code: 'KeyZ', target: { tagName: 'BODY', closest: () => null } });
+    assert.equal(s.level.entities.length, before + 1, 'one Ctrl+Z, one step');
   } finally { done(); }
 });
 

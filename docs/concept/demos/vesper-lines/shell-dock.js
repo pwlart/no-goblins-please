@@ -57,6 +57,7 @@
           tool.hooks = tool.start(services, controller.signal) ?? {};
           tool.controller = controller;
         } catch (error) {
+          // A start that throws after partial setup gets only its signal aborted (so its listeners go); its stop() is not called.
           report('The tool "' + tool.name + '" could not start.', error);
           controller.abort();
           tool.hooks = null; tool.controller = null;
@@ -112,9 +113,15 @@
     return Object.freeze({register, start, stop, running: () => on, scenes, call, callTool, speed, view});
   }
 
-  globalThis.VesperDock = Object.freeze({create});
+  // The scene to show: `key` if the table still has it, else `fallback`. A tool that was halted takes its scenes out of the table.
+  const pick = (table, key, fallback = 'play') => key !== undefined && Object.hasOwn(table, key) ? key : fallback;
 
-  // The page's dock. The tool scripts load before app.js, so they register here, and app.js fills `services` and starts the dock.
+  globalThis.VesperDock = Object.freeze({create, pick});
+
+  // The page's dock. The tool scripts load before app.js, so they register here. Tools see only `register` and `services` (app.js fills
+  // `services`); app.js takes the dock itself once through VesperDockHost and starts it.
   const dock = create();
-  globalThis.VesperShell = Object.freeze({register: dock.register, services: {}, dock});
+  let taken = false;
+  globalThis.VesperShell = Object.freeze({register: dock.register, services: {}});
+  globalThis.VesperDockHost = Object.freeze({take() { if (taken) throw new Error('The dock was already taken.'); taken = true; return dock; }});
 })();

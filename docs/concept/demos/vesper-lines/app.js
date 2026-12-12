@@ -7,8 +7,8 @@
   // The view's own camera height, eased while it follows the courier. Not part of the state: the page steps it.
   const camera=VesperPlay.cameraRig();
   // The tools attach to the dock; the page asks it, and never names a tool.
-  const dock=VesperShell.dock;
-  let world=null, fraction=0, throws=0, sceneKey;
+  const dock=VesperDockHost.take();
+  let world=null, fraction=0, throws=0, sceneKey, modeKeys=[];   // modeKeys: the scenes that have a mode button, fixed when the dock starts
   const isPlaying=()=>mode==='play';
   const focusStage=()=>canvas.focus({preventScroll:true});
   const chimeHint=id('chime-hint');
@@ -141,7 +141,9 @@
   });
   showSettings();
   function selectScene(name){
-    const previous=mode, table=sceneTable(), scene=table[name], before=table[sceneKey];
+    const table=sceneTable();
+    name=VesperDock.pick(table,name);   // a scene of a tool that has stopped is gone: show the crossing
+    const previous=mode, scene=table[name], before=table[sceneKey];
     if(before?.tool)dock.callTool(before.tool,'leave',sceneKey,world);
     sceneKey=name;
     mode=scene.kind==='play'?'play':name;const action=name==='action', field=isPlaying();
@@ -162,13 +164,19 @@
     id('synopsis').textContent=scene.intro;canvas.setAttribute('aria-label',scene.stage);
     id('opponent').textContent=scene.opponent;id('opponent-colour').className='thread '+(scene.thread??'wisp');
     cues.hidden=!action;
-    for(const key of Object.keys(table))id('mode-'+key).setAttribute('aria-pressed',String(key===name));
+    for(const key of modeKeys)id('mode-'+key).setAttribute('aria-pressed',String(key===name));
     showState();redraw();schedule(true);
   }
   function route(){const hash=location.hash.slice(1), desired=Object.hasOwn(sceneTable(),hash)?hash:'play';if(sceneKey!==desired)selectScene(desired);}
   window.addEventListener('hashchange',route);
   function chooseScene(key){
+    key=VesperDock.pick(sceneTable(),key);
     if(sceneKey!==key){selectScene(key);location.hash=key;}else if(isPlaying())focusStage();
+  }
+  // The scene of a tool that failed and was stopped by the dock is no longer in the table; go back to a fresh crossing.
+  function settle(){
+    if(sceneKey===undefined||VesperDock.pick(sceneTable(),sceneKey)===sceneKey)return false;
+    chooseScene('play');return true;
   }
   const verb=play.querySelector('.verb'), symbol=play.querySelector('.symbol'), courseStatus=id('course-status');
   function textIfChanged(node,text){if(node.textContent!==text)node.textContent=text;}
@@ -281,6 +289,7 @@
   }
   function frame(now){
     raf=0;if(!running||document.hidden||!paint)return;
+    if(settle())return;
     const start=frameHud.measuring?performance.now():null;
     const speed=playbackSpeed();
     if(last!==null && isPlaying()){
@@ -300,6 +309,7 @@
         }
       }
       dock.call('tick',world);
+      if(settle())return;
       camera.follow(world);camera.ease();
       t=world.ticks/VesperPlay.hz;
     }else if(last!==null)t=(t+speed*(now-last)/1000)%duration;
@@ -355,6 +365,7 @@
   function startRun(next){world=next;throws=0;t=0;keys.clear();running=true;focusStage();redraw();schedule(true);}
   function restartCrossing(){
     if(!isPlaying()||!paint)return;
+    if(settle())return;
     startRun(sceneTable()[sceneKey].world(world));
   }
   id('restart-crossing').addEventListener('click',restartCrossing);
@@ -387,7 +398,8 @@
   });
   Object.freeze(VesperShell.services);
   dock.start(VesperShell.services);
-  for(const key of Object.keys(sceneTable())){
+  modeKeys=Object.keys(sceneTable());
+  for(const key of modeKeys){
     const button=id('mode-'+key);
     controls.push(button);
     button.addEventListener('click',()=>chooseScene(key));
