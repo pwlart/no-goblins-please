@@ -97,6 +97,26 @@ async function goldenReplay(s) {
   return reached;
 }
 
+// The event listeners on the page's main objects as a sorted list of "target type capture handler-place", through the browser's debugging
+// interface. Two lists of one page are compared, so the listeners the test driver itself adds cancel out.
+async function listenerSet(context, page) {
+  const cdp = await context.newCDPSession(page);
+  const urls = new Map();
+  cdp.on('Debugger.scriptParsed', e => urls.set(e.scriptId, e.url));
+  await cdp.send('Debugger.enable');
+  const entries = [];
+  const targets = [['window', 'window'], ['document', 'document'], ...['#stage', '#minimap', '#tuning-canvas', '#scrub', '#depth', '#mode-builder'].map(q => [q, 'document.querySelector(' + JSON.stringify(q) + ')'])];
+  try {
+    for (const [name, expression] of targets) {
+      const { result } = await cdp.send('Runtime.evaluate', { expression });
+      if (!result.objectId) continue;
+      const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+      for (const l of listeners) entries.push([name, l.type, l.useCapture ? 'capture' : 'bubble', (urls.get(l.scriptId) || '?').split('/').pop() + ':' + l.lineNumber + ':' + l.columnNumber].join(' '));
+    }
+  } finally { await cdp.detach(); }
+  return entries.sort();
+}
+
 async function check(browser) {
   // ---- 1. first visit: tools off, nothing of them loaded or visible, nothing stored
   const s = await session(browser);
@@ -130,6 +150,9 @@ async function check(browser) {
   await fourScenes(s);
   const reached = await goldenReplay(s);
   assert.deepEqual(s.errors, [], 'no console or page error with the tools off');
+
+  const firstVisitListeners = await listenerSet(s.context, page);
+  assert.ok(firstVisitListeners.length > 10, 'the listener list is read: ' + firstVisitListeners.length);
 
   // ---- 4. switch on by the button and by F2
   await button.click(); await waitDev(page, 'on');
@@ -208,6 +231,7 @@ async function check(browser) {
   assert.deepEqual(await s.facts(), factsBefore, 'the courier did not move');
   assert.deepEqual(await page.evaluate(() => window.writes.filter(w => /vesper-builder/.test(w))), [], 'no builder key is written after off');
   assert.deepEqual(await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('vesper-builder')).map(k => [k, localStorage.getItem(k)]))), storedAfterOff, 'no builder key changed after off');
+  assert.deepEqual(await listenerSet(s.context, page), firstVisitListeners, 'off leaves the listeners of a first visit');
 
   // ---- 7. three more cycles: still one part per click
   for (let cycle = 0; cycle < 3; cycle++) {
@@ -218,6 +242,7 @@ async function check(browser) {
   }
   assert.deepEqual(s.errors, [], 'no error in the cycles');
   await button.click(); await waitDev(page, 'off');
+  assert.deepEqual(await listenerSet(s.context, page), firstVisitListeners, 'the listeners do not grow over more cycles');
 
   // ---- 7b. an edit followed at once by off: the pending autosave is flushed once, and nothing is written after
   await button.click(); await waitDev(page, 'on'); await enterBuilder();
@@ -292,23 +317,48 @@ async function check(browser) {
   assert.equal(await u.page.locator('#mode-play').getAttribute('aria-pressed'), 'true');
   await u.close();
 
-  // ---- 10. a tool script that is missing: state failed, a notice, the crossing still plays
+  // ---- 10. a tool script that is missing: state failed, a notice, the crossing still plays; a stored 'on' is forgotten, so the next reload is off
   // (A packed page carries its tool scripts inside the page; there is no file to take away.)
   if (hasSources) {
     const m = await session(browser);
-    await m.context.addInitScript(storageKey => { try { localStorage.setItem(storageKey, 'on'); } catch { /* blocked */ } }, devKey);
     await m.context.route(/panel\.js$/, route => route.abort());
-    await m.open('play'); await waitDev(m.page, 'failed');
+    await m.open('play'); await m.advance(2);
+    await m.page.evaluate(storageKey => localStorage.setItem(storageKey, 'on'), devKey);
+    await m.page.reload(); await waitDev(m.page, 'failed');
     assert.equal(await m.page.locator('#dev-tools-note').isVisible(), true, 'the notice shows');
     assert.match(await m.page.locator('#dev-tools-note').innerText(), /could not be loaded/);
     assert.equal(await m.page.locator('#dev-tools').isDisabled(), true);
     assert.equal(await m.page.locator('#mode-builder').isVisible(), false, 'no tool is started');
     assert.equal(await m.page.locator('#fallback').isVisible(), false);
+    assert.equal(await m.page.evaluate(storageKey => localStorage.getItem(storageKey), devKey), null, 'the failed stored choice is forgotten');
     await m.advance(2);
     const home = Number((await m.facts()).playerX);
     await m.stage.focus(); await m.page.keyboard.down('ArrowRight'); await m.advance(60); await m.page.keyboard.up('ArrowRight');
     assert.ok(Number((await m.facts()).playerX) > home + 20, 'the crossing still plays');
+    await m.page.reload(); await m.advance(3);
+    assert.equal(await m.state(), 'off', 'after the reload the tools are off');
+    assert.equal(await m.page.locator('#dev-tools').isDisabled(), false, 'and the switch works again');
+    assert.equal(await m.page.evaluate(storageKey => localStorage.getItem(storageKey), devKey), null, 'storage no longer holds on');
     await m.close();
+  }
+
+  // ---- 10b. a tool that stops while the game is paused takes its scene with it at once (a test tool rides on the last tool script)
+  if (hasSources) {
+    const p = await session(browser);
+    const tripTool = `;VesperShell.register({name:'trip',scenes:{trip:{kind:'play',track:'action',restart:'Restart trip',hint:'h',world:()=>VesperPlay.create({}),intro:'i',stage:'s',opponent:'o'}},start:()=>({draw(){if(window.tripNow)throw new Error('trip boom');}})});`;
+    const kit = require('node:fs').readFileSync(path.join(__dirname, '../demos/vesper-lines/dev-kit.js'), 'utf8');
+    await p.context.route(/dev-kit\.js$/, route => route.fulfill({ status: 200, contentType: 'text/javascript', body: kit + tripTool }));
+    await p.open('play'); await p.advance(2);
+    await p.page.locator('#dev-tools').click(); await waitDev(p.page, 'on');
+    await p.page.evaluate(() => VesperShell.services.select('trip')); await p.advance(2);
+    assert.equal(await p.page.evaluate(() => VesperShell.services.scene()), 'trip', 'the test scene is on');
+    await p.page.locator('#play-toggle').click(); await p.advance(2);   // paused
+    await p.page.evaluate(() => { window.tripNow = true; VesperShell.services.repaint(); });
+    assert.equal(await p.page.evaluate(() => VesperShell.services.scene()), 'play', 'the halted tool scene is gone at once, though the game is paused');
+    assert.equal(await p.page.locator('#mode-play').getAttribute('aria-pressed'), 'true');
+    assert.equal(await p.page.locator('#restart-crossing').innerText(), 'Restart crossing');
+    assert.deepEqual(p.errors.filter(e => !/trip boom/.test(e)), [], 'only the thrown error');
+    await p.close();
   }
 
   // ---- 11. the loader and the routing
@@ -407,7 +457,7 @@ async function checkGameOnly(browser) {
   await page.locator('#stage').focus();
   await page.keyboard.press('F2'); await advance(3);
   await nothingOfTools('after F2');
-  assert.notEqual(await page.evaluate(() => document.documentElement.dataset.devTools), 'on');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.devTools), 'off');
   // The old tool links fall back to the crossing, whether they are opened or followed.
   for (const name of ['builder', 'action', 'greeting', 'nowhere']) {
     await page.evaluate(h => { location.hash = h; }, name); await advance(3);

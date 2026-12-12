@@ -257,3 +257,16 @@ test('a tool that registers after the dock was taken and started waits for the n
   dock.stop();
   assert.deepEqual(log.slice(-2), ['late:stop:aborted', 'a:stop:aborted']);
 });
+
+test('scenes leaves out the keys the game reserves and reports each once', () => {
+  const { dock, reports } = dockWith();
+  dock.register({ name: 'a', scenes: { play: { kind: 'play' }, extra: { kind: 'play' } }, start: () => ({}) });
+  dock.start({});
+  const reserved = ['play', 'watch', 'toad', 'belfry'];
+  assert.deepEqual(Object.keys(dock.scenes(reserved)), ['extra'], 'the tool scene named like a game scene is ignored');
+  assert.equal(dock.scenes(reserved).extra.tool, 'a');
+  dock.scenes(reserved);
+  assert.equal(reports.length, 1, 'reported once');
+  assert.match(String(reports[0][0]), /"play"/);
+  assert.deepEqual(Object.keys(dock.scenes()).sort(), ['extra', 'play'], 'without a reserved list nothing is left out');
+});

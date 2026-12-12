@@ -4,6 +4,7 @@
 //   start(services)                  - calls start(services, signal) of each tool in registration order and keeps the hooks it returns
 //   stop()                           - aborts every signal, then calls each stop() in reverse order; safe to call twice
 //   call(hook, ...args)              - calls the hook on every running tool that has it; a throw is reported once and stops that tool
+//   scenes(reserved)                 - the scenes of the running tools, without the keys in `reserved` (reported once)
 //   speed(), view(options)           - the product of the tools' speeds and the merge of their view options
 // A tool's hooks are optional: enter, leave, tick, speed, view, draw, stop (more follow).
 (() => {
@@ -104,9 +105,22 @@
       return merged;
     }
 
-    function scenes() {
+    // The scenes of the running tools. A key in `reserved` (the game's own scenes) is never a tool's: it is left out and reported once.
+    const refused = new Set();
+    function scenes(reserved = []) {
       const all = {};
-      for (const tool of alive()) for (const [key, entry] of Object.entries(tool.scenes)) all[key] = {...entry, tool: tool.name};
+      for (const tool of alive()) {
+        for (const [key, entry] of Object.entries(tool.scenes)) {
+          if (reserved.includes(key)) {
+            if (!refused.has(tool.name + ':' + key)) {
+              refused.add(tool.name + ':' + key);
+              report('The tool "' + tool.name + '" has a scene "' + key + '" that the game already has; it was ignored.');
+            }
+            continue;
+          }
+          all[key] = {...entry, tool: tool.name};
+        }
+      }
       return all;
     }
 

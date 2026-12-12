@@ -4,5 +4,5 @@ const toolScripts = ['reach.js', 'level-file.js', 'minimap.js', 'builder.js', 'e
   'frame-hud.js', 'imguiwasm.js', 'panel.js', 'dev-studies.js', 'dev-kit.js'];
 // The globals a tool publishes, and the one debugging handle the builder leaves on `globalThis`.
 const toolGlobals = ['VesperBuilder', 'VesperBuilderUI', 'VesperReach', 'VesperLevelFile', 'VesperMinimap', 'VesperEnhance',
-  'VesperFrameHUD', 'VesperFrameMeter', 'mountVesperPanel', '__builder'];
+  'VesperFrameHUD', 'VesperFrameMeter', 'mountVesperPanel', 'createVesperImGui', '__builder'];
 module.exports = { toolScripts, toolGlobals };

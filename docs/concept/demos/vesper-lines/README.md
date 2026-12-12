@@ -268,7 +268,7 @@ globalThis.VesperShell?.register({
 |---|---|---|---|
 | `enter(key)` | A scene of this tool is chosen, after its world exists | The scene key | Show the tool's controls |
 | `leave(key, world)` | The scene of this tool is left | The key and the world it had | Hide the controls, drop the state tied to the world |
-| `tick(world)` | Before every 60 Hz step of the game | The world | Edit the world, count, record |
+| `tick(world)` | Once per animation frame of a play scene, after the simulation steps | The world | Edit the world, count, record |
 | `speed()` | Every frame, to scale the clock | Nothing; return a number above 0 and up to 1 | Slow motion (the dock multiplies the answers of all tools) |
 | `view(options)` | Every draw, before the picture is made | The draw options | Return what to change (`depth`, `glow`, `settings`, `tint`, ...); the dock merges the answers |
 | `draw(cameraY)` | After the picture is drawn | The vertical camera offset | Draw on the overlay canvas |

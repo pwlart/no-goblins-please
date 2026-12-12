@@ -23,7 +23,8 @@
     toad:{kind:'play',track:'action',restart:'Retry the dive',hint:fieldHint,world:crossing({practiceToad:true}),intro:'On the last span of the causeway, a winged stone toad guards the checkpoint bell. Watch its wings and the mark on the paving.',stage:'Practise one toad gargoyle dive on the causeway. Move right to wake it. A mark on the paving shows where it will strike.',opponent:'Toad gargoyle'},
     belfry:{kind:'play',track:'action',restart:'Restart Belfry Reach',hint:fieldHint,thread:'gold',world:crossing({practiceBelfry:true}),intro:'The eastern drawbridge is drawn up. Look for the bronze chime, then choose the paving or climb the bell-ringers’ gallery.',stage:'Start at the Belfry Reach checkpoint. The bronze chime controls the bridge. Beyond it, a grounded route and an upper gallery lead towards the last bell.',opponent:'Bronze chime'}
   };
-  const sceneTable=()=>({...gameScenes,...dock.scenes()});
+  const toolScenes=()=>dock.scenes(Object.keys(gameScenes));   // a tool scene named like a game scene is refused by the dock
+  const sceneTable=()=>({...gameScenes,...toolScenes()});
   const controls=[play];   // the game's own controls; a tool answers `available(ok)` for the ones it owns
   let mode,t=0,running=!reduce.matches,last=null,raf=0,paint=null;
   const resetMeter=()=>dock.call('reset',{kind:isPlaying()?'play':'film',renderable:!!paint,running,hidden:document.hidden});
@@ -214,6 +215,7 @@
     dock.call('draw',cameraY);
     dock.call('marks',marks);
     showState();
+    settle();   // a tool that stopped in this repaint takes its scene with it (selectScene sets a valid scene first, so this cannot recurse)
   }
   function resetClock(){cancelAnimationFrame(raf);raf=0;last=null;fraction=0;resetMeter();}
   function consumeEvents(){
@@ -389,7 +391,7 @@
   function startTools(){
     dock.start(VesperShell.services);
     toolBinding=new AbortController();
-    for(const [key,scene] of Object.entries(dock.scenes()))bindScene(key,scene,toolBinding.signal,toolOwned);
+    for(const [key,scene] of Object.entries(toolScenes()))bindScene(key,scene,toolBinding.signal,toolOwned);
     // The tools missed what was said before they started: whether the renderer works, the state of the clock, the scene on show.
     if(initialised){dock.call('available',Boolean(paint));resetMeter();if(sceneKey!==undefined)showState();redraw();}
   }
@@ -405,7 +407,7 @@
     if(toolNote){toolNote.textContent='The developer tools could not be loaded. Reload the page to try again.';toolNote.hidden=false;}
   }
   // Load, start and show. Whatever the outcome, the scene the link asks for is chosen afterwards (a hash that changed while loading).
-  async function switchOn({keep=false}={}){
+  async function switchOn({keep=false,stored=false}={}){
     if(toolState!=='off'||!toolScripts.length)return toolState==='on';
     setToolState('loading');
     let ok=await loadTools();
@@ -417,7 +419,7 @@
         toolBinding?.abort();toolBinding=null;for(const undo of toolOwned.splice(0))undo();
       }
     }
-    if(!ok)failTools();
+    if(!ok){failTools();if(stored)remember(false);}   // a stored 'on' that keeps failing would lock the switch: the next reload starts off
     else{setToolState('on');if(keep)remember(true);}
     if(initialised)route();
     return ok;
@@ -432,8 +434,9 @@
   for(const [key,scene] of Object.entries(gameScenes))bindScene(key,scene,undefined,null);
   (async()=>{
     // A stored choice or a link to a scene of the tools: the tools are up before the first scene is chosen.
-    if(toolScripts.length&&(storedOn()||toolSceneKeys.has(location.hash.slice(1)))){
-      try{await switchOn();}catch(error){console.error(error);}
+    const stored=toolScripts.length&&storedOn();
+    if(toolScripts.length&&(stored||toolSceneKeys.has(location.hash.slice(1)))){
+      try{await switchOn({stored});}catch(error){console.error(error);}
     }
     route();initialise();
   })();
