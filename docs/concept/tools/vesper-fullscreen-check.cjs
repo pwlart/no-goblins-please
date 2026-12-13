@@ -16,6 +16,8 @@
 //   --file <html>   check a packed page instead of the checkout
 //   --game          with --file: the file is the game-only pack; it has no `data-fs` element and fullscreen works all the same
 //   --screenshots <dir>  save the game (vesper-fullscreen.png) and, on a page with tools, the builder (vesper-fullscreen-builder.png) in fullscreen at 1920x1080
+//   With the tools on, the builder story also runs once more at 1366x768 with wide stand-in fonts (DejaVu Sans, Verdana or Arial at 112 %), so a bar that wraps on a
+//   machine with wider fonts is found here and not in the pull request.
 // The frame clock is driven by hand (as in the game check), so ticks are counted exactly.
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -49,11 +51,18 @@ const watchView = () => {
   VesperPlayArt.draw = (d, v) => { window.lastView = v; return draw(d, v); };
 };
 
-async function session(browser, { width, height, refuse = false, failStorage = false }) {
+async function session(browser, { width, height, refuse = false, failStorage = false, wide = false }) {
   const context = await browser.newContext({ offline: true, reducedMotion: 'no-preference', viewport: { width, height } });
   const errors = [], external = [];
   context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
   await context.addInitScript(install);
+  // Wide stand-in fonts for every element: a bar that fits with the fonts of this machine can wrap where the fonts are wider (the Linux runner, where a bar
+  // wrapped to three lines once). Verdana, DejaVu Sans and Arial are wider than the page's own fonts, and size-adjust makes them wider still.
+  if (wide) await context.addInitScript(() => {
+    const style = document.createElement('style');
+    style.textContent = "@font-face{font-family:'Vesper Wide';src:local('DejaVu Sans'),local('Verdana'),local('Arial');size-adjust:112%}*{font-family:'Vesper Wide',sans-serif !important}";
+    document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style));
+  });
   if (refuse) await context.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('Fullscreen is blocked')); });
   // Storage that refuses every write but the tools' own switch: the builder cannot keep what it saves and says so.
   if (failStorage) await context.addInitScript(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (key === 'vesper-dev-tools') return set.call(this, key, value); throw new DOMException('full', 'QuotaExceededError'); }; });
@@ -71,7 +80,7 @@ async function session(browser, { width, height, refuse = false, failStorage = f
     waitMode: want => page.waitForFunction(m => document.documentElement.dataset.fullscreen === m, want, { polling: 50 }),
     ticks: () => page.evaluate(() => window.lastView.playState.ticks),
     verb: () => page.locator('#play-toggle .verb').innerText(),
-    open: async hash => { await page.goto(target + '#' + hash); await page.waitForSelector('#stage'); await page.evaluate(watchView); await api.advance(3); },
+    open: async hash => { await page.goto(target + '#' + hash); await page.waitForSelector('#stage'); await page.evaluate(watchView); if (wide) await page.evaluate(() => document.fonts.ready); await api.advance(3); },
     close: () => context.close(),
   };
   return api;
@@ -375,8 +384,8 @@ const tools = {
 const closed = ['true', 'false', 'false'];   // aria-expanded of the palette toggle, More and the check toggle: the drawer is open, the two panels are closed
 
 // ---- the builder around the stage, at one size
-async function builderStory(browser, size) {
-  const s = await tools.open(browser, size), { page, advance } = s, at = size.join('x');
+async function builderStory(browser, size, options = {}) {
+  const s = await tools.open(browser, size, 'builder', options), { page, advance } = s, at = size.join('x') + (options.wide ? ' with wide fonts' : '');
   assert.deepEqual(s.errors, []);
   for (const id of ['palette-toggle', 'bar-more', 'check-toggle']) assert.equal(await tools.visible(s, '#' + id), false, id + ' exists only in fullscreen');
   const x0 = (await tools.state(s)).level.entities.length;
@@ -674,6 +683,7 @@ async function picture(browser) {
     if (!values.game) {
       await typing(browser);
       for (const size of sizes) await builderStory(browser, size);
+      await builderStory(browser, [1366, 768], { wide: true });
       await builderPicture(browser);
       await switchedInFullscreen(browser);
       await storageNote(browser, [1366, 768]); await storageNote(browser, [1000, 600]);
