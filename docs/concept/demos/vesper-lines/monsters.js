@@ -1301,6 +1301,152 @@
       return found;
     },
   };
+  // The Scarab and the small scarab: one factory, two cards. A scarab patrols like the Guardian (turns at walls, at the end of its
+  // stone and at its leash). When the courier is within sight it faces him, wakes and curls up for `curlTicks` ticks (the tell),
+  // then rolls straight ahead at `rollSpeed` for at most `rollMax` px; it never re-aims and never rolls off its stone. A roll ends
+  // at a wall (it hops back), at the end of its stone or at its longest distance, and it then lies on its back for `backTicks` ticks
+  // and takes `riseTicks` to get up. A held jump clears it; touching it while it walks, curls or rolls is caught.
+  // Sight is `sightAhead` px in the way it faces (`sightAheadLow` when the courier is crouched or sneaking) and `sightBehind` behind,
+  // his middle within `sightY` px of its own, and never through stone. Shots are stopped while it is curled, rolling or rising
+  // (`blocked` is a short flag for the drawing); a hit while it walks or lies on its back counts. On its back its box is
+  // `backHeight` high, so a standing throw reaches it; walking it is `height` high, so only a crouched throw does.
+  //   phase  'walk' | 'curl' | 'roll' | 'back' | 'rise'     phaseTicks  ticks the phase has lasted
+  //   rolled  px rolled in the current roll   spin  px rolled in total   walked  px walked in total (both for the drawing)
+  //   `x` is the middle of the body, `y` the feet; `vx`, `vy` and `grounded` belong to kit.body, and `vx` is set here every tick.
+  function makeScarab(options) {
+    const sc = Object.freeze({...options.tuning});
+    const probe = 1, hopBack = 1.5, hopUp = 4;
+    // Is there stone under the point `k` px beyond the leading edge of its feet?
+    const groundBeyond = (s, m, k) => {
+      const x = m.x + m.face * (sc.width / 2 + k);
+      return s.compiled.walkable[s.bridgeTicks].some(f => x >= f.x1 && x <= f.x2 && f.y >= m.y && f.y <= m.y + probe);
+    };
+    const tall = m => m.phase === 'back' ? sc.backHeight : sc.height;
+    const box = m => ({x1: m.x - sc.width / 2, y1: m.y - tall(m), x2: m.x + sc.width / 2, y2: m.y});
+    function sees(s, m) {
+      const p = s.player, front = (p.x - m.x) * m.face;
+      if (front > (p.crouched || p.sneaking ? sc.sightAheadLow : sc.sightAhead) || front < -sc.sightBehind) return false;
+      const mine = m.y - sc.height / 2, his = p.y - p.bodyHeight / 2;
+      if (Math.abs(his - mine) > sc.sightY) return false;
+      return !kit.hitsStone(s, {x1: Math.min(m.x, p.x), y1: Math.min(mine, his) - 1, x2: Math.max(m.x, p.x), y2: Math.max(mine, his) + 1});
+    }
+    const lie = (m, phase) => {m.phase = phase; m.phaseTicks = 0;};
+    const card = {
+      id: options.id,
+      label: options.label,
+      explain: options.explain,
+      placement: 'ground',
+      tuning: sc,
+      create(entity) {
+        return {id: entity.id, card: options.id, x: entity.x, y: entity.y, homeX: entity.x, homeY: entity.y, vx: 0, vy: 0, face: entity.face ?? 1,
+          grounded: true, hp: sc.hp, hurtTicks: 0, deadTicks: 0, blocked: 0, phase: 'walk', phaseTicks: 0, rolled: 0, spin: 0, walked: 0};
+      },
+      step(s, m) {
+        if (m.blocked) m.blocked--;
+        if (m.hp <= 0) {if (m.deadTicks) m.deadTicks--; return;}
+        if (m.hurtTicks) m.hurtTicks--;
+        // Only the hop off a wall carries a speed of its own; every other tick sets `vx` here.
+        if (!(m.phase === 'back' && !m.grounded)) m.vx = 0;
+        const oldX = m.x, height = tall(m);
+        let stopped = false;
+        if (m.phase === 'walk') {
+          if (sees(s, m)) {
+            m.face = s.player.x >= m.x ? 1 : -1;
+            cue(s, 'enemy-wake', m.x, m.y - sc.height / 2, .9);
+            lie(m, 'curl');
+          } else {
+            if (m.grounded && !groundBeyond(s, m, probe)) m.face = -m.face;
+            const off = m.x - m.homeX;
+            if (off >= sc.leash) m.face = -1;
+            else if (off <= -sc.leash) m.face = 1;
+            m.vx = m.face * sc.speed;
+          }
+        } else if (m.phase === 'curl' && ++m.phaseTicks >= sc.curlTicks) {
+          lie(m, 'roll'); m.rolled = 0;
+        }
+        if (m.phase === 'roll') {
+          const left = Math.min(sc.rollSpeed, sc.rollMax - m.rolled);
+          let go = 0;
+          if (m.grounded) while (go < left && groundBeyond(s, m, go + 1)) go++;
+          else go = left;
+          stopped = go < left;
+          m.vx = m.face * go;
+        } else if (m.phase === 'back') {
+          if (++m.phaseTicks >= sc.backTicks) lie(m, 'rise');
+        } else if (m.phase === 'rise' && ++m.phaseTicks >= sc.riseTicks) {
+          lie(m, 'walk');
+        }
+        const r = kit.body(s, m, {half: sc.width / 2, height});
+        m.grounded = r.grounded;
+        if (r.fell) {m.hp = 0; m.deadTicks = 0; return;}
+        const moved = Math.abs(m.x - oldX);
+        if (m.phase === 'walk') {
+          m.walked += moved;
+          if (r.wall) m.face = -r.wall;
+        } else if (m.phase === 'roll') {
+          m.rolled += moved; m.spin += moved;
+          if (r.wall) {
+            cue(s, 'debris-stone', m.x + m.face * sc.width / 2, m.y - sc.height / 2, .85, .9);
+            lie(m, 'back');
+            m.vx = -m.face * hopBack; m.vy = -hopUp; m.grounded = false;
+          } else if (stopped || m.rolled >= sc.rollMax) {
+            lie(m, 'back'); m.vx = 0;
+          }
+        }
+        if (m.phase === 'back' && m.grounded) m.vx = 0;
+      },
+      hitBox: m => m.hp > 0 ? box(m) : null,
+      hurt(s, m, shot) {
+        const at = shot.up ? m.y - tall(m) : shot.y;
+        if (m.phase === 'curl' || m.phase === 'roll' || m.phase === 'rise') {
+          m.blocked = sc.blockedTicks;
+          cue(s, 'debris-stone', m.x, at, .85, .9);
+          return;
+        }
+        m.hp--; m.hurtTicks = m.hp ? sc.hurtTicks : 0; m.deadTicks = m.hp ? 0 : sc.deathTicks;
+        cue(s, m.hp ? 'hit-censer' : 'break-scarab', m.x, at, .9, m.hp ? .8 : .85);
+        if (m.hp && m.phase === 'walk') {m.face = s.player.x >= m.x ? 1 : -1; lie(m, 'curl');}
+      },
+      contact(s, m) {
+        const p = s.player, b = box(m);
+        if (m.hp > 0 && (m.phase === 'walk' || m.phase === 'curl' || m.phase === 'roll') &&
+          Math.abs(m.x - p.x) < sc.width / 2 + s.level.bodyHalfWidth && p.y > b.y1 && p.y - p.bodyHeight < b.y2) {
+          cue(s, 'hit-censer', p.x, p.y, .85, .82);
+          return true;
+        }
+        return false;
+      },
+      // A plain placeholder: the shell as one polygon, with no states. The real drawing replaces it.
+      draw(d, m, cam) {
+        const {local, visible, closed} = VesperPlayArt.kit;
+        if (m.hp <= 0 || !visible(m.x - cam, 80)) return;
+        const g = local(d, m.x - cam, m.y, m.face), w = sc.width / 2, h = tall(m);
+        const shell = [[-w, -2], [-w * .8, -h * .8], [0, -h], [w * .8, -h * .8], [w, -2]];
+        g.poly(shell, '#211d30'); g.line(closed(shell), '#d4a76a', 1.8);
+      },
+      // It rolls along its stone: a stone shorter than 120 px gives it little room. (No stone at all is the builder's own finding.)
+      check(level, entity) {
+        const floor = VesperPlay.compile(level).surfaces.find(f => f.y === entity.y && entity.x >= f.x1 && entity.x <= f.x2);
+        return floor && floor.x2 - floor.x1 < 120 ? [{code: 'short-stone', severity: 'info', entity: entity.id, x: entity.x, y: entity.y,
+          message: 'A ' + options.label.toLowerCase() + ' stands on stone shorter than 120 px, so it has hardly any room to roll.'}] : [];
+      },
+    };
+    return card;
+  }
+  const scarab = makeScarab({
+    id: 'scarab',
+    label: 'Scarab',
+    explain: 'A beetle in a hard shell. When it sees the courier it curls up and rolls at him; throws glance off. Take a full jump over it: it ends on its back, and two hits there break it. Walking, it is low: crouch to throw.',
+    tuning: {scale: 1.15, width: 46, height: 36, backHeight: 52, hp: 2, speed: 1.25, leash: 140, sightAhead: 300, sightAheadLow: 200, sightBehind: 90,
+      sightY: 60, curlTicks: 30, rollSpeed: 7, rollMax: 420, backTicks: 90, riseTicks: 20, blockedTicks: 10, hurtTicks: 18, deathTicks: 35},
+  });
+  const scarablet = makeScarab({
+    id: 'scarablet',
+    label: 'Small scarab',
+    explain: 'A young scarab, quicker and with a thinner shell. It rolls sooner and faster, and one hit breaks it when it walks or lies on its back.',
+    tuning: {scale: .85, width: 34, height: 27, backHeight: 52, hp: 1, speed: 1.5, leash: 110, sightAhead: 260, sightAheadLow: 170, sightBehind: 90,
+      sightY: 60, curlTicks: 24, rollSpeed: 8, rollMax: 360, backTicks: 70, riseTicks: 20, blockedTicks: 10, hurtTicks: 18, deathTicks: 35},
+  });
   // The Gargoyle: the crossing's gargoyle as a card that can be placed on any path surface. It sits on its perch as a statue,
   // wakes when the courier stands on the nearest path surface 60 to 400 px under the perch within `range` of it, hovers, marks
   // the spot where the courier stood, dives once at that spot, recovers, rises home and stays `spent`. Three hit points, in
@@ -1423,7 +1569,7 @@
         message: 'A gargoyle has no path surface 60 to 400 px below it to watch, so it will never wake.'}];
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), thief: Object.freeze(thief), censer: Object.freeze(emberCenser), fiend: Object.freeze(fiend), gargoyle: Object.freeze(gargoyle), kit});
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), thief: Object.freeze(thief), censer: Object.freeze(emberCenser), fiend: Object.freeze(fiend), scarab: Object.freeze(scarab), scarablet: Object.freeze(scarablet), gargoyle: Object.freeze(gargoyle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks between the trigger and the wake of a member; the air monsters honour it, the candle ignores it.
   globalThis.VesperFormations = deepFreeze({
