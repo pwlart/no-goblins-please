@@ -1137,6 +1137,165 @@
         message: 'An ember censer has no ground under it, so it would hang in the air.'}];
     },
   };
+  // The Spire Fiend: a flier that ignores stone. It sits on its perch until the courier is within `wake` across (centres, 400
+  // counts), then hovers with its centre `hoverAbove` over his head and `hoverBeside` to the side it is on (the side flips when it
+  // crosses him), at most `hoverSpeed` per axis. After a countdown of `diveMin` plus the id hash modulo `diveSpread` hover ticks
+  // (dodge, recover and dazed ticks do not count) it winds up for `windup` ticks, still, marking the courier's centre; then it dives
+  // at the mark at `diveSpeed` on the larger axis for at most `diveTicks` ticks, or until a step reaches the mark (within `diveSpeed`
+  // on both axes); then it hangs dazed and still for `dazed` ticks, recovers (one tick of hover movement) and hovers again.
+  // The countdown is drawn when it leaves the perch and after every daze, from the id and a counter of draws (`dives`).
+  // Dodge: in hover or recover with `cooldown` 0, a knife or spear in `s.shots` that is within `dodgeRange` on both axes (centres)
+  // and flies sideways towards it starts a dodge of `dodgeTicks` ticks at `dodgeSpeed`: straight up when the shot is at or below the
+  // fiend's centre, else sideways away from it; then `dodgeCooldown` ticks must pass. A straight-up throw is never dodged. The card
+  // runs before the shots move, so it sees a shot where it was thrown or left on the last tick. Touch always hurts, in every state.
+  //   state  'perch' | 'hover' | 'dodge' | 'windup' | 'dive' | 'dazed' | 'recover'     `x`, `y` the middle of the body
+  //   face   the way it looks, towards the courier (the side it is on is the other way)   timer  ticks left of dodge, windup, dive, daze
+  //   aimX, aimY  the velocity it keeps in a dive or a dodge     targetX, targetY  the mark of the dive
+  const fiendTuning = Object.freeze({width: 40, height: 45, hp: 5, wake: 400, hoverAbove: 140, hoverBeside: 160, hoverSpeed: 8.8,
+    diveMin: 100, diveSpread: 60, windup: 36, diveSpeed: 12.5, diveTicks: 40, dazed: 60, dodgeRange: 140, dodgeSpeed: 10,
+    dodgeTicks: 12, dodgeCooldown: 40, hurtTicks: 18, deathTicks: 30});
+  const fi = fiendTuning;
+  // The counter goes into the hashed text, not the salt: the salt of kit.hash is cut to an integer.
+  const drawCountdown = m => {m.countdown = fi.diveMin + kit.hash(m.id + 'dive', m.dives++) % fi.diveSpread;};
+  const flyBy = (m, dx, dy, speed) => {
+    m.vx = clamp(dx, -speed, speed); m.vy = clamp(dy, -speed, speed);
+    m.x += m.vx; m.y += m.vy;
+  };
+  const fiendBox = m => ({x1: m.x - fi.width / 2, y1: m.y - fi.height / 2, x2: m.x + fi.width / 2, y2: m.y + fi.height / 2});
+  const fiend = {
+    id: 'fiend',
+    label: 'Spire fiend',
+    explain: 'A winged fiend that perches until the courier is within 400 px, then hovers over his head, a little to one side, and now and then marks where he stands and dives there. It flies through stone, so walls give no cover; moving does. It hangs dazed after a dive, and that is the time to hit it. It sidesteps a knife or spear that comes at it sideways, but not one thrown straight up. Five hits put it out.',
+    placement: 'air',
+    tuning: fiendTuning,
+    create(entity) {
+      return {id: entity.id, card: 'fiend', x: entity.x, y: entity.y, homeX: entity.x, homeY: entity.y, vx: 0, vy: 0, face: entity.face ?? 1,
+        state: 'perch', timer: 0, countdown: 0, cooldown: 0, dives: 0, targetX: 0, targetY: 0, aimX: 0, aimY: 0,
+        hp: fi.hp, hurtTicks: 0, deadTicks: 0};
+    },
+    step(s, m) {
+      if (m.hp <= 0) {if (m.deadTicks) m.deadTicks--; return;}
+      if (m.hurtTicks) m.hurtTicks--;
+      const p = s.player;
+      m.vx = 0; m.vy = 0;
+      if (m.cooldown) m.cooldown--;
+      if (m.state === 'perch') {
+        if (Math.abs(p.x - m.x) > fi.wake) return;
+        m.state = 'hover'; drawCountdown(m);
+        cue(s, 'enemy-wake', m.x, m.y, .9, .8);
+      }
+      if ((m.state === 'hover' || m.state === 'recover') && m.cooldown === 0) {
+        const k = s.shots.find(k => !k.up && Math.abs(m.x - k.x) <= fi.dodgeRange && Math.abs(m.y - k.y) <= fi.dodgeRange && (m.x - k.x) * k.face > 0);
+        if (k) {
+          m.state = 'dodge'; m.timer = fi.dodgeTicks; m.cooldown = fi.dodgeCooldown;
+          if (k.y >= m.y) {m.aimX = 0; m.aimY = -fi.dodgeSpeed;} else {m.aimX = (m.x > k.x ? 1 : -1) * fi.dodgeSpeed; m.aimY = 0;}
+        }
+      }
+      switch (m.state) {
+        case 'dodge':
+          flyBy(m, m.aimX, m.aimY, fi.dodgeSpeed);
+          if (--m.timer <= 0) m.state = 'hover';
+          break;
+        case 'windup':
+          if (--m.timer <= 0) {
+            const dx = m.targetX - m.x, dy = m.targetY - m.y, far = Math.max(Math.abs(dx), Math.abs(dy));
+            m.aimX = far ? dx * fi.diveSpeed / far : 0; m.aimY = far ? dy * fi.diveSpeed / far : 0;
+            m.state = 'dive'; m.timer = fi.diveTicks;
+            cue(s, 'enemy-wake', m.x, m.y, 1.05, 1.55);
+          }
+          break;
+        case 'dive': {
+          const dx = m.targetX - m.x, dy = m.targetY - m.y;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) <= fi.diveSpeed) {
+            flyBy(m, dx, dy, fi.diveSpeed);
+            m.state = 'dazed'; m.timer = fi.dazed;
+            cue(s, 'debris-stone', m.x, m.y, .8, .83);
+          } else {
+            flyBy(m, m.aimX, m.aimY, fi.diveSpeed);
+            if (--m.timer <= 0) {m.state = 'dazed'; m.timer = fi.dazed;}
+          }
+          break;
+        }
+        case 'dazed':
+          if (--m.timer <= 0) {m.state = 'recover'; drawCountdown(m);}
+          break;
+        default: {
+          // hover and recover
+          if (m.x !== p.x) m.face = m.x > p.x ? -1 : 1;
+          flyBy(m, p.x - m.face * fi.hoverBeside - m.x, p.y - p.bodyHeight - fi.hoverAbove - m.y, fi.hoverSpeed);
+          if (m.state === 'recover') m.state = 'hover';
+          else if (--m.countdown <= 0) {
+            m.state = 'windup'; m.timer = fi.windup;
+            m.targetX = p.x; m.targetY = p.y - p.bodyHeight / 2;
+            cue(s, 'toad-windup', m.x, m.y);
+          }
+        }
+      }
+    },
+    hitBox: m => m.hp > 0 ? fiendBox(m) : null,
+    hurt(s, m, shot) {
+      m.hp--; m.hurtTicks = m.hp ? fi.hurtTicks : 0; m.deadTicks = m.hp ? 0 : fi.deathTicks;
+      cue(s, m.hp ? 'hit-censer' : 'break-scarab', m.x, shot.up ? m.y - fi.height / 2 : shot.y, .9, m.hp ? .8 : .85);
+    },
+    // Touching it always hurts: its box against the courier's.
+    contact(s, m) {
+      const p = s.player, half = s.level.bodyHalfWidth;
+      return m.hp > 0 && Math.abs(m.x - p.x) < fi.width / 2 + half && p.y > m.y - fi.height / 2 && p.y - p.bodyHeight < m.y + fi.height / 2;
+    },
+    draw(d, m, cam, t) {
+      const {local, visible, closed} = VesperPlayArt.kit;
+      if (!visible(m.x - cam, 80)) return;
+      const ink = '#211d30', bone = '#c9c0d8', dim = '#6c7a92', eye = '#fff0bd', ember = '#ff8a5c', glow = '#d8724c';
+      const g = local(d, m.x - cam, m.y, m.face);
+      if (m.hp <= 0) {
+        if (m.deadTicks <= 0) return;
+        const u = 1 - m.deadTicks / fi.deathTicks;
+        for (let i = 0; i < 10; i++) {
+          const dx = (i - 5) * 7 * u, y = -Math.sin(Math.PI * u) * (14 + (i * 17 % 30)) + 30 * u;
+          g.line([[dx - 2, y], [dx + 2, y + (i % 3) - 1]], i % 2 ? ember : bone, 1.8, (1 - u) ** .65);
+        }
+        return;
+      }
+      const st = m.state, fast = st === 'dive' || st === 'dodge';
+      // Wings: folded on the perch and in the dive, a slow beat in hover, spread and shaking in the wind-up, drooping when dazed.
+      const beat = st === 'perch' ? 0 : st === 'dive' ? -.9 : st === 'dazed' ? .8 : Math.sin(t * (st === 'dodge' ? 22 : st === 'windup' ? 30 : 9));
+      const shake = st === 'windup' ? Math.sin(t * 60) * 1.4 : st === 'dazed' ? Math.sin(t * 9) * 1.2 : 0;
+      const spread = st === 'perch' ? .35 : st === 'dive' ? .3 : 1;
+      for (const side of [-1, 1]) {
+        const lift = beat * 14 * spread;
+        const wing = [[4, -4], [20 * spread + 4, -14 - lift], [38 * spread + 4, -10 - lift], [30 * spread, 4 - lift * .4], [16, 8]].map(([u, v]) => [u * side + shake, v]);
+        g.poly(wing, ink); g.line(closed(wing), bone, 1.7);
+        g.line([[8 * side + shake, -2], [26 * spread * side + shake, -9 - lift * .8], [34 * spread * side + shake, -9 - lift]], dim, 1.2);
+      }
+      const hurt = m.hurtTicks > 0, rim = hurt ? eye : bone;
+      const body = [[-9 + shake, -2], [-12 + shake, -16], [0 + shake, -24], [12 + shake, -16], [9 + shake, -2], [0 + shake, 21]];
+      g.poly(body, ink); g.line(closed(body), rim, 1.9);
+      for (const side of [-1, 1]) g.line([[side * 7 + shake, -20], [side * 12 + shake, -33 - (st === 'windup' ? 3 : 0)], [side * 8 + shake, -37]], rim, 1.6);
+      g.line([[-5 + shake, 5], [0 + shake, 12], [5 + shake, 5]], dim, 1.2);
+      const eyeColor = st === 'windup' || fast ? ember : eye, size = st === 'windup' ? 2.8 + Math.sin(t * 40) * .6 : 2;
+      g.beam([[-6 + shake, -13], [-2 + shake, -12]], eyeColor, size); g.beam([[2 + shake, -12], [6 + shake, -13]], eyeColor, size);
+      if (st === 'windup') g.disc(shake, -12, 9, glow, .25 + .15 * Math.sin(t * 40));
+      if (st === 'dazed') for (let i = 0; i < 3; i++) {
+        const a = t * 5 + i * 2.1;
+        g.line([[Math.cos(a) * 14 - 2, -40 + Math.sin(a) * 4], [Math.cos(a) * 14 + 2, -40 + Math.sin(a) * 4 - 1]], eye, 1.6);
+      }
+      if (st === 'dive') g.line([[-m.aimX * 2.2, -m.aimY * 2.2 - 6], [-m.aimX * .6, -m.aimY * .6 - 6]], glow, 3, .4);
+      if (hurt) {
+        const u = 1 - m.hurtTicks / fi.hurtTicks;
+        for (let i = 0; i < 4; i++) g.line([[-14 + i * 9 * u, -30 - u * (i - 1) * 9], [-10 + i * 9 * u, -29 - u * (i - 1) * 9]], eye, 1.6, 1 - u);
+      }
+    },
+    // A fiend flies through stone, but it needs air to start in: the perch must not lie in path stone or outside the level.
+    check(level, entity) {
+      const box = fiendBox(entity), where = {entity: entity.id, x: entity.x, y: entity.y};
+      const found = [];
+      if (entity.x < 0 || entity.x > level.width || entity.y > level.fallY || entity.y < VesperPlay.topOf(level)) found.push({code: 'off-level', ...where,
+        message: 'A spire fiend perches outside the level.'});
+      else if (VesperPlay.compile(level).solids.some(f => box.x2 > f.x1 && box.x1 < f.x2 && box.y2 > f.y && box.y1 < f.bottom)) found.push({code: 'in-stone', ...where,
+        message: 'A spire fiend perches inside stone.'});
+      return found;
+    },
+  };
   // The Gargoyle: the crossing's gargoyle as a card that can be placed on any path surface. It sits on its perch as a statue,
   // wakes when the courier stands on the nearest path surface 60 to 400 px under the perch within `range` of it, hovers, marks
   // the spot where the courier stood, dives once at that spot, recovers, rises home and stays `spent`. Three hit points, in
@@ -1259,7 +1418,7 @@
         message: 'A gargoyle has no path surface 60 to 400 px below it to watch, so it will never wake.'}];
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), thief: Object.freeze(thief), censer: Object.freeze(emberCenser), gargoyle: Object.freeze(gargoyle), kit});
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), thief: Object.freeze(thief), censer: Object.freeze(emberCenser), fiend: Object.freeze(fiend), gargoyle: Object.freeze(gargoyle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks between the trigger and the wake of a member; the air monsters honour it, the candle ignores it.
   globalThis.VesperFormations = deepFreeze({
