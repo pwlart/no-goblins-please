@@ -783,7 +783,7 @@ test('Save as copies the current state into My levels, opens the copy, and its e
   const again = on(store).ed;
   assert.equal(again.start().key, 'own:l1', 'the level opened last is opened on entering');
   assert.deepEqual(again.choices().own, [{ id: 'l1', key: 'own:l1', name: 'My yard' }]);
-  assert.deepEqual(again.choices().builtin.map(c => c.key), ['crossing', 'yard', 'monsters', 'tower', 'crypt'], 'built-in first, from data');
+  assert.deepEqual(again.choices().builtin.map(c => c.key), ['crossing', 'yard', 'monsters', 'tower', 'crypt', 'beetle'], 'built-in first, from data');
   assert.equal(ed.saveAs('My yard').name, 'My yard 2', 'a name that is taken gets a number');
   assert.equal(ed.saveAs('  ').name, 'My level');
   assert.equal(ed.saveAs('<b>x</b>').name, '-b-x--b-', 'characters a file would refuse are cleaned');

@@ -727,7 +727,7 @@ async function persistence(browser, file) {
     await page.goto(target + '#builder');
     await atRest();
     assert.equal(await page.locator('#storage-note').innerText(), '', 'storage works here, so no line about it');
-    assert.deepEqual((await page.locator('#level-choice button').allInnerTexts()), ['The crossing', 'Practice yard', 'Monster yard', 'Bell tower', 'Crypt walk'], 'the level choice is built from the built-in levels');
+    assert.deepEqual((await page.locator('#level-choice button').allInnerTexts()), ['The crossing', 'Practice yard', 'Monster yard', 'Bell tower', 'Crypt walk', 'Beetle road'], 'the level choice is built from the built-in levels');
     assert.equal(await page.locator('#own-row').isVisible(), false, 'no My levels yet');
 
     // Autosave: draw a ground piece and reload at once; the piece is still there and the undo history is empty.

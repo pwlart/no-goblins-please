@@ -1670,5 +1670,18 @@
         {card: 'bellbat', dx: 105, dy: 0, delay: 36, delayRight: 0, face: 1},
       ],
     },
+    // The escort of the Vesper film (action.js): a scarab in front, a moth above and a small scarab behind. They face left, the way the
+    // courier comes from. It is a plain formation: each member behaves as it does alone, nothing links them. The moth keeps its place
+    // 90 px above the click, which is above the head of a courier who stands there.
+    escort: {
+      id: 'escort',
+      label: 'Escort',
+      explain: 'A scarab in front, a moth above and a small scarab behind, as in the film. Each behaves as it does alone.',
+      members: [
+        {card: 'scarab', dx: -60, dy: 0, face: -1, delay: 0},
+        {card: 'moth', dx: 0, dy: -90, face: -1, delay: 0},
+        {card: 'scarablet', dx: 55, dy: 0, face: -1, delay: 0},
+      ],
+    },
   });
 })();
