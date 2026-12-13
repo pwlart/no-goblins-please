@@ -104,10 +104,11 @@
     /* The tools around the stage in fullscreen (see the grid rules above): where the builder's bar, drawer and level check sit and how they collapse. */
     html:is([data-fullscreen=screen],[data-fullscreen=window]) main>[data-fs] :is(.choice,.switch,.cue){min-height:30px;padding-block:2px}
     /* Narrower buttons keep the kept rows of the bar to two lines at 1366 px with five built-in levels. */
-    html:is([data-fullscreen=screen],[data-fullscreen=window]) main>[data-fs] .choice{padding-inline:10px}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) main>[data-fs] .choice{padding-inline:8px}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar :is(.choice,.switch,.field){font-size:.76rem}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) main>[data-fs] .field{min-height:30px;padding-block:2px;width:10em}
     /* top: rows 1 and 4 of the bar (data-fs-keep) flow as one wrapped line; the others wait behind More and open as a panel under the bar. */
-    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;padding:4px 12px;background:var(--ink);border-bottom:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0;padding:4px 12px;background:var(--ink);border-bottom:1px solid var(--rule)}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar>.builder-row[data-fs-keep]{display:contents}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar>.builder-row:not([data-fs-keep]){display:none}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more{align-content:flex-start}
