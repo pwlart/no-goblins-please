@@ -91,6 +91,7 @@ async function layoutOf(s, label, { expectMode }) {
   assert.ok(Math.abs(deck.y + deck.h - s.height) <= 1, where + 'the bar is at the bottom');
   assert.ok(g.scroll.w <= 0 && g.scroll.h <= 0, where + 'main has no scrollbars: ' + JSON.stringify(g.scroll));
   assert.ok(Math.abs(g.backing[0] / g.backing[1] - 16 / 7) < .02, where + 'the picture has the box shape: ' + g.backing);
+  assert.ok(Math.abs(g.backing[0] - stage.w) <= 2 && Math.abs(g.backing[1] - stage.h) <= 2, where + 'the picture is as large as its box (no stretched bitmap): ' + JSON.stringify({ backing: g.backing, stage }));
   return g;
 }
 
@@ -141,16 +142,19 @@ async function story(browser, size) {
   assert.equal(await s.verb(), 'Pause');
 
   // A movement key held across the change does not keep the courier moving: held keys are cleared once on each change.
+  // Each round starts from the spawn (a restart), walks right, and changes the screen with the key still down.
+  const restart = async () => { await page.locator('#restart-crossing').click(); await advance(2); };
   for (const [label, from, to] of [['entering', 'off', 'screen'], ['leaving', 'screen', 'off']]) {
     if (from === 'screen') { await press(s, 'KeyF'); await s.waitMode('screen'); await settle(s); }
-    await page.keyboard.down('ArrowLeft'); await advance(12);
+    await restart();
+    await page.keyboard.down('ArrowRight'); await advance(12);
     const moving = Number((await s.facts()).playerX); await advance(6);
     const still = Number((await s.facts()).playerX);
-    assert.ok(Math.abs(still - moving) > 3 || still <= 0, 'the courier is moving before ' + label + ': ' + [moving, still]);
+    assert.ok(still - moving > 3, 'the courier is walking before ' + label + ': ' + [moving, still]);
     await press(s, 'KeyF'); await s.waitMode(to); await advance(12);
     const a = Number((await s.facts()).playerX); await advance(40); const b = Number((await s.facts()).playerX);
     assert.ok(Math.abs(b - a) < 1, 'a key held across ' + label + ' does not stick: ' + [a, b]);
-    await page.keyboard.up('ArrowLeft'); await advance(10);
+    await page.keyboard.up('ArrowRight'); await advance(10);
     assert.ok(Math.abs(Number((await s.facts()).playerX) - b) < 1, 'and its release changes nothing');
     if (to === 'screen') { await press(s, 'KeyF'); await s.waitMode('off'); await settle(s); }
   }
@@ -214,6 +218,19 @@ async function refused(browser) {
   await page.locator('#fullscreen').click(); await s.waitMode('window');
   await page.locator('#fullscreen').click(); await s.waitMode('off');
   assert.equal(await page.evaluate(() => document.querySelector('.stage').getAttribute('style')), null, 'nothing is left on the stage');
+  // A browser that returns nothing from the request and then denies it by a `fullscreenerror` event: the same fallback, once.
+  await page.evaluate(() => {
+    window.errorEvents = 0;
+    document.addEventListener('fullscreenerror', () => { window.errorEvents++; });
+    Element.prototype.requestFullscreen = function () { setTimeout(() => this.dispatchEvent(new Event('fullscreenerror', { bubbles: true })), 0); };
+  });
+  await press(s, 'KeyF'); await s.waitMode('window'); await settle(s);
+  assert.equal(await page.evaluate(() => window.errorEvents), 1, 'the denial was sent');
+  await layoutOf(s, 'a denial by event', { expectMode: 'window' });
+  assert.equal((await page.locator('#fullscreen-note').innerText()).trim(), refusedNote);
+  assert.equal(await page.evaluate(() => document.fullscreenElement), null);
+  await press(s, 'Escape'); await s.waitMode('off');
+  assert.equal(await page.locator('#fullscreen-note').isHidden(), true);
   // No API at all.
   await page.evaluate(() => { Element.prototype.requestFullscreen = undefined; });
   await press(s, 'KeyF'); await s.waitMode('window'); await settle(s);
@@ -221,6 +238,37 @@ async function refused(browser) {
   assert.equal((await page.locator('#fullscreen-note').innerText()).trim(), refusedNote);
   await press(s, 'Escape'); await s.waitMode('off');
   assert.deepEqual(s.errors.filter(e => !/Fullscreen is blocked/.test(e)), [], 'no error but the refusal');
+  await s.close();
+}
+
+// ---- a paused game is repainted when its box changes: entering, leaving and a resized window leave no stretched bitmap
+// (a running game repaints every frame and would hide the fault)
+// (A real fullscreen window cannot be resized by the driver, so the resizes run in window mode, where the same observer does the work.)
+async function paused(browser, { resize }) {
+  const s = await session(browser, { width: 1366, height: 768, refuse: resize });
+  const { page, advance } = s;
+  await s.open('play'); await s.stage.focus();
+  await press(s, 'KeyP'); await advance(3);
+  assert.equal(await s.verb(), 'Play', 'the game is paused');
+  const frozen = await s.ticks();
+  const mode = resize ? 'window' : 'screen';
+  await press(s, 'KeyF'); await s.waitMode(mode); await settle(s);
+  await layoutOf(s, 'paused, entering', { expectMode: mode });
+  for (const [width, height] of resize ? [[1600, 900], [1366, 768], [1000, 700]] : []) {
+    const was = await page.evaluate(() => document.querySelector('.stage').getBoundingClientRect().width);
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(w => document.querySelector('main').getBoundingClientRect().width === w, width, { polling: 50 });
+    // The observer runs in the next rendering step, not at once: wait for the stage to follow (it does, or the check fails here).
+    await page.waitForFunction(w => document.querySelector('.stage').getBoundingClientRect().width !== w, was, { polling: 50 });
+    await page.waitForTimeout(100); await settle(s);
+    await layoutOf({ ...s, width, height }, 'paused, resized', { expectMode: mode });
+  }
+  await page.setViewportSize({ width: 1366, height: 768 }); await settle(s);
+  await press(s, 'KeyF'); await s.waitMode('off'); await settle(s);
+  const off = await page.evaluate(() => { const c = document.getElementById('stage'), b = c.getBoundingClientRect(); return { w: b.width, h: b.height, bw: c.width, bh: c.height }; });
+  assert.ok(Math.abs(off.bw - off.w) <= 2 && Math.abs(off.bh - off.h) <= 2, 'after leaving, the picture is as large as its box: ' + JSON.stringify(off));
+  assert.equal(await s.ticks(), frozen, 'the game stood still throughout');
+  assert.deepEqual(s.errors, [], 'no error while paused');
   await s.close();
 }
 
@@ -264,6 +312,8 @@ async function picture(browser) {
     for (const size of sizes) await story(browser, size);
     await refused(browser);
     await picture(browser);
+    await paused(browser, { resize: false });
+    await paused(browser, { resize: true });
     if (!values.game) await typing(browser);
     console.log('Verified fullscreen' + (values.game ? ' on the game-only page' : '') + ': key and button, three sizes, no pause, no stuck key, Escape and P, the refused request, the picture after leaving' + (values.game ? '.' : ', F in a text field.'));
   }

@@ -371,17 +371,19 @@
     dock.call('layout',next);
     redraw();
   }
+  // The browser said no (the request failed, the API is missing, or a `fullscreenerror` came): the game fills the window. Once: a second refusal finds the mode set.
+  function refuseFullscreen(){
+    fullscreenAsked=false;
+    if(fullscreenMode!=='off')return;
+    fsNote.textContent=fsRefused;fsNote.hidden=false;setFullscreen('window');
+  }
   function enterFullscreen(){
     if(fullscreenMode!=='off'||fullscreenAsked)return;
-    const refuse=()=>{
-      fullscreenAsked=false;
-      if(fullscreenMode!=='off')return;
-      fsNote.textContent=fsRefused;fsNote.hidden=false;setFullscreen('window');
-    };
-    if(!document.fullscreenEnabled||typeof main.requestFullscreen!=='function'){refuse();return;}
+    if(!document.fullscreenEnabled||typeof main.requestFullscreen!=='function'){refuseFullscreen();return;}
     fullscreenAsked=true;
-    try{Promise.resolve(main.requestFullscreen()).then(()=>{fullscreenAsked=false;},refuse);}catch{refuse();}
+    try{Promise.resolve(main.requestFullscreen()).then(()=>{fullscreenAsked=false;},refuseFullscreen);}catch{refuseFullscreen();}
   }
+  document.addEventListener('fullscreenerror',e=>{if(e.target===main)refuseFullscreen();});   // a browser may deny by event and return nothing to wait for
   function leaveFullscreen(){
     if(fullscreenMode==='screen'&&document.fullscreenElement){Promise.resolve(document.exitFullscreen()).catch(()=>setFullscreen('off'));return;}
     setFullscreen('off');
