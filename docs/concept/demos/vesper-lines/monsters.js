@@ -669,6 +669,116 @@
         message: 'A guardian has too little stone to patrol on, so it cannot move.'}];
     },
   };
+  // The Mimic: a chest that sleeps until the courier is near, then hops after him for good. Asleep it has no hit box and no
+  // contact; `box(entity)` gives the chest for the builder. Wakes when his centre is within `wakeX` across and `wakeY` up or down of
+  // its own; the first hop starts on that tick. Each hop is fixed in direction at take-off (toward him then). It rests `restTicks`
+  // ticks on the ground after each landing. Three hits. It never sleeps again until the courier respawns.
+  //   state  'sleep' | 'awake'     timer  ticks of rest still to count while grounded     `x` the middle, `y` the feet
+  const mimicTuning = Object.freeze({width: 40, height: 30, hp: 3, wakeX: 120, wakeY: 80, hopAcross: 4.4, hopUp: 7.5, restTicks: 40,
+    hurtTicks: 18, deathTicks: 30});
+  const mi = mimicTuning;
+  const mimic = {
+    id: 'mimic',
+    label: 'Mimic',
+    explain: 'A chest that sits still and harmless until the courier comes close, then it wakes and hops after him in short leaps, resting between them. A standing throw flies over its lid: duck to hit it. Three hits put it out.',
+    placement: 'ground',
+    tuning: mimicTuning,
+    box: e => ({x: e.x - mi.width / 2, y: e.y - mi.height, w: mi.width, h: mi.height}),
+    create(entity) {
+      return {id: entity.id, card: 'mimic', x: entity.x, y: entity.y, homeX: entity.x, homeY: entity.y, vx: 0, vy: 0, face: entity.face ?? 1,
+        grounded: true, state: 'sleep', timer: 0, hp: mi.hp, hurtTicks: 0, deadTicks: 0};
+    },
+    step(s, m) {
+      if (m.hp <= 0) {if (m.deadTicks) m.deadTicks--; return;}
+      if (m.hurtTicks) m.hurtTicks--;
+      const p = s.player, dx = p.x - m.x;
+      if (m.state === 'sleep') {
+        if (Math.abs(dx) > mi.wakeX || Math.abs((p.y - p.bodyHeight / 2) - (m.y - mi.height / 2)) > mi.wakeY) return;
+        m.state = 'awake'; m.timer = 0;
+        cue(s, 'enemy-wake', m.x, m.y - mi.height / 2, .9);
+      }
+      if (m.grounded) {
+        m.vx = 0;
+        if (m.timer > 0) m.timer--;
+        if (m.timer === 0) {
+          m.face = dx >= 0 ? 1 : -1;
+          m.vx = m.face * mi.hopAcross; m.vy = -mi.hopUp; m.grounded = false; m.timer = mi.restTicks;
+        }
+      }
+      const airborne = !m.grounded;
+      const r = kit.body(s, m, {half: mi.width / 2, height: mi.height});
+      m.grounded = r.grounded;
+      if (airborne && r.grounded) cue(s, 'step-stone', m.x, m.y, .6, .8);
+      if (r.fell) {m.hp = 0; m.deadTicks = 0;}
+    },
+    hitBox: m => m.state === 'awake' && m.hp > 0 ? {x1: m.x - mi.width / 2, y1: m.y - mi.height, x2: m.x + mi.width / 2, y2: m.y} : null,
+    hurt(s, m, shot) {
+      m.hp--; m.hurtTicks = m.hp ? mi.hurtTicks : 0; m.deadTicks = m.hp ? 0 : mi.deathTicks;
+      cue(s, m.hp ? 'hit-censer' : 'break-scarab', m.x, shot.up ? m.y - mi.height : shot.y, .9, m.hp ? .85 : .9);
+    },
+    contact(s, m) {
+      const p = s.player;
+      if (m.state === 'awake' && m.hp > 0 && Math.abs(m.x - p.x) < mi.width / 2 + s.level.bodyHalfWidth && p.y > m.y - mi.height && p.y - p.bodyHeight < m.y) {
+        cue(s, 'hit-censer', p.x, p.y, .85, .82);
+        return true;
+      }
+      return false;
+    },
+    draw(d, m, cam, t) {
+      const {local, visible, closed, shadow} = VesperPlayArt.kit;
+      if (!visible(m.x - cam, 60)) return;
+      const ink = '#211d30', wood = '#c88c72', brass = '#d4a76a', eye = '#fff0bd', rose = '#ff938c';
+      const g = local(d, m.x - cam, m.y, m.face);
+      if (m.hp <= 0) {
+        if (m.deadTicks <= 0) return;
+        const u = 1 - m.deadTicks / mi.deathTicks;
+        for (let i = 0; i < 10; i++) {
+          const dx = (i - 5) * 7 * u, y = -15 - Math.sin(Math.PI * u) * (12 + (i * 17 % 28)) + 26 * u;
+          g.line([[dx - 2, y], [dx + 2, y + (i % 3) - 1]], i % 2 ? brass : wood, 1.8, (1 - u) ** .65);
+        }
+        return;
+      }
+      const hurt = m.hurtTicks > 0, rim = hurt ? eye : wood;
+      g.poly([[-22, 1], [-14, -1], [14, -1], [22, 1], [14, 3], [-15, 3]], shadow);
+      if (m.state === 'sleep') {
+        // A closed chest: plain lid, brass bands and a lock.
+        const base = [[-19, -1], [-19, -17], [19, -17], [19, -1]], lid = [[-19, -17], [-17, -27], [17, -27], [19, -17]];
+        g.poly(base, ink); g.line(closed(base), rim, 1.8);
+        g.poly(lid, ink); g.line(closed(lid), rim, 1.8);
+        g.line([[-8, -27], [-8, -1]], brass, 1.5); g.line([[8, -27], [8, -1]], brass, 1.5);
+        g.disc(0, -15, 2.4, brass);
+        return;
+      }
+      // Awake the lid yawns open on a row of teeth and a pair of eyes; short legs crouch, then stretch in the air.
+      const air = !m.grounded, squash = air ? 0 : Math.abs(Math.sin(t * 6)) * 1.5, yawn = air ? 12 : 7 + Math.sin(t * 5) * 2;
+      for (const k of [-1, 1]) {
+        const leg = [[k * 12, -4 - squash], [k * 16, air ? 4 : 0]];
+        g.line(leg, ink, 4.5); g.line(leg, rim, 1.4);
+      }
+      const base = [[-19, -4 - squash], [-19, -18], [19, -18], [19, -4 - squash]];
+      g.poly(base, ink); g.line(closed(base), rim, 1.8);
+      g.line([[-8, -18], [-8, -5 - squash]], brass, 1.4); g.line([[8, -18], [8, -5 - squash]], brass, 1.4);
+      const mouth = [[-17, -18], [-12, -18 - yawn * .6], [-6, -18], [0, -18 - yawn * .6], [6, -18], [12, -18 - yawn * .6], [17, -18]];
+      g.line(mouth, rose, 1.5);
+      const lid = [[-19, -18 - yawn], [-17, -26 - yawn], [17, -26 - yawn], [19, -18 - yawn]];
+      g.poly(lid, ink); g.line(closed(lid), rim, 1.8);
+      g.beam([[-9, -22 - yawn], [-5, -22 - yawn]], eye, 2); g.beam([[5, -22 - yawn], [9, -22 - yawn]], eye, 2);
+      if (m.hp === 1) g.line([[-14, -16], [-8, -11], [-12, -8], [-5, -5]], eye, 1.1);
+      if (hurt) {
+        const u = 1 - m.hurtTicks / mi.hurtTicks;
+        for (let i = 0; i < 4; i++) g.line([[-14 + i * 9 * u, -28 - u * (i - 1) * 8], [-10 + i * 9 * u, -27 - u * (i - 1) * 8]], eye, 1.5, 1 - u);
+      }
+    },
+    // A mimic needs ground the courier can stand on within its waking reach: across `wakeX`, and with his centre within `wakeY`
+    // of its own, whether he stands or crouches there.
+    check(level, entity) {
+      const centre = entity.y - mi.height / 2;
+      const near = VesperPlay.compile(level).surfaces.some(f => f.x2 >= entity.x - mi.wakeX && f.x1 <= entity.x + mi.wakeX &&
+        [level.bodyHeight, level.crouchHeight].some(h => Math.abs((f.y - h / 2) - centre) <= mi.wakeY));
+      return near ? [] : [{code: 'out-of-reach', entity: entity.id, x: entity.x, y: entity.y,
+        message: 'A mimic has no ground within its waking reach, so it will never wake.'}];
+    },
+  };
   // The Gargoyle: the crossing's gargoyle as a card that can be placed on any path surface. It sits on its perch as a statue,
   // wakes when the courier stands on the nearest path surface 60 to 400 px under the perch within `range` of it, hovers, marks
   // the spot where the courier stood, dives once at that spot, recovers, rises home and stays `spent`. Three hit points, in
@@ -791,7 +901,7 @@
         message: 'A gargoyle has no path surface 60 to 400 px below it to watch, so it will never wake.'}];
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), gargoyle: Object.freeze(gargoyle), kit});
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), gargoyle: Object.freeze(gargoyle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks between the trigger and the wake of a member; the air monsters honour it, the candle ignores it.
   globalThis.VesperFormations = deepFreeze({
