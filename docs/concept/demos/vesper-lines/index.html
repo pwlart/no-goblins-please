@@ -72,21 +72,66 @@
     #fullscreen{order:99;margin-left:auto}.fullscreen-note{order:98;color:var(--gold);font:500 .78rem system-ui,sans-serif}
     /* Fullscreen: `main` is the screen (the Fullscreen API, or `position:fixed` over the page when the browser refuses) and its children are a grid:
        the stage, the bar (.deck), the touch pad, and any element that says where it goes with data-fs (top, left, bottom). Nothing is moved;
-       everything else is hidden. The stage is fitted to its cell by the page's script (--fs-w, --fs-h), which keeps it 16:7. */
+       everything else is hidden. The stage is fitted to its cell by the page's script (--fs-w, --fs-h), which keeps it 16:7.
+       Elements of one area stack in document order: top and bottom downwards (up to three rows each), left from the edge inwards (up to three columns).
+       Rows and columns without an element have no size. An element that only makes sense in fullscreen carries data-fs-only. */
     html[data-fullscreen]:not([data-fullscreen=off]){overflow:hidden}
-    html[data-fullscreen]:not([data-fullscreen=off]) main{position:fixed;inset:0;z-index:10;max-width:none;margin:0;padding:0;overflow:hidden;background:#000;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto auto;grid-template-areas:"top top" "left stage" "bottom bottom" "pad pad" "bar bar"}
+    html[data-fullscreen]:not([data-fullscreen=off]) main{position:fixed;inset:0;z-index:10;max-width:none;margin:0;padding:0;overflow:hidden;background:#000;display:grid;grid-template-columns:auto auto auto minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto auto auto}
     html[data-fullscreen]:not([data-fullscreen=off]) main>:not(.stage):not(.deck):not([data-fs]):not(#field-controls){display:none!important}
-    html[data-fullscreen]:not([data-fullscreen=off]) main>.stage{grid-area:stage;justify-self:center;align-self:center;margin:0;width:var(--fs-w,100%);height:var(--fs-h,auto)}
-    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]{grid-area:top}
-    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=left]{grid-area:left}
-    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=bottom]{grid-area:bottom}
-    html[data-fullscreen]:not([data-fullscreen=off]) main>.deck{grid-area:bar;gap:8px 16px;padding:6px 12px;border-bottom:0;background:var(--ink)}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>.stage{grid-area:4/4;justify-self:center;align-self:center;margin:0;width:var(--fs-w,100%);height:var(--fs-h,auto)}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs]{position:relative;z-index:3;min-width:0;min-height:0}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]{grid-column:1/-1;grid-row:1}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]:nth-child(2 of [data-fs=top]){grid-row:2}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]:nth-child(3 of [data-fs=top]){grid-row:3}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=bottom]{grid-column:1/-1;grid-row:5}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=bottom]:nth-child(2 of [data-fs=bottom]){grid-row:6}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=bottom]:nth-child(3 of [data-fs=bottom]){grid-row:7}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=left]{grid-row:4;grid-column:1}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=left]:nth-child(2 of [data-fs=left]){grid-column:2}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=left]:nth-child(3 of [data-fs=left]){grid-column:3}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>.deck{grid-area:9/1/10/-1;gap:8px 16px;padding:6px 12px;border-bottom:0;background:var(--ink)}
     html[data-fullscreen]:not([data-fullscreen=off]) .deck :is(.transport,.switch,.choice){min-height:30px}
     html[data-fullscreen]:not([data-fullscreen=off]) .deck input[type=range]{height:30px}
-    html[data-fullscreen]:not([data-fullscreen=off]) main>#field-controls{grid-area:pad;padding:4px 12px;border-bottom:0;background:var(--ink)}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>#field-controls{grid-area:8/1/9/-1;padding:4px 12px;border-bottom:0;background:var(--ink)}
     html[data-fullscreen]:not([data-fullscreen=off]) #field-controls>:not(.field-pad){display:none!important}
+    html:is(:not([data-fullscreen]),[data-fullscreen=off]) [data-fs-only]{display:none!important}
     @media not all and (pointer:coarse){html[data-fullscreen]:not([data-fullscreen=off]) main>#field-controls{display:none}}
   </style>
+  <!--dev-->
+  <style data-dev>
+    /* The tools around the stage in fullscreen (see the grid rules above): where the builder's bar, drawer and level check sit and how they collapse. */
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) main>[data-fs] :is(.choice,.switch,.cue){min-height:30px;padding-block:2px}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) main>[data-fs] .field{min-height:30px;padding-block:2px;width:10em}
+    /* top: rows 1 and 4 of the bar (data-fs-keep) flow as one wrapped line; the others wait behind More and open as a panel under the bar. */
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;padding:4px 12px;background:var(--ink);border-bottom:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar>.builder-row[data-fs-keep]{display:contents}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar>.builder-row:not([data-fs-keep]){display:none}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>.builder-row:not([data-fs-keep]){display:flex;position:absolute;left:0;right:0;top:100%;height:40px;flex-wrap:nowrap;overflow-x:auto;padding:0 12px;background:#101a1d;border-bottom:1px solid var(--rule);z-index:4}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>.builder-row:nth-child(5){top:calc(100% + 40px)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>.builder-row:nth-child(6){top:calc(100% + 80px)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>#own-row{top:calc(100% + 120px);height:auto;min-height:40px;flex-wrap:wrap}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #bar-more{order:99;margin-left:auto}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #bar-more[data-alert]::after{content:"";display:inline-block;width:7px;height:7px;margin-left:7px;border-radius:50%;background:var(--gold)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar .tint-legend{display:none}
+    /* left: a 28 px tab and a drawer 240 px wide with its own vertical scroll. */
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #palette-toggle{width:28px;min-height:0;height:104px;align-self:start;margin:0;padding:6px 0;writing-mode:vertical-rl;border-radius:0 4px 4px 0;border-left:0;background:#101a1d;color:var(--dim)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #palette-toggle::after{content:" \25C2"}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #palette-toggle[aria-expanded=false]::after{content:" \25B8"}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-palette{display:block;width:240px;margin:0;padding:8px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;background:var(--ink);border-right:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-palette.fs-shut{display:none}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-palette .palette-group{max-width:none;margin:0 0 12px}
+    /* bottom: the minimap and the check head on one line; the list and its note open as a panel above the strip. */
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check{display:flex;align-items:center;gap:12px;margin:0;padding:4px 12px;background:var(--ink);border-top:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check .minimap{flex:1 1 0;min-width:0;width:auto;height:40px!important;margin:0}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check .check-head{flex:none;flex-wrap:nowrap}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check :is(#check-list,#check-scope){display:none}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check.fs-list #check-scope{display:block;position:absolute;left:0;right:0;bottom:100%;height:26px;margin:0;padding:4px 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#101a1d;border-top:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check.fs-list #check-list{display:grid;position:absolute;left:0;right:0;bottom:calc(100% + 26px);margin:0;padding:6px 12px;max-height:40vh;overflow-y:auto;background:#101a1d}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check.fs-list #check-list:empty{display:none}
+    /* the film cues, on top */
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #cues{margin:0;padding:4px 12px;gap:4px 8px;border-bottom:0;background:var(--ink)}
+  </style>
+  <!--/dev-->
 </head>
 <body><main>
   <header class="mast">
@@ -106,8 +151,8 @@
     <!--dev--><button class="choice" type="button" id="mode-greeting" data-dev aria-pressed="false">Evening greeting</button><!--/dev-->
   </div>
   <!--dev-->
-  <section class="builder" id="builder-bar" data-dev aria-label="Level builder tools" hidden>
-    <div class="builder-row" role="group" aria-label="Level">
+  <section class="builder" id="builder-bar" data-dev data-fs="top" aria-label="Level builder tools" hidden>
+    <div class="builder-row" data-fs-keep role="group" aria-label="Level">
       <span class="eyebrow">Level</span>
       <span class="builder-group" id="level-choice" role="group" aria-label="Built-in levels"></span>
       <button class="choice" type="button" id="level-reset">Reset level</button>
@@ -126,6 +171,7 @@
       <button class="choice" type="button" id="ungroup-item" disabled title="Take the selected piece out of its formation, so the pieces can be moved and deleted one by one">Ungroup</button>
       <button class="choice" type="button" id="enhance-level" title="Dress the level by fixed rules: lanterns at fair distances, badges where it takes effort, monsters where the stone suits them. It only adds, is one undo step, and a second press adds nothing.">Enhance level</button>
       <span class="builder-note" id="builder-note" role="status"></span>
+      <button class="choice" type="button" id="bar-more" data-fs-only aria-expanded="false" title="The rows for your levels, files, formations and stamps">More</button>
     </div>
     <div class="builder-row" id="own-row" role="group" aria-label="My levels" hidden>
       <span class="eyebrow">My levels</span>
@@ -140,7 +186,7 @@
       <input type="file" id="import-file" accept=".json,application/json" hidden aria-label="Level file to import">
       <span class="builder-note" id="storage-note" role="status"></span>
     </div>
-    <div class="builder-row">
+    <div class="builder-row" data-fs-keep>
       <span class="eyebrow">Tool</span>
       <span class="builder-group" role="group" aria-label="Tools">
         <button class="choice" type="button" data-tool="select" aria-pressed="true" id="tool-select">Select</button>
@@ -185,14 +231,16 @@
     <i class="mark tl"></i><i class="mark tr"></i><i class="mark bl"></i><i class="mark br"></i>
   </div>
   <!--dev-->
-  <section class="palette" id="builder-palette" data-dev aria-label="Palette: click an item, then click the stage to place it" hidden></section>
+  <button class="choice" type="button" id="palette-toggle" data-dev data-fs="left" data-fs-only aria-expanded="true" aria-controls="builder-palette" hidden>Palette</button>
+  <section class="palette" id="builder-palette" data-dev data-fs="left" aria-label="Palette: click an item, then click the stage to place it" hidden></section>
   <!--/dev-->
   <!--dev-->
-  <section class="level-check" id="level-check" data-dev aria-label="Level check" hidden>
+  <section class="level-check" id="level-check" data-dev data-fs="bottom" aria-label="Level check" hidden>
     <canvas class="minimap" id="minimap" width="800" height="60" role="img" aria-label="Minimap of the whole level. Click or drag to look somewhere else; Back to courier returns."></canvas>
     <div class="check-head">
       <h2 class="eyebrow">Level check</h2>
       <span id="check-summary" role="status"></span>
+      <button class="choice" type="button" id="check-toggle" data-fs-only aria-expanded="false" aria-controls="check-list">Check list</button>
       <button class="choice" type="button" id="look-back" hidden>Back to courier</button>
     </div>
     <ul class="check-list" id="check-list"></ul>
@@ -224,7 +272,7 @@
     <span class="score-credit">MAM score · <em id="score-title"></em></span>
     <output id="sound-status" class="sound-status" role="status"></output>
   </div>
-  <!--dev--><div class="cues" id="cues" data-dev role="group" aria-label="Pause on an action"><span class="eyebrow">Hold a frame</span></div><!--/dev-->
+  <!--dev--><div class="cues" id="cues" data-dev data-fs="top" role="group" aria-label="Pause on an action"><span class="eyebrow">Hold a frame</span></div><!--/dev-->
   <!--dev-->
   <details class="tuning" id="tuning" data-dev data-own-keys><summary><span>Scene settings</span><small>Starfield, impact marks &amp; wildlife</small></summary>
     <div class="settings-grid">

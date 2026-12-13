@@ -859,7 +859,29 @@
       if (id('storage-note').textContent !== kept) id('storage-note').textContent = kept;
       if (id('formation-note').textContent !== (kept ? '' : editor.formationNote())) id('formation-note').textContent = kept ? '' : editor.formationNote();
       if (id('builder-note').textContent !== st.note) id('builder-note').textContent = st.note;
+      alertMore();
     }
+
+    // ---- fullscreen: the page tells the tool (layout) and the three toggles open and close what the compact layout folds away ----
+    // The drawer is open, the bar's lower rows ("More") and the check list are closed whenever the screen changes and when the tool stops.
+    // The state is not kept. The toggles exist for fullscreen only: the page hides them while it is off.
+    const paletteToggle = id('palette-toggle'), moreToggle = id('bar-more'), checkToggle = id('check-toggle');
+    const folds = {drawer: true, more: false, list: false};
+    // A storage or formation note that sits in a closed panel is not invisible: the More button shows a mark.
+    function alertMore() {
+      if ((id('storage-note').textContent || id('formation-note').textContent) && !folds.more) moreToggle.dataset.alert = '';
+      else delete moreToggle.dataset.alert;
+    }
+    function showFolds() {
+      palette.classList.toggle('fs-shut', !folds.drawer); paletteToggle.setAttribute('aria-expanded', String(folds.drawer));
+      bar.classList.toggle('fs-more', folds.more); moreToggle.setAttribute('aria-expanded', String(folds.more));
+      checkBox.classList.toggle('fs-list', folds.list); checkToggle.setAttribute('aria-expanded', String(folds.list));
+      alertMore();
+    }
+    function resetFolds() { folds.drawer = true; folds.more = folds.list = false; showFolds(); }
+    paletteToggle.addEventListener('click', () => {folds.drawer = !folds.drawer; showFolds();}, {signal});
+    moreToggle.addEventListener('click', () => {folds.more = !folds.more; showFolds();}, {signal});
+    checkToggle.addEventListener('click', () => {folds.list = !folds.list; showFolds();}, {signal});
 
     // ---- the level check list under the stage ----
     // Worked out again after an edit, at most every 120 ms, so a drag never waits for it.
@@ -1101,7 +1123,7 @@
       else if (command === 'duplicate') editor.duplicate(); else editor.remove();
     }, {signal});
     // A mouse press on a button must not take the keyboard away from the courier. Tab still reaches every button.
-    for (const root of [bar, palette, checkBox]) root.addEventListener('mousedown', e => {if (e.target.closest('button')) e.preventDefault();}, {signal});
+    for (const root of [bar, palette, checkBox, paletteToggle]) root.addEventListener('mousedown', e => {if (e.target.closest('button')) e.preventDefault();}, {signal});
     for (const b of bar.querySelectorAll('[data-tool]')) b.addEventListener('click', () => editor.setTool(b.dataset.tool), {signal});
     for (const b of bar.querySelectorAll('[data-layer]')) b.addEventListener('click', () => editor.setLayer(b.dataset.layer), {signal});
     id('undo-edit').addEventListener('click', () => editor.undo(), {signal});
@@ -1179,7 +1201,7 @@
     });
     const visible = on => {
       active = on;
-      for (const node of [bar, palette, overlay, checkBox]) node.hidden = !on;
+      for (const node of [bar, palette, overlay, checkBox, paletteToggle]) node.hidden = !on;
       canvas.parentElement.classList.toggle('building', on);
       canvas.style.cursor = '';
     };
@@ -1190,6 +1212,7 @@
       if (stopped) return;
       stopped = true;
       editor.flush();
+      resetFolds(); delete moreToggle.dataset.alert;   // what the tool marked goes with it, the note or not
       clearTimeout(checkTimer); checkTimer = 0;
       clearTimeout(later); later = 0;
       if (ringFrame) { cancelAnimationFrame(ringFrame); ringFrame = 0; }
@@ -1207,6 +1230,7 @@
       tick: () => { if (active) editor.tick(); },
       speed: () => active ? editor.speed() : 1,
       view: () => ({tint: active && tint}),
+      layout: resetFolds,
       enter() {editor.resetSpeed(); visible(true); cam = P().cameraX(world()); camY = P().cameraY(world()); renderChecks(); sync();},
       leave(key, s) {editor.flush(); editor.resetSpeed(); if (s) last = s.level; st.drag = st.hover = null; visible(false);},
     };

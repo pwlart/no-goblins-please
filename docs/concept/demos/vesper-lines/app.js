@@ -339,10 +339,11 @@
   const fsRefused='The browser did not allow fullscreen. The game fills the window instead.';
   let fullscreenMode='off', fullscreenAsked=false;
   root.dataset.fullscreen='off';
-  // The stage as large as its cell allows at 16:7. The cell is the stage column and the middle row of the grid as the browser resolved them.
+  // The stage as large as its cell allows at 16:7. The cell is the stage's own column and row of the grid as the browser resolved them
+  // (the style sheet says which: tool areas on the sides take columns and rows before it).
   function fitStage(){
-    const grid=getComputedStyle(main), columns=grid.gridTemplateColumns.split(' '), rows=grid.gridTemplateRows.split(' ');
-    const cellW=parseFloat(columns[1]), cellH=parseFloat(rows[1]);
+    const grid=getComputedStyle(main), columns=grid.gridTemplateColumns.split(' '), rows=grid.gridTemplateRows.split(' '), own=getComputedStyle(stageBox);
+    const cellW=parseFloat(columns[(parseInt(own.gridColumnStart,10)||2)-1]), cellH=parseFloat(rows[(parseInt(own.gridRowStart,10)||2)-1]);
     if(!(cellW>0&&cellH>0))return false;
     const width=Math.floor(Math.min(cellW,cellH*16/7)), values={'--fs-w':width+'px','--fs-h':width*7/16+'px'};
     let changed=false;

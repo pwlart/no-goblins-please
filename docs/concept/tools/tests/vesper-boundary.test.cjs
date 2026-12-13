@@ -132,6 +132,40 @@ test('app.js names no id of an element inside a marker block', () => {
   assert.ok(code.length > 1000, 'the scan reached the code of app.js');
 });
 
+// Fullscreen is the game's; the tools only say where their elements go (data-fs) and which controls exist for fullscreen alone (data-fs-only).
+const fullscreenToggles = ['bar-more', 'palette-toggle', 'check-toggle'];
+test('app.js names no id of a fullscreen toggle', () => {
+  const {code, strings} = read('app.js');
+  for (const name of fullscreenToggles) {
+    assert.ok(toolIds.includes(name), name + ' is a tool element inside a marker block');
+    assert.ok(!new RegExp('\\b' + name + '\\b').test(code), 'app.js names ' + name + ' in code');
+    for (const literal of strings) assert.ok(!literal.includes(name), 'app.js names "' + name + '" in the string "' + literal + '"');
+  }
+  assert.ok(!/\b(fs-more|fs-shut|fs-list)\b/.test(strings.join('\n') + code), 'app.js names no fullscreen class of a tool');
+});
+
+test('every [data-fs] element except those of the game lies inside a tool marker block', () => {
+  const gameAreas = [];   // the game has none: its own elements are placed by id in the page's style sheet
+  const elements = [...html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*\sdata-fs(?:-only)?(?=[\s>=])[^>]*>/g)];
+  assert.ok(elements.length >= 4, 'the page places tool elements: ' + elements.length);
+  for (const element of elements) {
+    const id = /\sid="([^"]+)"/.exec(element[0])?.[1];
+    if (gameAreas.includes(id)) continue;
+    assert.ok(blocks.some(block => element.index > block.from && element.index < block.to), 'outside every marker block: ' + element[0].slice(0, 80));
+    assert.ok(/\sdata-dev(\s|>|=)/.test(element[0]) || /\sdata-fs-only/.test(element[0]), 'a placed element is a tool element: ' + element[0].slice(0, 80));
+    const area = /\sdata-fs="([^"]*)"/.exec(element[0])?.[1];
+    if (area !== undefined) assert.ok(['top', 'left', 'bottom'].includes(area), 'a known area: ' + area);
+  }
+  assert.ok(elements.some(e => /data-fs="top"/.test(e[0])) && elements.some(e => /data-fs="left"/.test(e[0])) && elements.some(e => /data-fs="bottom"/.test(e[0])));
+});
+
+test('the shell\'s fullscreen rules name no tool id', () => {
+  const shell = html.replace(/<!--dev-->[\s\S]*?<!--\/dev-->/g, '');   // the style sheet of the tools is a marker block of its own
+  const selectors = [...[...shell.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n').matchAll(/([^{}]*data-fullscreen[^{}]*)\{/g)].map(m => m[1]);
+  assert.ok(selectors.length > 10, 'the shell has fullscreen rules: ' + selectors.length);
+  for (const selector of selectors) for (const name of toolIds) assert.ok(!new RegExp('#' + name + '(?![\\w-])').test(selector), 'the fullscreen rule "' + selector.trim().slice(0, 90) + '" names ' + name);
+});
+
 // The inert tool tags stay between the game scripts and app.js: tool scripts after every game script, app.js last of all.
 // (app.js starts the loader that runs them; their order among themselves is the order the loader runs them in.)
 test('every tool script comes after every game script, app.js (which runs the tool scripts) last of all', () => {

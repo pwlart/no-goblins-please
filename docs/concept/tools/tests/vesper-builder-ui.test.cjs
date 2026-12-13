@@ -2108,3 +2108,93 @@ test('each start builds a fresh editor from storage', () => {
     assert.ok(second.newWorld().level.entities.some(e => e.id === 'candle-1'), 'the kept edit comes back from storage');
   } finally { done(); }
 });
+
+// ---- the builder in fullscreen: the page tells it (layout), three toggles fold and unfold what the compact layout collects ----
+const foldsOf = page => ({
+  shut: page.id('builder-palette').classList.contains('fs-shut'), more: page.id('builder-bar').classList.contains('fs-more'), list: page.id('level-check').classList.contains('fs-list'),
+  expanded: ['palette-toggle', 'bar-more', 'check-toggle'].map(name => page.id(name).getAttribute('aria-expanded')),
+});
+const unfolded = { shut: false, more: false, list: false, expanded: ['true', 'false', 'false'] };
+const foldEverything = page => { for (const name of ['palette-toggle', 'bar-more', 'check-toggle']) page.id(name).fire('click'); };
+
+test('layout("screen") opens the palette and closes the panels', () => {
+  const { page, mountAgain, done } = mountOnPage();
+  try {
+    const hooks = mountAgain();
+    hooks.enter();
+    foldEverything(page);
+    assert.deepEqual(foldsOf(page), { shut: true, more: true, list: true, expanded: ['false', 'true', 'true'] }, 'the toggles fold and unfold');
+    hooks.layout('screen');
+    assert.deepEqual(foldsOf(page), unfolded, 'entering starts from the open drawer and closed panels');
+    foldEverything(page); hooks.layout('window');
+    assert.deepEqual(foldsOf(page), unfolded, 'the same in the window fallback');
+    page.id('bar-more').fire('click'); page.id('bar-more').fire('click');
+    assert.deepEqual(foldsOf(page), unfolded, 'a toggle is a switch: twice is nothing');
+  } finally { done(); }
+});
+
+test('layout("off") clears every fullscreen class', () => {
+  const { page, mountAgain, done } = mountOnPage({ storage: storageOf() });
+  try {
+    const hooks = mountAgain();
+    hooks.enter();
+    foldEverything(page);
+    hooks.layout('off');
+    assert.deepEqual(foldsOf(page), unfolded);
+    assert.equal('alert' in page.id('bar-more').dataset, false);
+  } finally { done(); }
+});
+
+test('stop() while in fullscreen clears them too, and the toggles are gone with the tool', () => {
+  const { page, mountAgain, done } = mountOnPage();
+  try {
+    const hooks = mountAgain();
+    hooks.enter(); hooks.layout('screen');
+    foldEverything(page);
+    assert.equal(page.id('palette-toggle').hidden, false, 'the drawer tab shows with the builder');
+    hooks.halt();
+    assert.deepEqual(foldsOf(page), unfolded, 'nothing is left open or shut');
+    assert.equal('alert' in page.id('bar-more').dataset, false);
+    assert.equal(page.id('palette-toggle').hidden, true, 'the tab goes with the builder');
+    for (const name of ['palette-toggle', 'bar-more', 'check-toggle']) assert.equal(page.id(name).listenerCount(), 0, name + ' keeps no listener');
+    const again = mountAgain();
+    again.layout('screen');
+    assert.deepEqual(foldsOf(page), unfolded, 'a builder started in fullscreen starts unfolded');
+    again.halt();
+  } finally { done(); }
+});
+
+test('the drawer tab is shown by the builder scene only', () => {
+  const { page, mountAgain, done } = mountOnPage();
+  try {
+    const hooks = mountAgain();
+    hooks.enter();
+    assert.equal(page.id('palette-toggle').hidden, false);
+    hooks.leave('builder', null);
+    assert.equal(page.id('palette-toggle').hidden, true, 'out of the builder scene the tab is hidden with the drawer');
+    assert.equal(page.id('builder-palette').hidden, true);
+  } finally { done(); }
+});
+
+test('data-alert follows the storage note while the panel is closed', () => {
+  const { page, mountAgain, done } = mountOnPage();
+  try {
+    const hooks = mountAgain(), more = page.id('bar-more');
+    hooks.enter();
+    assert.notEqual(page.id('storage-note').textContent, '', 'without storage the bar says nothing is saved');
+    assert.equal('alert' in more.dataset, true, 'the More button is marked');
+    more.fire('click');
+    assert.equal('alert' in more.dataset, false, 'with the panel open the note is in sight and the mark goes');
+    more.fire('click');
+    assert.equal('alert' in more.dataset, true, 'closed again: marked again');
+    hooks.layout('screen');
+    assert.equal('alert' in more.dataset, true, 'a layout call keeps the mark while the note stands');
+  } finally { done(); }
+  const kept = mountOnPage({ storage: storageOf() });
+  try {
+    const hooks = kept.mountAgain();
+    hooks.enter();
+    assert.equal(kept.page.id('storage-note').textContent, '');
+    assert.equal('alert' in kept.page.id('bar-more').dataset, false, 'with working storage there is nothing to mark');
+  } finally { kept.done(); }
+});

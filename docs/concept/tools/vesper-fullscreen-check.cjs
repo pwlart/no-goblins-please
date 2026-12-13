@@ -6,6 +6,13 @@
 // fullscreen while P pauses, and after leaving Escape pauses again. With requestFullscreen refused (or missing) the mode is `window`: the
 // note, the same layout, Escape leaves. F typed into a text field of the tools does nothing. After leaving, a paused page looks as it did
 // before entering.
+// With the tools on (the plain page and the whole pack): in the builder scene the bar is on top, the palette a 240 px drawer with a 28 px tab on the left and
+// the level check at the bottom; the stage is 16:7 and centred in its cell with the drawer open and shut, at least 1000 / 1150 px wide at 1366x768 with top,
+// bottom and bar together at most 200 px; a click at the stage position computed for world (300, 380) places a candle there with the drawer open, shut, a
+// panel open, and after leaving; More opens the four lower rows as a panel over the stage (a click inside it places nothing, a click on the stage outside it
+// does), the check toggle opens the list above the bottom strip; a paused picture follows every toggle; a failing storage marks More while its panel is
+// closed; F2 off in fullscreen leaves the game alone with nothing open or marked, F2 on fills the areas; leaving restores the page picture for picture; a
+// film study shows the cues on top and the timeline in the bar.
 //   --file <html>   check a packed page instead of the checkout
 //   --game          with --file: the file is the game-only pack; it has no `data-fs` element and fullscreen works all the same
 // The frame clock is driven by hand (as in the game check), so ticks are counted exactly.
@@ -34,12 +41,14 @@ const watchView = () => {
   VesperPlayArt.draw = (d, v) => { window.lastView = v; return draw(d, v); };
 };
 
-async function session(browser, { width, height, refuse = false }) {
+async function session(browser, { width, height, refuse = false, failStorage = false }) {
   const context = await browser.newContext({ offline: true, reducedMotion: 'no-preference', viewport: { width, height } });
   const errors = [], external = [];
   context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
   await context.addInitScript(install);
   if (refuse) await context.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('Fullscreen is blocked')); });
+  // Storage that refuses every write but the tools' own switch: the builder cannot keep what it saves and says so.
+  if (failStorage) await context.addInitScript(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (key === 'vesper-dev-tools') return set.call(this, key, value); throw new DOMException('full', 'QuotaExceededError'); }; });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
@@ -272,6 +281,307 @@ async function paused(browser, { resize }) {
   await s.close();
 }
 
+// ---- the tools around the stage (tools on)
+// The measures of a layout with tool areas: where the stage's cell is (between what the three areas and the bar take), and what the check demands of it.
+const labelOf = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : e.classList[0] ? '.' + e.classList[0] : '');
+async function areasOf(s) {
+  return s.page.evaluate(() => {
+    const main = document.querySelector('main'), box = e => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
+    const shown = e => getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
+    const label = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : e.classList[0] ? '.' + e.classList[0] : '');
+    const area = name => [...main.children].filter(e => e.dataset.fs === name && shown(e)).map(e => ({ label: label(e), ...box(e) }));
+    const canvas = document.getElementById('stage');
+    return {
+      visible: [...main.children].filter(shown).map(label), main: box(main), stage: box(document.querySelector('.stage')), deck: box(document.querySelector('.deck')),
+      top: area('top'), left: area('left'), bottom: area('bottom'), canvas: box(canvas), backing: [canvas.width, canvas.height],
+      scroll: { w: main.scrollWidth - main.clientWidth, h: main.scrollHeight - main.clientHeight, page: document.scrollingElement.scrollTop, mainTop: main.scrollTop },
+      mode: document.documentElement.dataset.fullscreen,
+    };
+  });
+}
+// The stage fits its cell at 16:7, centred, touching both sides or the top and the bottom of it, and its picture is as large as its box.
+async function cellOf(s, label) {
+  const g = await areasOf(s), where = label + ' at ' + s.width + 'x' + s.height + ': ';
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1, where + what + ': ' + a + ' against ' + b);
+  const cell = {
+    x: Math.max(g.main.x, ...g.left.map(e => e.r)), y: Math.max(g.main.y, ...g.top.map(e => e.b)),
+    r: g.main.r, b: Math.min(g.deck.y, ...g.bottom.map(e => e.y)),
+  };
+  cell.w = cell.r - cell.x; cell.h = cell.b - cell.y;
+  const { stage } = g;
+  near(stage.w * 7 / 16, stage.h, 'the stage is 16:7');
+  near(stage.x + stage.w / 2, cell.x + cell.w / 2, 'the stage is centred across its cell');
+  near(stage.y + stage.h / 2, cell.y + cell.h / 2, 'the stage is centred down its cell');
+  assert.ok(stage.w <= cell.w + 1 && stage.h <= cell.h + 1, where + 'the stage fits its cell: ' + JSON.stringify({ stage, cell }));
+  assert.ok(Math.abs(stage.w - cell.w) <= 1 || Math.abs(stage.h - cell.h) <= 1, where + 'the stage touches both sides or the top and the bottom of its cell: ' + JSON.stringify({ stage, cell }));
+  assert.ok(g.scroll.w <= 0 && g.scroll.h <= 0 && g.scroll.page === 0 && g.scroll.mainTop === 0, where + 'no scrollbars on main: ' + JSON.stringify(g.scroll));
+  assert.ok(Math.abs(g.backing[0] - g.canvas.w) <= 2 && Math.abs(g.backing[1] - g.canvas.h) <= 2, where + 'the picture is as large as its box (no stretched bitmap): ' + JSON.stringify({ backing: g.backing, canvas: g.canvas }));
+  assert.ok(Math.abs(g.deck.y + g.deck.h - s.height) <= 1, where + 'the bar is at the bottom');
+  return { ...g, cell };
+}
+// The stage takes a moment to follow a drawer or a panel (the page's observer runs in the next rendering step): wait until it stands still.
+async function settled(s) {
+  await s.page.waitForFunction(() => {
+    const r = document.querySelector('.stage').getBoundingClientRect(), key = [r.x, r.y, r.width, r.height].join();
+    const same = window.lastStage === key; window.lastStage = key; return same;
+  }, null, { polling: 80 });
+  await s.advance(2);
+}
+const tools = {
+  state: s => s.page.evaluate(() => __builder.state()),
+  // Where a world point is on screen: the canvas shows 1280 x 560 design pixels from the camera, whatever its CSS size.
+  screenAt: async (s, x, y) => {
+    const box = await s.stage.boundingBox(), { camera } = await tools.state(s);
+    return { x: box.x + (x - camera) / 1280 * box.width, y: box.y + y / 560 * box.height };
+  },
+  // Pick the candle in the palette (when the drawer is in sight), click the stage where world point (300, 380) is, and see a candle land there; then undo it.
+  async place(s, label, { pick = true } = {}) {
+    const { page } = s;
+    if (pick) await page.locator('#palette-candle').click();
+    await s.stage.evaluate(c => c.scrollIntoView({ block: 'center' }));
+    const before = (await tools.state(s)).level.entities.map(e => e.id), at = await tools.screenAt(s, 300, 380);
+    assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, [at.x, at.y]), 'stage', label + ': the computed point is on the stage');
+    await page.mouse.click(at.x, at.y);
+    const after = (await tools.state(s)).level.entities, added = after.filter(e => !before.includes(e.id));
+    assert.equal(added.length, 1, label + ': one part was placed');
+    assert.equal(added[0].type, 'candle');
+    assert.ok(Math.abs(added[0].x - 300) <= 6 && Math.abs(added[0].y - 409) <= 1, label + ': the candle stands where the click was computed for world (300, 380): ' + [added[0].x, added[0].y]);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual((await tools.state(s)).level.entities.map(e => e.id), before, label + ': undo takes it back');
+  },
+  visible: (s, selector) => s.page.locator(selector).isVisible(),
+  folds: s => s.page.evaluate(() => ({
+    classes: [...document.querySelectorAll('.fs-more,.fs-shut,.fs-list')].map(e => e.id),
+    expanded: ['palette-toggle', 'bar-more', 'check-toggle'].map(id => document.getElementById(id).getAttribute('aria-expanded')),
+    alert: document.getElementById('bar-more').hasAttribute('data-alert'),
+  })),
+  async open(browser, size, hash = 'builder', options = {}) {
+    const s = await session(browser, { width: size[0], height: size[1], ...options });
+    await s.open(hash); await waitDev(s.page, 'on'); await s.advance(3); await s.stage.focus();
+    return s;
+  },
+  async enter(s) { await press(s, 'KeyF'); await s.waitMode('screen'); await settled(s); },
+  async leave(s) { await press(s, 'KeyF'); await s.waitMode('off'); await settled(s); },
+};
+const closed = ['true', 'false', 'false'];   // aria-expanded of the palette toggle, More and the check toggle: the drawer is open, the two panels are closed
+
+// ---- the builder around the stage, at one size
+async function builderStory(browser, size) {
+  const s = await tools.open(browser, size), { page, advance } = s, at = size.join('x');
+  assert.deepEqual(s.errors, []);
+  for (const id of ['palette-toggle', 'bar-more', 'check-toggle']) assert.equal(await tools.visible(s, '#' + id), false, id + ' exists only in fullscreen');
+  const x0 = (await tools.state(s)).level.entities.length;
+
+  // Entering: the three areas hold the bar, the drawer and the level check.
+  await tools.enter(s);
+  let g = await cellOf(s, 'the builder in fullscreen');
+  assert.deepEqual(g.visible, ['section#builder-bar', 'div.stage', 'button#palette-toggle', 'section#builder-palette', 'section#level-check', 'div.deck'], at + ': what is visible in the grid');
+  assert.deepEqual(g.top.map(e => e.label), ['section#builder-bar'], 'the bar is on top');
+  assert.deepEqual(g.left.map(e => e.label), ['button#palette-toggle', 'section#builder-palette'], 'the tab and the drawer stack from the left edge, in document order');
+  assert.deepEqual(g.bottom.map(e => e.label), ['section#level-check'], 'the level check is at the bottom');
+  const [tab, drawer] = g.left;
+  assert.ok(Math.abs(tab.w - 28) <= 1 && Math.abs(drawer.w - 240) <= 1 && Math.abs(drawer.x - tab.r) <= 1 && tab.x <= 1, at + ': a 28 px tab and a drawer 240 px wide beside it: ' + JSON.stringify([tab, drawer]));
+  assert.ok(Math.abs(drawer.h - g.cell.h) <= 1, 'the drawer is as high as its cell');
+  assert.deepEqual(await tools.folds(s), { classes: [], expanded: closed, alert: false }, 'on entering the drawer is open and the panels are closed');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'stage', 'the keyboard is on the stage');
+  const bar = g.top.reduce((n, e) => n + e.h, 0) + g.bottom.reduce((n, e) => n + e.h, 0) + g.deck.h;
+  const rows = await page.evaluate(() => [...document.querySelectorAll('#builder-bar>.builder-row')].map(e => ({ keep: e.hasAttribute('data-fs-keep'), shown: getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0 || getComputedStyle(e).display === 'contents' })));
+  assert.deepEqual(rows.map(r => r.keep), [true, false, false, true, false, false], 'rows 1 and 4 of the bar are kept');
+  console.log('  ' + at + ': top ' + g.top[0].h.toFixed(0) + ' + bottom ' + g.bottom[0].h.toFixed(0) + ' + bar ' + g.deck.h.toFixed(0) + ' = ' + bar.toFixed(0) + ' px; stage ' + g.stage.w.toFixed(0) + ' wide with the drawer open');
+  if (size[0] === 1366) {
+    assert.ok(bar <= 200, 'top, bottom and bar together are at most 200 px high: ' + bar);
+    assert.ok(g.stage.w >= 1000, 'the stage is at least 1000 px wide with the drawer open: ' + g.stage.w);
+  }
+  assert.ok(g.top[0].h <= 4 + 2 * 30 + 4 + 8 + 2, 'the top area is at most two lines: ' + g.top[0].h);
+  const strip = await page.evaluate(() => document.getElementById('minimap').getBoundingClientRect().height);
+  assert.ok(strip <= 40.5, 'the minimap is at most 40 px high in fullscreen: ' + strip);
+
+  // The drawer scrolls inside itself.
+  const scroll = await page.evaluate(() => {
+    const p = document.getElementById('builder-palette'), before = p.scrollHeight - p.clientHeight;
+    p.scrollTop = 120;
+    return { overflowY: getComputedStyle(p).overflowY, overflow: before, top: p.scrollTop, mainTop: document.querySelector('main').scrollTop, page: document.scrollingElement.scrollTop };
+  });
+  assert.equal(scroll.overflowY, 'auto');
+  if (size[0] === 1366) assert.ok(scroll.overflow > 0 && scroll.top > 0, 'the drawer holds more than it shows and scrolls: ' + JSON.stringify(scroll));
+  assert.ok(scroll.mainTop === 0 && scroll.page === 0, 'only the drawer scrolled');
+  await page.evaluate(() => { document.getElementById('builder-palette').scrollTop = 0; });
+
+  // A click at the computed position places a part there: drawer open, drawer closed, and again after leaving.
+  await tools.place(s, at + ' drawer open');
+  await page.locator('#palette-candle').click();
+  await page.locator('#palette-toggle').click(); await settled(s);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'stage', 'the toggle does not take the keyboard from the stage');
+  g = await cellOf(s, 'the drawer closed');
+  assert.deepEqual(await tools.folds(s), { classes: ['builder-palette'], expanded: ['false', 'false', 'false'], alert: false });
+  assert.equal(await tools.visible(s, '#builder-palette'), false, 'the drawer is shut');
+  assert.ok(g.left.length === 1 && Math.abs(g.left[0].w - 28) <= 1, 'only the 28 px tab is left');
+  if (size[0] === 1366) assert.ok(g.stage.w >= 1150, 'the stage is at least 1150 px wide with the drawer closed: ' + g.stage.w);
+  await tools.place(s, at + ' drawer closed', { pick: false });
+  await page.locator('#palette-toggle').click(); await settled(s);
+  g = await cellOf(s, 'the drawer open again');
+
+  // More: the four collapsed rows open as a panel over the stage; a click on the stage outside it still places a part, a click inside it does not.
+  await page.locator('#bar-more').click(); await settled(s);
+  const opened = await areasOf(s);
+  assert.ok(Math.abs(opened.top[0].h - g.top[0].h) <= 1 && Math.abs(opened.stage.w - g.stage.w) <= 1 && Math.abs(opened.stage.h - g.stage.h) <= 1, 'the panel takes no room from the stage: ' + JSON.stringify([opened.top[0].h, g.top[0].h, opened.stage.w, g.stage.w]));
+  await page.locator('#level-name').fill('Probe'); await page.locator('#save-as').click(); await advance(2);   // gives My levels a row
+  assert.equal(await page.evaluate(() => document.activeElement.id === 'level-name' || document.activeElement.id === 'stage'), true);
+  await s.stage.focus();
+  const panel = await page.evaluate(() => {
+    const bar = document.getElementById('builder-bar'), b = bar.getBoundingClientRect(), stage = document.querySelector('.stage').getBoundingClientRect();
+    const rows = [...bar.querySelectorAll(':scope>.builder-row:not([data-fs-keep])')].map(row => { const r = row.getBoundingClientRect(); return { id: row.id || row.querySelector('input,button')?.id, shown: row.getClientRects().length > 0, y: r.y, b: r.bottom, x: r.x, r: r.right }; });
+    return { rows, bar: { y: b.y, b: b.bottom, h: b.height }, stage: { y: stage.y, b: stage.bottom }, expanded: document.getElementById('bar-more').getAttribute('aria-expanded'), cls: bar.classList.contains('fs-more') };
+  });
+  assert.equal(panel.expanded, 'true'); assert.equal(panel.cls, true);
+  assert.equal(panel.rows.length, 4, 'four rows are collapsed');
+  assert.ok(panel.rows.every(r => r.shown), 'all four are in the panel (My levels has one now): ' + JSON.stringify(panel.rows));
+  const sorted = [...panel.rows].sort((a, b) => a.y - b.y);
+  for (let i = 0; i < sorted.length; i++) {
+    assert.ok(sorted[i].y >= panel.bar.b - 1, 'the panel starts under the bar');
+    if (i) assert.ok(sorted[i].y >= sorted[i - 1].b - 1, 'the rows of the panel stack without overlap: ' + JSON.stringify(sorted));
+  }
+  assert.ok(sorted[0].y < panel.stage.b && sorted.at(-1).b > panel.stage.y, 'the panel lies over the stage');
+  await tools.place(s, at + ' More open');
+  const inside = await page.evaluate(rows => { const r = rows[0]; return { x: r.r - 24, y: (r.y + r.b) / 2 }; }, sorted);
+  const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.builder-row')?.id || document.elementFromPoint(x, y)?.tagName, [inside.x, inside.y]);
+  assert.notEqual(hit, 'CANVAS', 'a point inside the panel is not the stage');
+  await page.locator('#palette-candle').click();
+  const n = (await tools.state(s)).level.entities.length;
+  await page.mouse.click(inside.x, inside.y);
+  assert.equal((await tools.state(s)).level.entities.length, n, 'a click inside the panel places nothing');
+  await page.locator('#bar-more').click();
+  assert.deepEqual(await tools.folds(s), { classes: [], expanded: closed, alert: false });
+  await page.evaluate(() => { for (const e of document.querySelectorAll('#builder-bar>.builder-row:not([data-fs-keep])')) if (e.getClientRects().length) throw new Error('a row is still open'); });
+
+  // The check toggle opens the list above the bottom strip and closes it.
+  await page.locator('#check-toggle').click();
+  const check = await page.evaluate(() => {
+    const box = document.getElementById('level-check').getBoundingClientRect(), scope = document.getElementById('check-scope').getBoundingClientRect(), list = document.getElementById('check-list');
+    return { top: box.y, scope: { shown: document.getElementById('check-scope').getClientRects().length > 0, y: scope.y, b: scope.bottom }, items: list.children.length, listBottom: list.getBoundingClientRect().bottom, listShown: list.getClientRects().length > 0,
+      expanded: document.getElementById('check-toggle').getAttribute('aria-expanded'), stage: document.querySelector('.stage').getBoundingClientRect().height };
+  });
+  assert.equal(check.expanded, 'true'); assert.ok(check.scope.shown && check.scope.b <= check.top + 1, 'the note opens just above the bottom strip: ' + JSON.stringify(check));
+  if (check.items) assert.ok(check.listShown && check.listBottom <= check.scope.y + 1, 'the list opens above the note');
+  assert.ok(Math.abs(check.stage - g.stage.h) <= 1, 'the open list takes no room from the stage');
+  await tools.place(s, at + ' check list open');
+  await page.locator('#check-toggle').click();
+  assert.deepEqual(await tools.folds(s), { classes: [], expanded: closed, alert: false });
+  assert.equal(await tools.visible(s, '#check-scope'), false, 'and the note goes with it');
+
+  // While paused, a toggle repaints at the new size: no stretched picture after any of them.
+  await press(s, 'KeyP'); await advance(3);
+  assert.equal(await s.verb(), 'Play', 'the game is paused');
+  for (const id of ['palette-toggle', 'bar-more', 'check-toggle', 'palette-toggle', 'bar-more', 'check-toggle']) {
+    await page.locator('#' + id).click(); await settled(s);
+    await cellOf(s, 'paused after ' + id);
+  }
+  await press(s, 'KeyP'); await advance(2);
+  assert.equal(await s.verb(), 'Pause');
+
+  // Whatever is open when the screen is left is closed again, and the page looks as it did.
+  assert.deepEqual(await tools.folds(s), { classes: [], expanded: closed, alert: false });
+  await page.locator('#palette-toggle').click(); await page.locator('#bar-more').click(); await page.locator('#check-toggle').click(); await settled(s);
+  assert.deepEqual((await tools.folds(s)).classes.sort(), ['builder-bar', 'builder-palette', 'level-check']);
+  await s.stage.focus(); await press(s, 'KeyF'); await s.waitMode('off'); await settled(s);
+  assert.deepEqual(await tools.folds(s), { classes: [], expanded: closed, alert: false }, 'leaving closes the panels and opens the drawer');
+  assert.equal(await page.evaluate(() => document.querySelector('.stage').getAttribute('style')), null, 'nothing is left on the stage');
+  assert.equal(await page.evaluate(() => document.querySelector('main').getAttribute('style')), null);
+  assert.equal((await tools.state(s)).level.entities.length, x0, 'no part is left behind by the probes');
+  await tools.place(s, at + ' after leaving');
+  assert.equal(await s.verb(), 'Pause');
+  assert.deepEqual(s.errors.filter(e => !/Fullscreen is blocked/.test(e)), [], 'no console or page error at ' + at);
+  assert.deepEqual(s.external, [], 'works offline');
+  await s.close();
+}
+
+// ---- the screen is left, and the page is as it was: the same picture, nothing open, nothing stuck
+async function builderPicture(browser) {
+  const s = await tools.open(browser, [1366, 768]), { page, advance } = s;
+  await tools.enter(s); await tools.leave(s); await advance(3);   // a first round trip settles the focus ring
+  await press(s, 'KeyP'); await advance(4);
+  assert.equal(await s.verb(), 'Play');
+  await page.mouse.move(0, 0); await advance(2);
+  const before = await page.screenshot();
+  await tools.enter(s);
+  await page.locator('#palette-toggle').click(); await page.locator('#bar-more').click(); await page.locator('#check-toggle').click(); await settled(s);
+  await tools.leave(s); await advance(3);
+  assert.deepEqual(await tools.folds(s), { classes: [], expanded: closed, alert: false });
+  await page.mouse.move(0, 0); await advance(2);
+  assert.ok(before.equals(await page.screenshot()), 'the builder page looks the same after entering, opening everything and leaving');
+  assert.deepEqual(s.errors, []);
+  await s.close();
+}
+
+// ---- the tools are switched off and on again while the screen is full
+async function switchedInFullscreen(browser) {
+  const s = await tools.open(browser, [1366, 768]), { page, advance } = s;
+  await tools.enter(s);
+  await page.locator('#palette-toggle').click(); await page.locator('#bar-more').click(); await page.locator('#check-toggle').click(); await settled(s);
+  assert.deepEqual((await tools.folds(s)).classes.sort(), ['builder-bar', 'builder-palette', 'level-check']);
+  await press(s, 'F2'); await waitDev(page, 'off'); await settled(s);
+  // The game alone: the three areas are empty, nothing of the builder shows, and nothing of it is left open or marked.
+  await layoutOf(s, 'the tools switched off in fullscreen', { expectMode: 'screen' });
+  const g = await areasOf(s);
+  assert.deepEqual([g.top, g.left, g.bottom], [[], [], []], 'the three areas are empty');
+  for (const id of ['builder-bar', 'builder-palette', 'palette-toggle', 'bar-more', 'level-check', 'check-toggle', 'stage-overlay', 'cues', 'minimap']) {
+    assert.equal(await tools.visible(s, '#' + id), false, id + ' is out of sight');
+  }
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('[data-fs]')].every(e => e.getClientRects().length === 0)), true, 'no element of an area takes room');
+  assert.deepEqual(await tools.folds(s), { classes: [], expanded: closed, alert: false }, 'nothing of the builder is left open');
+  assert.equal(await s.mode(), 'screen', 'the screen is still full');
+  assert.equal(await s.verb(), 'Pause', 'the game goes on');
+  // Switched on again: the builder's own scene is chosen by the link (the scene row is hidden in fullscreen), and the areas fill.
+  await press(s, 'F2'); await waitDev(page, 'on');
+  if (!await tools.visible(s, '#builder-bar')) await page.evaluate(() => { location.hash = '#builder'; });
+  await page.waitForFunction(() => document.getElementById('builder-bar')?.getClientRects().length > 0, null, { polling: 50 });
+  await settled(s);
+  const filled = await cellOf(s, 'the tools switched on in fullscreen');
+  assert.deepEqual(filled.top.map(e => e.label), ['section#builder-bar']);
+  assert.deepEqual(filled.left.map(e => e.label), ['button#palette-toggle', 'section#builder-palette']);
+  assert.deepEqual(filled.bottom.map(e => e.label), ['section#level-check']);
+  assert.deepEqual(await tools.folds(s), { classes: [], expanded: closed, alert: false });
+  await tools.place(s, 'after the tools came back');
+  await tools.leave(s);
+  assert.deepEqual(s.errors, []);
+  await s.close();
+}
+
+// ---- a storage note that sits in a closed panel is not invisible
+async function storageNote(browser) {
+  const s = await tools.open(browser, [1366, 768], 'builder', { failStorage: true }), { page } = s;
+  await tools.enter(s);
+  // The builder finds the storage unusable when it starts and says so in the bar: the note is there from the start.
+  await page.waitForFunction(() => document.getElementById('storage-note').textContent !== '', null, { polling: 50 });
+  assert.equal((await tools.folds(s)).alert, true, 'the More button is marked while the panel is closed');
+  assert.notEqual(await page.evaluate(() => getComputedStyle(document.getElementById('bar-more'), '::after').content), 'none', 'and the mark is drawn');
+  await page.locator('#bar-more').click();
+  assert.equal((await tools.folds(s)).alert, false, 'open, the note itself is in sight and the mark goes');
+  assert.equal(await tools.visible(s, '#storage-note'), true);
+  await page.locator('#bar-more').click();
+  assert.equal((await tools.folds(s)).alert, true, 'closed again: marked again');
+  await tools.leave(s);
+  assert.deepEqual(s.errors.filter(e => !/QuotaExceeded|storage/i.test(e)), []);
+  await s.close();
+}
+
+// ---- a film study: the cue buttons on top, the timeline in the bar
+async function filmStory(browser, size) {
+  const s = await tools.open(browser, size, 'action'), { page } = s, at = size.join('x');
+  await tools.enter(s);
+  const g = await cellOf(s, 'the film study in fullscreen');
+  assert.deepEqual(g.top.map(e => e.label), ['div#cues'], at + ': the cues are on top');
+  assert.deepEqual(g.left.concat(g.bottom), [], 'nothing else is around the stage');
+  assert.ok(g.top[0].b <= g.stage.y + 1 && g.top[0].y >= g.main.y - 1, 'the cues are above the stage');
+  const inBar = await page.evaluate(() => { const clock = document.getElementById('film-clock').getBoundingClientRect(), deck = document.querySelector('.deck').getBoundingClientRect(); return clock.width > 0 && clock.y >= deck.y - 1 && clock.bottom <= deck.bottom + 1; });
+  assert.equal(inBar, true, 'the timeline is in the bar');
+  assert.equal(await page.locator('#cues .cue').count(), 5, 'the cue buttons are there');
+  assert.equal(await tools.visible(s, '#builder-bar'), false);
+  await tools.leave(s);
+  assert.deepEqual(s.errors, []);
+  await s.close();
+}
+
 // ---- F typed into a text field of the tools does nothing
 async function typing(browser) {
   const s = await session(browser, { width: 1366, height: 768 });
@@ -314,8 +624,15 @@ async function picture(browser) {
     await picture(browser);
     await paused(browser, { resize: false });
     await paused(browser, { resize: true });
-    if (!values.game) await typing(browser);
-    console.log('Verified fullscreen' + (values.game ? ' on the game-only page' : '') + ': key and button, three sizes, no pause, no stuck key, Escape and P, the refused request, the picture after leaving' + (values.game ? '.' : ', F in a text field.'));
+    if (!values.game) {
+      await typing(browser);
+      for (const size of sizes) await builderStory(browser, size);
+      await builderPicture(browser);
+      await switchedInFullscreen(browser);
+      await storageNote(browser);
+      for (const size of sizes) await filmStory(browser, size);
+    }
+    console.log('Verified fullscreen' + (values.game ? ' on the game-only page' : '') + ': key and button, three sizes, no pause, no stuck key, Escape and P, the refused request, the picture after leaving' + (values.game ? '.' : ', F in a text field, the tools around the stage.'));
   }
   finally { await browser.close(); }
 })().catch(error => {
