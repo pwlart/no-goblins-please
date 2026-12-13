@@ -450,14 +450,14 @@ async function checkCards(browser, file) {
       // Turn to it and throw while it lies there: a standing throw reaches a scarab on its back.
       for (let i = 0; i < 300 && (await mon(id)).hp > 0; i++) {
         const m = await mon(id), s = await sim(), gap = m.x - s.x;
-        if (m.phase === 'back' && Math.abs(gap) < 230 && (m.face > 0) === (gap > 0)) { await keys(); await tap('KeyX'); await advance(8); continue; }
+        if (m.phase === 'back' && Math.abs(gap) < 230) { await keys(); await tap(gap > 0 ? 'ArrowRight' : 'ArrowLeft'); await tap('KeyX'); await advance(8); continue; }
         await keys(gap > 0 ? 'ArrowRight' : 'ArrowLeft');
         await advance(1);
-        if (m.phase === 'back' && Math.abs(gap) < 230) { await keys(); await tap(gap > 0 ? 'ArrowRight' : 'ArrowLeft'); }
-        if (m.phase === 'walk' || m.phase === 'rise') break;
+        const now = await mon(id);
+        if (now.phase === 'walk' || now.phase === 'rise') break;
       }
       await keys();
-      assert.equal((await mon(id)).hp <= hits, true, 'knives landed on its back');
+      assert.equal((await mon(id)).hp, 0, 'the ' + hits + ' knives landed on its back and broke it');
       assert.equal((await sim()).retries, before, 'and the courier was not caught again');
     }
 
