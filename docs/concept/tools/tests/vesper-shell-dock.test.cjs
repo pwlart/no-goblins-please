@@ -270,3 +270,21 @@ test('scenes leaves out the keys the game reserves and reports each once', () =>
   assert.match(String(reports[0][0]), /"play"/);
   assert.deepEqual(Object.keys(dock.scenes()).sort(), ['extra', 'play'], 'without a reserved list nothing is left out');
 });
+
+test('layout is called on every tool that has it and a throw stops only that tool', () => {
+  const log = [], { dock, reports } = dockWith();
+  const seen = tool => ({ layout: mode => log.push(tool + ':layout:' + mode) });
+  dock.register(tool(log, 'a', { hooks: seen('a') }));
+  dock.register(tool(log, 'bad', { hooks: { layout: () => { throw new Error('layout boom'); } } }));
+  dock.register(tool(log, 'none'));
+  dock.register(tool(log, 'c', { hooks: seen('c') }));
+  dock.start({});
+  log.length = 0;
+  dock.call('layout', 'screen');
+  assert.deepEqual(log, ['a:layout:screen', 'bad:stop:aborted', 'c:layout:screen'], 'each tool with the hook is called; the one that throws is stopped');
+  assert.equal(reports.length, 1);
+  assert.match(String(reports[0][0]), /"bad".*layout\(\)/);
+  log.length = 0;
+  dock.call('layout', 'off');
+  assert.deepEqual(log, ['a:layout:off', 'c:layout:off'], 'the others go on, the stopped one is not called again');
+});

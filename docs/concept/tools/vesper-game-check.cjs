@@ -33,6 +33,7 @@ function install() {
   window.requestAnimationFrame = fn => { queue.set(++next, fn); return next; };
   window.cancelAnimationFrame = id => queue.delete(id);
   window.advance = (n, step) => { for (let i = 0; i < n; ++i) { now += step; for (const [id, fn] of [...queue]) if (queue.delete(id)) fn(now); } };
+  window.pending = () => queue.size;   // the frames asked for and not yet run
   window.writes = [];
   for (const name of ['setItem', 'removeItem', 'clear']) {
     const original = Storage.prototype[name];
@@ -359,6 +360,29 @@ async function check(browser) {
     assert.equal(await p.page.locator('#restart-crossing').innerText(), 'Restart crossing');
     assert.deepEqual(p.errors.filter(e => !/trip boom/.test(e)), [], 'only the thrown error');
     await p.close();
+  }
+
+  // ---- 10c. a tool that throws in draw while the game runs leaves one frame loop, not two
+  // (The tool registers late, in the page, and starts with the next switch-on: this works for the checkout and for the packed page.)
+  {
+    const f = await session(browser);
+    await f.open('play'); await f.advance(2);
+    await f.page.locator('#dev-tools').click(); await waitDev(f.page, 'on');
+    await f.page.evaluate(() => VesperShell.register({ name: 'crash', scenes: { crash: { kind: 'play', track: 'action', restart: 'Restart crash', hint: 'h', world: () => VesperPlay.create({}), intro: 'i', stage: 's', opponent: 'o' } },
+      start: () => ({ draw() { if (window.crashNow) throw new Error('crash boom'); } }) }));
+    await f.page.locator('#dev-tools').click(); await waitDev(f.page, 'off');
+    await f.page.locator('#dev-tools').click(); await waitDev(f.page, 'on');
+    await f.page.evaluate(() => VesperShell.services.select('crash')); await f.advance(3);
+    assert.equal(await f.page.evaluate(() => VesperShell.services.scene()), 'crash', 'the test scene is on and the game runs');
+    assert.equal(await f.page.evaluate(() => window.pending()), 1, 'one frame is pending while the game runs');
+    await f.page.evaluate(() => { window.crashNow = true; });
+    await f.advance(1);
+    assert.equal(await f.page.evaluate(() => VesperShell.services.scene()), 'play', 'the crashed tool took its scene with it');
+    assert.equal(await f.page.evaluate(() => window.pending()), 1, 'exactly one frame is pending after the crash');
+    await f.advance(5);
+    assert.equal(await f.page.evaluate(() => window.pending()), 1, 'and it stays one');
+    assert.deepEqual(f.errors.filter(e => !/crash boom/.test(e)), [], 'only the thrown error');
+    await f.close();
   }
 
   // ---- 11. the loader and the routing

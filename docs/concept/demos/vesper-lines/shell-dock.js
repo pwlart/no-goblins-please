@@ -6,7 +6,9 @@
 //   call(hook, ...args)              - calls the hook on every running tool that has it; a throw is reported once and stops that tool
 //   scenes(reserved)                 - the scenes of the running tools, without the keys in `reserved` (reported once)
 //   speed(), view(options)           - the product of the tools' speeds and the merge of their view options
-// A tool's hooks are optional: enter, leave, tick, speed, view, draw, stop (more follow).
+// A tool's hooks are optional: enter, leave, tick, speed, view, draw, marks, show, reset, frame, available, layout, stop.
+//   layout(mode)  - the page's fullscreen mode, 'off', 'screen' or 'window': on every change, and once right after the tool starts, so a
+//                   tool started in fullscreen knows. A tool collapses or expands by it; its stop() undoes whatever its layout set.
 (() => {
   'use strict';
   const finiteSpeed = value => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1;

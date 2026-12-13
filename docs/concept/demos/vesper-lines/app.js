@@ -251,7 +251,7 @@
     }else if(last!==null)t=(t+dock.speed()*(now-last)/1000)%duration;
     last=now;syncSound();redraw();
     if(!isPlaying()||!world.finished){
-      raf=requestAnimationFrame(frame);
+      if(!raf)raf=requestAnimationFrame(frame);   // a repaint that settled a halted tool has scheduled one already (schedule()); never run two loops
       dock.call('frame',{now,workMs:performance.now()-start});
     }else resetMeter();
   }
@@ -265,9 +265,15 @@
       if(!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();void toggleTools();}
       return;
     }
+    if(!e.altKey&&!e.ctrlKey&&!e.metaKey){
+      if(e.code==='KeyF'&&!e.shiftKey&&!e.target.closest?.('input,textarea,select,[contenteditable],[data-own-keys]')){
+        e.preventDefault();if(!e.repeat)toggleFullscreen();return;
+      }
+      if(e.code==='Escape'&&fullscreenMode==='window'){e.preventDefault();if(!e.repeat)leaveFullscreen();return;}   // in `screen` mode the browser's Escape leaves
+    }
     if(isPlaying()){
       if(e.target!==canvas||e.altKey||e.ctrlKey||e.metaKey)return;
-      if(e.code==='KeyP'||e.code==='Escape'){
+      if(e.code==='KeyP'||(e.code==='Escape'&&fullscreenMode==='off')){
         e.preventDefault();if(!e.repeat)toggle();return;
       }
       if(VesperInput.keys[e.code]){
@@ -326,9 +332,70 @@
   }
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();unavailable('The graphics context was interrupted. The scene will return when the browser restores it.');});
   canvas.addEventListener('webglcontextrestored',initialise);
+  // ---- fullscreen: `main` fills the screen (the Fullscreen API) or, when the browser refuses, the window. The layout is the style sheet's, keyed on
+  // html[data-fullscreen] (off | screen | window); nothing is moved. The page only fits the stage to its grid cell, keeps the keyboard on the stage and tells the tools.
+  const root=document.documentElement, main=document.querySelector('main'), stageBox=document.querySelector('.stage');
+  const fsButton=id('fullscreen'), fsNote=id('fullscreen-note');
+  const fsRefused='The browser did not allow fullscreen. The game fills the window instead.';
+  let fullscreenMode='off', fullscreenAsked=false;
+  root.dataset.fullscreen='off';
+  // The stage as large as its cell allows at 16:7. The cell is the stage column and the middle row of the grid as the browser resolved them.
+  function fitStage(){
+    const grid=getComputedStyle(main), columns=grid.gridTemplateColumns.split(' '), rows=grid.gridTemplateRows.split(' ');
+    const cellW=parseFloat(columns[1]), cellH=parseFloat(rows[1]);
+    if(!(cellW>0&&cellH>0))return false;
+    const width=Math.floor(Math.min(cellW,cellH*16/7)), values={'--fs-w':width+'px','--fs-h':width*7/16+'px'};
+    let changed=false;
+    for(const [name,value] of Object.entries(values))if(stageBox.style.getPropertyValue(name)!==value){stageBox.style.setProperty(name,value);changed=true;}
+    return changed;
+  }
+  // A drawer or a panel that opens beside the stage changes its cell without changing `main`: watch main and each of its children.
+  const fitObserver=typeof ResizeObserver==='function'?new ResizeObserver(()=>{if(fitStage())redraw();}):null;
+  function watchCells(){
+    fitObserver?.disconnect();
+    if(fullscreenMode==='off')return;
+    fitObserver?.observe(main);
+    for(const child of main.children)if(child!==stageBox)fitObserver?.observe(child);
+  }
+  function setFullscreen(next){
+    if(next===fullscreenMode)return;
+    fullscreenMode=next;root.dataset.fullscreen=next;
+    fsButton.setAttribute('aria-pressed',String(next!=='off'));
+    keys.clear();   // a key that was down when the screen changed must not stay held
+    if(next==='off'){
+      fsNote.hidden=true;fsNote.textContent='';
+      stageBox.style.removeProperty('--fs-w');stageBox.style.removeProperty('--fs-h');
+      if(!stageBox.getAttribute('style'))stageBox.removeAttribute('style');
+    }else fitStage();
+    watchCells();focusStage();
+    dock.call('layout',next);
+    redraw();
+  }
+  function enterFullscreen(){
+    if(fullscreenMode!=='off'||fullscreenAsked)return;
+    const refuse=()=>{
+      fullscreenAsked=false;
+      if(fullscreenMode!=='off')return;
+      fsNote.textContent=fsRefused;fsNote.hidden=false;setFullscreen('window');
+    };
+    if(!document.fullscreenEnabled||typeof main.requestFullscreen!=='function'){refuse();return;}
+    fullscreenAsked=true;
+    try{Promise.resolve(main.requestFullscreen()).then(()=>{fullscreenAsked=false;},refuse);}catch{refuse();}
+  }
+  function leaveFullscreen(){
+    if(fullscreenMode==='screen'&&document.fullscreenElement){Promise.resolve(document.exitFullscreen()).catch(()=>setFullscreen('off'));return;}
+    setFullscreen('off');
+  }
+  const toggleFullscreen=()=>fullscreenMode==='off'?enterFullscreen():leaveFullscreen();
+  document.addEventListener('fullscreenchange',()=>{
+    if(document.fullscreenElement===main){if(fullscreenMode==='off')setFullscreen('screen');}
+    else if(fullscreenMode==='screen')setFullscreen('off');   // the browser's own Escape
+  });
+  fsButton.addEventListener('mousedown',e=>e.preventDefault());   // a click never takes the keyboard from the stage
+  fsButton.addEventListener('click',toggleFullscreen);
   // The services a tool may call. The tools register before this script runs (see shell-dock.js); the dock starts them here.
   Object.assign(VesperShell.services,{
-    id,canvas,world:()=>world,scene:()=>sceneKey,run:startRun,redraw:()=>{if(!running)redraw();},snapCamera:()=>camera.snap(),
+    id,canvas,fullscreen:()=>fullscreenMode,world:()=>world,scene:()=>sceneKey,run:startRun,redraw:()=>{if(!running)redraw();},snapCamera:()=>camera.snap(),
     setRunning,running:()=>running,focusStage,seek,time:()=>t,select:chooseScene,schedule:()=>schedule(),repaint:()=>redraw(),
     sound:{enable:enableSound,audition:key=>sound.audition(key),get enabled(){return sound.enabled;}}
   });
@@ -392,6 +459,7 @@
     dock.start(VesperShell.services);
     toolBinding=new AbortController();
     for(const [key,scene] of Object.entries(toolScenes()))bindScene(key,scene,toolBinding.signal,toolOwned);
+    dock.call('layout',fullscreenMode);   // a tool started in fullscreen knows
     // The tools missed what was said before they started: whether the renderer works, the state of the clock, the scene on show.
     if(initialised){dock.call('available',Boolean(paint));resetMeter();if(sceneKey!==undefined)showState();redraw();}
   }
@@ -404,7 +472,9 @@
   }
   function failTools(){
     setToolState('failed');
-    if(toolNote){toolNote.textContent='The developer tools could not be loaded. Reload the page to try again.';toolNote.hidden=false;}
+    const notice='The developer tools could not be loaded. Reload the page to try again.';
+    if(toolNote){toolNote.textContent=notice;toolNote.hidden=false;}
+    if(fullscreenMode!=='off'){fsNote.textContent=notice;fsNote.hidden=false;}   // the header with the first notice is hidden in fullscreen
   }
   // Load, start and show. Whatever the outcome, the scene the link asks for is chosen afterwards (a hash that changed while loading).
   async function switchOn({keep=false,stored=false}={}){
