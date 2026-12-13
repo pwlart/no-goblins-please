@@ -316,3 +316,23 @@ test('an old candle with a patrol range counts by its whole range: no lantern wi
   for (const e of r.level.entities.filter(e => e.type === 'lantern')) assert.ok(e.x <= 1400 || e.x >= 2600, 'lantern at ' + e.x);
   assert.equal(E.enhance(r.level).undo, null);
 });
+
+test('a lantern Enhance adds never stands where a scarab can see a courier who idles on it', () => {
+  for (const type of ['scarab', 'scarablet']) {
+    const level = made({ platforms: [ground('floor', 0, 3200, 409)], entities: [{ id: 's1', type, x: 1500, y: 409, face: -1 }] });
+    const r = E.enhance(level);
+    const lanterns = r.level.entities.filter(e => e.type === 'lantern');
+    assert.ok(lanterns.length > 0, type + ': Enhance added a lantern');
+    for (const l of lanterns) {
+      const s = game.create({ level: r.level });
+      s.god = true;
+      Object.assign(s.player, { x: l.x, y: l.y, grounded: true, vy: 0 });
+      for (let i = 0; i < 900; i++) {
+        Object.assign(s.player, { x: l.x, y: l.y, grounded: true, vy: 0 });
+        game.step(s, {});
+        const m = s.monsters.find(q => q.id === 's1');
+        assert.equal(m.phase, 'walk', type + ' left walk at tick ' + i + ' for a courier idling on the lantern at ' + l.x);
+      }
+    }
+  }
+});

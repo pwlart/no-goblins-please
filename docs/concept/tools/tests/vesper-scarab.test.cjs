@@ -250,7 +250,7 @@ for (const type of ['scarab', 'scarablet']) {
     b.events.length = 0;
     card.hurt(b, n, { x: n.x, y: n.y - 46 });
     assert.equal(n.hp, T.hp - 1);
-    assert.equal(n.phase, T.hp > 1 ? 'back' : 'back');
+    assert.equal(n.phase, 'back');
     assert.ok(has(b, T.hp > 1 ? 'hit-censer' : 'break-scarab'));
   });
 
@@ -348,6 +348,30 @@ for (const type of ['scarab', 'scarablet']) {
     assert.ok(r.rolled);
     assert.equal(r.caught, false);
     assert.ok(r.backAt && r.backAt.scarab < r.backAt.courier);
+  });
+
+  sub('fair: standing where it saw him, a window of jump ticks around the start of the roll gets over it', () => {
+    // The courier stops at 1200 (it sees him on tick 0). Jump from step `at`, held for a full 45 ticks; the roll starts on step `rollAt`.
+    const trial = at => {
+      const s = game.create({ level: yard(type, { entities: [scarabAt(type, { x: 1500, face: -1 })] }) });
+      stand(s, 1200);
+      let rollAt = null, rolled = false, backed = false;
+      for (let i = 0; i < 400 && !s.retries && !backed; i++) {
+        game.step(s, { jump: at !== null && i >= at && i < at + 45 });
+        const m = first(s);
+        if (m.phase === 'roll') { rolled = true; if (rollAt === null) rollAt = i; }
+        if (rolled && m.phase === 'back' && m.grounded) backed = true;
+      }
+      return { rollAt, caught: s.retries > 0, rolled };
+    };
+    const base = trial(null);
+    assert.ok(base.rolled && base.caught, 'a courier who stays put is caught');
+    let alive = 0;
+    for (let d = -40; d <= 40; d++) {
+      const r = trial(Math.max(0, base.rollAt + d));
+      if (base.rollAt + d >= 0 && r.rolled && !r.caught) alive++;
+    }
+    assert.ok(alive >= 20, 'surviving jump ticks around the roll start: ' + alive);
   });
 
   sub('fair: a courier who does nothing is caught', () => {
