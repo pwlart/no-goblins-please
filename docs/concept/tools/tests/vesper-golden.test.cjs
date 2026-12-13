@@ -137,6 +137,25 @@ const scenarios = {
     [1162,'jl'],[1178,'l'],[1191,''],[1213,'jl'],[1225,'l'],[1239,''],[1259,'l'],[1269,'jl'],[1281,'l'],[1292,''],[1315,'l'],
     [1320,'jl'],[1332,'l'],[1346,''],[1366,'r'],[1378,'jr'],[1438,''],[1458,'r'],
   ]},
+  // Beetle road, one scenario per lantern, appended after the older ones. Each starts at its lantern (see `startsAt`) and was found by driving the real
+  // simulation with a small bot, so it holds no tuning of its own.
+  // The lone scarab: walk until it rolls, jump on that tick holding the jump (it passes under), turn round and throw twice at it on its back.
+  'beetle-scarab':{ticks:205,script:[
+    [0,'r'],[60,'jr'],[105,'r'],[109,''],[119,'l'],[175,'lt'],[176,'l'],[189,'lt'],[190,''],
+  ]},
+  // The small scarab: over the west wall, stand while it curls, jump as it rolls under him into the wall it faces, one throw on its back, over the east wall.
+  'beetle-small':{ticks:270,script:[
+    [0,'r'],[15,'jr'],[70,'r'],[76,''],[89,'j'],[134,'l'],[136,'lt'],[137,''],[138,'r'],[215,'jr'],[265,''],
+  ]},
+  // The scarab at the gap: stop at the edge when it curls, wait while it rolls across its bank and ends on its back at the edge, then jump the gap over it.
+  'beetle-gap':{ticks:255,script:[
+    [0,'r'],[57,''],[95,'r'],[113,'jr'],[158,'r'],[248,''],
+  ]},
+  // The escort: jump the scarab's roll standing, break it on its back with two knives, wait for the moth and shoot it, walk up to the small scarab, jump its
+  // roll, one knife, then walk to the bell.
+  'beetle-escort':{ticks:430,script:[
+    [0,'r'],[35,''],[53,'j'],[98,''],[112,'lt'],[113,'l'],[126,'lt'],[127,'l'],[132,'r'],[163,''],[237,'rt'],[238,''],[257,'rt'],[258,''],[261,'r'],[275,''],[299,'j'],[344,''],[347,'lt'],[348,''],[353,'r'],[420,''],
+  ]},
 };
 
 function inputAt(script, tick) {
@@ -160,9 +179,11 @@ const options = {
   'watch-chime': { practiceWatch: true }, dive: { practiceToad: true }, belfry: { practiceBelfry: true },
   'candle-contact': {}, 'gargoyle-hits': { practiceToad: true }, yard: { level: box.VesperLevels.practiceYard }, 'monster-yard': { level: box.VesperLevels.monsterYard }, 'bell-tower': { level: box.VesperLevels.bellTower },
   ...Object.fromEntries(['guardian', 'mimic', 'hollow', 'thief', 'censer', 'fiend'].map(k => ['crypt-' + k, { level: box.VesperLevels.cryptWalk }])),
+  ...Object.fromEntries(['scarab', 'small', 'gap', 'escort'].map(k => ['beetle-' + k, { level: box.VesperLevels.beetleRoad }])),
 };
-// The Crypt walk scenarios start at the lantern before their stretch.
-const startsAt = { 'crypt-guardian': 1, 'crypt-mimic': 2, 'crypt-hollow': 3, 'crypt-thief': 4, 'crypt-censer': 5, 'crypt-fiend': 6 };
+// The Crypt walk and Beetle road scenarios start at the lantern before their stretch.
+const startsAt = { 'crypt-guardian': 1, 'crypt-mimic': 2, 'crypt-hollow': 3, 'crypt-thief': 4, 'crypt-censer': 5, 'crypt-fiend': 6,
+  'beetle-scarab': 1, 'beetle-small': 2, 'beetle-gap': 3, 'beetle-escort': 4 };
 
 // Play a scenario and keep what a later goal check needs next to the trace.
 function play(name) {
@@ -180,6 +201,8 @@ function play(name) {
     killedAt: {}, ducked: false, cloudSeen: false, underCensers: [],
     // The Bell tower: the phases the placed gargoyle went through.
     gargoylePhases: new Set(),
+    // Beetle road: the phases each monster went through and the furthest it got to either side.
+    phasesOf: {}, minXOf: {}, maxXOf: {}, bodyYOf: {},
   };
   const level = s.level, shelf = level.shelves[0] ?? null;
   let retries = 0, onShelf = false, toadHp = s.toad.hp;
@@ -190,6 +213,11 @@ function play(name) {
     const p = s.player;
     if (s.candle) seen.alerts.add(s.candle.alert);
     for (const m of s.monsters) (seen.alertsOf[m.id] ??= new Set()).add(m.alert);
+    for (const m of s.monsters) {
+      (seen.phasesOf[m.id] ??= new Set()).add(m.phase ?? m.state);
+      seen.minXOf[m.id] = Math.min(seen.minXOf[m.id] ?? Infinity, m.x); seen.maxXOf[m.id] = Math.max(seen.maxXOf[m.id] ?? -Infinity, m.x);
+      (seen.bodyYOf[m.id] ??= new Set()).add(m.y);
+    }
     for (const m of s.monsters) {
       if (m.card === 'gargoyle') seen.gargoylePhases.add(m.phase);
       if (m.hp <= 0 && seen.killedAt[m.id] === undefined) seen.killedAt[m.id] = s.ticks;
@@ -438,6 +466,51 @@ const goals = {
     assert.equal(count(run, 'debris-stone'), 1, 'it struck the mark and hung dazed');
     assert.equal(count(run, 'hit-censer'), 4);
     assert.equal(count(run, 'break-scarab'), 1);
+    assert.ok(final.finished && final.x >= bell.x && has(run, 'bell-greeting'), 'rang the finish bell');
+  },
+  'beetle-scarab'(run) {
+    const { final, seen, state: s } = run, road = box.VesperLevels.beetleRoad, home = road.entities.find(e => e.id === 'beetle-scarab'), m = s.monsters.find(x => x.id === home.id);
+    assert.equal(final.retries, 0, 'it never caught him');
+    for (const phase of ['walk', 'curl', 'roll', 'back']) assert.ok(seen.phasesOf[home.id].has(phase), 'it went through ' + phase);
+    assert.ok(seen.minXOf[home.id] <= home.x - 400, 'it rolled the length of its roll, past the place he jumped from: ' + seen.minXOf[home.id]);
+    assert.equal(m.hp, 0, 'two knives on its back broke it');
+    assert.equal(count(run, 'hit-censer'), 1, 'one hit that it survived');
+    assert.equal(count(run, 'break-scarab'), 1);
+    assert.equal(count(run, 'enemy-wake'), 1, 'it woke once, at the tell');
+    assert.equal(final.checkpoint, 1);
+  },
+  'beetle-small'(run) {
+    const { final, seen, state: s } = run, road = box.VesperLevels.beetleRoad, home = road.entities.find(e => e.id === 'beetle-scarablet'), m = s.monsters.find(x => x.id === home.id);
+    const wall = road.platforms.find(p => p.id === 'pocket-west');
+    assert.equal(final.retries, 0, 'it never caught him');
+    for (const phase of ['curl', 'roll', 'back']) assert.ok(seen.phasesOf[home.id].has(phase), 'it went through ' + phase);
+    assert.ok(seen.minXOf[home.id] >= wall.x2 + 17 - 1e-6 && seen.minXOf[home.id] <= wall.x2 + 25, 'it rolled into the west wall and no further: ' + seen.minXOf[home.id]);
+    assert.ok(has(run, 'debris-stone'), 'the bonk');
+    assert.equal(m.hp, 0, 'one knife on its back broke it');
+    assert.equal(count(run, 'break-scarab'), 1);
+    assert.equal(count(run, 'hit-censer'), 0, 'and nothing else was hurt');
+    assert.equal(final.checkpoint, 3, 'on over the east wall to the next lantern');
+  },
+  'beetle-gap'(run) {
+    const { final, seen, state: s } = run, road = box.VesperLevels.beetleRoad, home = road.entities.find(e => e.id === 'beetle-gap-scarab'), m = s.monsters.find(x => x.id === home.id);
+    const far = road.platforms.find(p => p.id === 'road-2');
+    assert.equal(final.retries, 0, 'never caught, never fell');
+    for (const phase of ['curl', 'roll', 'back']) assert.ok(seen.phasesOf[home.id].has(phase), 'it went through ' + phase);
+    assert.deepEqual([...seen.bodyYOf[home.id]], [home.y], 'it stayed on its bank');
+    assert.ok(Math.abs(seen.minXOf[home.id] - (far.x1 + 23)) < 1e-6, 'it rolled to the edge, and stopped there: ' + seen.minXOf[home.id]);
+    assert.equal(m.hp, 2, 'untouched');
+    assert.equal(final.checkpoint, 4, 'he is across and at the next lantern');
+  },
+  'beetle-escort'(run) {
+    const { final, seen, state: s } = run, road = box.VesperLevels.beetleRoad, bell = road.entities.find(e => e.type === 'bell');
+    const of = id => s.monsters.find(x => x.id === id);
+    assert.equal(final.retries, 0, 'neither beetle and not the moth caught him');
+    for (const id of ['escort-scarab-1', 'escort-scarablet-1']) for (const phase of ['curl', 'roll', 'back']) assert.ok(seen.phasesOf[id].has(phase), id + ' went through ' + phase);
+    assert.ok(seen.phasesOf['escort-moth-1'].has('chase'), 'the moth woke and flew at him');
+    assert.deepEqual(['escort-scarab-1', 'escort-moth-1', 'escort-scarablet-1'].map(id => of(id).hp), [0, 0, 0], 'all three were put out');
+    assert.equal(count(run, 'hit-moth'), 1, 'the moth by one knife');
+    assert.equal(count(run, 'hit-censer'), 1, 'the scarab survived its first hit');
+    assert.equal(count(run, 'break-scarab'), 2, 'both beetles broke');
     assert.ok(final.finished && final.x >= bell.x && has(run, 'bell-greeting'), 'rang the finish bell');
   },
   'fall-respawn'(run) {

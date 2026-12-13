@@ -1301,6 +1301,215 @@
       return found;
     },
   };
+  // The Scarab and the small scarab: one factory, two cards. A scarab patrols like the Guardian (turns at walls, at the end of its
+  // stone and at its leash). When the courier is within sight it faces him, wakes and curls up for `curlTicks` ticks (the tell),
+  // then rolls straight ahead at `rollSpeed` for at most `rollMax` px; it never re-aims and never rolls off its stone. A roll ends
+  // at a wall (it hops back), at the end of its stone or at its longest distance, and it then lies on its back for `backTicks` ticks
+  // and takes `riseTicks` to get up. A held jump clears it; touching it while it walks, curls or rolls is caught.
+  // Sight is `sightAhead` px in the way it faces (`sightAheadLow` when the courier is crouched or sneaking) and `sightBehind` behind,
+  // his middle within `sightY` px of its own, and never through stone. Shots are stopped while it is curled, rolling or rising
+  // (`blocked` is a short flag for the drawing); a hit while it walks or lies on its back counts. On its back its box is
+  // `backHeight` high, so a standing throw reaches it; walking it is `height` high, so only a crouched throw does.
+  //   phase  'walk' | 'curl' | 'roll' | 'back' | 'rise'     phaseTicks  ticks the phase has lasted
+  //   rolled  px rolled in the current roll   spin  px rolled in total   walked  px walked in total (both for the drawing)
+  //   `x` is the middle of the body, `y` the feet; `vx`, `vy` and `grounded` belong to kit.body, and `vx` is set here every tick.
+  const scarabColours = Object.freeze({ink: '#211d30', copper: '#c87f76', amber: '#ffc16d', eye: '#fff0bd'});
+  // The shell in local units (feet at 0, 31 high), the radius of the disc it curls into and its eight points on that disc.
+  const scarabRadius = 15.5;
+  const upright = [[-20, -14], [-14, -24], [0, -31], [14, -24], [20, -14], [12, -4], [0, 0], [-12, -4]];
+  const round8 = upright.map((_, i) => [scarabRadius * Math.cos(Math.PI + i * Math.PI / 4), -scarabRadius + scarabRadius * Math.sin(Math.PI + i * Math.PI / 4)]);
+  function makeScarab(options) {
+    const sc = Object.freeze({...options.tuning});
+    const probe = 1, hopBack = 1.5, hopUp = 4;
+    // Is there stone under the point `k` px beyond the leading edge of its feet?
+    const groundBeyond = (s, m, k) => {
+      const x = m.x + m.face * (sc.width / 2 + k);
+      return s.compiled.walkable[s.bridgeTicks].some(f => x >= f.x1 && x <= f.x2 && f.y >= m.y && f.y <= m.y + probe);
+    };
+    const tall = m => m.phase === 'back' ? sc.backHeight : sc.height;
+    const box = m => ({x1: m.x - sc.width / 2, y1: m.y - tall(m), x2: m.x + sc.width / 2, y2: m.y});
+    function sees(s, m) {
+      const p = s.player, front = (p.x - m.x) * m.face;
+      if (front > (p.crouched || p.sneaking ? sc.sightAheadLow : sc.sightAhead) || front < -sc.sightBehind) return false;
+      const mine = m.y - sc.height / 2, his = p.y - p.bodyHeight / 2;
+      if (Math.abs(his - mine) > sc.sightY) return false;
+      return !kit.hitsStone(s, {x1: Math.min(m.x, p.x), y1: Math.min(mine, his) - 1, x2: Math.max(m.x, p.x), y2: Math.max(mine, his) + 1});
+    }
+    const lie = (m, phase) => {m.phase = phase; m.phaseTicks = 0;};
+    const card = {
+      id: options.id,
+      label: options.label,
+      explain: options.explain,
+      placement: 'ground',
+      tuning: sc,
+      create(entity) {
+        return {id: entity.id, card: options.id, x: entity.x, y: entity.y, homeX: entity.x, homeY: entity.y, vx: 0, vy: 0, face: entity.face ?? 1,
+          grounded: true, hp: sc.hp, hurtTicks: 0, deadTicks: 0, blocked: 0, phase: 'walk', phaseTicks: 0, rolled: 0, spin: 0, walked: 0};
+      },
+      step(s, m) {
+        if (m.blocked) m.blocked--;
+        if (m.hp <= 0) {if (m.deadTicks) m.deadTicks--; return;}
+        if (m.hurtTicks) m.hurtTicks--;
+        // Only the hop off a wall carries a speed of its own; every other tick sets `vx` here.
+        if (!(m.phase === 'back' && !m.grounded)) m.vx = 0;
+        const oldX = m.x, height = tall(m);
+        let stopped = false;
+        if (m.phase === 'walk') {
+          if (sees(s, m)) {
+            m.face = s.player.x >= m.x ? 1 : -1;
+            cue(s, 'enemy-wake', m.x, m.y - sc.height / 2, .9);
+            lie(m, 'curl');
+          } else {
+            if (m.grounded && !groundBeyond(s, m, probe)) m.face = -m.face;
+            const off = m.x - m.homeX;
+            if (off >= sc.leash) m.face = -1;
+            else if (off <= -sc.leash) m.face = 1;
+            m.vx = m.face * sc.speed;
+          }
+        } else if (m.phase === 'curl' && ++m.phaseTicks >= sc.curlTicks) {
+          lie(m, 'roll'); m.rolled = 0;
+        }
+        if (m.phase === 'roll') {
+          const left = Math.min(sc.rollSpeed, sc.rollMax - m.rolled);
+          let go = 0;
+          if (m.grounded) while (go < left && groundBeyond(s, m, go + 1)) go++;
+          else go = left;
+          stopped = go < left;
+          m.vx = m.face * go;
+        } else if (m.phase === 'back') {
+          if (++m.phaseTicks >= sc.backTicks) lie(m, 'rise');
+        } else if (m.phase === 'rise' && ++m.phaseTicks >= sc.riseTicks) {
+          lie(m, 'walk');
+        }
+        const r = kit.body(s, m, {half: sc.width / 2, height});
+        m.grounded = r.grounded;
+        if (r.fell) {m.hp = 0; m.deadTicks = 0; return;}
+        const moved = Math.abs(m.x - oldX);
+        if (m.phase === 'walk') {
+          m.walked += moved;
+          if (r.wall) m.face = -r.wall;
+        } else if (m.phase === 'roll') {
+          m.rolled += moved; m.spin += moved;
+          if (r.wall) {
+            cue(s, 'debris-stone', m.x + m.face * sc.width / 2, m.y - sc.height / 2, .85, .9);
+            lie(m, 'back');
+            m.vx = -m.face * hopBack; m.vy = -hopUp; m.grounded = false;
+          } else if (stopped || m.rolled >= sc.rollMax) {
+            lie(m, 'back'); m.vx = 0;
+          }
+        }
+        if (m.phase === 'back' && m.grounded) m.vx = 0;
+      },
+      hitBox: m => m.hp > 0 ? box(m) : null,
+      hurt(s, m, shot) {
+        const at = shot.up ? m.y - tall(m) : shot.y;
+        if (m.phase === 'curl' || m.phase === 'roll' || m.phase === 'rise') {
+          m.blocked = sc.blockedTicks;
+          cue(s, 'debris-stone', m.x, at, .85, .9);
+          return;
+        }
+        m.hp--; m.hurtTicks = m.hp ? sc.hurtTicks : 0; m.deadTicks = m.hp ? 0 : sc.deathTicks;
+        cue(s, m.hp ? 'hit-censer' : 'break-scarab', m.x, at, .9, m.hp ? .8 : .85);
+        if (m.hp && m.phase === 'walk') {m.face = s.player.x >= m.x ? 1 : -1; lie(m, 'curl');}
+      },
+      contact(s, m) {
+        const p = s.player, b = box(m);
+        if (m.hp > 0 && (m.phase === 'walk' || m.phase === 'curl' || m.phase === 'roll') &&
+          Math.abs(m.x - p.x) < sc.width / 2 + s.level.bodyHalfWidth && p.y > b.y1 && p.y - p.bodyHeight < b.y2) {
+          cue(s, 'hit-censer', p.x, p.y, .85, .82);
+          return true;
+        }
+        return false;
+      },
+      // The film's scarab (action.js, the last branch of drawEnemy) as a card: an ink shell with an amber rim, copper seams, an eye beam and two
+      // layers of legs, drawn through `local` at the card's scale with the feet on `y`. The legs step with `walked`; in `curl` the legs draw in
+      // and the shell rounds into a disc; in `roll` the disc turns with `spin` (its tilt is the distance over the radius, about its own centre);
+      // on its back the shell is upside down with the legs waving, shaking while `blocked` or hurt; `rise` turns it back over with a small hop.
+      draw(d, m, cam) {
+        const {local, visible, closed, shadow} = VesperPlayArt.kit;
+        if (!visible(m.x - cam, 80)) return;
+        const scale = sc.scale, x = m.x - cam;
+        if (m.hp <= 0) {
+          if (m.deadTicks <= 0) return;
+          const g = local(d, x, m.y, m.face, scale), u = 1 - m.deadTicks / sc.deathTicks;
+          for (let i = 0; i < 8; i++) {
+            const dx = (i - 3.5) * 7 * u, y = -16 - Math.sin(Math.PI * u) * (10 + (i * 13 % 20)) + 16 * u;
+            g.line([[dx - 2.5, y], [dx + 2.5, y + (i % 3) - 1]], i % 2 ? scarabColours.amber : scarabColours.copper, 2, (1 - u) ** .65);
+          }
+          return;
+        }
+        const hurt = m.hurtTicks > 0 && m.hurtTicks % 6 < 3, rim = hurt ? scarabColours.eye : scarabColours.amber;
+        const shake = m.blocked || (m.hurtTicks && m.phase === 'back') ? ((m.blocked + m.hurtTicks) % 2 ? 1.5 : -1.5) : 0;
+        const ground = local(d, x + shake, m.y, m.face, scale);
+        ground.poly([[-24, 1], [-15, -1], [15, -1], [24, 1], [14, 3], [-15, 3]], shadow);
+        if (m.phase === 'roll') {
+          const g = local(d, x + shake, m.y - scarabRadius * scale, m.face, scale, m.spin / (scarabRadius * scale));
+          const disc = Array.from({length: 14}, (_, i) => [scarabRadius * Math.cos(i * Math.PI / 7), scarabRadius * Math.sin(i * Math.PI / 7)]);
+          g.poly(disc, scarabColours.ink); g.line(closed(disc), rim, 1.8);
+          g.line([[-14, 0], [0, 3.5], [14, 0]], scarabColours.copper, 1.6);
+          g.line([[0, -14], [0, 14]], scarabColours.copper, 1.35);
+          g.line([[-9, -10], [-3, -3], [-9, 4]], scarabColours.copper, 1.2);
+          g.beam([[8, -9], [12, -5], [13, -1]], scarabColours.eye, 2.2);
+          return;
+        }
+        // The one shell and leg pose, turned over by `flip` (1 upright, -1 on its back) and rounded into a disc by `round` (0 to 1).
+        const hub = -scarabRadius;
+        let flip = 1, round = 0, legs = 1, wave = 0, lift = 0;
+        if (m.phase === 'curl') {round = ease(Math.min(1, m.phaseTicks / sc.curlTicks)); legs = 1 - round;}
+        else if (m.phase === 'back') {flip = -1; wave = m.phaseTicks * .45;}
+        else if (m.phase === 'rise') {
+          const u = Math.min(1, m.phaseTicks / sc.riseTicks);
+          flip = -Math.cos(Math.PI * u); wave = m.phaseTicks * .45 * (1 - u); lift = -Math.sin(Math.PI * u) * 5;
+        }
+        const g = local(d, x + shake, m.y, m.face, scale);
+        const at = ([u, v]) => [u, hub + flip * (v - hub) + lift];
+        const stride = m.walked / 6;
+        const drawLegs = () => {
+          if (legs <= .1) return;
+          for (const side of [-1, 1]) for (const layer of [0, 1]) {
+            const phase = stride + layer * Math.PI + (side > 0 ? 0 : Math.PI / 2);
+            const hip = [side * 8, -8], knee = [side * (16 + layer * 5), -6 - layer * 2];
+            const waving = (1 - flip) / 2 * (8 + 6 * Math.sin(wave + side * 1.3 + layer * 2));
+            const foot = [side * (20 + layer * 7) + (m.phase === 'walk' ? Math.sin(phase) * 3 : 0),
+              -(m.phase === 'walk' ? Math.max(0, Math.cos(phase)) * 2.5 : 0) - waving];
+            const draw = p => at([hip[0] + (p[0] - hip[0]) * legs, hip[1] + (p[1] - hip[1]) * legs]);
+            g.line([at(hip), draw(knee), draw(foot)], layer ? scarabColours.copper : scarabColours.amber, 1.9);
+          }
+        };
+        if (flip > 0) drawLegs();
+        const shell = upright.map(([u, v], i) => at([u + (round8[i][0] - u) * round, v + (round8[i][1] - v) * round]));
+        g.poly(shell, scarabColours.ink); g.line(closed(shell), rim, 1.8);
+        // The seam down the back stays when it is a ball; the arcs and the eye beam go as it rounds.
+        g.line([[0, -29], [0, -17], [0, -2]].map(at), scarabColours.copper, 1.35);
+        if (round < .5) {
+          g.line([[-14, -23], [0, -17], [14, -23]].map(at), scarabColours.copper, 1.8);
+          if (flip > .3) g.beam([[3, -11], [8, -10], [14, -13]].map(at), scarabColours.eye, 2.35);
+        }
+        if (flip <= 0) drawLegs();
+      },
+      // It rolls along its stone: a stone shorter than 120 px gives it little room. (No stone at all is the builder's own finding.)
+      check(level, entity) {
+        const floor = VesperPlay.compile(level).surfaces.find(f => f.y === entity.y && entity.x >= f.x1 && entity.x <= f.x2);
+        return floor && floor.x2 - floor.x1 < 120 ? [{code: 'short-stone', severity: 'info', entity: entity.id, x: entity.x, y: entity.y,
+          message: 'A ' + options.label.toLowerCase() + ' stands on stone shorter than 120 px, so it has hardly any room to roll.'}] : [];
+      },
+    };
+    return card;
+  }
+  const scarab = makeScarab({
+    id: 'scarab',
+    label: 'Scarab',
+    explain: 'A beetle in a hard shell. When it sees the courier it curls up and rolls at him; throws glance off. Take a full jump over it: it ends on its back, and two hits there break it. Walking, it is low: crouch to throw.',
+    tuning: {scale: 1.15, width: 46, height: 36, backHeight: 52, hp: 2, speed: 1.25, leash: 140, sightAhead: 300, sightAheadLow: 200, sightBehind: 90,
+      sightY: 60, curlTicks: 30, rollSpeed: 7, rollMax: 420, backTicks: 90, riseTicks: 20, blockedTicks: 10, hurtTicks: 18, deathTicks: 35},
+  });
+  const scarablet = makeScarab({
+    id: 'scarablet',
+    label: 'Small scarab',
+    explain: 'A young scarab, quicker and with a thinner shell. It rolls sooner and faster, and one hit breaks it when it walks or lies on its back.',
+    tuning: {scale: .85, width: 34, height: 27, backHeight: 52, hp: 1, speed: 1.5, leash: 110, sightAhead: 260, sightAheadLow: 170, sightBehind: 90,
+      sightY: 60, curlTicks: 24, rollSpeed: 8, rollMax: 360, backTicks: 70, riseTicks: 20, blockedTicks: 10, hurtTicks: 18, deathTicks: 35},
+  });
   // The Gargoyle: the crossing's gargoyle as a card that can be placed on any path surface. It sits on its perch as a statue,
   // wakes when the courier stands on the nearest path surface 60 to 400 px under the perch within `range` of it, hovers, marks
   // the spot where the courier stood, dives once at that spot, recovers, rises home and stays `spent`. Three hit points, in
@@ -1423,7 +1632,7 @@
         message: 'A gargoyle has no path surface 60 to 400 px below it to watch, so it will never wake.'}];
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), thief: Object.freeze(thief), censer: Object.freeze(emberCenser), fiend: Object.freeze(fiend), gargoyle: Object.freeze(gargoyle), kit});
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), thief: Object.freeze(thief), censer: Object.freeze(emberCenser), fiend: Object.freeze(fiend), scarab: Object.freeze(scarab), scarablet: Object.freeze(scarablet), gargoyle: Object.freeze(gargoyle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks between the trigger and the wake of a member; the air monsters honour it, the candle ignores it.
   globalThis.VesperFormations = deepFreeze({
@@ -1459,6 +1668,19 @@
         {card: 'bellbat', dx: -35, dy: 0, delay: 12, delayRight: 24, face: 1},
         {card: 'bellbat', dx: 35, dy: 0, delay: 24, delayRight: 12, face: 1},
         {card: 'bellbat', dx: 105, dy: 0, delay: 36, delayRight: 0, face: 1},
+      ],
+    },
+    // The escort of the Vesper film (action.js): a scarab in front, a moth above and a small scarab behind. They face left, the way the
+    // courier comes from. It is a plain formation: each member behaves as it does alone, nothing links them. The moth keeps its place
+    // 90 px above the click, which is above the head of a courier who stands there.
+    escort: {
+      id: 'escort',
+      label: 'Escort',
+      explain: 'A scarab in front, a moth above and a small scarab behind, as in the film. Each behaves as it does alone.',
+      members: [
+        {card: 'scarab', dx: -60, dy: 0, face: -1, delay: 0},
+        {card: 'moth', dx: 0, dy: -90, face: -1, delay: 0},
+        {card: 'scarablet', dx: 55, dy: 0, face: -1, delay: 0},
       ],
     },
   });

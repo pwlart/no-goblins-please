@@ -300,7 +300,7 @@ test('a ledge with an unreachable badge on it is told once, by the badge', () =>
 });
 
 test('the shipped levels have no unreachable ledge', () => {
-  for (const [name, l] of Object.entries({ crossing, yard: globalThis.VesperLevels.practiceYard, monsters: globalThis.VesperLevels.monsterYard })) {
+  for (const [name, l] of Object.entries({ crossing, yard: globalThis.VesperLevels.practiceYard, monsters: globalThis.VesperLevels.monsterYard, beetle: globalThis.VesperLevels.beetleRoad })) {
     assert.deepEqual(ledgeIds(B.checkLevel(l)), [], name);
   }
 });

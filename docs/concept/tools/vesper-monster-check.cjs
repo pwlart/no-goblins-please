@@ -8,9 +8,10 @@
 // read from its sway, which is a function of the tick.
 //   --file <html>         a packed page instead of the checkout
 //   --screenshots <dir>   save the stage, without the builder's overlay, in each state, as vesper-<monster>-<state>.png
-//   --part yard|cards     only the yard run or only the run of the six newest cards (default: both, one after the other)
-// The second run puts each of the guardian, mimic, hollow, thief, ember censer and spire fiend on a fresh yard from the palette, ticks the game
-// until it wakes or acts, sees the courier caught where the card hurts, puts it out the way the card says, and looks at its drawing.
+//   --part yard|cards     only the yard run or only the run of the eight newest cards (default: both, one after the other)
+// The second run puts each of the guardian, mimic, hollow, thief, ember censer, spire fiend, scarab and small scarab on a fresh yard from the palette,
+// ticks the game until it wakes or acts, sees the courier caught where the card hurts, puts it out the way the card says, and looks at its drawing
+// (the scarabs: curled and rolling, caught by the roll, a full jump over it, then on its back until the knives break it).
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -152,7 +153,7 @@ async function checkYard(browser, file) {
   } finally { await context.close(); }
 }
 
-// ---- The six newest monsters, one after the other, each on a fresh Monster yard: placed from the palette, woken, seen to hurt where the
+// ---- The eight newest monsters, one after the other, each on a fresh Monster yard: placed from the palette, woken, seen to hurt where the
 // card hurts, put out the way its text says, and drawn. The page's clock is the script's, and the script waits for ticks, never for time.
 // The builder's small view does not show what a monster is doing, so the check wraps the page's step function (a test hook on the page
 // of this one browser context): it keeps the latest play state and every sound cue with its tick. Nothing of the page's files is changed.
@@ -426,10 +427,44 @@ async function checkCards(browser, file) {
       assert.equal((await sim()).retries, 1);
     }
 
-    assert.deepEqual(looked, ['guardian', 'mimic', 'hollow', 'thief', 'censer', 'fiend'], 'every drawing was looked at');
+    // ---- Scarab and small scarab: a walking beetle curls when it sees him and rolls at him; a roll catches a courier who stands still,
+    // a full jump clears it, and it ends on its back, where knives break it (two for the scarab, one for the small one) ----
+    for (const [type, hits] of [['scarab', 2], ['scarablet', 1]]) {
+      trace(type);
+      const id = await place(type, free, 400);
+      await walkTo(380);
+      await until('the ' + type + ' curls up', id, (s, m) => m.phase === 'curl', 600, 1);
+      await until('and rolls', id, (s, m) => m.phase === 'roll', 80, 1);
+      await caught('the roll catches a courier who stands still', 200);
+      assert.equal((await mon(id)).phase, 'walk', 'a walking ' + type + ' again after the courier respawned');
+      await walkTo(380);
+      await until('the ' + type + ' curls up again', id, (s, m) => m.phase === 'curl', 600, 1);
+      await until('and rolls', id, (s, m) => m.phase === 'roll' && m.rolled > 30, 80, 1);
+      await draws(type, id, -18);
+      const before = (await sim()).retries;
+      await until('it is close enough to jump', id, (s, m) => Math.abs(m.x - s.player.x) < 150, 80, 1);
+      await keys('Space'); await advance(34); await keys();
+      await until('the ' + type + ' lies on its back', id, (s, m) => m.phase === 'back', 200, 1);
+      assert.equal((await sim()).retries, before, 'a full jump cleared the roll');
+      assert.equal(await cueCount('break-scarab'), 0, 'nothing broke yet');
+      // Turn to it and throw while it lies there: a standing throw reaches a scarab on its back.
+      for (let i = 0; i < 300 && (await mon(id)).hp > 0; i++) {
+        const m = await mon(id), s = await sim(), gap = m.x - s.x;
+        if (m.phase === 'back' && Math.abs(gap) < 230) { await keys(); await tap(gap > 0 ? 'ArrowRight' : 'ArrowLeft'); await tap('KeyX'); await advance(8); continue; }
+        await keys(gap > 0 ? 'ArrowRight' : 'ArrowLeft');
+        await advance(1);
+        const now = await mon(id);
+        if (now.phase === 'walk' || now.phase === 'rise') break;
+      }
+      await keys();
+      assert.equal((await mon(id)).hp, 0, 'the ' + hits + ' knives landed on its back and broke it');
+      assert.equal((await sim()).retries, before, 'and the courier was not caught again');
+    }
+
+    assert.deepEqual(looked, ['guardian', 'mimic', 'hollow', 'thief', 'censer', 'fiend', 'scarab', 'scarablet'], 'every drawing was looked at');
     assert.deepEqual(errors, [], 'no uncaught page errors');
     assert.deepEqual(external, [], 'all resources are available offline');
-    console.log('Placed the guardian, mimic, hollow, thief, ember censer and spire fiend from the palette on the Monster yard: each one woke or acted as its card says, ' +
+    console.log('Placed the guardian, mimic, hollow, thief, ember censer, spire fiend, scarab and small scarab from the palette on the Monster yard: each one woke or acted as its card says, ' +
       'hurt where it hurts, was put out the way its text says, and its drawing was not blank.');
   } finally { await context.close(); }
 }

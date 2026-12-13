@@ -13,7 +13,7 @@
 //   4  a Bellbat under each path ceiling that hangs 120 to 240 px over a stone, at most one per ceiling
 //   5  a Thurible 180 px above a flat stretch of at least 260 px with no ceiling over it; a Moth above each wide gap
 // A monster is never within 300 px after the start or a lantern, so a respawn is never an ambush, and always has a light 300 to 900 px
-// behind it. A lantern is never put within 300 px of an old monster. The Gargoyle is not part of the rules.
+// behind it. A lantern is never put within 300 px of an old monster (a scarab: its leash plus its sight). The Gargoyle is not part of the rules.
 (() => {
   'use strict';
   const kinds = ['lantern', 'badge', 'candle', 'bellbat', 'thurible', 'moth'];
@@ -46,8 +46,10 @@
     const lights = () => [startX, ...lanternXs()].sort((a, b) => a - b);
     // What a monster covers: its place, and for a candle with a patrol range (`min`, `max`) the whole range. A candle without a range patrols its whole stone and a
     // Moth flutters up to 520 px from home; those are measured by their place only (a known limit).
-    const monsterSpans = () => [...entitiesOf(cur).filter(isMonster).map(e => Number.isFinite(e.min) && Number.isFinite(e.max) ? [Math.min(e.min, e.x), Math.max(e.max, e.x)] : [e.x, e.x]),
-      ...(perch ? [[(perch.x1 + perch.x2) / 2, (perch.x1 + perch.x2) / 2]] : [])];
+    // A third entry is how close a lantern may come: 300 px, or for a scarab its leash plus its sight and a grid cell (it patrols, then sees you from there).
+    const keepOff = e => { const t = M()[e.type]?.tuning; return t && Number.isFinite(t.leash) && Number.isFinite(t.sightAhead) ? Math.max(tune.ambush, t.leash + t.sightAhead + tune.grid) : tune.ambush; };
+    const monsterSpans = () => [...entitiesOf(cur).filter(isMonster).map(e => [...(Number.isFinite(e.min) && Number.isFinite(e.max) ? [Math.min(e.min, e.x), Math.max(e.max, e.x)] : [e.x, e.x]), keepOff(e)]),
+      ...(perch ? [[(perch.x1 + perch.x2) / 2, (perch.x1 + perch.x2) / 2, tune.ambush]] : [])];
     const badgesOf = () => entitiesOf(cur).filter(e => e.type === 'badge');
     // Room for a thing that stands on stone: no solid within its height over the spot.
     const clear = (x, y) => !compiled.solids.some(s => s.y < y && s.bottom > y - tune.headroom && s.x1 < x + 16 && s.x2 > x - 16);
@@ -75,7 +77,7 @@
 
     // ---- 1: lanterns ----
     const wide = stones.filter(f => f.x2 - f.x1 >= tune.wide);
-    const spotOk = (x, f) => !monsterSpans().some(([p, q]) => x > p - tune.ambush && x < q + tune.ambush) && clear(x, f.y);
+    const spotOk = (x, f) => !monsterSpans().some(([p, q, k]) => x > p - k && x < q + k) && clear(x, f.y);
     // Try the spots of a stone from `from` towards `to` in steps of one grid cell; the first free spot gets the lantern, whatever the verdict.
     // `covered(x)` may name a lantern that already serves this spot (a number): it counts as the answer, so a second press finds the first one's lantern.
     function lanternOn(f, from, to, step, covered = () => null) {
