@@ -30,6 +30,34 @@ const keyNames = { l: 'left', r: 'right', u: 'up', d: 'down', j: 'jump', t: 'thr
 // Buttons: l r u d = directions, j jump, t throw, s sneak, w swap weapon, p drop. A throw is a fresh
 // press, so it shows up as a one-tick entry. The last entry holds until the scenario's final tick.
 const scenarios = {
+  // The Crypt walk, one scenario per monster of the third stage. Each starts at the lantern before its stretch (the courier is put
+  // there with that checkpoint lit, as if he had walked to it) and ends a few ticks after the next lantern, or at the bell. They
+  // come first so that the fixture could take them as additions; the older scenarios follow unchanged.
+  // The guardian: six knives from a distance while it paces its beat, then past the wreck to the next lantern.
+  'crypt-guardian':{ticks:267,script:[
+    [0,'r'],[40,''],[50,'t'],[51,''],[64,'t'],[65,''],[78,'t'],[79,''],[92,'t'],[93,''],[106,'t'],[107,''],[120,'t'],[121,''],[134,'r'],
+  ]},
+  // The mimic: wake it from the edge of its reach, back off while it hops, turn and duck, three low knives while it rests on the ground.
+  'crypt-mimic':{ticks:256,script:[
+    [0,'r'],[62,'l'],[82,'r'],[83,'d'],[86,'dt'],[87,'d'],[96,'dt'],[97,'d'],[106,'dt'],[107,'d'],[126,'r'],
+  ]},
+  // The hollow: stand within reach of the grave and throw until the hollow that rises is laid down, then on past the grave.
+  'crypt-hollow':{ticks:355,script:[
+    [0,'r'],[18,''],[78,'t'],[79,''],[98,'t'],[99,''],[118,'t'],[119,''],[138,'t'],[139,''],[158,'t'],[159,''],[200,'r'],
+  ]},
+  // The thief: one knife on the tick it bolts, which hits it as it runs back from the stub that cornered it; take the badge it leaves
+  // and jump over the stub.
+  'crypt-thief':{ticks:183,script:[
+    [0,'r'],[9,'rt'],[10,'r'],[90,'jr'],[104,'r'],
+  ]},
+  // The censer: stop at knife range, throw three knives as it opens, then back off before the first ember comes down and walk on.
+  'crypt-censer':{ticks:349,script:[
+    [0,'r'],[38,''],[140,'t'],[141,''],[150,'t'],[151,''],[160,'t'],[161,''],[163,'l'],[183,''],[203,'r'],
+  ]},
+  // The spire fiend: stay where it marks, step away as it winds up, turn back and throw five knives while it hangs dazed, then the bell.
+  'crypt-fiend':{ticks:395,script:[
+    [0,'r'],[16,''],[118,'l'],[128,'r'],[129,''],[166,'t'],[167,''],[176,'t'],[177,''],[186,'t'],[187,''],[196,'t'],[197,''],[206,'t'],[207,''],[220,'r'],
+  ]},
   crossing:{ticks:1371,script:[
     [0,'r'],[34,'j'],[74,'d'],[90,'dj'],[91,''],[107,'r'],[131,'jr'],[159,'r'],[198,'w'],
     [199,'j'],[243,'t'],[244,'j'],[287,''],[288,'jr'],[306,'j'],[327,'w'],[328,'r'],[339,'jr'],
@@ -131,12 +159,20 @@ const options = {
   crossing: {}, 'grace-jump': {}, 'crouch-throws': { practiceWatch: true }, 'fall-respawn': {}, 'watch-sneak': { practiceWatch: true }, 'watch-run': { practiceWatch: true },
   'watch-chime': { practiceWatch: true }, dive: { practiceToad: true }, belfry: { practiceBelfry: true },
   'candle-contact': {}, 'gargoyle-hits': { practiceToad: true }, yard: { level: box.VesperLevels.practiceYard }, 'monster-yard': { level: box.VesperLevels.monsterYard }, 'bell-tower': { level: box.VesperLevels.bellTower },
+  ...Object.fromEntries(['guardian', 'mimic', 'hollow', 'thief', 'censer', 'fiend'].map(k => ['crypt-' + k, { level: box.VesperLevels.cryptWalk }])),
 };
+// The Crypt walk scenarios start at the lantern before their stretch.
+const startsAt = { 'crypt-guardian': 1, 'crypt-mimic': 2, 'crypt-hollow': 3, 'crypt-thief': 4, 'crypt-censer': 5, 'crypt-fiend': 6 };
 
 // Play a scenario and keep what a later goal check needs next to the trace.
 function play(name) {
   const { ticks, script } = scenarios[name];
   const s = game.create(options[name]);
+  if (startsAt[name]) {
+    const lantern = s.compiled.lanterns[startsAt[name] - 1];
+    Object.assign(s.player, { x: lantern.x, y: lantern.y });
+    s.checkpoint = startsAt[name];
+  }
   const rows = [], events = [], seen = {
     alerts: new Set(), crouched: false, phases: new Set(), groundedY: new Set(), respawns: [], droppedFromFirstShelf: false,
     respawnCues: [], toadHits: [], alertsOf: {}, lowThrows: 0, upThrows: [], underBlock: false,
@@ -344,6 +380,65 @@ const goals = {
     assert.equal(gargoyle.phase, 'spent', 'it woke, dived once and settled again, never touching the courier');
     assert.equal(gargoyle.hp, 3);
     assert.equal(count(run, 'toad-windup'), 1);
+  },
+  'crypt-guardian'(run) {
+    const { final, state: s } = run, crypt = box.VesperLevels.cryptWalk;
+    assert.equal(final.retries, 0, 'never touched it');
+    assert.equal(s.monsters.find(m => m.id === 'crypt-guardian').hp, 0, 'six knives put it out');
+    assert.equal(count(run, 'hit-censer'), 5, 'five hits that it survived');
+    assert.equal(count(run, 'break-scarab'), 1, 'and the one that broke it');
+    assert.equal(final.checkpoint, 2, 'then on to the next lantern');
+    assert.ok(final.x >= crypt.entities.find(e => e.id === 'crypt-lantern-2').x);
+  },
+  'crypt-mimic'(run) {
+    const { final, state: s } = run;
+    assert.equal(final.retries, 0, 'caught by none of its hops');
+    const m = s.monsters.find(x => x.id === 'crypt-mimic');
+    assert.equal(m.state, 'awake');
+    assert.equal(m.hp, 0, 'three low knives put it out');
+    assert.equal(count(run, 'enemy-wake'), 1, 'it woke once');
+    assert.ok(has(run, 'step-stone'), 'it landed from its hop');
+    assert.equal(count(run, 'hit-censer'), 2);
+    assert.equal(count(run, 'break-scarab'), 1);
+    assert.equal(final.checkpoint, 3);
+  },
+  'crypt-hollow'(run) {
+    const { final } = run;
+    assert.equal(final.retries, 0);
+    assert.ok(has(run, 'enemy-wake'), 'the grave opened');
+    assert.equal(count(run, 'break-scarab'), 1, 'the hollow that rose was laid down by one knife');
+    assert.equal(final.checkpoint, 4);
+  },
+  'crypt-thief'(run) {
+    const { final, state: s } = run, thief = s.monsters.find(m => m.id === 'crypt-thief'), stub = box.VesperLevels.cryptWalk.platforms.find(p => p.id === 'thief-stub');
+    assert.equal(final.retries, 0);
+    assert.ok(has(run, 'step-stone'), 'it bolted');
+    assert.equal(thief.state, 'dead', 'one knife put it out');
+    assert.ok(thief.x < stub.x1, 'it had turned at the stub and run back into the knife');
+    assert.ok(has(run, 'lantern-lift') && s.found.includes('crypt-thief-badge'), 'its badge was left and taken');
+    assert.ok(has(run, 'bell-greeting'), 'the pickup sounded');
+    assert.equal(thief.drop, null);
+    assert.ok(final.x > stub.x2 && final.checkpoint === 5, 'over the stub to the next lantern');
+  },
+  'crypt-censer'(run) {
+    const { final, state: s } = run, m = s.monsters.find(x => x.id === 'crypt-censer');
+    assert.equal(final.retries, 0, 'no ember touched the courier');
+    assert.equal(m.hp, 0, 'three knives while it was open');
+    assert.equal(count(run, 'throw-grenade'), 2, 'an ember at the start of the opening and one more');
+    assert.equal(count(run, 'break-scarab'), 1);
+    assert.ok(!has(run, 'debris-stone'), 'no knife was stopped by a shut lid');
+    assert.equal(final.checkpoint, 6);
+  },
+  'crypt-fiend'(run) {
+    const { final, state: s } = run, m = s.monsters.find(x => x.id === 'crypt-fiend'), bell = box.VesperLevels.cryptWalk.entities.find(e => e.type === 'bell');
+    assert.equal(final.retries, 0, 'the dive found nobody where it was aimed');
+    assert.equal(m.hp, 0, 'five knives while it hung dazed');
+    assert.equal(count(run, 'toad-windup'), 1, 'one wind-up');
+    assert.ok(count(run, 'enemy-wake') >= 2, 'its wake and its dive (the censer back at the lantern sounds one too)');
+    assert.equal(count(run, 'debris-stone'), 1, 'it struck the mark and hung dazed');
+    assert.equal(count(run, 'hit-censer'), 4);
+    assert.equal(count(run, 'break-scarab'), 1);
+    assert.ok(final.finished && final.x >= bell.x && has(run, 'bell-greeting'), 'rang the finish bell');
   },
   'fall-respawn'(run) {
     const { final, seen } = run;

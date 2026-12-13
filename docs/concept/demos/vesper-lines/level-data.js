@@ -15,7 +15,7 @@
 //
 // Entities are things that stand on the stone, each {id, type, x, y, ...props} with y at the feet:
 //   candle   a monster card (see monsters.js); face, and min/max for its patrol (default: the stone it stands on)
-//   bellbat, thurible, moth
+//   bellbat, thurible, moth, guardian, mimic, hollow, thief, censer, fiend
 //            monster cards too. A bellbat's y is the underside of the block or shelf it hangs from; a thurible's and a moth's are the
 //            middle of the body, in the air. Members of a formation share a `group` and carry `triggerDx`, `triggerDy` (from the member to
 //            the one spot that wakes them), `delay` and `delayRight` (ticks between that wake and their own).
@@ -170,6 +170,47 @@
       {id:'yard-bell', type:'bell', x:5700, y:409},
     ],
   };
+  // The Crypt walk shows the six monsters of the third stage, one stretch each, on one long floor, in the order of their difficulty,
+  // with a lantern before every stretch, so a fall or a catch sends the courier back to the start of the stretch it is trying.
+  // From west to east:
+  //   the guardian   a stone sentry paces a short beat in the way. It cannot be slipped past on the floor: six knives from a distance put it out
+  //   the mimic      a chest on the floor wakes when he comes near and hops after him. Duck and throw: a standing throw flies over its lid
+  //   the hollow     a grave rises into a shambling hollow when he comes near. One hit lays it down
+  //   the thief      a harmless runner with a pilgrim's badge. It flees from him, so the stone stub behind it is what corners it
+  //   the censer     an ember censer lobs two embers per opening at the place he stood. Keep walking, and hit it while it is open
+  //   the fiend      a spire fiend perches in the air over the last stretch, hovers over his head and dives at his mark. Hit it while it is dazed
+  //   the bell       the finish bell
+  // Level data only: plain parts and entities, none of the crossing's set pieces.
+  const cryptWalk = {
+    id:'crypt-walk', width:6200, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304,
+    fallY:630,
+    start:{x:132, y:409},
+    platforms:[
+      ground('crypt-floor', 0, 6200, 409),
+      // The stub the thief is cornered against: a courier climbs it with a jump.
+      block('thief-stub', 3660, 3780, 329, 409),
+      // Scenery: arches behind the path at the guardian and the censer, a column in front of the courier at the grave.
+      block('guardian-arch', 640, 960, 190, 214, 'back'), block('guardian-post-1', 660, 690, 214, 409, 'back'), block('guardian-post-2', 910, 940, 214, 409, 'back'),
+      block('censer-arch', 4390, 4710, 190, 214, 'back'), block('censer-post-1', 4410, 4440, 214, 409, 'back'), block('censer-post-2', 4660, 4690, 214, 409, 'back'),
+      block('grave-column', 2760, 2800, 150, 409, 'front'),
+    ],
+    shelves:[],
+    entities:[
+      {id:'crypt-lantern-1', type:'lantern', x:300, y:409},
+      {id:'crypt-guardian', type:'guardian', x:800, y:409, face:-1},
+      {id:'crypt-lantern-2', type:'lantern', x:1250, y:409},
+      {id:'crypt-mimic', type:'mimic', x:1700, y:409, face:-1},
+      {id:'crypt-lantern-3', type:'lantern', x:2200, y:409},
+      {id:'crypt-hollow', type:'hollow', x:2650, y:409, face:-1},
+      {id:'crypt-lantern-4', type:'lantern', x:3150, y:409},
+      {id:'crypt-thief', type:'thief', x:3600, y:409, face:1},
+      {id:'crypt-lantern-5', type:'lantern', x:4100, y:409},
+      {id:'crypt-censer', type:'censer', x:4550, y:409, face:-1},
+      {id:'crypt-lantern-6', type:'lantern', x:5000, y:409},
+      {id:'crypt-fiend', type:'fiend', x:5450, y:230, face:-1},
+      {id:'crypt-bell', type:'bell', x:6000, y:409},
+    ],
+  };
   // The Bell tower is a climb three stages high (`top` -1120), built from plain parts and entities like the yards. Ledges above the base
   // stage (y < 0) are drawn as ledges. Each hop is one jump: a rise of 70 to 75 px over a gap of 10 to 90 px. From bottom to top:
   //   the floor     a lantern, then a thurible that hovers over the flat floor on its beat: walk under it while it is closed
@@ -235,5 +276,5 @@
       entities:[],
     },
   };
-  globalThis.VesperLevels = deepFreeze({crossing, practiceYard, monsterYard, bellTower, stamps});
+  globalThis.VesperLevels = deepFreeze({crossing, practiceYard, monsterYard, cryptWalk, bellTower, stamps});
 })();
