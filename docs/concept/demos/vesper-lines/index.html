@@ -80,6 +80,8 @@
     html[data-fullscreen]:not([data-fullscreen=off]) main>:not(.stage):not(.deck):not([data-fs]):not(#field-controls){display:none!important}
     html[data-fullscreen]:not([data-fullscreen=off]) main>.stage{grid-area:4/4;justify-self:center;align-self:center;margin:0;width:var(--fs-w,100%);height:var(--fs-h,auto)}
     html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs]{position:relative;z-index:3;min-width:0;min-height:0}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]{z-index:5}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=bottom]{z-index:4}
     html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]{grid-column:1/-1;grid-row:1}
     html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]:nth-child(2 of [data-fs=top]){grid-row:2}
     html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]:nth-child(3 of [data-fs=top]){grid-row:3}
@@ -106,11 +108,9 @@
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;padding:4px 12px;background:var(--ink);border-bottom:1px solid var(--rule)}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar>.builder-row[data-fs-keep]{display:contents}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar>.builder-row:not([data-fs-keep]){display:none}
-    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>.builder-row:not([data-fs-keep]){display:flex;position:absolute;left:0;right:0;top:100%;height:40px;flex-wrap:nowrap;overflow-x:auto;padding:0 12px;background:#101a1d;border-bottom:1px solid var(--rule);z-index:4}
-    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>.builder-row:nth-child(5){top:calc(100% + 40px)}
-    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>.builder-row:nth-child(6){top:calc(100% + 80px)}
-    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>#own-row{top:calc(100% + 120px);height:auto;min-height:40px;flex-wrap:wrap}
-    html:is([data-fullscreen=screen],[data-fullscreen=window]) #bar-more{order:99;margin-left:auto}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more{align-content:flex-start}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>.builder-row:not([data-fs-keep]){display:flex;order:50;flex:0 0 100%;flex-wrap:wrap;align-items:center;gap:4px 8px;min-height:40px;padding:4px 12px;margin:0 -12px;background:#101a1d;border-bottom:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #bar-more{order:1;margin-left:auto}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #bar-more[data-alert]::after{content:"";display:inline-block;width:7px;height:7px;margin-left:7px;border-radius:50%;background:var(--gold)}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar .tint-legend{display:none}
     /* left: a 28 px tab and a drawer 240 px wide with its own vertical scroll. */

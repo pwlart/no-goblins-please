@@ -867,12 +867,15 @@
     // The state is not kept. The toggles exist for fullscreen only: the page hides them while it is off.
     const paletteToggle = id('palette-toggle'), moreToggle = id('bar-more'), checkToggle = id('check-toggle');
     const folds = {drawer: true, more: false, list: false};
+    let fsMode = 'off';
     // A storage or formation note that sits in a closed panel is not invisible: the More button shows a mark.
     function alertMore() {
-      if ((id('storage-note').textContent || id('formation-note').textContent) && !folds.more) moreToggle.dataset.alert = '';
+      if (fsMode !== 'off' && (id('storage-note').textContent || id('formation-note').textContent) && !folds.more) moreToggle.dataset.alert = '';
       else delete moreToggle.dataset.alert;
     }
     function showFolds() {
+      // The lower rows open as lines of the bar below its own: the bar keeps the height of its two kept lines, so they lie over the stage and take no room from it.
+      if (folds.more !== bar.classList.contains('fs-more')) bar.style.height = folds.more ? bar.getBoundingClientRect().height + 'px' : '';
       palette.classList.toggle('fs-shut', !folds.drawer); paletteToggle.setAttribute('aria-expanded', String(folds.drawer));
       bar.classList.toggle('fs-more', folds.more); moreToggle.setAttribute('aria-expanded', String(folds.more));
       checkBox.classList.toggle('fs-list', folds.list); checkToggle.setAttribute('aria-expanded', String(folds.list));
@@ -1212,7 +1215,7 @@
       if (stopped) return;
       stopped = true;
       editor.flush();
-      resetFolds(); delete moreToggle.dataset.alert;   // what the tool marked goes with it, the note or not
+      fsMode = 'off'; resetFolds();   // what the tool marked goes with it, the note or not
       clearTimeout(checkTimer); checkTimer = 0;
       clearTimeout(later); later = 0;
       if (ringFrame) { cancelAnimationFrame(ringFrame); ringFrame = 0; }
@@ -1230,7 +1233,7 @@
       tick: () => { if (active) editor.tick(); },
       speed: () => active ? editor.speed() : 1,
       view: () => ({tint: active && tint}),
-      layout: resetFolds,
+      layout(mode) { fsMode = mode; resetFolds(); },
       enter() {editor.resetSpeed(); visible(true); cam = P().cameraX(world()); camY = P().cameraY(world()); renderChecks(); sync();},
       leave(key, s) {editor.flush(); editor.resetSpeed(); if (s) last = s.level; st.drag = st.hover = null; visible(false);},
     };

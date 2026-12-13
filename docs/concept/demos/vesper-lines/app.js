@@ -343,9 +343,9 @@
   // (the style sheet says which: tool areas on the sides take columns and rows before it).
   function fitStage(){
     const grid=getComputedStyle(main), columns=grid.gridTemplateColumns.split(' '), rows=grid.gridTemplateRows.split(' '), own=getComputedStyle(stageBox);
-    const cellW=parseFloat(columns[(parseInt(own.gridColumnStart,10)||2)-1]), cellH=parseFloat(rows[(parseInt(own.gridRowStart,10)||2)-1]);
-    if(!(cellW>0&&cellH>0))return false;
-    const width=Math.floor(Math.min(cellW,cellH*16/7)), values={'--fs-w':width+'px','--fs-h':width*7/16+'px'};
+    // A cell with no room (a window too small for the tools around it) still gets a stage of 1 px, never the size of an earlier cell.
+    const cellW=Math.max(1,parseFloat(columns[(parseInt(own.gridColumnStart,10)||2)-1])||0), cellH=Math.max(1,parseFloat(rows[(parseInt(own.gridRowStart,10)||2)-1])||0);
+    const width=Math.max(1,Math.floor(Math.min(cellW,cellH*16/7))), values={'--fs-w':width+'px','--fs-h':width*7/16+'px'};
     let changed=false;
     for(const [name,value] of Object.entries(values))if(stageBox.style.getPropertyValue(name)!==value){stageBox.style.setProperty(name,value);changed=true;}
     return changed;

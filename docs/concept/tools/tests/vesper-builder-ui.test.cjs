@@ -2133,15 +2133,21 @@ test('layout("screen") opens the palette and closes the panels', () => {
   } finally { done(); }
 });
 
-test('layout("off") clears every fullscreen class', () => {
-  const { page, mountAgain, done } = mountOnPage({ storage: storageOf() });
+test('layout("off") clears every fullscreen class and the mark, though the note stands', () => {
+  const { page, mountAgain, done } = mountOnPage();   // no storage: the note stands
   try {
     const hooks = mountAgain();
-    hooks.enter();
+    hooks.enter(); hooks.layout('screen');
+    assert.notEqual(page.id('storage-note').textContent, '');
+    assert.equal('alert' in page.id('bar-more').dataset, true, 'marked in fullscreen');
     foldEverything(page);
     hooks.layout('off');
     assert.deepEqual(foldsOf(page), unfolded);
-    assert.equal('alert' in page.id('bar-more').dataset, false);
+    assert.equal('alert' in page.id('bar-more').dataset, false, 'the mark goes with fullscreen');
+    assert.equal(page.id('bar-more').getAttribute('aria-expanded'), 'false');
+    assert.equal(page.id('builder-bar').style.height ?? '', '', 'the bar is not held at a height');
+    page.id('bar-more').fire('click'); page.id('bar-more').fire('click');
+    assert.equal('alert' in page.id('bar-more').dataset, false, 'and a later change does not bring it back'); 
   } finally { done(); }
 });
 
@@ -2150,6 +2156,7 @@ test('stop() while in fullscreen clears them too, and the toggles are gone with 
   try {
     const hooks = mountAgain();
     hooks.enter(); hooks.layout('screen');
+    assert.equal('alert' in page.id('bar-more').dataset, true, 'the note stands and More is marked');
     foldEverything(page);
     assert.equal(page.id('palette-toggle').hidden, false, 'the drawer tab shows with the builder');
     hooks.halt();
@@ -2182,7 +2189,9 @@ test('data-alert follows the storage note while the panel is closed', () => {
     const hooks = mountAgain(), more = page.id('bar-more');
     hooks.enter();
     assert.notEqual(page.id('storage-note').textContent, '', 'without storage the bar says nothing is saved');
-    assert.equal('alert' in more.dataset, true, 'the More button is marked');
+    assert.equal('alert' in more.dataset, false, 'out of fullscreen there is no mark');
+    hooks.layout('screen');
+    assert.equal('alert' in more.dataset, true, 'in fullscreen the More button is marked');
     more.fire('click');
     assert.equal('alert' in more.dataset, false, 'with the panel open the note is in sight and the mark goes');
     more.fire('click');
@@ -2193,7 +2202,7 @@ test('data-alert follows the storage note while the panel is closed', () => {
   const kept = mountOnPage({ storage: storageOf() });
   try {
     const hooks = kept.mountAgain();
-    hooks.enter();
+    hooks.enter(); hooks.layout('screen');
     assert.equal(kept.page.id('storage-note').textContent, '');
     assert.equal('alert' in kept.page.id('bar-more').dataset, false, 'with working storage there is nothing to mark');
   } finally { kept.done(); }
