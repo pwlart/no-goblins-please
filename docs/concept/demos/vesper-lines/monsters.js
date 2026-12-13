@@ -779,6 +779,115 @@
         message: 'A mimic has no ground within its waking reach, so it will never wake.'}];
     },
   };
+  // The Hollow: the card is the grave it rises from. While the courier is within `range` across, the grave counts down (the first
+  // time `firstDelay` plus an id-derived 0 to `firstSpread` - 1 ticks, every later time `cooldown`; ticks out of range do not
+  // count), then a hollow rises for `riseTicks` ticks, standing still, harmless and unhittable for the first `hiddenTicks`.
+  // It then walks at `speed` the way the courier was when it rose, turns at walls and walks off ledges. A fall out of the level or
+  // more than `despawn` px from the courier (also while rising) removes it, a hit defeats it; either way the grave waits again.
+  //   state  'grave' | 'rise' | 'walk'     timer  ticks left on the countdown (grave) or the rise (rise)
+  //   `x` the middle, `y` the feet; the grave is at `homeX`, `homeY`. `deadTicks`, `deadX`, `deadY`, `deadFace` are for the burst.
+  const hollowTuning = Object.freeze({width: 30, height: 70, hp: 1, range: 400, firstDelay: 30, firstSpread: 60, riseTicks: 40,
+    hiddenTicks: 20, speed: 1.25, despawn: 600, cooldown: 120, deathTicks: 30});
+  const hl = hollowTuning;
+  // Back to a grave at home, waiting out `wait` in-range ticks.
+  function bury(m, wait) {
+    Object.assign(m, {state: 'grave', timer: wait, x: m.homeX, y: m.homeY, vx: 0, vy: 0, grounded: true, face: m.homeFace});
+  }
+  const hollowUp = m => m.state === 'walk' || (m.state === 'rise' && m.timer <= hl.riseTicks - hl.hiddenTicks);
+  const hollow = {
+    id: 'hollow',
+    label: 'Hollow',
+    explain: 'A grave that lets a hollow rise when the courier comes near. It stands up slowly, harmless for a moment, then shuffles the way he was, turning at walls and walking off ledges. One hit lays it down, and the grave rises again after a while. Touching it is caught.',
+    placement: 'ground',
+    tuning: hollowTuning,
+    box: e => ({x: e.x - hl.width / 2, y: e.y - hl.height, w: hl.width, h: hl.height}),
+    create(entity) {
+      return {id: entity.id, card: 'hollow', x: entity.x, y: entity.y, homeX: entity.x, homeY: entity.y, vx: 0, vy: 0, face: entity.face ?? 1,
+        homeFace: entity.face ?? 1, grounded: true, state: 'grave', timer: hl.firstDelay + kit.hash(entity.id, 'rise') % hl.firstSpread,
+        hp: hl.hp, hurtTicks: 0, deadTicks: 0, deadX: entity.x, deadY: entity.y, deadFace: entity.face ?? 1};
+    },
+    step(s, m) {
+      if (m.deadTicks) m.deadTicks--;
+      const p = s.player;
+      if (m.state === 'grave') {
+        if (Math.abs(p.x - m.homeX) > hl.range || --m.timer > 0) return;
+        m.state = 'rise'; m.timer = hl.riseTicks; m.face = p.x >= m.x ? 1 : -1;
+        cue(s, 'enemy-wake', m.x, m.y - hl.height / 2, .8, .9);
+        return;
+      }
+      if (m.state === 'rise') {
+        if (--m.timer <= 0) m.state = 'walk';
+      } else {
+        m.vx = m.face * hl.speed;
+        const r = kit.body(s, m, {half: hl.width / 2, height: hl.height});
+        m.grounded = r.grounded;
+        if (r.wall) m.face = -r.wall;
+        if (r.fell) {bury(m, hl.cooldown); return;}
+      }
+      if (Math.abs(m.x - p.x) > hl.despawn) bury(m, hl.cooldown);
+    },
+    hitBox: m => hollowUp(m) ? {x1: m.x - hl.width / 2, y1: m.y - hl.height, x2: m.x + hl.width / 2, y2: m.y} : null,
+    hurt(s, m, shot) {
+      cue(s, 'break-scarab', m.x, shot.up ? m.y - hl.height : shot.y, .85, .95);
+      Object.assign(m, {deadTicks: hl.deathTicks, deadX: m.x, deadY: m.y, deadFace: m.face});
+      bury(m, hl.cooldown);
+    },
+    contact(s, m) {
+      const p = s.player;
+      if (hollowUp(m) && Math.abs(m.x - p.x) < hl.width / 2 + s.level.bodyHalfWidth && p.y > m.y - hl.height && p.y - p.bodyHeight < m.y) {
+        cue(s, 'hit-censer', p.x, p.y, .85, .82);
+        return true;
+      }
+      return false;
+    },
+    draw(d, m, cam, t) {
+      const {local, visible, closed, shadow} = VesperPlayArt.kit;
+      const ink = '#211d30', bone = '#b9c3d6', dim = '#6c7a92', eye = '#fff0bd', lilac = '#a98ce0';
+      if (visible(m.homeX - cam, 60)) {
+        // The grave: a low mound with a leaning stone at its head.
+        const g = local(d, m.homeX - cam, m.homeY, m.homeFace);
+        g.poly([[-20, 1], [-12, -1], [14, -1], [22, 1], [12, 3], [-14, 3]], shadow);
+        const mound = [[-18, 0], [-12, -7], [0, -9], [12, -7], [18, 0]];
+        g.poly(mound, ink); g.line(closed(mound), dim, 1.6);
+        const stone = [[-3, -8], [-4, -22], [1, -27], [7, -23], [6, -8]];
+        g.poly(stone, ink); g.line(closed(stone), bone, 1.6);
+        g.line([[1, -22], [1, -14]], dim, 1.2); g.line([[-2, -19], [4, -19]], dim, 1.2);
+      }
+      if (m.deadTicks > 0 && visible(m.deadX - cam, 60)) {
+        const g = local(d, m.deadX - cam, m.deadY, m.deadFace), u = 1 - m.deadTicks / hl.deathTicks;
+        for (let i = 0; i < 9; i++) {
+          const dx = (i - 4) * 6 * u, y = -35 - Math.sin(Math.PI * u) * (12 + (i * 17 % 30)) + 30 * u;
+          g.line([[dx - 2, y], [dx + 2, y + (i % 3) - 1]], i % 2 ? lilac : bone, 1.8, (1 - u) ** .65);
+        }
+      }
+      if (m.state === 'grave' || !visible(m.x - cam, 60)) return;
+      // Rising it climbs out of the ground: only the part above `lift` shows, drawn smaller and lower the nearer the start.
+      const up = m.state === 'rise' ? 1 - m.timer / hl.riseTicks : 1;
+      const g = local(d, m.x - cam, m.y, m.face), gait = m.state === 'walk' ? Math.sin(t * 4) : 0, sway = gait * 2;
+      const rise = Math.max(.15, up), top = -62 * rise;
+      for (const k of [-1, 1]) {
+        if (up < .6) break;
+        const foot = k * (5 + gait * 3), leg = [[k * 5, -22], [foot, -3 - Math.max(0, -k * gait) * 3]];
+        g.line(leg, ink, 5); g.line(leg, dim, 1.4);
+      }
+      const body = [[-10, -4], [-12 + sway * .3, top * .55], [-8 + sway * .3, top], [8 + sway, top], [12 + sway, top * .55], [10, -4]];
+      g.poly(body, ink); g.line(closed(body), bone, 1.7);
+      g.line([[-8, top * .4], [8, top * .55]], dim, 1.2);
+      if (up > .45) {
+        const hy = top - 4;
+        g.poly([[-7 + sway, hy + 8], [-8 + sway, hy - 2], [0 + sway, hy - 8], [8 + sway, hy - 2], [7 + sway, hy + 8]], ink);
+        g.beam([[1 + sway, hy], [6 + sway, hy]], eye, 2); g.beam([[-5 + sway, hy], [-2 + sway, hy]], eye, 2);
+      }
+      // Arms hang forward, lifted a little as it walks.
+      if (up > .75) g.line([[6, top + 14], [18 + sway, top + 22 + gait * 2], [24 + sway, top + 30]], dim, 2);
+    },
+    // A grave needs ground under it for the hollow to stand and walk on.
+    check(level, entity) {
+      const there = VesperPlay.compile(level).surfaces.some(f => entity.x >= f.x1 && entity.x <= f.x2 && Math.abs(f.y - entity.y) <= 1);
+      return there ? [] : [{code: 'no-ground', entity: entity.id, x: entity.x, y: entity.y,
+        message: 'A grave has no ground under it, so a hollow that rises would only fall.'}];
+    },
+  };
   // The Gargoyle: the crossing's gargoyle as a card that can be placed on any path surface. It sits on its perch as a statue,
   // wakes when the courier stands on the nearest path surface 60 to 400 px under the perch within `range` of it, hovers, marks
   // the spot where the courier stood, dives once at that spot, recovers, rises home and stays `spent`. Three hit points, in
@@ -901,7 +1010,7 @@
         message: 'A gargoyle has no path surface 60 to 400 px below it to watch, so it will never wake.'}];
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), gargoyle: Object.freeze(gargoyle), kit});
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), gargoyle: Object.freeze(gargoyle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks between the trigger and the wake of a member; the air monsters honour it, the candle ignores it.
   globalThis.VesperFormations = deepFreeze({
