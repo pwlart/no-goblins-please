@@ -187,6 +187,8 @@
     //                     its body are walls and keep it one half-width clear. Off any stone it has no stretch (low = high = x).
     // hitsStone(s, box)   true when {x1, y1, x2, y2} overlaps solid stone (a shelf is not stone).
     // hash(id, salt)      a deterministic non-negative integer from an id and a salt; `hash(id, salt) % n` stands in for a draw.
+    //                     The salt is cut to an integer (`salt | 0`): a fraction loses its decimals, and a string or any other
+    //                     non-number counts as 0. A counter must therefore be an integer, or go into the id text instead.
     body(s, m, {half, height}) {
       const oldX = m.x, oldY = m.y, head = oldY - height, solids = s.compiled.solids;
       m.vy = Math.min(m.vy + gravity, maxFall);
@@ -803,7 +805,7 @@
     box: e => ({x: e.x - hl.width / 2, y: e.y - hl.height, w: hl.width, h: hl.height}),
     create(entity) {
       return {id: entity.id, card: 'hollow', x: entity.x, y: entity.y, homeX: entity.x, homeY: entity.y, vx: 0, vy: 0, face: entity.face ?? 1,
-        homeFace: entity.face ?? 1, grounded: true, state: 'grave', timer: hl.firstDelay + kit.hash(entity.id, 'rise') % hl.firstSpread,
+        homeFace: entity.face ?? 1, grounded: true, state: 'grave', timer: hl.firstDelay + kit.hash(entity.id, 0) % hl.firstSpread,
         hp: hl.hp, hurtTicks: 0, deadTicks: 0, deadX: entity.x, deadY: entity.y, deadFace: entity.face ?? 1};
     },
     step(s, m) {
@@ -865,14 +867,17 @@
       const up = m.state === 'rise' ? 1 - m.timer / hl.riseTicks : 1;
       const g = local(d, m.x - cam, m.y, m.face), gait = m.state === 'walk' ? Math.sin(t * 4) : 0, sway = gait * 2;
       const rise = Math.max(.15, up), top = -62 * rise;
-      for (const k of [-1, 1]) {
-        if (up < .6) break;
-        const foot = k * (5 + gait * 3), leg = [[k * 5, -22], [foot, -3 - Math.max(0, -k * gait) * 3]];
-        g.line(leg, ink, 5); g.line(leg, dim, 1.4);
-      }
-      const body = [[-10, -4], [-12 + sway * .3, top * .55], [-8 + sway * .3, top], [8 + sway, top], [12 + sway, top * .55], [10, -4]];
+      // The body ends above the feet once the legs show, and the legs are drawn after it so the gait stays visible.
+      const legs = up >= .6, hem = legs ? -14 : -4;
+      const body = [[-10, hem], [-12 + sway * .3, top * .55], [-8 + sway * .3, top], [8 + sway, top], [12 + sway, top * .55], [10, hem]];
       g.poly(body, ink); g.line(closed(body), bone, 1.7);
       g.line([[-8, top * .4], [8, top * .55]], dim, 1.2);
+      if (legs) {
+        for (const k of [-1, 1]) {
+          const foot = k * (5 + gait * 3), leg = [[k * 5, -15], [foot, -3 - Math.max(0, -k * gait) * 3]];
+          g.line(leg, ink, 5); g.line(leg, dim, 1.4);
+        }
+      }
       if (up > .45) {
         const hy = top - 4;
         g.poly([[-7 + sway, hy + 8], [-8 + sway, hy - 2], [0 + sway, hy - 8], [8 + sway, hy - 2], [7 + sway, hy + 8]], ink);
@@ -1040,7 +1045,7 @@
   const emberCenser = {
     id: 'censer',
     label: 'Ember censer',
-    explain: 'A brass urn that wakes when the courier is within 800 px and keeps a slow beat: shut, opening, open, closing. While open it lobs two embers in a high arc that land where he stood, up to about 250 px away; further out they fall short. Walk on and they miss; the urn itself is harmless. A hit while it is shut is stopped. Three hits while open put it out; embers already in the air still fall.',
+    explain: 'A brass urn that wakes when the courier is within 800 px and keeps a slow beat: shut, opening, open, closing. While open it lobs two embers in a high arc. One aimed at a courier closer than about 250 px lands where he stood; a farther one is cut short by the speed cap and lands about 250 px in front of the urn, which is exactly where someone walking up to it arrives. The urn itself is harmless, but its mouth is dangerous while the lid is open, because a fresh ember leaves it there. A hit while it is shut is stopped. Three hits while open put it out; embers already in the air still fall.',
     placement: 'ground',
     tuning: censerTuning,
     create(entity) {

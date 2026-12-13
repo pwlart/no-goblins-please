@@ -189,9 +189,11 @@
       ground('crypt-floor', 0, 6200, 409),
       // The stub the thief is cornered against: a courier climbs it with a jump.
       block('thief-stub', 3660, 3780, 329, 409),
-      // Scenery: arches behind the path at the guardian and the censer, a column in front of the courier at the grave.
+      // Scenery: arches behind the path at the guardian and the censer, a column in front of the courier at the grave. Back parts scroll
+      // at 0.72 of the camera (which sits 380 px left of the courier), so the censer arch is placed west of the urn, at x 3290 to 3610,
+      // to frame it as the courier walks up to it (the urn stands at 4550).
       block('guardian-arch', 640, 960, 190, 214, 'back'), block('guardian-post-1', 660, 690, 214, 409, 'back'), block('guardian-post-2', 910, 940, 214, 409, 'back'),
-      block('censer-arch', 4390, 4710, 190, 214, 'back'), block('censer-post-1', 4410, 4440, 214, 409, 'back'), block('censer-post-2', 4660, 4690, 214, 409, 'back'),
+      block('censer-arch', 3290, 3610, 190, 214, 'back'), block('censer-post-1', 3310, 3340, 214, 409, 'back'), block('censer-post-2', 3560, 3590, 214, 409, 'back'),
       block('grave-column', 2760, 2800, 150, 409, 'front'),
     ],
     shelves:[],
