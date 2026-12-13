@@ -997,6 +997,144 @@
       return found;
     },
   };
+  // The Ember censer: a brass urn that works while the courier is within `range` across (he leaves and it shuts, its cycle starting
+  // over). One cycle is closed, opening, open, closing (tick counts in the tuning). At the start of the open phase and again every
+  // `throwEvery` ticks of it, it throws an ember. Its body never hurts and a hit while it is not open is stopped (the shot is spent
+  // by play.js, nothing else happens but a cue and a short `blocked` flag for the drawing). Three hits while open put it out.
+  // Embers live in the instance: `embers` is a list of {x, y, vx, vy}, x and y the middle of a `ember` px square. One leaves the top
+  // centre of the urn at `launch` px/tick upward, falls under gravity and goes sideways at a speed chosen so that it is at the
+  // courier's x when it has come back to the height of his feet at the throw (limited to `maxSide`; `arcTicks` ticks when that
+  // height is above the top of the arc). It is gone on touching the courier, on stone (a shelf is not stone) and outside the level.
+  // It keeps flying after its censer is defeated.
+  //   phase  'closed' | 'opening' | 'open' | 'closing'     ticks  ticks the phase has lasted
+  const censerTuning = Object.freeze({width: 40, height: 50, hp: 3, range: 800, closedTicks: 120, openingTicks: 20, openTicks: 60,
+    closingTicks: 20, throwEvery: 30, ember: 15, launch: 8.75, gravity, maxFall, maxSide: 7.5, arcTicks: 48, blockedTicks: 10,
+    hurtTicks: 18, deathTicks: 30});
+  const ce = censerTuning;
+  const cycle = {closed: ['opening', ce.closedTicks], opening: ['open', ce.openingTicks], open: ['closing', ce.openTicks], closing: ['closed', ce.closingTicks]};
+  // Ticks an ember takes to come back down to `drop` px below the point it was thrown from (negative: above it).
+  function flightTicks(drop) {
+    let y = 0, v = -ce.launch, top = 0;
+    const falling = [];
+    for (let k = 1; k <= 200; k++) {
+      v = Math.min(v + ce.gravity, ce.maxFall); y += v; top = Math.min(top, y);
+      if (v > 0 && y >= drop) falling.push(k);
+    }
+    return drop < top || !falling.length ? ce.arcTicks : falling[0];
+  }
+  function throwEmber(s, m) {
+    const p = s.player, ticks = flightTicks(p.y - (m.y - ce.height));
+    m.embers.push({x: m.x, y: m.y - ce.height, vx: clamp((p.x - m.x) / ticks, -ce.maxSide, ce.maxSide), vy: -ce.launch});
+    cue(s, 'throw-grenade', m.x, m.y - ce.height, .9);
+  }
+  function flyEmbers(s, m) {
+    const r = ce.ember / 2, level = s.level;
+    m.embers = m.embers.filter(e => {
+      e.vy = Math.min(e.vy + ce.gravity, ce.maxFall); e.x += e.vx; e.y += e.vy;
+      if (e.x < 0 || e.x > level.width || e.y > level.fallY) return false;
+      return !kit.hitsStone(s, {x1: e.x - r, y1: e.y - r, x2: e.x + r, y2: e.y + r});
+    });
+  }
+  const emberCenser = {
+    id: 'censer',
+    label: 'Ember censer',
+    explain: 'A brass urn that wakes when the courier is within 800 px and keeps a slow beat: shut, opening, open, closing. While open it lobs two embers in a high arc that land where he stood. Walk on and they miss; the urn itself is harmless. A hit while it is shut is stopped. Three hits while open put it out; embers already in the air still fall.',
+    placement: 'ground',
+    tuning: censerTuning,
+    create(entity) {
+      return {id: entity.id, card: 'censer', x: entity.x, y: entity.y, face: entity.face ?? 1, phase: 'closed', ticks: 0, hp: ce.hp,
+        hurtTicks: 0, deadTicks: 0, blocked: 0, embers: []};
+    },
+    step(s, m) {
+      flyEmbers(s, m);
+      if (m.blocked) m.blocked--;
+      if (m.hp <= 0) {if (m.deadTicks) m.deadTicks--; return;}
+      if (m.hurtTicks) m.hurtTicks--;
+      const p = s.player;
+      if (Math.abs(p.x - m.x) > ce.range) {m.phase = 'closed'; m.ticks = 0; return;}
+      m.face = p.x >= m.x ? 1 : -1;
+      const [next, length] = cycle[m.phase];
+      if (++m.ticks < length) {
+        if (m.phase === 'open' && m.ticks % ce.throwEvery === 0) throwEmber(s, m);
+        return;
+      }
+      m.phase = next; m.ticks = 0;
+      if (next === 'open') {throwEmber(s, m); cue(s, 'enemy-wake', m.x, m.y - ce.height / 2, .85, .8);}
+    },
+    hitBox: m => m.hp > 0 ? {x1: m.x - ce.width / 2, y1: m.y - ce.height, x2: m.x + ce.width / 2, y2: m.y} : null,
+    hurt(s, m, shot) {
+      const at = shot.up ? m.y - ce.height : shot.y;
+      if (m.phase !== 'open') {m.blocked = ce.blockedTicks; cue(s, 'debris-stone', m.x, at, .85, .9); return;}
+      m.hp--; m.hurtTicks = m.hp ? ce.hurtTicks : 0; m.deadTicks = m.hp ? 0 : ce.deathTicks;
+      cue(s, m.hp ? 'hit-censer' : 'break-scarab', m.x, at, .9, m.hp ? .8 : .85);
+    },
+    // The body is harmless; an ember that touches the courier is caught and spent.
+    contact(s, m) {
+      const p = s.player, r = ce.ember / 2, reach = r + s.level.bodyHalfWidth;
+      const i = m.embers.findIndex(e => Math.abs(e.x - p.x) < reach && e.y + r > p.y - p.bodyHeight && e.y - r < p.y);
+      if (i < 0) return false;
+      const [e] = m.embers.splice(i, 1);
+      cue(s, 'hit-censer', e.x, e.y, .85, .82);
+      return true;
+    },
+    draw(d, m, cam, t) {
+      const {local, visible, closed, shadow} = VesperPlayArt.kit;
+      const ink = '#211d30', brass = '#d4a76a', dim = '#6c7a92', eye = '#fff0bd', flame = '#ffbd73', glow = '#d8724c';
+      for (const e of m.embers) {
+        if (!visible(e.x - cam, 30)) continue;
+        const g = local(d, e.x - cam, e.y), spin = t * 9;
+        g.line([[-e.vx * 2.6, -e.vy * 2.6], [-e.vx * 1.2, -e.vy * 1.2]], glow, 3, .35);
+        const core = [[Math.cos(spin) * 8, Math.sin(spin) * 8], [Math.cos(spin + 1.9) * 6, Math.sin(spin + 1.9) * 6],
+          [Math.cos(spin + 3.6) * 8, Math.sin(spin + 3.6) * 8], [Math.cos(spin + 5.1) * 6, Math.sin(spin + 5.1) * 6]];
+        g.poly(core, glow); g.line(closed(core), flame, 1.5);
+        g.disc(0, 0, 2.2, eye);
+      }
+      if (!visible(m.x - cam, 60)) return;
+      const g = local(d, m.x - cam, m.y, m.face);
+      if (m.hp <= 0) {
+        if (m.deadTicks <= 0) return;
+        const u = 1 - m.deadTicks / ce.deathTicks;
+        for (let i = 0; i < 10; i++) {
+          const dx = (i - 5) * 7 * u, y = -25 - Math.sin(Math.PI * u) * (14 + (i * 17 % 30)) + 28 * u;
+          g.line([[dx - 2, y], [dx + 2, y + (i % 3) - 1]], i % 2 ? flame : brass, 1.8, (1 - u) ** .65);
+        }
+        return;
+      }
+      // How far the lid stands open: 0 shut, 1 wide.
+      const lift = m.phase === 'opening' ? m.ticks / ce.openingTicks : m.phase === 'open' ? 1 : m.phase === 'closing' ? 1 - m.ticks / ce.closingTicks : 0;
+      const hurt = m.hurtTicks > 0, rim = hurt ? eye : brass, shake = m.blocked ? Math.sin(m.blocked * 2.4) * 1.6 : 0;
+      g.poly([[-24, 1], [-15, -1], [16, -1], [26, 1], [15, 3], [-16, 3]], shadow);
+      g.line([[-12, -1], [-9, -9]], dim, 2.4); g.line([[12, -1], [9, -9]], dim, 2.4);
+      const urn = [[-12 + shake, -9], [-18 + shake, -24], [-15 + shake, -38], [15 + shake, -38], [18 + shake, -24], [12 + shake, -9]];
+      g.poly(urn, ink); g.line(closed(urn), rim, 1.9);
+      g.line([[-16 + shake, -24], [16 + shake, -24]], dim, 1.3);
+      g.line([[-6 + shake, -17], [0 + shake, -20], [6 + shake, -17]], dim, 1.2);
+      if (m.hp <= 2) g.line([[-12 + shake, -35], [-7 + shake, -30], [-10 + shake, -27], [-5 + shake, -22]], eye, 1.2);
+      if (lift > 0) {
+        // The bed of embers glows through the gap and the lid tilts up on its hinge.
+        g.beam([[-12, -38], [-4 + Math.sin(t * 11) * 2, -38 - 8 * lift], [4, -38 - 11 * lift], [12, -38]], flame, 2, .5 + .5 * lift);
+        g.disc(0, -38, 3 + 4 * lift, glow, .5 * lift);
+      }
+      const lid = [[-16 + shake, -38], [-10 + shake, -46 - 8 * lift], [0 + shake, -50 - 10 * lift], [10 + shake, -46 - 8 * lift], [16 + shake, -38]];
+      if (lift > 0) lid.forEach((q, i) => {q[0] += lift * (i - 2) * 3.5; q[1] -= lift * 5;});
+      g.poly(lid, ink); g.line(closed(lid), rim, 1.8);
+      g.beam([[-2 + shake, -52 - 10 * lift], [2 + shake, -52 - 10 * lift]], eye, 2);
+      if (m.blocked) {
+        const u = 1 - m.blocked / ce.blockedTicks;
+        for (let i = 0; i < 3; i++) g.line([[14 + i * 5 * u, -30 - i * 5], [19 + i * 5 * u, -30 - i * 5 - 2]], eye, 1.5, 1 - u);
+      }
+      if (hurt) {
+        const u = 1 - m.hurtTicks / ce.hurtTicks;
+        for (let i = 0; i < 4; i++) g.line([[-18 + i * 8 * u, -40 - u * (i - 1) * 9], [-14 + i * 8 * u, -39 - u * (i - 1) * 9]], eye, 1.6, 1 - u);
+      }
+    },
+    // A censer needs ground under it to stand on; its body never hurts, so nothing else can go wrong with it.
+    check(level, entity) {
+      const there = VesperPlay.compile(level).surfaces.some(f => entity.x >= f.x1 && entity.x <= f.x2 && Math.abs(f.y - entity.y) <= 1);
+      return there ? [] : [{code: 'no-ground', entity: entity.id, x: entity.x, y: entity.y,
+        message: 'An ember censer has no ground under it, so it would hang in the air.'}];
+    },
+  };
   // The Gargoyle: the crossing's gargoyle as a card that can be placed on any path surface. It sits on its perch as a statue,
   // wakes when the courier stands on the nearest path surface 60 to 400 px under the perch within `range` of it, hovers, marks
   // the spot where the courier stood, dives once at that spot, recovers, rises home and stays `spent`. Three hit points, in
@@ -1119,7 +1257,7 @@
         message: 'A gargoyle has no path surface 60 to 400 px below it to watch, so it will never wake.'}];
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), thief: Object.freeze(thief), gargoyle: Object.freeze(gargoyle), kit});
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), thief: Object.freeze(thief), censer: Object.freeze(emberCenser), gargoyle: Object.freeze(gargoyle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks between the trigger and the wake of a member; the air monsters honour it, the candle ignores it.
   globalThis.VesperFormations = deepFreeze({
