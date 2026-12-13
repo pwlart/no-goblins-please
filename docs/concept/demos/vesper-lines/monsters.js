@@ -1013,6 +1013,8 @@
   const ce = censerTuning;
   const cycle = {closed: ['opening', ce.closedTicks], opening: ['open', ce.openingTicks], open: ['closing', ce.openTicks], closing: ['closed', ce.closingTicks]};
   // Ticks an ember takes to come back down to `drop` px below the point it was thrown from (negative: above it).
+  // Note: flyEmbers removes an ember on the ground one tick before it reaches the aimed feet height (its box already overlaps the
+  // ground then), which moves the landing by at most one tick of sideways speed (<= 7.5 px), inside the touch reach.
   function flightTicks(drop) {
     let y = 0, v = -ce.launch, top = 0;
     const falling = [];
@@ -1038,7 +1040,7 @@
   const emberCenser = {
     id: 'censer',
     label: 'Ember censer',
-    explain: 'A brass urn that wakes when the courier is within 800 px and keeps a slow beat: shut, opening, open, closing. While open it lobs two embers in a high arc that land where he stood. Walk on and they miss; the urn itself is harmless. A hit while it is shut is stopped. Three hits while open put it out; embers already in the air still fall.',
+    explain: 'A brass urn that wakes when the courier is within 800 px and keeps a slow beat: shut, opening, open, closing. While open it lobs two embers in a high arc that land where he stood, up to about 250 px away; further out they fall short. Walk on and they miss; the urn itself is harmless. A hit while it is shut is stopped. Three hits while open put it out; embers already in the air still fall.',
     placement: 'ground',
     tuning: censerTuning,
     create(entity) {

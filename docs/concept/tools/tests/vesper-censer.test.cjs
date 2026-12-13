@@ -449,6 +449,7 @@ test('the real courier who walks on after the throw is missed', () => {
 test('measured: standing still 300 px away the ember falls short of him (the 7.5 px/tick limit allows about 248 px)', () => {
   // Spec text: "at 300 px on level ground the ember touches him". With the specified numbers it does not: the aimed speed 300 / 32 =
   // 9.4 px/tick is cut to 7.5, so the ember has gone 31 * 7.5 = 232.5 px when it reaches the ground, 67.5 px short of his centre.
+  // If `maxSide` changes, the 67.5 px, the 249/250 edge and the 250 sum below must be updated with it.
   const at300 = exposed(300);
   assert.equal(at300.hit, false);
   assert.equal(at300.closest, 67.5);
