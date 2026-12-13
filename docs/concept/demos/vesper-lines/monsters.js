@@ -900,7 +900,7 @@
   const thief = {
     id: 'thief',
     label: 'Thief',
-    explain: 'A harmless sneak that sits still until the courier comes near, then bolts away from him, turning only at walls and running off ledges. Faster than a walking courier, so only a throw from close by catches it before it is gone until the next respawn. A hit leaves a Pilgrim\'s badge on the ground; it does not count at the finish bell.',
+    explain: 'A harmless sneak that sits still until the courier comes near, then bolts away from him, turning only at walls and running off ledges. Faster than a walking courier, so only a throw from close by catches it before it is gone until the next respawn, or one cornered by a wall close behind it (the knife reaches about 90 px, the spear about 270). A hit leaves a Pilgrim\'s badge on the ground; it does not count at the finish bell.',
     placement: 'ground',
     tuning: thiefTuning,
     create(entity) {
@@ -914,6 +914,7 @@
         if (d && s.found.includes(d.id)) m.drop = null;
         else if (d && p.grounded && p.y === d.y && Math.abs(p.x - d.x) <= th.reach) {
           s.found.push(d.id); m.drop = null;
+          // Velocity .72 and rate 1.45 mirror the pilgrim keepsake pickup in play.js.
           cue(s, 'bell-greeting', d.x, d.y - 20, .72, 1.45);
         }
         return;

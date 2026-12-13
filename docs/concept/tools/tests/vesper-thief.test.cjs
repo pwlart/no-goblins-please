@@ -407,6 +407,46 @@ test('a courier who only walks after it never catches it, and it is gone', () =>
   assert.ok(goneAt !== null && goneAt < 60, 'gone after ' + goneAt + ' ticks');
 });
 
+// A wall `behind` px beyond the thief (on the side away from the courier): the courier walks up until it wakes, then throws.
+function cornered(behind, weapon) {
+  const s = game.create({ level: yard({ parts: [block('w', 1000 + behind, 1000 + behind + 100, 300, 435)] }) });
+  s.weapon = weapon;
+  Object.assign(s.player, { x: 500, y: 409, grounded: true, face: 1 });
+  const m = first(s);
+  let woke = false, thrown = false, turned = false;
+  for (let i = 0; i < 200 && m.state !== 'dead' && m.state !== 'gone'; i++) {
+    const shoot = woke && !thrown;
+    if (shoot) thrown = true;
+    game.step(s, { right: !woke, throw: shoot });
+    if (m.state === 'run') woke = true;
+    if (m.face === -1) turned = true;
+  }
+  return { s, m, turned };
+}
+test('a thief cornered by a wall close behind it turns, runs back into the throw and drops its badge', () => {
+  for (const weapon of ['knife', 'spear']) {
+    const { s, m, turned } = cornered(60, weapon);
+    assert.ok(turned, weapon + ': it turned at the wall');
+    assert.equal(m.state, 'dead', weapon);
+    assert.ok(m.drop && m.drop.id === 't1-badge' && m.drop.y === 409, weapon + ': it left its badge');
+    assert.ok(m.x <= 1060 - T.width / 2, 'it was hit on the way back');
+    assert.ok(s.player.x > 500 && s.player.x < 700, 'the courier walked up to the wake distance');
+  }
+});
+
+test('measured: a wall 150 px behind it is too far: the thief escapes before it reaches the wall', () => {
+  for (const weapon of ['knife', 'spear']) {
+    const { m, turned } = cornered(150, weapon);
+    assert.equal(turned, false, weapon + ': it was beyond 500 px before it reached the wall');
+    assert.equal(m.state, 'gone', weapon);
+    assert.equal(m.drop, null);
+  }
+  // The limit lies between 60 and 100 px for the knife and between 100 and 120 for the spear.
+  assert.equal(cornered(100, 'knife').m.state, 'gone');
+  assert.equal(cornered(100, 'spear').m.state, 'dead');
+  assert.equal(cornered(120, 'spear').m.state, 'gone');
+});
+
 test('it is deterministic: two runs give the same trace', () => {
   const a = game.create({ level: yard() }), b = game.create({ level: yard() });
   stand(a, 900); stand(b, 900);
