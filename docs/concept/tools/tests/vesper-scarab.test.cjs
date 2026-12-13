@@ -397,3 +397,100 @@ for (const type of ['scarab', 'scarablet']) {
     assert.deepEqual(card.check(yard(type, { entities: [scarabAt(type, { y: 300 })] }), scarabAt(type, { y: 300 })), [], 'no stone is the builder\'s finding');
   });
 }
+
+// ---- drawing: a recording stub of the drawing context, in a box that has the art kit ----
+const vm = require('node:vm');
+const fs = require('node:fs');
+const path = require('node:path');
+const demoDir = path.resolve(__dirname, '../../demos/vesper-lines');
+function artBox() {
+  const box = vm.createContext({});
+  for (const file of ['scenery.js', 'cast.js', 'action.js', 'scene.js', 'level-data.js', 'monsters.js', 'play.js', 'play-art.js']) {
+    vm.runInContext(fs.readFileSync(path.join(demoDir, file), 'utf8'), box, { filename: file });
+  }
+  return box;
+}
+function recorder() {
+  const ops = [];
+  const d = Object.fromEntries(['poly', 'line', 'beam', 'disc'].map(kind => [kind, (...args) => {
+    const points = kind === 'disc' ? [[args[0], args[1]]] : args[0];
+    for (const xy of points) assert.ok(Array.from(xy).every(Number.isFinite), 'finite ' + kind);
+    ops.push({ kind, args });
+  }]));
+  return { d, ops };
+}
+// The middle of everything a drawing put down, and its widest reach.
+function extent(ops) {
+  const xs = [], ys = [];
+  for (const { kind, args } of ops) for (const [x, y] of (kind === 'disc' ? [[args[0], args[1]]] : args[0])) { xs.push(x); ys.push(y); }
+  return { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
+}
+
+for (const type of ['scarab', 'scarablet']) {
+  const setup = () => {
+    const box = artBox();
+    const card = box.VesperMonsters[type];
+    const s = box.VesperPlay.create({ level: JSON.parse(JSON.stringify(yard(type))) });
+    const m = s.monsters[0];
+    const draw = (cam = 700, mutate = {}) => { Object.assign(m, mutate); const r = recorder(); card.draw(r.d, m, cam, 2.1); return r.ops; };
+    return { card, m, draw };
+  };
+  test(`${type}: it draws in every phase, blocked and hurt, inside the camera and nothing far outside`, () => {
+    const { card, m, draw } = setup();
+    const walking = draw();
+    assert.ok(walking.length >= 6, 'something is drawn');
+    const box = extent(walking);
+    assert.ok(box.x1 > m.x - 700 - 60 && box.x2 < m.x - 700 + 60 && box.y1 > m.y - 60 && box.y2 < m.y + 12, 'close to the body: ' + JSON.stringify(box));
+    assert.equal(draw(3700).length, 0, 'far off screen');
+    assert.equal(draw(-3700).length, 0, 'far off screen on the other side');
+    for (const phase of ['walk', 'curl', 'roll', 'back', 'rise']) {
+      for (const phaseTicks of [0, 5, card.tuning.curlTicks - 1, card.tuning.backTicks - 1]) {
+        for (const face of [1, -1]) {
+          const ops = draw(700, { phase, phaseTicks, face, spin: 33, walked: 91, blocked: 0, hurtTicks: 0, hp: card.tuning.hp });
+          assert.ok(ops.length >= 4, phase + ' draws');
+        }
+      }
+    }
+    m.phase = 'roll'; m.blocked = 7;
+    assert.ok(draw().length > 0, 'blocked');
+    m.blocked = 0; m.phase = 'back'; m.hurtTicks = 9;
+    assert.ok(draw().length > 0, 'hurt on its back');
+    m.hurtTicks = 0; m.phase = 'walk';
+    m.hp = 0; m.deadTicks = card.tuning.deathTicks;
+    assert.ok(draw().length > 0, 'the wreck flies apart');
+    m.deadTicks = 0;
+    assert.equal(draw().length, 0, 'nothing is left of it');
+  });
+  test(`${type}: the states look different from one another and move with the walk, the curl and the roll`, () => {
+    const { card, m, draw } = setup();
+    const pose = (phase, rest = {}) => JSON.stringify(draw(700, { phase, phaseTicks: 4, walked: 0, spin: 0, blocked: 0, hurtTicks: 0, face: 1, ...rest }));
+    const all = ['walk', 'curl', 'roll', 'back', 'rise'].map(p => pose(p));
+    assert.equal(new Set(all).size, 5, 'five different pictures');
+    assert.notEqual(pose('walk', { walked: 0 }), pose('walk', { walked: 20 }), 'the legs step with the distance walked');
+    assert.notEqual(pose('curl', { phaseTicks: 2 }), pose('curl', { phaseTicks: card.tuning.curlTicks - 2 }), 'the shell rounds over the curl');
+    assert.notEqual(pose('roll', { spin: 0 }), pose('roll', { spin: 20 }), 'the disc turns with the distance rolled');
+    assert.equal(pose('roll', { spin: 0 }), pose('roll', { spin: 0 }), 'and it is a function of the state');
+    assert.notEqual(pose('back', { phaseTicks: 3 }), pose('back', { phaseTicks: 9 }), 'the legs wave on its back');
+    assert.notEqual(pose('back', { blocked: 0, hurtTicks: 0 }), pose('back', { hurtTicks: 5 }), 'a hit on its back shows');
+    assert.notEqual(pose('roll', { blocked: 0 }), pose('roll', { blocked: 3 }), 'a glancing throw shakes it');
+    assert.notEqual(pose('walk', { face: 1 }), pose('walk', { face: -1 }), 'it faces the way it goes');
+    assert.notEqual(pose('rise', { phaseTicks: 2 }), pose('rise', { phaseTicks: 15 }), 'it turns back over');
+    // The disc turns about its own centre: its middle does not move as it rolls.
+    const middle = spin => { const b = extent(draw(700, { phase: 'roll', spin, face: 1 })); return [(b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2]; };
+    const a = middle(0), b = middle(37);
+    assert.ok(Math.abs(a[0] - b[0]) < 2 && Math.abs(a[1] - b[1]) < 2, 'the rolling disc turns in place: ' + a + ' ' + b);
+  });
+}
+test('the two cards draw at different sizes', () => {
+  const box = artBox();
+  const size = type => {
+    const card = box.VesperMonsters[type];
+    const s = box.VesperPlay.create({ level: JSON.parse(JSON.stringify(yard(type))) });
+    const r = recorder();
+    card.draw(r.d, s.monsters[0], 700, 0);
+    const e = extent(r.ops);
+    return { w: e.x2 - e.x1, h: e.y2 - e.y1 };
+  };
+  const big = size('scarab'), small = size('scarablet');
+  assert.ok(big.w > small.w * 1.2 && big.h > small.h * 1.2, JSON.stringify({ big, small }));
+});

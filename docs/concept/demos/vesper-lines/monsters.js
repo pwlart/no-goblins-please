@@ -1313,6 +1313,11 @@
   //   phase  'walk' | 'curl' | 'roll' | 'back' | 'rise'     phaseTicks  ticks the phase has lasted
   //   rolled  px rolled in the current roll   spin  px rolled in total   walked  px walked in total (both for the drawing)
   //   `x` is the middle of the body, `y` the feet; `vx`, `vy` and `grounded` belong to kit.body, and `vx` is set here every tick.
+  const scarabColours = Object.freeze({ink: '#211d30', copper: '#c87f76', amber: '#ffc16d', eye: '#fff0bd'});
+  // The shell in local units (feet at 0, 31 high), the radius of the disc it curls into and its eight points on that disc.
+  const scarabRadius = 15.5;
+  const upright = [[-20, -14], [-14, -24], [0, -31], [14, -24], [20, -14], [12, -4], [0, 0], [-12, -4]];
+  const round8 = upright.map((_, i) => [scarabRadius * Math.cos(Math.PI + i * Math.PI / 4), -scarabRadius + scarabRadius * Math.sin(Math.PI + i * Math.PI / 4)]);
   function makeScarab(options) {
     const sc = Object.freeze({...options.tuning});
     const probe = 1, hopBack = 1.5, hopUp = 4;
@@ -1416,13 +1421,71 @@
         }
         return false;
       },
-      // A plain placeholder: the shell as one polygon, with no states. The real drawing replaces it.
+      // The film's scarab (action.js, the last branch of drawEnemy) as a card: an ink shell with an amber rim, copper seams, an eye beam and two
+      // layers of legs, drawn through `local` at the card's scale with the feet on `y`. The legs step with `walked`; in `curl` the legs draw in
+      // and the shell rounds into a disc; in `roll` the disc turns with `spin` (its tilt is the distance over the radius, about its own centre);
+      // on its back the shell is upside down with the legs waving, shaking while `blocked` or hurt; `rise` turns it back over with a small hop.
       draw(d, m, cam) {
-        const {local, visible, closed} = VesperPlayArt.kit;
-        if (m.hp <= 0 || !visible(m.x - cam, 80)) return;
-        const g = local(d, m.x - cam, m.y, m.face), w = sc.width / 2, h = tall(m);
-        const shell = [[-w, -2], [-w * .8, -h * .8], [0, -h], [w * .8, -h * .8], [w, -2]];
-        g.poly(shell, '#211d30'); g.line(closed(shell), '#d4a76a', 1.8);
+        const {local, visible, closed, shadow} = VesperPlayArt.kit;
+        if (!visible(m.x - cam, 80)) return;
+        const scale = sc.scale, x = m.x - cam;
+        if (m.hp <= 0) {
+          if (m.deadTicks <= 0) return;
+          const g = local(d, x, m.y, m.face, scale), u = 1 - m.deadTicks / sc.deathTicks;
+          for (let i = 0; i < 8; i++) {
+            const dx = (i - 3.5) * 7 * u, y = -16 - Math.sin(Math.PI * u) * (10 + (i * 13 % 20)) + 16 * u;
+            g.line([[dx - 2.5, y], [dx + 2.5, y + (i % 3) - 1]], i % 2 ? scarabColours.amber : scarabColours.copper, 2, (1 - u) ** .65);
+          }
+          return;
+        }
+        const hurt = m.hurtTicks > 0 && m.hurtTicks % 6 < 3, rim = hurt ? scarabColours.eye : scarabColours.amber;
+        const shake = m.blocked || (m.hurtTicks && m.phase === 'back') ? ((m.blocked + m.hurtTicks) % 2 ? 1.5 : -1.5) : 0;
+        const ground = local(d, x + shake, m.y, m.face, scale);
+        ground.poly([[-24, 1], [-15, -1], [15, -1], [24, 1], [14, 3], [-15, 3]], shadow);
+        if (m.phase === 'roll') {
+          const g = local(d, x + shake, m.y - scarabRadius * scale, m.face, scale, m.spin / (scarabRadius * scale));
+          const disc = Array.from({length: 14}, (_, i) => [scarabRadius * Math.cos(i * Math.PI / 7), scarabRadius * Math.sin(i * Math.PI / 7)]);
+          g.poly(disc, scarabColours.ink); g.line(closed(disc), rim, 1.8);
+          g.line([[-14, 0], [0, 3.5], [14, 0]], scarabColours.copper, 1.6);
+          g.line([[0, -14], [0, 14]], scarabColours.copper, 1.35);
+          g.line([[-9, -10], [-3, -3], [-9, 4]], scarabColours.copper, 1.2);
+          g.beam([[8, -9], [12, -5], [13, -1]], scarabColours.eye, 2.2);
+          return;
+        }
+        // The one shell and leg pose, turned over by `flip` (1 upright, -1 on its back) and rounded into a disc by `round` (0 to 1).
+        const hub = -scarabRadius;
+        let flip = 1, round = 0, legs = 1, wave = 0, lift = 0;
+        if (m.phase === 'curl') {round = ease(Math.min(1, m.phaseTicks / sc.curlTicks)); legs = 1 - round;}
+        else if (m.phase === 'back') {flip = -1; wave = m.phaseTicks * .45;}
+        else if (m.phase === 'rise') {
+          const u = Math.min(1, m.phaseTicks / sc.riseTicks);
+          flip = -Math.cos(Math.PI * u); wave = m.phaseTicks * .45 * (1 - u); lift = -Math.sin(Math.PI * u) * 5;
+        }
+        const g = local(d, x + shake, m.y, m.face, scale);
+        const at = ([u, v]) => [u, hub + flip * (v - hub) + lift];
+        const stride = m.walked / 6;
+        const drawLegs = () => {
+          if (legs <= .1) return;
+          for (const side of [-1, 1]) for (const layer of [0, 1]) {
+            const phase = stride + layer * Math.PI + (side > 0 ? 0 : Math.PI / 2);
+            const hip = [side * 8, -8], knee = [side * (16 + layer * 5), -6 - layer * 2];
+            const waving = (1 - flip) / 2 * (8 + 6 * Math.sin(wave + side * 1.3 + layer * 2));
+            const foot = [side * (20 + layer * 7) + (m.phase === 'walk' ? Math.sin(phase) * 3 : 0),
+              -(m.phase === 'walk' ? Math.max(0, Math.cos(phase)) * 2.5 : 0) - waving];
+            const draw = p => at([hip[0] + (p[0] - hip[0]) * legs, hip[1] + (p[1] - hip[1]) * legs]);
+            g.line([at(hip), draw(knee), draw(foot)], layer ? scarabColours.copper : scarabColours.amber, 1.9);
+          }
+        };
+        if (flip > 0) drawLegs();
+        const shell = upright.map(([u, v], i) => at([u + (round8[i][0] - u) * round, v + (round8[i][1] - v) * round]));
+        g.poly(shell, scarabColours.ink); g.line(closed(shell), rim, 1.8);
+        // The seam down the back stays when it is a ball; the arcs and the eye beam go as it rounds.
+        g.line([[0, -29], [0, -17], [0, -2]].map(at), scarabColours.copper, 1.35);
+        if (round < .5) {
+          g.line([[-14, -23], [0, -17], [14, -23]].map(at), scarabColours.copper, 1.8);
+          if (flip > .3) g.beam([[3, -11], [8, -10], [14, -13]].map(at), scarabColours.eye, 2.35);
+        }
+        if (flip <= 0) drawLegs();
       },
       // It rolls along its stone: a stone shorter than 120 px gives it little room. (No stone at all is the builder's own finding.)
       check(level, entity) {
