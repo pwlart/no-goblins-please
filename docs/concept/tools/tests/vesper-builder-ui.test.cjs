@@ -2147,7 +2147,7 @@ test('layout("off") clears every fullscreen class and the mark, though the note 
     assert.equal(page.id('bar-more').getAttribute('aria-expanded'), 'false');
     assert.equal(page.id('builder-bar').style.height ?? '', '', 'the bar is not held at a height');
     page.id('bar-more').fire('click'); page.id('bar-more').fire('click');
-    assert.equal('alert' in page.id('bar-more').dataset, false, 'and a later change does not bring it back'); 
+    assert.equal('alert' in page.id('bar-more').dataset, false, 'and a later change does not bring it back');
   } finally { done(); }
 });
 

@@ -109,7 +109,7 @@
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar>.builder-row[data-fs-keep]{display:contents}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar>.builder-row:not([data-fs-keep]){display:none}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more{align-content:flex-start}
-    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>.builder-row:not([data-fs-keep]){display:flex;order:50;flex:0 0 100%;flex-wrap:wrap;align-items:center;gap:4px 8px;min-height:40px;padding:4px 12px;margin:0 -12px;background:#101a1d;border-bottom:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>.builder-row:not([data-fs-keep]){display:flex;order:50;flex:0 0 calc(100% + 24px);flex-wrap:wrap;align-items:center;gap:4px 8px;min-height:40px;padding:4px 12px;margin:0 -12px;background:#101a1d;border-bottom:1px solid var(--rule)}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #bar-more{order:1;margin-left:auto}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #bar-more[data-alert]::after{content:"";display:inline-block;width:7px;height:7px;margin-left:7px;border-radius:50%;background:var(--gold)}
     html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar .tint-legend{display:none}

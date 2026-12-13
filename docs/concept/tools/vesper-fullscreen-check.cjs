@@ -441,14 +441,17 @@ async function builderStory(browser, size) {
       const rows = [...document.querySelectorAll('#builder-bar>.builder-row:not([data-fs-keep])')].filter(row => row.getClientRects().length > 0);
       const at = (x, y) => document.elementFromPoint(x, y);
       return {
+        overflowX: [document.scrollingElement.scrollWidth - innerWidth, ...['main', '#builder-bar'].map(q => { const e = document.querySelector(q); return e.scrollWidth - e.clientWidth; })],
         drawerOpen: drawer.getClientRects().length > 0, drawerRight: drawer.getBoundingClientRect().right,
         field: at(field.x + field.width / 2, field.y + field.height / 2)?.id,
-        rows: rows.map(row => { const r = row.getBoundingClientRect(), hit = at(r.x + 14, r.y + r.height / 2); return { row: row.id || row.querySelector('input,button')?.id, inside: Boolean(hit && row.contains(hit)), in: hit?.tagName + '#' + hit?.id + '.' + hit?.className }; }),
+        rows: rows.map(row => { const r = row.getBoundingClientRect(), hit = at(r.x + 14, r.y + r.height / 2), y = r.y + r.height / 2, barRight = document.getElementById('builder-bar').getBoundingClientRect().right, ends = [barRight - 10, r.right - 2].map(x => at(x, y)); return { row: row.id || row.querySelector('input,button')?.id, inside: Boolean(hit && row.contains(hit)), rightEnd: ends.every(e => Boolean(e && row.contains(e))), rowRight: r.right, barRight, in: hit?.tagName + '#' + hit?.id + '.' + hit?.className, atRight: ends.map(e => e?.tagName + '#' + e?.id) }; }),
       };
     });
     assert.equal(hits.drawerOpen, true, 'the drawer is open under the panel');
+    assert.ok(hits.overflowX.every(w => w <= 0), 'the full-width rows cause no horizontal overflow (page, main, bar): ' + JSON.stringify(hits.overflowX));
     assert.equal(hits.field, 'level-name', 'the name field is hit at its centre, not the drawer: ' + JSON.stringify(hits));
     for (const row of hits.rows) assert.ok(row.inside, 'the left end of the row ' + row.row + ' belongs to the row, not to the drawer: ' + JSON.stringify(row));
+    for (const row of hits.rows) assert.ok(row.rightEnd, 'the right end of the row ' + row.row + ' (to the bar edge) belongs to the row, not to the stage: ' + JSON.stringify(row));
   };
   await page.locator('#bar-more').click(); await settled(s);
   await panelOnTop();   // before anything is pressed in it: Playwright's own click would hide the fault by waiting
