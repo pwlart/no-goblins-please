@@ -888,6 +888,114 @@
         message: 'A grave has no ground under it, so a hollow that rises would only fall.'}];
     },
   };
+  // The Thief: a harmless sneak that sits until the courier is within `wake` across (centres, 400 counts), then runs away from the
+  // side he is on at `speed`, turning only at walls, running off ledges and falling. Further than `gone` from the courier, or below
+  // the level, it has escaped: it is gone (hp 0, so no minimap dot and no hit box) until the courier respawns. One hit defeats it, in
+  // any state it can be hit. A defeated thief leaves a Pilgrim's badge in `drop` {id, x, y} (id `<thief id>-badge`) on the first floor
+  // at or below its feet at its own x, or at the last ground it stood on when nothing lies below. The instance keeps stepping after
+  // its death to hand out the badge like a placed one (grounded courier on its y within `reach`); the finish bell does not count it.
+  //   state  'perch' | 'run' | 'gone' | 'dead'     `x` the middle, `y` the feet     lastX, lastY  the last ground it stood on
+  const thiefTuning = Object.freeze({width: 30, height: 60, hp: 1, wake: 400, speed: 8.8, gone: 500, reach: 16, deathTicks: 30});
+  const th = thiefTuning;
+  const thief = {
+    id: 'thief',
+    label: 'Thief',
+    explain: 'A harmless sneak that sits still until the courier comes near, then bolts away from him, turning only at walls and running off ledges. Faster than a walking courier, so only a throw from close by catches it before it is gone until the next respawn. A hit leaves a Pilgrim\'s badge on the ground; it does not count at the finish bell.',
+    placement: 'ground',
+    tuning: thiefTuning,
+    create(entity) {
+      return {id: entity.id, card: 'thief', x: entity.x, y: entity.y, homeX: entity.x, homeY: entity.y, vx: 0, vy: 0, face: entity.face ?? 1,
+        grounded: true, state: 'perch', hp: th.hp, deadTicks: 0, lastX: entity.x, lastY: entity.y, drop: null};
+    },
+    step(s, m) {
+      if (m.state === 'dead') {
+        if (m.deadTicks) m.deadTicks--;
+        const p = s.player, d = m.drop;
+        if (d && s.found.includes(d.id)) m.drop = null;
+        else if (d && p.grounded && p.y === d.y && Math.abs(p.x - d.x) <= th.reach) {
+          s.found.push(d.id); m.drop = null;
+          cue(s, 'bell-greeting', d.x, d.y - 20, .72, 1.45);
+        }
+        return;
+      }
+      if (m.state === 'gone') return;
+      const p = s.player;
+      if (m.state === 'perch') {
+        if (Math.abs(p.x - m.x) > th.wake) return;
+        m.state = 'run'; m.face = p.x >= m.x ? -1 : 1;
+        cue(s, 'step-stone', m.x, m.y, .7, 1.1);
+      }
+      m.vx = m.face * th.speed;
+      const r = kit.body(s, m, {half: th.width / 2, height: th.height});
+      m.grounded = r.grounded;
+      if (r.grounded) {m.lastX = m.x; m.lastY = m.y;}
+      if (r.wall) m.face = -r.wall;
+      if (r.fell || Math.abs(m.x - p.x) > th.gone) {m.state = 'gone'; m.hp = 0; m.vx = 0; m.vy = 0;}
+    },
+    hitBox: m => m.hp > 0 ? {x1: m.x - th.width / 2, y1: m.y - th.height, x2: m.x + th.width / 2, y2: m.y} : null,
+    hurt(s, m, shot) {
+      cue(s, 'break-scarab', m.x, shot.up ? m.y - th.height : shot.y, .85, 1.05);
+      m.hp = 0; m.state = 'dead'; m.deadTicks = th.deathTicks; m.vx = 0; m.vy = 0;
+      const id = m.id + '-badge';
+      if (s.found.includes(id)) return;
+      // The first floor at or below the feet at its own x; over a pit, the last ground it stood on.
+      let floor = null;
+      for (const f of s.compiled.walkable[s.bridgeTicks] ?? s.compiled.surfaces) {
+        if (inside(m.x, f) && f.y >= m.y && (!floor || f.y < floor.y)) floor = f;
+      }
+      m.drop = floor ? {id, x: m.x, y: floor.y} : {id, x: m.lastX, y: m.lastY};
+      cue(s, 'lantern-lift', m.drop.x, m.drop.y - 20, .6, 1.3);
+    },
+    contact: () => false,
+    draw(d, m, cam, t) {
+      const {local, visible, closed, shadow, pilgrimBadge} = VesperPlayArt.kit;
+      if (m.drop && visible(m.drop.x - cam, 35)) pilgrimBadge(d, m.drop.x - cam, m.drop.y - 23 + Math.sin(t * 2.7) * 1.3);
+      if (!visible(m.x - cam, 60)) return;
+      const ink = '#211d30', cloth = '#6c7a92', rim = '#b9c3d6', eye = '#fff0bd', brass = '#d4a76a';
+      const g = local(d, m.x - cam, m.y, m.face);
+      if (m.state === 'dead') {
+        if (m.deadTicks <= 0) return;
+        const u = 1 - m.deadTicks / th.deathTicks;
+        for (let i = 0; i < 9; i++) {
+          const dx = (i - 4) * 7 * u, y = -30 - Math.sin(Math.PI * u) * (14 + (i * 17 % 30)) + 28 * u;
+          g.line([[dx - 2, y], [dx + 2, y + (i % 3) - 1]], i % 2 ? brass : cloth, 1.8, (1 - u) ** .65);
+        }
+        return;
+      }
+      if (m.state === 'gone') return;
+      // Hooded and bent over a sack: crouched on the perch, stretched out and lunging as it runs.
+      const run = m.state === 'run', gait = run ? Math.sin(t * 16) : 0, lean = run ? 7 : 0, bob = run ? Math.abs(gait) * 2 : Math.sin(t * 2) * .8;
+      g.poly([[-20, 1], [-12, -1], [14, -1], [22, 1], [12, 3], [-14, 3]], shadow);
+      for (const k of [-1, 1]) {
+        const foot = k * (run ? 9 : 4) * (run ? gait : 1), lift = run ? Math.max(0, -k * gait) * 6 : 0;
+        const leg = [[k * 4, -22 - bob], [foot, -12 - lift], [foot + 3, -2 - lift]];
+        g.line(leg, ink, 5); g.line(leg, k === 1 ? rim : cloth, 1.4);
+      }
+      const body = [[-9, -22 - bob], [-10 + lean * .4, -42 - bob], [-4 + lean, -52 - bob], [6 + lean, -50 - bob], [9 + lean * .6, -34 - bob], [8, -22 - bob]];
+      g.poly(body, ink); g.line(closed(body), rim, 1.7);
+      const hood = [[-6 + lean, -50 - bob], [-6 + lean, -58 - bob], [1 + lean, -62 - bob], [8 + lean, -57 - bob], [7 + lean, -49 - bob]];
+      g.poly(hood, ink); g.line(closed(hood), rim, 1.6);
+      g.beam([[3 + lean, -56 - bob], [6 + lean, -56 - bob]], eye, 2);
+      const sack = [[-8, -30 - bob], [-17, -28 - bob], [-19, -18 - bob], [-12, -14 - bob], [-6, -22 - bob]];
+      g.poly(sack, ink); g.line(closed(sack), brass, 1.5);
+      g.line([[-9, -32 - bob], [-4, -42 - bob]], brass, 1.2);
+    },
+    // A thief is a free badge when it has no room to flee: walls rising across its body less than `gone` apart on either side of
+    // it keep it within the courier's reach. Every thief is noted: its badge is picked up like a placed one, and not counted at the bell.
+    check(level, entity) {
+      const found = [{code: 'badge', entity: entity.id, x: entity.x, y: entity.y, severity: 'info',
+        message: 'A thief drops a Pilgrim\'s badge when it is hit. Pick it up like a placed badge; it does not count at the finish bell.'}];
+      let left = -Infinity, right = Infinity;
+      for (const f of VesperPlay.compile(level).solids) {
+        if (!(f.y < entity.y && entity.y - th.height < f.bottom)) continue;
+        if (f.x2 <= entity.x) left = Math.max(left, f.x2);
+        else if (f.x1 >= entity.x) right = Math.min(right, f.x1);
+      }
+      if (right - left < th.gone) found.push({code: 'boxed-in', entity: entity.id, x: entity.x, y: entity.y,
+        message: 'A thief is boxed in by walls less than ' + th.gone + ' px apart, so it cannot get away: it is a free badge.'});
+      return found;
+    },
+  };
   // The Gargoyle: the crossing's gargoyle as a card that can be placed on any path surface. It sits on its perch as a statue,
   // wakes when the courier stands on the nearest path surface 60 to 400 px under the perch within `range` of it, hovers, marks
   // the spot where the courier stood, dives once at that spot, recovers, rises home and stays `spent`. Three hit points, in
@@ -1010,7 +1118,7 @@
         message: 'A gargoyle has no path surface 60 to 400 px below it to watch, so it will never wake.'}];
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), gargoyle: Object.freeze(gargoyle), kit});
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), thief: Object.freeze(thief), gargoyle: Object.freeze(gargoyle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks between the trigger and the wake of a member; the air monsters honour it, the candle ignores it.
   globalThis.VesperFormations = deepFreeze({
