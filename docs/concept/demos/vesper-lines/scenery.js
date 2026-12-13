@@ -5,6 +5,8 @@
   'use strict';
   const layers = [], TAU = Math.PI * 2;
   const point = (cx, cy, r, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  // Move the drawing by this layer's share of the vertical camera. With a camera of 0 nothing is called and no vertex is touched.
+  const lift = (draw, v, factor) => { const dy = v.offsetY ? -v.offsetY(factor) : 0; if (dy) draw.shift(dy); };
   function layer(depth, paint, anchor = 0) {
     const shapes = [];
     function add(kind, path, colour, width, opacity) {
@@ -22,6 +24,7 @@
     };
     paint(g);
     layers.push((draw, v) => {
+      lift(draw, v, depth);
       // An eastern landmark can keep its local perspective when parallax is switched off.
       const cam = v.offset(depth) + (v.depth ? anchor*(1-depth) : 0), relief = v.offset(1) - v.offset(0);
       for (const s of shapes) {
@@ -146,6 +149,7 @@
 
   // The crescent's reflection breaks across the water under the arcade.
   layers.push((draw, v) => {
+    lift(draw, v, .43);
     const cam=v.offset(.43), a=v.phase*TAU;
     for(let i=0;i<17;i++) {
       const wave=Math.sin(a*2+i*1.6);

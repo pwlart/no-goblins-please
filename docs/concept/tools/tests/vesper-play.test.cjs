@@ -250,3 +250,156 @@ test('jumping into the underside of solid stone stops the head and then gravity 
   ticks(s, 1);
   assert.ok(s.player.vy > 0 && s.player.y - bodyHeight > underside);
 });
+
+// ---- the vertical camera ----
+const gp = (id, x1, x2, y) => ({ id, kind: 'ground', layer: 'path', x1, x2, y });
+const blk = (id, x1, x2, y, bottom) => ({ id, kind: 'block', layer: 'path', x1, x2, y, bottom });
+// The crossing's frame with plain parts, translated up by `lift` px (0 for the base stage). `top` is set only when asked.
+function tallYard({ lift = 0, top, parts = [] } = {}) {
+  const level = JSON.parse(JSON.stringify(box.VesperLevels.crossing));
+  level.platforms = [gp('floor', 0, 2000, 409 + lift), gp('toad-span', 2100, 2500, 389), ...parts];
+  level.shelves = [{ id: 'perch', kind: 'shelf', layer: 'path', x1: 2168, x2: 2232, y: 284 }];
+  level.entities = []; level.belfry.lantern = 'none';
+  if (top !== undefined) level.top = top;
+  return level;
+}
+const standAt = (s, x, y) => Object.assign(s.player, { x, y, grounded: true, vy: 0 });
+
+test('topOf is 0 without top, the number when it is negative, and 0 for anything else', () => {
+  assert.equal(game.topOf({}), 0);
+  assert.equal(game.topOf({ top: -1120 }), -1120);
+  for (const bad of [5, NaN, Infinity, '-3', null, -Infinity]) assert.equal(game.topOf({ top: bad }), 0, String(bad));
+  assert.ok(Object.is(game.topOf({ top: -0 }), 0) || game.topOf({ top: -0 }) === 0);
+});
+
+test('cameraY is 0 on every built-in level at any courier position', () => {
+  for (const level of [box.VesperLevels.crossing, box.VesperLevels.practiceYard, box.VesperLevels.monsterYard]) {
+    const s = game.create({ level });
+    for (const y of [-500, -1, 0, 100, 409, 560, 700]) {
+      for (const x of [0, 400, 2000]) {
+        s.player.x = x; s.player.y = y;
+        assert.ok(Object.is(game.cameraY(s), 0), level.id + ' ' + x + ',' + y);
+      }
+    }
+    s.look = { x: 100, y: -900 };
+    assert.ok(Object.is(game.cameraY(s), 0), 'a look-away cannot lift the view of a level without top');
+  }
+  assert.ok(Object.is(game.cameraY({ player: { x: 1, y: -400 } }), 0), 'a bare state with no level reads the crossing');
+});
+
+test('cameraY keeps his feet two thirds down the stage, clamped to the level top and to 0', () => {
+  const level = tallYard({ top: -1120 }), s = game.create({ level });
+  for (const [feet, want] of [[-700, -1073], [-400, -773], [-1000, -1120], [-5000, -1120], [372, -1], [373, 0], [409, 0], [-373, -746], [0, -373]]) {
+    s.player.y = feet;
+    assert.equal(game.cameraY(s), want, 'feet at ' + feet);
+  }
+  // The look-away's own y wins, clamped the same way.
+  s.look = { x: 900, y: -500 }; assert.equal(game.cameraY(s), -500);
+  s.look = { x: 900, y: -3000 }; assert.equal(game.cameraY(s), -1120);
+  s.look = { x: 900, y: 40 }; assert.equal(game.cameraY(s), 0);
+  s.look = { x: 900 }; s.player.y = -700; assert.equal(game.cameraY(s), -1073, 'a look without y leaves the courier\'s height');
+});
+
+test('a shot at y -600 survives on a level with top and is culled on one without', () => {
+  const survives = top => {
+    const s = game.create({ level: tallYard({ top }) });
+    standAt(s, 300, 409);
+    s.shots.push({ kind: 'knife', x: 400, y: -600, face: 1, up: false, age: 3 });
+    game.step(s, {});
+    return s.shots.length;
+  };
+  assert.equal(survives(-1120), 1, 'above the old top, below the new one');
+  assert.equal(survives(undefined), 0, 'a level without top culls it where it always did');
+  assert.equal(survives(-500), 0, 'and one past its own top');
+  // Exactly at the old line: a level without top keeps a shot at -tipLength and drops one above it.
+  const edge = y => { const s = game.create({ level: tallYard() }); s.shots.push({ kind: 'knife', x: 400, y, face: 1, up: false, age: 3 }); game.step(s, {}); return s.shots.length; };
+  assert.equal(edge(-47), 1); assert.equal(edge(-47.5), 0);
+});
+
+// The same little scene on the base stage and lifted by 1009 px (the floor at -600): a spear thrown at a wall sticks, and the
+// courier climbs it. Everything is compared with the base stage, so nothing about the height may matter.
+function spearScene(lift) {
+  const level = tallYard({ lift, top: lift ? -1120 : undefined, parts: [blk('wall', 600, 700, 250 + lift, 409 + lift)] });
+  const s = game.create({ level });
+  standAt(s, 420, 409 + lift);          // far enough from the wall that the spear is in flight for several ticks
+  game.step(s, { swap: true });
+  const log = [];
+  for (let i = 0; i < 4; i++) game.step(s, { jump: true });
+  game.step(s, { jump: true, throw: true });
+  let flight = 0;
+  for (let i = 0; i < 30 && !s.stuck.length; i++) { game.step(s, { jump: true }); flight++; }
+  log.push(['stuck', s.stuck.length, s.stuck[0] && s.stuck[0].y - lift, s.stuck[0] && s.stuck[0].x1, s.stuck[0] && s.stuck[0].x2, flight > 2]);
+  const shaft = s.stuck[0];
+  // Now climb it from the foot of the wall, as the spear niche is climbed.
+  s.shots.length = 0; standAt(s, 551, 409 + lift);
+  game.step(s, {});                     // a fresh press for the jump
+  for (let i = 0; i < 30 && s.player.y >= shaft.y; i++) game.step(s, { jump: true });
+  for (let i = 0; i < 70 && !s.player.grounded; i++) game.step(s, { jump: true });
+  log.push(['landed', s.player.grounded, s.player.y === shaft.y, s.retries]);
+  return log;
+}
+test('a spear thrown high above the base stage flies, sticks and carries the courier as on the base stage', () => {
+  const base = spearScene(0), high = spearScene(-1009);
+  assert.equal(base[0][1], 1, 'the base stage sticks the spear');
+  assert.deepEqual(high[0].slice(0, 2), base[0].slice(0, 2));
+  assert.equal(base[0][5], true, 'the spear was in flight for several ticks');
+  for (let k = 2; k < 5; k++) assert.ok(Math.abs(high[0][k] - base[0][k]) < 1e-6, 'the shaft sits in the same place relative to the floor');
+  assert.deepEqual(high[1], base[1], 'and he lands on it');
+  assert.deepEqual(base[1].slice(1, 3), [true, true]);
+});
+
+test('an upward knife thrown from a ledge far above the base stage flies up and, in a level without top, is gone at once', () => {
+  const fly = top => {
+    const s = game.create({ level: tallYard({ lift: -1009, top }) });
+    standAt(s, 300, -600);
+    game.step(s, { up: true, throw: true });
+    const first = s.shots.length;
+    for (let i = 0; i < 6; i++) game.step(s, { up: true });
+    return { first, after: s.shots.map(k => k.y) };
+  };
+  const high = fly(-1120);
+  assert.equal(high.first, 1);
+  assert.ok(high.after.length === 1 && high.after[0] < -600 - 46 - 27, 'it climbs');
+  assert.equal(fly(undefined).after.length, 0, 'no top: the old cull spends it');
+});
+
+test('the camera rig eases small moves and snaps at once for a jump of the target', () => {
+  const level = tallYard({ top: -1680 }), s = game.create({ level }), rig = game.cameraRig();
+  assert.equal(rig.y, 0);
+  standAt(s, 300, -1200);
+  rig.follow(s);
+  assert.equal(rig.y, game.cameraY(s), 'the first follow snaps to the courier');
+  // A walk up a few steps: the view eases, never overshoots, and ends on the target.
+  const from = rig.y; standAt(s, 300, -1160); rig.follow(s);
+  assert.equal(rig.y, from, 'following alone does not move the view');
+  const seen = [];
+  for (let i = 0; i < 200; i++) { rig.ease(); seen.push(rig.y); }
+  const target = game.cameraY(s);
+  assert.ok(seen[0] > from + 0 || seen[0] > target - 1e9);
+  assert.ok(seen.every((y, i) => i === 0 ? true : Math.abs(target - y) <= Math.abs(target - seen[i - 1])), 'it only gets closer');
+  assert.equal(rig.y, target, 'and settles exactly');
+  assert.ok(Math.abs(seen[0] - from) > 0 && Math.abs(seen[0] - from) < Math.abs(target - from), 'one frame covers part of the way');
+  // The target jumps by more than 280 px: a fall back to a lantern three stages below.
+  standAt(s, 300, -1500); rig.follow(s); rig.ease();
+  const high = rig.y;
+  s.checkpoint = 1; s.compiled.lanterns.push({ id: 'low', type: 'lantern', x: 300, y: 409 });
+  s.player.y = s.level.fallY + 1; game.step(s, {});
+  assert.equal(s.player.y, 409, 'a respawn at a lantern three stages below');
+  rig.follow(s);
+  assert.ok(Object.is(rig.y, game.cameraY(s)) && rig.y === 0 && high < -1000, 'the view snapped, it did not travel');
+  rig.ease(); assert.equal(rig.y, 0);
+});
+
+test('the camera rig snaps for a new world, for snap() and for a look-away, and stays exactly 0 on a level without top', () => {
+  const rig = game.cameraRig(), a = game.create({ level: tallYard({ top: -1680 }) });
+  standAt(a, 300, -400); rig.follow(a); rig.ease();
+  const b = game.create({ level: tallYard({ top: -1680 }) });
+  standAt(b, 300, -1300); rig.follow(b);
+  assert.equal(rig.y, game.cameraY(b), 'another world: snapped');
+  standAt(b, 300, -1290); rig.follow(b); rig.snap();
+  assert.equal(rig.y, game.cameraY(b), 'snap() brings the view to the target at once');
+  b.look = { x: 800, y: -300 }; rig.follow(b);
+  assert.equal(rig.y, -300, 'a look-away far from the courier snaps');
+  const plain = game.create(), flat = game.cameraRig();
+  for (let i = 0; i < 50; i++) { plain.player.y = 409 - i * 9; flat.follow(plain); flat.ease(); assert.ok(Object.is(flat.y, 0)); }
+});

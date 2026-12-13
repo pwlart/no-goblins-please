@@ -34,7 +34,7 @@
     return {solids,shelves,surfaces,decks,walkable:decks.map(deck=>deck?[...surfaces,deck]:surfaces),
       toadSpan,roost:roost?{x:(perch.x1+perch.x2)/2,y:perch.y-18}:null,practiceStart:roost?{x:roost.practiceX,y:toadSpan.y}:null,
       lanterns:ofType('lantern').sort(byX),badges:ofType('badge'),bells:ofType('bell').sort(byX),
-      monsters:entities.filter(e=>Object.hasOwn(VesperMonsters,e.type))};
+      monsters:entities.filter(e=>e.type!=='kit' && Object.hasOwn(VesperMonsters,e.type))};
   }
   const bridgeSurface=s=>s.compiled.decks[s.bridgeTicks];
   // Lanterns count in order of x, so the one with this id is checkpoint number index+1.
@@ -336,7 +336,7 @@
         cue(s,spear?'hit-censer':'debris-stone',k.up?k.x:edge,k.up?edge:k.y,spear ? .75 : .8,spear ? 1.19 : 1.07);
         return false;
       }
-      return k.age<(spear?49:24) && k.x>=0 && k.x<=width && k.y>=-tipLength;
+      return k.age<(spear?49:24) && k.x>=0 && k.x<=width && k.y>=(s.level.top??0)-tipLength;
     });
   }
   function step(s,input={}) {
@@ -423,7 +423,7 @@
     return s;
   }
   // "Test from here": stand the courier on the nearest surface at or below the point. With nothing below, he is put at the
-  // point and falls. Stone around the spot lifts him onto its top. Nothing else about the run changes.
+  // point and falls. Stone around the spot lifts him onto its top. Every monster starts again from its entity; nothing else about the run changes.
   function placeCourier(s,point) {
     const p=s.player, level=s.level, half=level.bodyHalfWidth, x=clamp(point.x,half,level.width-half);
     const floor=s.compiled.walkable[s.bridgeTicks].filter(f=>(f.oneWay?inside(x,f):overCap(x,f,half)) && f.y>=point.y)
@@ -431,6 +431,8 @@
     Object.assign(p,{x,y:floor?floor.y:point.y,vx:0,vy:0,grounded:!!floor,crouched:false,sneaking:false,bodyHeight:level.bodyHeight,
       buffer:0,coyote:floor?grace:0,dropFromY:null,heldAscent:false,blockedFace:0});
     liftOutOfStone(s);
+    // Every monster starts again from its entity: at rest, with full hit points.
+    s.monsters=spawn(s.compiled,level); s.candle=candleOf(s);
     return s;
   }
 
@@ -456,6 +458,39 @@
   }
   // The camera follows the courier. The builder can send it to a spot (`s.look`, set by its level check) instead.
   const cameraX = s => clamp(s.look?s.look.x-640:s.player.x-380,0,(s.practiceToad?s.compiled.toadSpan.x2:(s.level||VesperLevels.crossing).width)-1280);
+  // A level may be taller than the stage: `top` is the y of its upper edge, 0 (the base stage) or negative.
+  const topOf = level => Number.isFinite(level?.top) && level.top<0 ? level.top : 0;
+  // The camera's target height: the y of the top of the view. His feet stay two thirds down the stage, between the level's top and
+  // the base stage; the builder's look-away may name a y of its own. A level without `top` gives exactly 0 for any courier.
+  const cameraY = s => {
+    const top=topOf(s.level||VesperLevels.crossing), want=s.look?.y!==undefined?s.look.y:s.player.y-373;
+    return clamp(Number.isFinite(want)?want:0,top,0)||0;
+  };
+  // The view's eased camera height. It lives in the page, never in the state. follow() reads the target and snaps when it jumped
+  // by more than 280 px since the last call, when the state is another one, or after snap() (a respawn, Test from here, Show, the
+  // minimap); ease() then moves a share of the way each frame and settles exactly. A target of 0 keeps y at exactly 0.
+  const snapAt = 280, easeRate = .16;
+  function cameraRig() {
+    let y = 0, target = 0, seen = null, force = true;
+    const rig = {
+      get y() { return y; },
+      follow(s) {
+        const next = cameraY(s);
+        if (force || s !== seen || Math.abs(next-target) > snapAt) y = next;
+        target = next; seen = s; force = false;
+        return y;
+      },
+      ease(frames = 1) {
+        if (y !== target) {
+          y += (target-y)*(1-(1-easeRate)**frames);
+          if (Math.abs(target-y) < .25) y = target;
+        }
+        return y;
+      },
+      snap() { y = target; force = true; return y; },
+    };
+    return rig;
+  }
   // Callers that predate level data read the crossing through this view. It adds the old names
   // for the roost (`toad`, `toadSpan`) and the casting step, and lists every shelf. Parts are shared with the data.
   // It also names the first lantern `checkpoint`, the first bell `finish`, and gives the belfry its `checkpoint` and `token`
@@ -467,5 +502,5 @@
       checkpoint:freeze(lanterns[0]),finish:freeze(bells[0]),niche:freeze({...level.niche,relicX:level.niche.badge?.x}),
       belfry:freeze({...level.belfry,checkpoint:freeze(lanterns.find(l=>l.id===level.belfry.lantern)),token:freeze(badges.find(b=>b.look==='ringer'))})});
   };
-  globalThis.VesperPlay=Object.freeze({create,compile,shelvesOf,partsOf,layerOf,onPath,step,rebuild,placeCourier,critters,level:legacyView(VesperLevels.crossing),cameraX,bridgeSurface,hz});
+  globalThis.VesperPlay=Object.freeze({create,compile,shelvesOf,partsOf,layerOf,onPath,step,rebuild,placeCourier,critters,level:legacyView(VesperLevels.crossing),cameraX,topOf,cameraY,cameraRig,bridgeSurface,hz});
 })();

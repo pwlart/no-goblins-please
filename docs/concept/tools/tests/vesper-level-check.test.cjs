@@ -220,3 +220,87 @@ test('a lantern that names a span it cannot light from is told', () => {
   const moved = B.movePart(crossing, 'lantern-raised', 800, 30).level;
   assert.ok(!B.checkLevel(moved).some(x => x.id.startsWith('unlit:')));
 });
+
+test('checkLevel passes a card check severity on and lists an info after all warnings', () => {
+  const noisy = { ...globalThis.VesperMonsters.candle, id: 'noisy', check: (l, e) => [{ code: 'hint', entity: e.id, x: 10, y: 10, message: 'Only a hint.', severity: 'info' }] };
+  const before = globalThis.VesperMonsters;
+  globalThis.VesperMonsters = Object.freeze({ ...before, noisy });
+  try {
+    const l = level([ground('floor', 0, 2000, 409)], [], [{ id: 'n1', type: 'noisy', x: 5, y: 409, face: 1 }]);
+    const found = B.checkLevel(l);
+    const hint = found.find(w => w.id === 'hint:n1');
+    assert.equal(hint.severity, 'info');
+    assert.ok(found.some(w => w.severity === 'warn'), 'there is also a warning (no bell)');
+    assert.equal(found.at(-1).id, 'hint:n1', 'the info comes after every warning');
+  } finally { globalThis.VesperMonsters = before; }
+});
+
+// ---- a ledge that nothing reaches ----
+const ledgeIds = warnings => warnings.filter(w => w.id.startsWith('unreachable-ledge')).map(w => w.id);
+test('a ledge 500 px above everything is reported, once, where it hangs', () => {
+  const l = level([ground('floor', 0, 2000, 409)], [shelf('float', 800, 960, -91)]);
+  const w = B.checkLevel(l);
+  assert.deepEqual(w.map(x => [x.severity, x.x, x.y]), [['warn', 880, -91]]);
+  assert.match(w[0].id, /^unreachable-ledge:/);
+  assert.match(w[0].text, /^This ledge cannot be reached/);
+  assert.equal(new Set(w.map(x => x.id)).size, 1);
+  // The same on a ground part and on a block, and a ledge far below the floor line of the base stage is a ledge too.
+  assert.equal(ledgeIds(B.checkLevel(level([ground('floor', 0, 2000, 409), ground('float', 800, 960, -600)]))).length, 1);
+  assert.equal(ledgeIds(B.checkLevel(level([ground('floor', 0, 2000, 409), block('float', 800, 960, -300, -200)]))).length, 1);
+  // Plain data and stable: the same level gives the same id after an unrelated edit elsewhere.
+  const again = B.checkLevel(level([ground('floor', 0, 2000, 409), ground('far', 1900, 2000, 409)], [shelf('float', 800, 960, -91)]));
+  assert.deepEqual(ledgeIds(again), ledgeIds(w));
+});
+
+test('a stair of reachable ledges is not reported, however high it climbs', () => {
+  const env = R.envelope(), step = Math.floor(env.rise * 0.7 / 10) * 10;
+  assert.ok(step >= 40, 'a usable step height: ' + step);
+  const stair = [];
+  for (let i = 0; i < 14; i++) stair.push(shelf('step-' + i, 300 + i * 120, 300 + i * 120 + 100, 409 - (i + 1) * step));
+  assert.ok(stair.at(-1).y < -100, 'it climbs above the base stage');
+  assert.deepEqual(ledgeIds(B.checkLevel(level([ground('floor', 0, 3000, 409)], stair))), []);
+  // Take the third step away and everything above it is still reached from the one before it (a gap of one step is fine) ...
+  assert.deepEqual(ledgeIds(B.checkLevel(level([ground('floor', 0, 3000, 409)], stair.filter(s => s.id !== 'step-2')))), []);
+  // ... but a step moved 500 px up is on its own.
+  const lifted = stair.map(s => s.id === 'step-5' ? { ...s, y: s.y - 500 } : s);
+  assert.deepEqual(ledgeIds(B.checkLevel(level([ground('floor', 0, 3000, 409)], lifted))).length >= 1, true);
+});
+
+test('the stone the courier starts on is never reported, nor a level of one stone, nor a level that has none under the start', () => {
+  assert.deepEqual(ledgeIds(B.checkLevel(level([ground('floor', 0, 2000, 409)]))), []);
+  // He starts on a tower no jump from the floor reaches, but he is on it: it is not a ledge. The floor is below it, so he can drop to it.
+  const tower = level([ground('floor', 0, 2000, 409), ground('tower', 100, 500, -400)]);
+  assert.deepEqual(ledgeIds(B.checkLevel({ ...tower, start: { x: 300, y: -400 } })), []);
+  const nothing = B.checkLevel({ ...level([ground('floor', 0, 2000, 409)]), start: { x: 5000, y: 409 } });
+  assert.deepEqual(ledgeIds(nothing), [], 'with no stone under the start there is nothing to judge by');
+});
+
+test('a ceiling is not a ledge, a board that high is, and the two sides of a gap that is too wide are told by the gap only', () => {
+  // A block whose underside hangs 133 px over the floor (the bats\' lintel), with its top out of any jump's reach.
+  const ceiling = level([ground('floor', 0, 2000, 409), block('lintel', 800, 1100, 250, 276)]);
+  assert.deepEqual(ledgeIds(B.checkLevel(ceiling)), []);
+  // The same stone with nothing under it within 240 px is a floating block.
+  assert.equal(ledgeIds(B.checkLevel(level([ground('floor', 0, 2000, 409), block('lintel', 800, 1100, -100, -74)]))).length, 1);
+  // A board 200 px above the floor, too high to jump to, is a ledge; it is a board, not a ceiling.
+  assert.equal(ledgeIds(B.checkLevel(level([ground('floor', 0, 2000, 409)], [shelf('board', 800, 960, 209)]))).length, 1);
+  const wide = B.checkLevel(level([ground('a', 0, 1000, 409), ground('b', 1600, 2500, 409)]));
+  assert.deepEqual(wide.map(x => x.id.split(':')[0]), ['gap']);
+});
+
+test('a ledge only a spear step reaches is not reported where a wall can hold the spear, and is where none can', () => {
+  const env = R.envelope(), height = Math.round((env.rise + env.spear.rise) / 2), shelfY = 409 - height;
+  const wall = block('wall', 600, 700, shelfY - 80, 380);
+  assert.deepEqual(ledgeIds(B.checkLevel(level([ground('floor', 0, 2000, 409), wall], [shelf('ledge', 400, 560, shelfY)]))), []);
+  assert.equal(ledgeIds(B.checkLevel(level([ground('floor', 0, 2000, 409)], [shelf('ledge', 400, 560, shelfY)]))).length, 1);
+});
+
+test('a ledge with an unreachable badge on it is told once, by the badge', () => {
+  const l = level([ground('floor', 0, 2000, 409)], [shelf('high', 400, 600, 100)], [bell, { id: 'badge-1', type: 'badge', x: 500, y: 100 }]);
+  assert.deepEqual(B.checkLevel(l).map(x => x.id), ['unreachable:badge-1']);
+});
+
+test('the shipped levels have no unreachable ledge', () => {
+  for (const [name, l] of Object.entries({ crossing, yard: globalThis.VesperLevels.practiceYard, monsters: globalThis.VesperLevels.monsterYard })) {
+    assert.deepEqual(ledgeIds(B.checkLevel(l)), [], name);
+  }
+});

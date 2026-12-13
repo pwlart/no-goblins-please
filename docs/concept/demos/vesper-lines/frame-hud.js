@@ -1,7 +1,8 @@
 // Display timings only while the playable scene has a live animation callback.
 (() => {
   'use strict';
-  function create(id,refocus){
+  // `signal` (optional) removes the two switches' listeners; stop() ends the pressure observer and hides the readout.
+  function create(id,refocus,{signal}={}){
     const readout=id('frame-meter'), box=id('perf-hud'), toggle=id('toggle-meter');
     const cpu=id('cpu-state'), cpuToggle=id('toggle-pressure'), meter=VesperFrameMeter.create();
     const pressure=VesperFrameMeter.cpuPressure(state=>{
@@ -26,15 +27,16 @@
     toggle.addEventListener('click',()=>{
       enabled=!enabled;if(!enabled)wantPressure=false;
       refresh();refocus();
-    });
+    },{signal});
     cpuToggle.addEventListener('click',()=>{
       if(!pressure.available)return;
       wantPressure=!wantPressure;if(wantPressure)enabled=true;
       refresh();refocus();
-    });
+    },{signal});
     return {
       reset(inField,withRenderer,isRunning){field=inField;renderable=withRenderer;playing=isRunning;refresh();},
       get measuring(){return measuring;},
+      stop(){pressure.stop();measuring=false;box.hidden=true;cpu.hidden=true;},
       sample(stamp,work){
         const result=meter.sample(stamp,work);
         if(!result)return;

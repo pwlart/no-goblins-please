@@ -15,6 +15,10 @@
 //
 // Entities are things that stand on the stone, each {id, type, x, y, ...props} with y at the feet:
 //   candle   a monster card (see monsters.js); face, and min/max for its patrol (default: the stone it stands on)
+//   bellbat, thurible, moth, guardian, mimic, hollow, thief, censer, fiend
+//            monster cards too. A bellbat's y is the underside of the block or shelf it hangs from; a thurible's and a moth's are the
+//            middle of the body, in the air. Members of a formation share a `group` and carry `triggerDx`, `triggerDy` (from the member to
+//            the one spot that wakes them), `delay` and `delayRight` (ticks between that wake and their own).
 //   lantern  a checkpoint. Reaching one makes it the respawn point; they count in order of x.
 //            span (optional) is a part id: the courier must stand on that part. look 'bell' draws the tall bell frame.
 //   badge    a keepsake the courier collects on foot at its y. look 'pilgrim' (default) or 'ringer'.
@@ -117,5 +121,162 @@
       {id:'yard-bell', type:'bell', x:3410, y:389},
     ],
   };
-  globalThis.VesperLevels = deepFreeze({crossing, practiceYard});
+  // The monster yard shows the three monsters of the second stage, one stretch each, on one long floor. A lantern comes before
+  // every stretch, so a fall or a catch sends the courier back to the start of the stretch it is trying. From west to east:
+  //   the lintel    a bellbat hangs under a block over the way. It drops when the courier comes near and swoops at him: duck
+  //                 (hold Down) when it passes and throw straight up at it from the crouch, or stand and throw as it drops
+  //   the censer    a thurible hovers over the flat floor on a fixed beat. Walk under it while it is closed; it opens, and a cloud
+  //                 of smoke falls, once every 2.5 seconds. Throw up at it from below to break it
+  //   the moth      a moth sits in the air over a long stretch. It is slower than the courier: back off while it flutters after
+  //                 you and throw at it as it comes
+  //   the ceiling   four bellbats in a row under one stretch of stone: the Bat ceiling formation, which wakes the nearest first
+  //   the trio      three moths in a loose arc: the Moth trio formation, over a stretch with room to back off
+  //   the bell      the finish bell
+  // Level data only: plain parts and entities, none of the crossing's set pieces. The two formations are placed as the builder
+  // places them, as entities that share a group; their `triggerDx` and `triggerDy` point at the one spot that wakes them.
+  const monsterYard = {
+    id:'monster-yard', width:5900, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304,
+    fallY:630,
+    start:{x:132, y:409},
+    platforms:[
+      ground('yard-floor', 0, 5900, 409),
+      block('bat-lintel', 800, 1100, 250, 276), block('bat-ceiling', 3930, 4270, 250, 276),
+      // Scenery: arcades stand behind the path at the lintel and the ceiling, a column in front of the courier at the censer.
+      block('lintel-post-1', 810, 840, 276, 409, 'back'), block('lintel-post-2', 1060, 1090, 276, 409, 'back'),
+      block('ceiling-post-1', 3940, 3970, 276, 409, 'back'), block('ceiling-post-2', 4230, 4260, 276, 409, 'back'),
+      block('censer-arch', 1560, 1840, 132, 156, 'back'), block('censer-column', 1620, 1650, 156, 409, 'back'),
+      block('censer-column-2', 1750, 1780, 156, 409, 'back'),
+      block('trio-column', 4980, 5030, 120, 409, 'front'),
+    ],
+    shelves:[],
+    entities:[
+      {id:'yard-lantern-1', type:'lantern', x:400, y:409},
+      {id:'yard-bat', type:'bellbat', x:950, y:276, face:1},
+      {id:'yard-lantern-2', type:'lantern', x:1300, y:409},
+      {id:'yard-thurible', type:'thurible', x:1700, y:300, face:1},
+      {id:'yard-lantern-3', type:'lantern', x:2150, y:409},
+      {id:'yard-moth', type:'moth', x:2900, y:340, face:-1},
+      {id:'yard-lantern-4', type:'lantern', x:3500, y:409},
+      // Bat ceiling: four bats around the spot (4100, 330), as placeFormation writes them.
+      {id:'bat-ceiling-bat-1', type:'bellbat', x:3995, y:276, face:1, delayRight:36, group:'bat-ceiling-1', triggerDx:105, triggerDy:54},
+      {id:'bat-ceiling-bat-2', type:'bellbat', x:4065, y:276, face:1, delay:12, delayRight:24, group:'bat-ceiling-1', triggerDx:35, triggerDy:54},
+      {id:'bat-ceiling-bat-3', type:'bellbat', x:4135, y:276, face:1, delay:24, delayRight:12, group:'bat-ceiling-1', triggerDx:-35, triggerDy:54},
+      {id:'bat-ceiling-bat-4', type:'bellbat', x:4205, y:276, face:1, delay:36, delayRight:0, group:'bat-ceiling-1', triggerDx:-105, triggerDy:54},
+      {id:'yard-lantern-5', type:'lantern', x:4500, y:409},
+      // Moth trio: three moths around the spot (5050, 300).
+      {id:'moth-trio-moth-1', type:'moth', x:4986, y:314, face:1, group:'moth-trio-1', triggerDx:64, triggerDy:-14},
+      {id:'moth-trio-moth-2', type:'moth', x:5050, y:273, face:1, delay:27, group:'moth-trio-1', triggerDx:0, triggerDy:27},
+      {id:'moth-trio-moth-3', type:'moth', x:5113, y:327, face:1, delay:45, group:'moth-trio-1', triggerDx:-63, triggerDy:-27},
+      {id:'yard-bell', type:'bell', x:5700, y:409},
+    ],
+  };
+  // The Crypt walk shows the six monsters of the third stage, one stretch each, on one long floor, in the order of their difficulty,
+  // with a lantern before every stretch, so a fall or a catch sends the courier back to the start of the stretch it is trying.
+  // From west to east:
+  //   the guardian   a stone sentry paces a short beat in the way. It cannot be slipped past on the floor: six knives from a distance put it out
+  //   the mimic      a chest on the floor wakes when he comes near and hops after him. Duck and throw: a standing throw flies over its lid
+  //   the hollow     a grave rises into a shambling hollow when he comes near. One hit lays it down
+  //   the thief      a harmless runner with a pilgrim's badge. It flees from him, so the stone stub behind it is what corners it
+  //   the censer     an ember censer lobs two embers per opening at the place he stood. Keep walking, and hit it while it is open
+  //   the fiend      a spire fiend perches in the air over the last stretch, hovers over his head and dives at his mark. Hit it while it is dazed
+  //   the bell       the finish bell
+  // Level data only: plain parts and entities, none of the crossing's set pieces.
+  const cryptWalk = {
+    id:'crypt-walk', width:6200, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304,
+    fallY:630,
+    start:{x:132, y:409},
+    platforms:[
+      ground('crypt-floor', 0, 6200, 409),
+      // The stub the thief is cornered against: a courier climbs it with a jump.
+      block('thief-stub', 3660, 3780, 329, 409),
+      // Scenery: arches behind the path at the guardian and the censer, a column in front of the courier at the grave. Back parts scroll
+      // at 0.72 of the camera (which sits 380 px left of the courier), so the censer arch is placed west of the urn, at x 3290 to 3610,
+      // to frame it as the courier walks up to it (the urn stands at 4550).
+      block('guardian-arch', 640, 960, 190, 214, 'back'), block('guardian-post-1', 660, 690, 214, 409, 'back'), block('guardian-post-2', 910, 940, 214, 409, 'back'),
+      block('censer-arch', 3290, 3610, 190, 214, 'back'), block('censer-post-1', 3310, 3340, 214, 409, 'back'), block('censer-post-2', 3560, 3590, 214, 409, 'back'),
+      block('grave-column', 2760, 2800, 150, 409, 'front'),
+    ],
+    shelves:[],
+    entities:[
+      {id:'crypt-lantern-1', type:'lantern', x:300, y:409},
+      {id:'crypt-guardian', type:'guardian', x:800, y:409, face:-1},
+      {id:'crypt-lantern-2', type:'lantern', x:1250, y:409},
+      {id:'crypt-mimic', type:'mimic', x:1700, y:409, face:-1},
+      {id:'crypt-lantern-3', type:'lantern', x:2200, y:409},
+      {id:'crypt-hollow', type:'hollow', x:2650, y:409, face:-1},
+      {id:'crypt-lantern-4', type:'lantern', x:3150, y:409},
+      {id:'crypt-thief', type:'thief', x:3600, y:409, face:1},
+      {id:'crypt-lantern-5', type:'lantern', x:4100, y:409},
+      {id:'crypt-censer', type:'censer', x:4550, y:409, face:-1},
+      {id:'crypt-lantern-6', type:'lantern', x:5000, y:409},
+      {id:'crypt-fiend', type:'fiend', x:5450, y:230, face:-1},
+      {id:'crypt-bell', type:'bell', x:6000, y:409},
+    ],
+  };
+  // The Bell tower is a climb three stages high (`top` -1120), built from plain parts and entities like the yards. Ledges above the base
+  // stage (y < 0) are drawn as ledges. Each hop is one jump: a rise of 70 to 75 px over a gap of 10 to 90 px. From bottom to top:
+  //   the floor     a lantern, then a thurible that hovers over the flat floor on its beat: walk under it while it is closed
+  //   stage one     a shelf, a ledge and a block step up and back; a second lantern on the ledge at its top
+  //   stage two     a long gallery under a stone ceiling with the Bat ceiling (four bellbats) hanging from it: crouch and throw straight up;
+  //                 then a ledge, a shelf and the top of the ceiling lead to a third lantern
+  //   stage three   a terrace over which a gargoyle sleeps on the block above the next step: it wakes when the courier stands on the stone below,
+  //                 marks his spot and dives once, so he goes on up; a fourth lantern, five more steps and the finish bell on top
+  const bellTower = {
+    id:'bell-tower', width:2400, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304,
+    fallY:630, top:-1120,
+    start:{x:132, y:409},
+    platforms:[
+      ground('tower-floor', 0, 700, 409),
+      ground('stair-2', 930, 1070, 264), block('stair-3', 760, 850, 189, 215), ground('landing-1', 590, 710, 114),
+      ground('gallery', 790, 1700, 39), block('ceiling', 1240, 1580, -120, -94),
+      ground('stair-4', 1750, 1900, -36), ground('stair-6', 1020, 1180, -195),
+      ground('terrace', 1220, 1820, -270), ground('stair-7', 1880, 2000, -345),
+      block('stair-9', 1580, 1700, -495, -469), ground('stair-10', 1400, 1520, -570), ground('loft', 1430, 2300, -720),
+      // Scenery: two tall walls behind the path.
+      block('wall-west', 440, 480, -760, 409, 'back'), block('wall-east', 2360, 2400, -760, 409, 'back'),
+    ],
+    shelves:[shelf('stair-1', 740, 880, 339), shelf('stair-5', 1620, 1730, -111), shelf('stair-8', 1720, 1840, -420), shelf('stair-11', 1230, 1350, -645)],
+    entities:[
+      {id:'tower-lantern-1', type:'lantern', x:300, y:409},
+      {id:'tower-thurible', type:'thurible', x:480, y:300, face:1},
+      {id:'tower-lantern-2', type:'lantern', x:620, y:114, span:'landing-1'},
+      // Bat ceiling: four bats around the spot (1410, -40), as placeFormation writes them.
+      {id:'bat-ceiling-bat-1', type:'bellbat', x:1305, y:-94, face:1, delayRight:36, group:'bat-ceiling-1', triggerDx:105, triggerDy:54},
+      {id:'bat-ceiling-bat-2', type:'bellbat', x:1375, y:-94, face:1, delay:12, delayRight:24, group:'bat-ceiling-1', triggerDx:35, triggerDy:54},
+      {id:'bat-ceiling-bat-3', type:'bellbat', x:1445, y:-94, face:1, delay:24, delayRight:12, group:'bat-ceiling-1', triggerDx:-35, triggerDy:54},
+      {id:'bat-ceiling-bat-4', type:'bellbat', x:1515, y:-94, face:1, delay:36, delayRight:0, group:'bat-ceiling-1', triggerDx:-105, triggerDy:54},
+      {id:'tower-lantern-3', type:'lantern', x:1100, y:-195, span:'stair-6'},
+      {id:'tower-lantern-4', type:'lantern', x:1240, y:-270, span:'terrace'},
+      {id:'tower-gargoyle', type:'gargoyle', x:1640, y:-495},
+      {id:'tower-lantern-5', type:'lantern', x:1440, y:-570, span:'stair-10'},
+      {id:'tower-bell', type:'bell', x:2260, y:-720},
+    ],
+  };
+  // Stamps: pieces of level the builder can place, as clips (see the builder's copyItems and pasteItems). Coordinates are from the
+  // clip's top-left corner. `base` is the clip's base line: placing a stamp puts that line on the path surface under the pointer
+  // (or at the pointer when there is none). Every step and shelf is one jump from the one before it, by the reach envelope
+  // (the reach study): a running jump of 60 px up crosses 263 px, one of 70 px up 257 px, one of 80 px up 246 px, and a drop of 80 px down 345 px.
+  const stampGround = (id, x1, x2, y) => ({id, kind:'ground', layer:'path', x1, x2, y});
+  const stampShelf = (id, x1, x2, y) => ({id, kind:'shelf', layer:'path', x1, x2, y});
+  const stamps = {
+    stair: {
+      id:'stair', label:'Stair', explain:'Three steps rising to the right, each 60 px above the one before: one jump each.',
+      width:240, height:180, base:180,
+      parts:[stampGround('step-1', 0, 80, 120), stampGround('step-2', 80, 160, 60), stampGround('step-3', 160, 240, 0)],
+      entities:[],
+    },
+    'shelf-ladder': {
+      id:'shelf-ladder', label:'Shelf ladder', explain:'Three shelves, each 70 px above the one below and reached by a jump through it.',
+      width:260, height:210, base:210,
+      parts:[stampShelf('shelf-1', 0, 100, 140), stampShelf('shelf-2', 80, 180, 70), stampShelf('shelf-3', 160, 260, 0)],
+      entities:[],
+    },
+    'drop-gap': {
+      id:'drop-gap', label:'Drop gap', explain:'Two banks with a gap too wide to jump, and a shelf across it to walk over. Under the shelf a ledge catches a drop through it (Down and Jump); a jump from the ledge gets back up to a bank.',
+      width:540, height:80, base:0,
+      parts:[stampGround('bank-west', 0, 100, 0), stampShelf('crossing-shelf', 100, 440, 0), stampGround('bank-east', 440, 540, 0), stampGround('ledge', 190, 350, 80)],
+      entities:[],
+    },
+  };
+  globalThis.VesperLevels = deepFreeze({crossing, practiceYard, monsterYard, cryptWalk, bellTower, stamps});
 })();

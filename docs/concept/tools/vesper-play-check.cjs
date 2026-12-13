@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 const { pathToFileURL } = require('node:url');
 const { parseArgs } = require('node:util');
+const { devOn, followDev } = require('./vesper-dev-helper.cjs');
 const { chromium } = createRequire(path.resolve(__dirname, '../../../prototypes/first-level/package.json'))('playwright');
 const { values } = parseArgs({ options: { file: { type: 'string' }, screenshot: { type: 'string' } } });
 
@@ -12,9 +13,10 @@ async function check(browser, file) {
   const target = pathToFileURL(path.resolve(file)).href;
   const context = await browser.newContext({ offline: true, hasTouch:true, reducedMotion: 'no-preference', viewport: { width: 1100, height: 800 } });
   const errors = [], external = [];
+  await devOn(context);
   context.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) external.push(r.url()); });
   try {
-    const page = await context.newPage();
+    const page = followDev(await context.newPage());
     page.on('pageerror', e => errors.push(e.message));
     page.setDefaultTimeout(7000);
     // Observe real buffer starts while leaving Web Audio and the game controller in charge.

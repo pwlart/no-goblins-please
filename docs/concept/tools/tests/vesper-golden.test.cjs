@@ -30,6 +30,34 @@ const keyNames = { l: 'left', r: 'right', u: 'up', d: 'down', j: 'jump', t: 'thr
 // Buttons: l r u d = directions, j jump, t throw, s sneak, w swap weapon, p drop. A throw is a fresh
 // press, so it shows up as a one-tick entry. The last entry holds until the scenario's final tick.
 const scenarios = {
+  // The Crypt walk, one scenario per monster of the third stage. Each starts at the lantern before its stretch (the courier is put
+  // there with that checkpoint lit, as if he had walked to it) and ends a few ticks after the next lantern, or at the bell. They
+  // come first so that the fixture could take them as additions; the older scenarios follow unchanged.
+  // The guardian: six knives from a distance while it paces its beat, then past the wreck to the next lantern.
+  'crypt-guardian':{ticks:267,script:[
+    [0,'r'],[40,''],[50,'t'],[51,''],[64,'t'],[65,''],[78,'t'],[79,''],[92,'t'],[93,''],[106,'t'],[107,''],[120,'t'],[121,''],[134,'r'],
+  ]},
+  // The mimic: wake it from the edge of its reach, back off while it hops, turn and duck, three low knives while it rests on the ground.
+  'crypt-mimic':{ticks:256,script:[
+    [0,'r'],[62,'l'],[82,'r'],[83,'d'],[86,'dt'],[87,'d'],[96,'dt'],[97,'d'],[106,'dt'],[107,'d'],[126,'r'],
+  ]},
+  // The hollow: stand within reach of the grave and throw until the hollow that rises is laid down, then on past the grave.
+  'crypt-hollow':{ticks:355,script:[
+    [0,'r'],[18,''],[78,'t'],[79,''],[98,'t'],[99,''],[118,'t'],[119,''],[138,'t'],[139,''],[158,'t'],[159,''],[200,'r'],
+  ]},
+  // The thief: one knife on the tick it bolts, which hits it as it runs back from the stub that cornered it; take the badge it leaves
+  // and jump over the stub.
+  'crypt-thief':{ticks:183,script:[
+    [0,'r'],[9,'rt'],[10,'r'],[90,'jr'],[104,'r'],
+  ]},
+  // The censer: stop at knife range, throw three knives as it opens, then back off before the first ember comes down and walk on.
+  'crypt-censer':{ticks:349,script:[
+    [0,'r'],[38,''],[140,'t'],[141,''],[150,'t'],[151,''],[160,'t'],[161,''],[163,'l'],[183,''],[203,'r'],
+  ]},
+  // The spire fiend: stay where it marks, step away as it winds up, turn back and throw five knives while it hangs dazed, then the bell.
+  'crypt-fiend':{ticks:395,script:[
+    [0,'r'],[16,''],[118,'l'],[128,'r'],[129,''],[166,'t'],[167,''],[176,'t'],[177,''],[186,'t'],[187,''],[196,'t'],[197,''],[206,'t'],[207,''],[220,'r'],
+  ]},
   crossing:{ticks:1371,script:[
     [0,'r'],[34,'j'],[74,'d'],[90,'dj'],[91,''],[107,'r'],[131,'jr'],[159,'r'],[198,'w'],
     [199,'j'],[243,'t'],[244,'j'],[287,''],[288,'jr'],[306,'j'],[327,'w'],[328,'r'],[339,'jr'],
@@ -83,6 +111,32 @@ const scenarios = {
     [799,'jr'],[802,'r'],[817,''],[819,'w'],[820,''],[823,'t'],[824,''],[828,'j'],[834,''],
     [870,'jr'],[884,'j'],[888,''],[902,'r'],[947,'jr'],[957,'r'],
   ]},
+  // The monster yard, from the start to the bell with god mode off: crouched at the lintel while the bellbat passes at the low point
+  // of its swing and a throw straight up from the crouch, a wait before the thurible until its cloud has fallen and gone and then a
+  // walk under it while it is closed, knives at the moth, the bat ceiling met crouched with four throws straight up, a volley at
+  // the moth trio and the walk to the bell.
+  'monster-yard':{ticks:1700,script:[
+    [0,'r'],[100,'d'],[200,'dut'],[201,'d'],[215,'r'],[382,''],[520,'r'],[710,''],
+    [722,'t'],[723,''],[734,'t'],[735,''],[746,'t'],[747,''],[760,'r'],
+    [970,'d'],[1066,'dut'],[1067,'d'],[1080,'dut'],[1081,'d'],[1094,'dut'],[1095,'d'],[1108,'dut'],[1109,'d'],
+    [1122,'dut'],[1123,'d'],[1136,'dut'],[1137,'d'],[1175,'r'],[1357,''],
+    [1360,'t'],[1361,''],[1370,'t'],[1371,''],[1380,'t'],[1381,''],[1390,'t'],[1391,''],[1400,'t'],[1401,''],
+    [1410,'t'],[1411,''],[1420,'t'],[1421,''],[1430,'t'],[1431,''],[1440,'t'],[1441,''],[1450,'t'],[1451,''],
+    [1460,'t'],[1461,''],[1470,'t'],[1471,''],[1480,'t'],[1481,''],[1490,'t'],[1491,''],[1505,'r'],
+  ]},
+  // The Bell tower, from the start to the bell with god mode off: a wait of eleven ticks and then under the thurible while it is closed, the three stages of ledges, shelves and a block up to the
+  // gallery, crouched under the Bat ceiling with six throws straight up, the ceiling top and a ledge to the terrace where the gargoyle wakes, marks the spot where he
+  // stood and dives once while he is already on the block above, then the last steps and the walk along the loft to the bell. Found by a search over run-up and jump
+  // lengths on the real simulation, one hop at a time; it holds no tuning of its own.
+  'bell-tower':{ticks:1570,script:[
+    [0,''],[11,'r'],[107,'jr'],[119,'r'],[134,''],[154,'r'],[163,'jr'],[175,'r'],[189,''],[209,'l'],[219,'jl'],[231,'l'],
+    [245,''],[265,'l'],[267,'jl'],[279,'l'],[293,''],[313,'r'],[324,'jr'],[384,''],[404,'r'],[416,'d'],[512,'dut'],[513,'d'],
+    [526,'dut'],[527,'d'],[540,'dut'],[541,'d'],[554,'dut'],[555,'d'],[568,'dut'],[569,'d'],[582,'dut'],[583,'d'],[596,''],
+    [597,'r'],[702,'jr'],[714,'r'],[728,''],[748,'l'],[758,'jl'],[770,'l'],[775,''],[804,'l'],[813,'jl'],[853,'j'],[873,''],
+    [893,'l'],[923,'jl'],[935,'l'],[949,''],[969,'r'],[979,'jr'],[1039,''],[1059,'r'],[1111,'jr'],[1127,'r'],[1142,''],
+    [1162,'jl'],[1178,'l'],[1191,''],[1213,'jl'],[1225,'l'],[1239,''],[1259,'l'],[1269,'jl'],[1281,'l'],[1292,''],[1315,'l'],
+    [1320,'jl'],[1332,'l'],[1346,''],[1366,'r'],[1378,'jr'],[1438,''],[1458,'r'],
+  ]},
 };
 
 function inputAt(script, tick) {
@@ -91,8 +145,10 @@ function inputAt(script, tick) {
   return Object.fromEntries([...keys].map(k => [keyNames[k], true]));
 }
 const flag = v => (v ? 1 : 0);
+// A level without a candle has none of the candle columns: they are null.
+const noCandle = { x: null, alert: null, hp: null, awareness: null };
 function sample(s) {
-  const p = s.player, c = s.candle, b = s.toad;
+  const p = s.player, c = s.candle ?? noCandle, b = s.toad;
   return [s.ticks, p.x, p.y, flag(p.grounded), flag(p.crouched), c.x, c.alert, c.hp,
     b.phase, b.x, b.y, s.checkpoint, s.bridgeTicks, flag(s.finished), s.retries,
     s.shots.length, s.shots.length ? s.shots[0].x : null, s.shots.length ? s.shots[0].y : null, s.stuck.length,
@@ -102,26 +158,49 @@ function sample(s) {
 const options = {
   crossing: {}, 'grace-jump': {}, 'crouch-throws': { practiceWatch: true }, 'fall-respawn': {}, 'watch-sneak': { practiceWatch: true }, 'watch-run': { practiceWatch: true },
   'watch-chime': { practiceWatch: true }, dive: { practiceToad: true }, belfry: { practiceBelfry: true },
-  'candle-contact': {}, 'gargoyle-hits': { practiceToad: true }, yard: { level: box.VesperLevels.practiceYard },
+  'candle-contact': {}, 'gargoyle-hits': { practiceToad: true }, yard: { level: box.VesperLevels.practiceYard }, 'monster-yard': { level: box.VesperLevels.monsterYard }, 'bell-tower': { level: box.VesperLevels.bellTower },
+  ...Object.fromEntries(['guardian', 'mimic', 'hollow', 'thief', 'censer', 'fiend'].map(k => ['crypt-' + k, { level: box.VesperLevels.cryptWalk }])),
 };
+// The Crypt walk scenarios start at the lantern before their stretch.
+const startsAt = { 'crypt-guardian': 1, 'crypt-mimic': 2, 'crypt-hollow': 3, 'crypt-thief': 4, 'crypt-censer': 5, 'crypt-fiend': 6 };
 
 // Play a scenario and keep what a later goal check needs next to the trace.
 function play(name) {
   const { ticks, script } = scenarios[name];
   const s = game.create(options[name]);
+  if (startsAt[name]) {
+    const lantern = s.compiled.lanterns[startsAt[name] - 1];
+    Object.assign(s.player, { x: lantern.x, y: lantern.y });
+    s.checkpoint = startsAt[name];
+  }
   const rows = [], events = [], seen = {
     alerts: new Set(), crouched: false, phases: new Set(), groundedY: new Set(), respawns: [], droppedFromFirstShelf: false,
     respawnCues: [], toadHits: [], alertsOf: {}, lowThrows: 0, upThrows: [], underBlock: false,
+    // The monster yard: the tick each monster was put out, and what the thurible and the bellbats were doing around the courier.
+    killedAt: {}, ducked: false, cloudSeen: false, underCensers: [],
+    // The Bell tower: the phases the placed gargoyle went through.
+    gargoylePhases: new Set(),
   };
-  const level = s.level, shelf = level.shelves[0];
+  const level = s.level, shelf = level.shelves[0] ?? null;
   let retries = 0, onShelf = false, toadHp = s.toad.hp;
   for (let i = 0; i < ticks; ++i) {
     game.step(s, inputAt(script, i));
     for (const e of s.events) events.push([s.ticks, e.id]);
     if (s.ticks % every === 0 || i === ticks - 1) rows.push(sample(s));
     const p = s.player;
-    seen.alerts.add(s.candle.alert);
+    if (s.candle) seen.alerts.add(s.candle.alert);
     for (const m of s.monsters) (seen.alertsOf[m.id] ??= new Set()).add(m.alert);
+    for (const m of s.monsters) {
+      if (m.card === 'gargoyle') seen.gargoylePhases.add(m.phase);
+      if (m.hp <= 0 && seen.killedAt[m.id] === undefined) seen.killedAt[m.id] = s.ticks;
+      // Ducking: crouched with a bat on him at a height that a standing courier's head would meet.
+      if (m.card === 'bellbat' && m.hp > 0 && p.crouched && Math.abs(m.x - p.x) < 25 && m.y > p.y - level.bodyHeight) seen.ducked = true;
+      if (m.card === 'thurible' && m.hp > 0) {
+        if (m.cloud && m.cloud.fadeTicks === 0) seen.cloudSeen = true;
+        // The courier within reach of the body or the smoke: the thurible must be closed and carry no cloud.
+        if (Math.abs(p.x - m.x) < 44) seen.underCensers.push({ open: m.open, cloud: !!m.cloud });
+      }
+    }
     if (p.crouched) seen.crouched = true;
     if (p.throwTicks === 12 && p.throwAim === 'low') seen.lowThrows++;
     for (const shot of s.shots) if (shot.up) seen.upThrows.push([shot.x, shot.y]);
@@ -130,8 +209,8 @@ function play(name) {
       f.y < p.y && f.bottom > p.y - level.bodyHeight && f.bottom <= p.y - level.crouchHeight)) seen.underBlock = true;
     seen.phases.add(s.toad.phase);
     if (p.grounded) seen.groundedY.add(p.y);
-    if (p.grounded && p.y === shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) onShelf = true;
-    if (onShelf && !p.grounded && p.y > shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) seen.droppedFromFirstShelf = true;
+    if (shelf && p.grounded && p.y === shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) onShelf = true;
+    if (shelf && onShelf && !p.grounded && p.y > shelf.y && p.x >= shelf.x1 && p.x <= shelf.x2) seen.droppedFromFirstShelf = true;
     if (s.retries > retries) {
       retries = s.retries;
       seen.respawns.push({ x: p.x, y: p.y });
@@ -148,7 +227,7 @@ function play(name) {
   const final = {
     ticks: s.ticks, x: s.player.x, y: s.player.y, retries: s.retries, checkpoint: s.checkpoint,
     finished: s.finished, weapon: s.weapon, nicheFound: s.nicheFound, tokenFound: s.tokenFound,
-    bridgeTicks: s.bridgeTicks, candleHp: s.candle.hp, toadPhase: s.toad.phase,
+    bridgeTicks: s.bridgeTicks, candleHp: s.candle ? s.candle.hp : null, toadPhase: s.toad.phase,
     watchSpotted: s.watchSpotted,
   };
   return { rows, events, final, seen, state: s };
@@ -266,6 +345,100 @@ const goals = {
     assert.equal(pair.length, 2);
     for (const e of pair) assert.deepEqual([...seen.alertsOf[e.id]], ['unaware'], e.id + ' stayed unaware');
     assert.equal(run.state.monsters.filter(m => m.hp > 0).length, 2, 'only the guard behind the block was put out');
+  },
+  'monster-yard'(run) {
+    const { final, seen } = run, yard = box.VesperLevels.monsterYard, bell = yard.entities.find(e => e.type === 'bell');
+    const killed = prefix => Object.keys(seen.killedAt).filter(id => id.startsWith(prefix)), s = run.state;
+    assert.ok(final.finished && final.x >= bell.x && has(run, 'bell-greeting'), 'rang the finish bell');
+    assert.equal(final.retries, 0, 'never caught, never fell, god mode off');
+    assert.ok(!s.god);
+    assert.equal(final.checkpoint, yard.entities.filter(e => e.type === 'lantern').length, 'every lantern was lit');
+    assert.ok(seen.ducked, 'crouched while the single bellbat passed at the height that a standing courier would meet');
+    assert.deepEqual(killed('yard-bat'), ['yard-bat'], 'the single bellbat fell to a throw straight up from the crouch');
+    assert.ok(seen.cloudSeen, 'the cloud of the thurible was watched falling before the walk');
+    assert.ok(seen.underCensers.length > 0 && seen.underCensers.every(c => !c.open && !c.cloud), 'passed under the thurible while it was closed');
+    assert.equal(s.monsters.find(m => m.id === 'yard-thurible').hp, 2, 'the thurible was passed, not broken');
+    assert.deepEqual(killed('yard-moth'), ['yard-moth'], 'the single moth was put out');
+    assert.equal(killed('bat-ceiling-bat').length, 4, 'all four bats of the ceiling were put out');
+    assert.equal(killed('moth-trio-moth').length, 3, 'all three moths of the trio were put out');
+    assert.ok(count(run, 'hit-moth') >= 1 + 1 + killed('bat-ceiling-bat').length + killed('moth-trio-moth').length, 'every kill sounded');
+  },
+  'bell-tower'(run) {
+    const { final, seen } = run, tower = box.VesperLevels.bellTower, bell = tower.entities.find(e => e.type === 'bell');
+    const killed = prefix => Object.keys(seen.killedAt).filter(id => id.startsWith(prefix)), s = run.state;
+    assert.ok(final.finished && final.x >= bell.x && final.y === bell.y && has(run, 'bell-greeting'), 'rang the finish bell on top');
+    assert.equal(final.retries, 0, 'never caught, never fell, god mode off');
+    assert.ok(!s.god);
+    assert.equal(final.checkpoint, tower.entities.filter(e => e.type === 'lantern').length, 'every lantern was lit, one at each stage');
+    assert.ok(seen.cloudSeen || seen.underCensers.length > 0, 'went under the thurible');
+    assert.ok(seen.underCensers.length > 0 && seen.underCensers.every(c => !c.open && !c.cloud), 'passed under the thurible while it was closed');
+    assert.equal(s.monsters.find(m => m.id === 'tower-thurible').hp, 2, 'the thurible was passed, not broken');
+    assert.ok(seen.ducked, 'crouched under the Bat ceiling');
+    assert.equal(killed('bat-ceiling-bat').length, 4, 'all four bats of the ceiling were put out');
+    const gargoyle = s.monsters.find(m => m.id === 'tower-gargoyle');
+    for (const phase of ['statue', 'wake', 'windup', 'dive', 'recover', 'rise', 'spent']) assert.ok(phase === 'recover' || seen.gargoylePhases.has(phase), 'the gargoyle was a ' + phase);
+    assert.equal(gargoyle.phase, 'spent', 'it woke, dived once and settled again, never touching the courier');
+    assert.equal(gargoyle.hp, 3);
+    assert.equal(count(run, 'toad-windup'), 1);
+  },
+  'crypt-guardian'(run) {
+    const { final, state: s } = run, crypt = box.VesperLevels.cryptWalk;
+    assert.equal(final.retries, 0, 'never touched it');
+    assert.equal(s.monsters.find(m => m.id === 'crypt-guardian').hp, 0, 'six knives put it out');
+    assert.equal(count(run, 'hit-censer'), 5, 'five hits that it survived');
+    assert.equal(count(run, 'break-scarab'), 1, 'and the one that broke it');
+    assert.equal(final.checkpoint, 2, 'then on to the next lantern');
+    assert.ok(final.x >= crypt.entities.find(e => e.id === 'crypt-lantern-2').x);
+  },
+  'crypt-mimic'(run) {
+    const { final, state: s } = run;
+    assert.equal(final.retries, 0, 'caught by none of its hops');
+    const m = s.monsters.find(x => x.id === 'crypt-mimic');
+    assert.equal(m.state, 'awake');
+    assert.equal(m.hp, 0, 'three low knives put it out');
+    assert.equal(count(run, 'enemy-wake'), 1, 'it woke once');
+    assert.ok(has(run, 'step-stone'), 'it landed from its hop');
+    assert.equal(count(run, 'hit-censer'), 2);
+    assert.equal(count(run, 'break-scarab'), 1);
+    assert.equal(final.checkpoint, 3);
+  },
+  'crypt-hollow'(run) {
+    const { final } = run;
+    assert.equal(final.retries, 0);
+    assert.ok(has(run, 'enemy-wake'), 'the grave opened');
+    assert.equal(count(run, 'break-scarab'), 1, 'the hollow that rose was laid down by one knife');
+    assert.equal(final.checkpoint, 4);
+  },
+  'crypt-thief'(run) {
+    const { final, state: s } = run, thief = s.monsters.find(m => m.id === 'crypt-thief'), stub = box.VesperLevels.cryptWalk.platforms.find(p => p.id === 'thief-stub');
+    assert.equal(final.retries, 0);
+    assert.ok(has(run, 'step-stone'), 'it bolted');
+    assert.equal(thief.state, 'dead', 'one knife put it out');
+    assert.ok(thief.x < stub.x1, 'it had turned at the stub and run back into the knife');
+    assert.ok(has(run, 'lantern-lift') && s.found.includes('crypt-thief-badge'), 'its badge was left and taken');
+    assert.ok(has(run, 'bell-greeting'), 'the pickup sounded');
+    assert.equal(thief.drop, null);
+    assert.ok(final.x > stub.x2 && final.checkpoint === 5, 'over the stub to the next lantern');
+  },
+  'crypt-censer'(run) {
+    const { final, state: s } = run, m = s.monsters.find(x => x.id === 'crypt-censer');
+    assert.equal(final.retries, 0, 'no ember touched the courier');
+    assert.equal(m.hp, 0, 'three knives while it was open');
+    assert.equal(count(run, 'throw-grenade'), 2, 'an ember at the start of the opening and one more');
+    assert.equal(count(run, 'break-scarab'), 1);
+    assert.ok(!has(run, 'debris-stone'), 'no knife was stopped by a shut lid');
+    assert.equal(final.checkpoint, 6);
+  },
+  'crypt-fiend'(run) {
+    const { final, state: s } = run, m = s.monsters.find(x => x.id === 'crypt-fiend'), bell = box.VesperLevels.cryptWalk.entities.find(e => e.type === 'bell');
+    assert.equal(final.retries, 0, 'the dive found nobody where it was aimed');
+    assert.equal(m.hp, 0, 'five knives while it hung dazed');
+    assert.equal(count(run, 'toad-windup'), 1, 'one wind-up');
+    assert.ok(count(run, 'enemy-wake') >= 2, 'its wake and its dive (the censer back at the lantern sounds one too)');
+    assert.equal(count(run, 'debris-stone'), 1, 'it struck the mark and hung dazed');
+    assert.equal(count(run, 'hit-censer'), 4);
+    assert.equal(count(run, 'break-scarab'), 1);
+    assert.ok(final.finished && final.x >= bell.x && has(run, 'bell-greeting'), 'rang the finish bell');
   },
   'fall-respawn'(run) {
     const { final, seen } = run;

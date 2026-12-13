@@ -8,6 +8,7 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 const { pathToFileURL } = require('node:url');
 const { parseArgs } = require('node:util');
+const { followDev } = require('./vesper-dev-helper.cjs');
 const { chromium } = createRequire(path.resolve(__dirname, '../../../prototypes/first-level/package.json'))('playwright');
 const { values } = parseArgs({ options: { file: { type: 'string' }, frames: { type: 'string' }, layers: { type: 'string' } } });
 
@@ -61,7 +62,7 @@ async function check(browser, file) {
   const context = await browser.newContext({ offline: true, viewport: { width: 1100, height: 800 } });
   const errors = [];
   try {
-    const page = await context.newPage();
+    const page = followDev(await context.newPage());
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(pathToFileURL(path.resolve(file)).href + '#greeting');
     const save = async (dir, name, url) => {

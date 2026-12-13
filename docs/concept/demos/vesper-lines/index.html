@@ -53,7 +53,7 @@
     .tint-legend{display:flex;align-items:center;gap:5px;color:var(--dim);font:600 .64rem/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
     .tint-legend i{width:9px;height:9px;border-radius:2px;margin-left:6px}.tint-legend i:first-child{margin-left:0}
     .overlay{position:absolute;inset:0;pointer-events:none}.stage.building #stage{touch-action:none;user-select:none;-webkit-user-select:none}
-    .level-check{margin:12px 0}.check-head{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}.check-head .eyebrow{margin:0;font-size:.68rem}
+    .level-check{margin:12px 0}.minimap{display:block;width:100%;height:48px;margin:0 0 8px;background:#12100e;border:1px solid #5a4a3a;border-radius:4px;cursor:pointer;touch-action:none}.check-head{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}.check-head .eyebrow{margin:0;font-size:.68rem}
     #check-summary{color:var(--dim);font:500 .84rem system-ui,sans-serif}
     .check-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
     .check-item{display:flex;align-items:center;gap:10px;border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:6px 8px 6px 10px;font:500 .84rem/1.4 system-ui,sans-serif}
@@ -61,41 +61,135 @@
     .check-scope{margin:8px 0 0;color:var(--dim);font:400 .76rem/1.4 system-ui,sans-serif}
     .check-item .warn{color:var(--gold)}.check-item .info{color:var(--mint)}
     .palette{display:flex;flex-wrap:wrap;gap:10px 28px;margin:12px 0;align-items:flex-start}.palette-group{display:grid;gap:6px;flex:1 1 230px;max-width:340px}.palette-group .eyebrow{margin:0 0 2px}
+    .palette-row{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:stretch}.palette-row .palette-item{min-width:0}
+    .field{border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:5px 9px;color:var(--paper);font:500 .84rem system-ui,sans-serif;width:12em}
     .palette-item{display:grid;gap:3px;text-align:left;border:1px solid var(--edge);background:var(--ink);border-radius:4px;padding:7px 11px;color:var(--paper)}
     .palette-item .name{font:600 .84rem system-ui,sans-serif}.palette-item .explain{font:400 .76rem/1.4 system-ui,sans-serif;color:var(--dim)}
     .palette-item[aria-pressed=true]{border-color:var(--mint);background:#16302d}
+    html:not([data-dev-tools="on"]) [data-dev]{display:none!important}
+    .dev-toggle{min-height:30px;border:1px solid var(--edge);border-radius:4px;background:#101a1d;color:var(--dim);padding:0 10px;font:600 .62rem/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase}.dev-toggle[aria-pressed=true]{border-color:#566a66;color:var(--paper)}.dev-note{color:var(--gold);font:500 .78rem system-ui,sans-serif}
     .dive-warning{pointer-events:none;position:absolute;left:15px;bottom:12px;margin:0;padding:4px 8px;border-left:3px solid #e1bc84;background:#17212bea;color:#fff4d9;font:600 clamp(.64rem,1.3vw,.84rem)/1.4 system-ui,sans-serif}
+    #fullscreen{order:99;margin-left:auto}.fullscreen-note{order:98;color:var(--gold);font:500 .78rem system-ui,sans-serif}
+    /* Fullscreen: `main` is the screen (the Fullscreen API, or `position:fixed` over the page when the browser refuses) and its children are a grid:
+       the stage, the bar (.deck), the touch pad, and any element that says where it goes with data-fs (top, left, bottom). Nothing is moved;
+       everything else is hidden. The stage is fitted to its cell by the page's script (--fs-w, --fs-h), which keeps it 16:7.
+       Elements of one area stack in document order: top and bottom downwards (up to three rows each), left from the edge inwards (up to three columns).
+       Rows and columns without an element have no size. An element that only makes sense in fullscreen carries data-fs-only. */
+    html[data-fullscreen]:not([data-fullscreen=off]){overflow:hidden}
+    html[data-fullscreen]:not([data-fullscreen=off]) main{position:fixed;inset:0;z-index:10;max-width:none;margin:0;padding:0;overflow:hidden;background:#000;display:grid;grid-template-columns:auto auto auto minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto auto auto}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>:not(.stage):not(.deck):not([data-fs]):not(#field-controls){display:none!important}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>.stage{grid-area:4/4;justify-self:center;align-self:center;margin:0;width:var(--fs-w,100%);height:var(--fs-h,auto)}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs]{position:relative;z-index:3;min-width:0;min-height:0}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]{z-index:5}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=bottom]{z-index:4}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]{grid-column:1/-1;grid-row:1}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]:nth-child(2 of [data-fs=top]){grid-row:2}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=top]:nth-child(3 of [data-fs=top]){grid-row:3}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=bottom]{grid-column:1/-1;grid-row:5}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=bottom]:nth-child(2 of [data-fs=bottom]){grid-row:6}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=bottom]:nth-child(3 of [data-fs=bottom]){grid-row:7}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=left]{grid-row:4;grid-column:1}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=left]:nth-child(2 of [data-fs=left]){grid-column:2}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>[data-fs=left]:nth-child(3 of [data-fs=left]){grid-column:3}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>.deck{grid-area:9/1/10/-1;gap:8px 16px;padding:6px 12px;border-bottom:0;background:var(--ink)}
+    html[data-fullscreen]:not([data-fullscreen=off]) .deck :is(.transport,.switch,.choice){min-height:30px}
+    html[data-fullscreen]:not([data-fullscreen=off]) .deck input[type=range]{height:30px}
+    html[data-fullscreen]:not([data-fullscreen=off]) main>#field-controls{grid-area:8/1/9/-1;padding:4px 12px;border-bottom:0;background:var(--ink)}
+    html[data-fullscreen]:not([data-fullscreen=off]) #field-controls>:not(.field-pad){display:none!important}
+    html:is(:not([data-fullscreen]),[data-fullscreen=off]) [data-fs-only]{display:none!important}
+    @media not all and (pointer:coarse){html[data-fullscreen]:not([data-fullscreen=off]) main>#field-controls{display:none}}
   </style>
+  <!--dev-->
+  <style data-dev>
+    /* The tools around the stage in fullscreen (see the grid rules above): where the builder's bar, drawer and level check sit and how they collapse. */
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) main>[data-fs] :is(.choice,.switch,.cue){min-height:30px;padding-block:2px}
+    /* Narrower buttons keep the kept rows of the bar to two lines at 1366 px with five built-in levels. */
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) main>[data-fs] .choice{padding-inline:8px}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar :is(.choice,.switch,.field){font-size:.76rem}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) main>[data-fs] .field{min-height:30px;padding-block:2px;width:10em}
+    /* top: rows 1 and 4 of the bar (data-fs-keep) flow as one wrapped line; the others wait behind More and open as a panel under the bar. */
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0;padding:4px 12px;background:var(--ink);border-bottom:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar>.builder-row[data-fs-keep]{display:contents}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar>.builder-row:not([data-fs-keep]){display:none}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more{align-content:flex-start}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar.fs-more>.builder-row:not([data-fs-keep]){display:flex;order:50;flex:0 0 calc(100% + 24px);flex-wrap:wrap;align-items:center;gap:4px 8px;min-height:40px;padding:4px 12px;margin:0 -12px;background:#101a1d;border-bottom:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #bar-more{order:1;margin-left:auto}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #bar-more[data-alert]::after{content:"";display:inline-block;width:7px;height:7px;margin-left:7px;border-radius:50%;background:var(--gold)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-bar .tint-legend{display:none}
+    /* left: a 28 px tab and a drawer 240 px wide with its own vertical scroll. */
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #palette-toggle{width:28px;min-height:0;height:104px;align-self:start;margin:0;padding:6px 0;writing-mode:vertical-rl;border-radius:0 4px 4px 0;border-left:0;background:#101a1d;color:var(--dim)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #palette-toggle::after{content:" \25C2"}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #palette-toggle[aria-expanded=false]::after{content:" \25B8"}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-palette{display:block;width:240px;margin:0;padding:8px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;background:var(--ink);border-right:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-palette.fs-shut{display:none}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #builder-palette .palette-group{max-width:none;margin:0 0 12px}
+    /* bottom: the minimap and the check head on one line; the list and its note open as a panel above the strip. */
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check{display:flex;align-items:center;gap:12px;margin:0;padding:4px 12px;background:var(--ink);border-top:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check .minimap{flex:1 1 0;min-width:0;width:auto;height:40px!important;margin:0}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check .check-head{flex:none;flex-wrap:nowrap}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check :is(#check-list,#check-scope){display:none}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check.fs-list #check-scope{display:block;position:absolute;left:0;right:0;bottom:100%;height:26px;margin:0;padding:4px 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#101a1d;border-top:1px solid var(--rule)}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check.fs-list #check-list{display:grid;position:absolute;left:0;right:0;bottom:calc(100% + 26px);margin:0;padding:6px 12px;max-height:40vh;overflow-y:auto;background:#101a1d}
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #level-check.fs-list #check-list:empty{display:none}
+    /* the film cues, on top */
+    html:is([data-fullscreen=screen],[data-fullscreen=window]) #cues{margin:0;padding:4px 12px;gap:4px 8px;border-bottom:0;background:var(--ink)}
+  </style>
+  <!--/dev-->
 </head>
 <body><main>
   <header class="mast">
     <svg class="insignia" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true"><path d="M2 19h24M4 23V11l5-6 5 6 5-6 5 6v12M8 19v-5l2-3 2 3v5m4 0v-5l2-3 2 3v5"/></svg>
     <span class="wordmark">No Goblins Please</span><span class="folio">Art studies &nbsp; / &nbsp; Vectors</span>
+    <button class="dev-toggle" type="button" id="dev-tools" aria-pressed="false" title="Show the level builder, the level check, the frame meter, the scene settings and the studies (F2)" hidden>Developer tools</button><span class="dev-note" id="dev-tools-note" role="status" hidden></span>
   </header>
   <section class="intro" aria-labelledby="title"><div><p class="eyebrow">Monastery causeway</p><h1 id="title">The <em>Vesper</em> Crossing</h1></div>
     <p class="lede" id="synopsis">Cross the monastery causeway and bring the eastern bell tower back to life.</p></section>
   <div class="studies" role="group" aria-label="Choose a scene"><span class="eyebrow">Scene</span>
-    <button class="choice" type="button" id="mode-builder" aria-pressed="false">Level builder</button>
+    <!--dev--><button class="choice" type="button" id="mode-builder" data-dev aria-pressed="false">Level builder</button><!--/dev-->
     <button class="choice" type="button" id="mode-play" aria-pressed="true">Play the crossing</button>
     <button class="choice" type="button" id="mode-watch" aria-pressed="false">Practise the candle watch</button>
     <button class="choice" type="button" id="mode-toad" aria-pressed="false">Practise the dive</button>
     <button class="choice" type="button" id="mode-belfry" aria-pressed="false">Start at Belfry Reach</button>
-    <button class="choice" type="button" id="mode-action" aria-pressed="false">Causeway run</button>
-    <button class="choice" type="button" id="mode-greeting" aria-pressed="false">Evening greeting</button>
+    <!--dev--><button class="choice" type="button" id="mode-action" data-dev aria-pressed="false">Causeway run</button><!--/dev-->
+    <!--dev--><button class="choice" type="button" id="mode-greeting" data-dev aria-pressed="false">Evening greeting</button><!--/dev-->
   </div>
-  <section class="builder" id="builder-bar" aria-label="Level builder tools" hidden>
-    <div class="builder-row" role="group" aria-label="Level">
+  <!--dev-->
+  <section class="builder" id="builder-bar" data-dev data-fs="top" aria-label="Level builder tools" hidden>
+    <div class="builder-row" data-fs-keep role="group" aria-label="Level">
       <span class="eyebrow">Level</span>
-      <button class="choice" type="button" id="level-crossing" aria-pressed="true">The crossing</button>
-      <button class="choice" type="button" id="level-yard" aria-pressed="false" title="A short level with a lesson in every stretch: jump, crouch, sneak, throw, spear">Practice yard</button>
+      <span class="builder-group" id="level-choice" role="group" aria-label="Built-in levels"></span>
       <button class="choice" type="button" id="level-reset">Reset level</button>
+      <span class="builder-group" id="confirm-row" role="group" aria-label="Please confirm" hidden>
+        <span class="builder-note" id="confirm-text" role="alert"></span>
+        <button class="choice" type="button" id="confirm-yes">Reset</button>
+        <button class="choice" type="button" id="confirm-no">Keep</button>
+      </span>
       <button class="switch" type="button" id="god-mode" aria-pressed="true" title="No damage, and edits apply at once. Off: the level plays as it would for a player and the tools lock."><span class="lamp" aria-hidden="true"></span>God mode</button>
+      <button class="switch" type="button" id="slow-motion" aria-pressed="false" title="Game speed while building: 1, 1/2 or 1/4. A click goes to the next one. It resets to 1 when you leave the builder.">Speed 1</button>
       <button class="choice" type="button" id="undo-edit" disabled>Undo</button>
       <button class="choice" type="button" id="delete-item" disabled>Delete</button>
+      <button class="choice" type="button" id="copy-item" disabled title="Copy the selection (Ctrl+C)">Copy</button>
+      <button class="choice" type="button" id="paste-item" disabled title="Paste the copy where the pointer was last on the stage, or in the middle of the view (Ctrl+V)">Paste</button>
+      <button class="choice" type="button" id="duplicate-item" disabled title="Copy the selection 40 px to the right (Ctrl+D)">Duplicate</button>
       <button class="choice" type="button" id="ungroup-item" disabled title="Take the selected piece out of its formation, so the pieces can be moved and deleted one by one">Ungroup</button>
+      <button class="choice" type="button" id="enhance-level" title="Dress the level by fixed rules: lanterns at fair distances, badges where it takes effort, monsters where the stone suits them. It only adds, is one undo step, and a second press adds nothing.">Enhance level</button>
       <span class="builder-note" id="builder-note" role="status"></span>
+      <button class="choice" type="button" id="bar-more" data-fs-only aria-expanded="false" title="The rows for your levels, files, formations and stamps">More</button>
+    </div>
+    <div class="builder-row" id="own-row" role="group" aria-label="My levels" hidden>
+      <span class="eyebrow">My levels</span>
+      <span class="builder-group" id="own-levels"></span>
     </div>
     <div class="builder-row">
+      <span class="eyebrow">File</span>
+      <input class="field" type="text" id="level-name" maxlength="60" placeholder="Name (optional)" aria-label="Name for the level" autocomplete="off">
+      <button class="choice" type="button" id="save-as" title="Keep a copy of this level under this name in My levels">Save as</button>
+      <button class="choice" type="button" id="export-level" title="Download this level, with your saved formations and stamps, as one file">Export</button>
+      <button class="choice" type="button" id="import-level" title="Open a level file; it is added to My levels">Import</button>
+      <input type="file" id="import-file" accept=".json,application/json" hidden aria-label="Level file to import">
+      <span class="builder-note" id="storage-note" role="status"></span>
+    </div>
+    <div class="builder-row" data-fs-keep>
       <span class="eyebrow">Tool</span>
       <span class="builder-group" role="group" aria-label="Tools">
         <button class="choice" type="button" data-tool="select" aria-pressed="true" id="tool-select">Select</button>
@@ -114,34 +208,56 @@
       <span class="tint-legend"><i style="background:#4a86ff"></i>Path blue<i style="background:#a0a0a0"></i>Back grey<i style="background:#b070f0"></i>Front violet</span>
       <button class="switch" type="button" id="reach-toggle" aria-pressed="true" title="Show where a jump from the courier's feet can land, and how high a spear step reaches. Worked out by running the game's own rules."><span class="lamp" aria-hidden="true"></span>Reach</button>
       <span class="tint-legend"><i style="background:#7be0c3"></i>Jump lands<i style="background:#8fd0ff"></i>Spear step</span>
+      <button class="switch" type="button" id="trail-toggle" aria-pressed="true" title="Show the dotted trail of the courier's last run and a cross where he fell or was caught. Only for building: nothing of it is saved or exported."><span class="lamp" aria-hidden="true"></span>Trail</button>
+      <button class="choice" type="button" id="clear-marks" title="Remove the crosses where he fell or was caught.">Clear marks</button>
+    </div>
+    <div class="builder-row">
+      <span class="eyebrow">Formation</span>
+      <input class="field" type="text" id="formation-name" maxlength="30" placeholder="Name (optional)" aria-label="Name for the new formation" autocomplete="off">
+      <button class="choice" type="button" id="save-formation" disabled title="Shift-click two or more monsters to select them, then save them as a group you can place again">Save as formation</button>
+      <span class="builder-note" id="formation-note" role="status"></span>
+    </div>
+    <div class="builder-row">
+      <span class="eyebrow">Stamp</span>
+      <input class="field" type="text" id="stamp-name" maxlength="30" placeholder="Name (optional)" aria-label="Name for the new stamp" autocomplete="off">
+      <button class="choice" type="button" id="save-stamp" disabled title="Select parts and monsters, then keep them as a stamp you can place again, here or in another level">Save as stamp</button>
     </div>
   </section>
+  <!--/dev-->
   <div class="stage">
     <canvas id="stage" tabindex="0" aria-label="Playable vector platformer on a broken stone viaduct." aria-describedby="hint">A WebGL browser is required to draw this study.</canvas>
-    <canvas id="stage-overlay" class="overlay" aria-hidden="true" hidden></canvas>
-    <div class="field-meter" id="perf-hud" hidden><output id="frame-meter" aria-label="Frame performance" aria-live="off"></output><span id="cpu-state" aria-live="off" hidden></span></div>
+    <!--dev--><canvas id="stage-overlay" data-dev class="overlay" aria-hidden="true" hidden></canvas><!--/dev-->
+    <!--dev--><div class="field-meter" id="perf-hud" data-dev hidden><output id="frame-meter" aria-label="Frame performance" aria-live="off"></output><span id="cpu-state" aria-live="off" hidden></span></div><!--/dev-->
     <p class="dive-warning" id="dive-warning" aria-hidden="true" hidden>Dive incoming · leave the marked stone</p>
     <p class="dive-warning" id="chime-hint" aria-hidden="true" hidden>Strike the hanging chime · throw from this bank</p>
     <div class="fallback" id="fallback" role="status" hidden><strong>The crossing is waiting.</strong><p id="reason">A WebGL context is needed to draw the scene.</p></div>
     <i class="mark tl"></i><i class="mark tr"></i><i class="mark bl"></i><i class="mark br"></i>
   </div>
-  <section class="palette" id="builder-palette" aria-label="Palette: click an item, then click the stage to place it" hidden></section>
-  <section class="level-check" id="level-check" aria-label="Level check" hidden>
+  <!--dev-->
+  <button class="choice" type="button" id="palette-toggle" data-dev data-fs="left" data-fs-only aria-expanded="true" aria-controls="builder-palette" hidden>Palette</button>
+  <section class="palette" id="builder-palette" data-dev data-fs="left" aria-label="Palette: click an item, then click the stage to place it" hidden></section>
+  <!--/dev-->
+  <!--dev-->
+  <section class="level-check" id="level-check" data-dev data-fs="bottom" aria-label="Level check" hidden>
+    <canvas class="minimap" id="minimap" width="800" height="60" role="img" aria-label="Minimap of the whole level. Click or drag to look somewhere else; Back to courier returns."></canvas>
     <div class="check-head">
       <h2 class="eyebrow">Level check</h2>
       <span id="check-summary" role="status"></span>
+      <button class="choice" type="button" id="check-toggle" data-fs-only aria-expanded="false" aria-controls="check-list">Check list</button>
       <button class="choice" type="button" id="look-back" hidden>Back to courier</button>
     </div>
     <ul class="check-list" id="check-list"></ul>
     <p class="check-scope" id="check-scope">These checks cover gaps, floating items, the finish bell and badge reach. They do not see walls or ceilings in the way.</p>
   </section>
+  <!--/dev-->
   <noscript><p class="noscript">Enable JavaScript to see the animated study.</p></noscript>
   <div class="deck" role="group" aria-label="Scene controls">
     <button class="transport" type="button" id="play-toggle"><span class="symbol" aria-hidden="true">Ⅱ</span><span class="verb">Pause</span></button>
     <span class="field-status" id="course-status" role="status" hidden></span>
     <button class="choice" type="button" id="restart-crossing" hidden>Restart crossing</button>
-    <div class="timeline" id="film-clock"><label class="sr" for="scrub">Position in the 24-second loop</label><input id="scrub" type="range" min="0" max="24" step="0.01" value="6"><div class="clock" aria-hidden="true"><span id="time">00:06</span> / 00:24</div></div>
-    <div class="switches"><button type="button" class="switch" id="toggle-meter" aria-pressed="true" aria-controls="perf-hud" title="Frame rate, interval and time spent in the game callback">FPS</button><button type="button" class="switch" id="slow" aria-pressed="false" aria-label="Quarter speed">¼ speed</button><button type="button" class="switch" id="depth" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Parallax</button><button type="button" class="switch" id="glow" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Afterglow</button></div>
+    <!--dev--><div class="timeline" id="film-clock" data-dev><label class="sr" for="scrub">Position in the 24-second loop</label><input id="scrub" type="range" min="0" max="24" step="0.01" value="6"><div class="clock" aria-hidden="true"><span id="time">00:06</span> / 00:24</div></div><!--/dev-->
+    <!--dev--><div class="switches" data-dev><button type="button" class="switch" id="toggle-meter" aria-pressed="true" aria-controls="perf-hud" title="Frame rate, interval and time spent in the game callback">FPS</button><button type="button" class="switch" id="slow" aria-pressed="false" aria-label="Quarter speed">¼ speed</button><button type="button" class="switch" id="depth" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Parallax</button><button type="button" class="switch" id="glow" aria-pressed="true"><span class="lamp" aria-hidden="true"></span>Afterglow</button></div><!--/dev-->
+    <button class="choice" type="button" id="fullscreen" aria-pressed="false" title="Fill the screen with the game (F)">Fullscreen</button><span class="fullscreen-note" id="fullscreen-note" role="status" hidden></span>
   </div>
   <div class="field-controls" id="field-controls" hidden>
     <p><b>← → / A D</b> move · <b>Shift</b> sneak · <b>↓ / S</b> crouch · <b>Space / Z</b> jump · <b>J / X</b> throw · <b>↑ / W + throw</b> aim straight up · <b>K</b> swap knife/spear · <b>C</b> jump &amp; throw · <b>Down + Jump</b> drop through a shelf · <b>P</b> pause</p>
@@ -150,7 +266,7 @@
       <button class="choice field-key" data-move="jump">Jump</button><button class="choice field-key" data-move="throw">Throw</button><button class="choice field-key" data-move="swap">Swap</button><button class="choice field-key" data-move="drop">Drop</button>
       <button class="choice field-key" data-move="up">Aim up</button><button class="choice field-key" data-move="down">Crouch</button><button class="choice field-key" data-move="sneak">Sneak</button>
     </div>
-    <button class="choice" type="button" id="toggle-pressure" aria-pressed="false" aria-controls="cpu-state" title="Optional system-wide pressure signal, where the browser supports it">CPU pressure</button>
+    <!--dev--><button class="choice" type="button" data-dev id="toggle-pressure" aria-pressed="false" aria-controls="cpu-state" title="Optional system-wide pressure signal, where the browser supports it">CPU pressure</button><!--/dev-->
   </div>
   <div class="sound-strip" role="group" aria-label="MAM soundtrack">
     <button class="choice" type="button" id="sound-enable" aria-pressed="false">Enable sound</button>
@@ -159,8 +275,9 @@
     <span class="score-credit">MAM score · <em id="score-title"></em></span>
     <output id="sound-status" class="sound-status" role="status"></output>
   </div>
-  <div class="cues" id="cues" role="group" aria-label="Pause on an action"><span class="eyebrow">Hold a frame</span></div>
-  <details class="tuning" id="tuning"><summary><span>Scene settings</span><small>Starfield, impact marks &amp; wildlife</small></summary>
+  <!--dev--><div class="cues" id="cues" data-dev data-fs="top" role="group" aria-label="Pause on an action"><span class="eyebrow">Hold a frame</span></div><!--/dev-->
+  <!--dev-->
+  <details class="tuning" id="tuning" data-dev data-own-keys><summary><span>Scene settings</span><small>Starfield, impact marks &amp; wildlife</small></summary>
     <div class="settings-grid">
       <div><canvas id="tuning-canvas" tabindex="0" aria-label="Dear ImGui scene settings" aria-describedby="tuning-help panel-keys">Use the numeric controls below to adjust this scene.</canvas><p class="panel-fault" id="panel-fault" role="status" hidden></p></div>
       <div class="settings-notes"><p id="tuning-help">Adjust the sky above the crescent. At <b>Impact</b>, change the decal limit to compare the marks that sparks leave on the stone. In the playable crossing, rear critter density controls the wildlife on the distant ledge.</p>
@@ -175,15 +292,19 @@
       </div></details>
     </div>
   </details>
-  <details class="sound-library"><summary>Audition the MAM sound library</summary>
+  <!--/dev-->
+  <!--dev-->
+  <details class="sound-library" data-dev><summary>Audition the MAM sound library</summary>
     <p>Hear one effect on its own. Auditioning pauses the scene and enables sound.</p>
     <div class="audition-controls"><label for="sound-choice">Effect</label><select id="sound-choice"></select>
       <button class="choice" type="button" id="audition-sound">Audition effect</button></div>
   </details>
+  <!--/dev-->
   <audio id="music-action" data-title="The Missing Span" src="../../music/storm-bridge.flac" preload="none" loop></audio>
-  <audio id="music-greeting" data-title="After Vespers" src="../../music/moonlit-monastery.flac" preload="none" loop></audio>
+  <!--dev--><audio id="music-greeting" data-dev data-title="After Vespers" src="../../music/moonlit-monastery.flac" preload="none" loop></audio><!--/dev-->
   <footer class="foot"><span class="legend"><i class="thread"></i>Courier <i class="thread wisp" id="opponent-colour"></i><span id="opponent">Candle patrol</span></span><small id="hint">Focus the scene and press Space to pause or resume. Drag the timeline to study a pose.</small></footer>
 </main>
+<script src="shell-dock.js"></script>
 <script src="scene.js"></script>
 <script src="scenery.js"></script>
 <script src="cast.js"></script>
@@ -191,18 +312,23 @@
 <script src="level-data.js"></script>
 <script src="monsters.js"></script>
 <script src="play.js"></script>
-<script src="reach.js"></script>
-<script src="builder.js"></script>
-<script src="builder-ui.js"></script>
 <script src="play-art.js"></script>
 <script src="play-input.js"></script>
-<script src="frame-meter.js"></script>
-<script src="frame-hud.js"></script>
 <script src="soundevents.js"></script>
 <script src="soundbank.js"></script>
 <script src="sound.js"></script>
 <script src="renderer.js"></script>
-<script src="imguiwasm.js"></script>
-<script src="panel.js"></script>
+<script type="text/plain" data-dev src="reach.js"></script>
+<script type="text/plain" data-dev src="level-file.js"></script>
+<script type="text/plain" data-dev src="minimap.js"></script>
+<script type="text/plain" data-dev src="builder.js"></script>
+<script type="text/plain" data-dev src="enhance.js"></script>
+<script type="text/plain" data-dev src="builder-ui.js"></script>
+<script type="text/plain" data-dev src="frame-meter.js"></script>
+<script type="text/plain" data-dev src="frame-hud.js"></script>
+<script type="text/plain" data-dev src="imguiwasm.js"></script>
+<script type="text/plain" data-dev src="panel.js"></script>
+<script type="text/plain" data-dev src="dev-studies.js"></script>
+<script type="text/plain" data-dev src="dev-kit.js"></script>
 <script src="app.js"></script>
 </body></html>

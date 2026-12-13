@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 require('../../demos/vesper-lines/level-data.js');
 require('../../demos/vesper-lines/monsters.js');
 require('../../demos/vesper-lines/play.js');
+require('../../demos/vesper-lines/level-file.js');
 require('../../demos/vesper-lines/builder.js');
 const game = globalThis.VesperPlay;
 const B = globalThis.VesperBuilder;
@@ -653,4 +654,762 @@ test('a lantern that is moved lights where it lands', () => {
   // Moved along its own span, it keeps the span.
   const along = B.movePart(crossing, 'lantern-raised', 40, 0).level.entities.find(e => e.id === 'lantern-raised');
   assert.equal(along.span, 'raised-span');
+});
+
+// ---- ceiling placement and the trigger offsets of formations (builder groundwork for air monsters) ----
+// A test-only card that hangs from an underside, and a formation of two of them with different delays.
+const hanger = {
+  id: 'hanger', label: 'Hanger', explain: 'Test card.', placement: 'ceiling',
+  create: e => globalThis.VesperMonsters.kit.base(e), step() {}, hitBox: () => null, hurt() {}, contact: () => false, draw() {}, check: () => [],
+};
+const withHanger = fn => {
+  const cardsBefore = globalThis.VesperMonsters, formationsBefore = globalThis.VesperFormations;
+  globalThis.VesperMonsters = Object.freeze({ ...cardsBefore, hanger: Object.freeze(hanger) });
+  globalThis.VesperFormations = deepFreeze({ ...formationsBefore, 'hanger-pair': { id: 'hanger-pair', label: 'Hanger pair', explain: 'Test.', members: [
+    { card: 'hanger', dx: -60, dy: 0, delay: 0, delayRight: 12, face: -1 }, { card: 'hanger', dx: 60, dy: 0, delay: 20, face: 1 }] } });
+  try { fn(); } finally { globalThis.VesperMonsters = cardsBefore; globalThis.VesperFormations = formationsBefore; }
+};
+// A block hangs over the floor from y 100 to 200; a shelf board at y 250; the floor is ground.
+const roofed = () => yard([block('roof', 600, 900, 100, 200), block('back-roof', 1000, 1200, 100, 200, 'back')], [shelf('board', 1300, 1500, 250)]);
+
+test('settle with a ceiling is the underside of the nearest block or shelf above the click, within 240 px', () => {
+  const level = roofed(), ceiling = p => B.settle(level, 'ceiling', p);
+  assert.deepEqual(ceiling({ x: 700, y: 300 }), { x: 700, y: 200 }, 'under a block: its bottom');
+  assert.deepEqual(ceiling({ x: 700, y: 440 }), { x: 700, y: 200 }, '240 px below is still in reach');
+  assert.equal(ceiling({ x: 700, y: 441 }), null, '241 px below a block is out of reach');
+  assert.deepEqual(ceiling({ x: 1400, y: 300 }), { x: 1400, y: 260 }, 'under a shelf: the lower edge of the board');
+  assert.equal(ceiling({ x: 300, y: 300 }), null, 'ground has no underside');
+  assert.equal(ceiling({ x: 1100, y: 300 }), null, 'a back-layer block is no ceiling');
+  assert.equal(ceiling({ x: 700, y: 150 }), null, 'a click inside the block is above its underside');
+  assert.equal(ceiling({ x: NaN, y: 300 }), null);
+  assert.equal(ceiling({ x: 700, y: Infinity }), null);
+});
+
+test('a ceiling card is refused in open air and placed under a block; moving it to open air is refused', () => withHanger(() => {
+  const level = roofed();
+  assert.equal(B.placeEntity(level, 'hanger', { x: 300, y: 300 }).undo, null, 'open air');
+  const r = exact(level, l => B.placeEntity(l, 'hanger', { x: 700, y: 300 }));
+  const placed = r.level.entities.find(e => e.id === r.id);
+  assert.deepEqual([placed.x, placed.y], [700, 200]);
+  assert.equal(B.movePart(r.level, r.id, 0, 600).undo, null, 'down into open air');
+  assert.equal(B.movePart(r.level, r.id, -500, 0).undo, null, 'sideways out from under the block');
+  const along = B.movePart(r.level, r.id, 100, 30);
+  assert.deepEqual(along.level.entities.find(e => e.id === r.id) && [along.level.entities.at(-1).x, along.level.entities.at(-1).y], [800, 200]);
+}));
+
+test('placeFormation writes the trigger offsets and delays so that both members share one anchor; ungroup removes them; undo restores', () => withHanger(() => {
+  const level = roofed();
+  const r = exact(level, l => B.placeFormation(l, 'hanger-pair', { x: 760, y: 300 }));
+  const [a, b] = r.ids.map(id => r.level.entities.find(e => e.id === id));
+  assert.deepEqual([a.x, a.y, b.x, b.y], [700, 200, 820, 200]);
+  assert.deepEqual([a.triggerDx, a.triggerDy, b.triggerDx, b.triggerDy], [60, 100, -60, 100]);
+  assert.deepEqual([a.x + a.triggerDx, a.y + a.triggerDy], [b.x + b.triggerDx, b.y + b.triggerDy], 'one anchor, the click point');
+  assert.deepEqual([a.delay, a.delayRight, b.delay, 'delayRight' in b], [undefined, 12, 20, false]);
+  const u = exact(r.level, l => B.ungroup(l, r.group));
+  for (const e of u.level.entities.filter(e => r.ids.includes(e.id))) {
+    for (const key of ['triggerDx', 'triggerDy', 'delayRight', 'group']) assert.ok(!(key in e), key + ' is gone');
+  }
+  assert.deepEqual(B.undo(B.record(B.history(), u.undo)).level, r.level, 'undo of ungroup restores the offsets');
+}));
+
+test('candle-watch entities come out as before, plus the two trigger offsets', () => {
+  const r = B.placeFormation(yard(), 'candle-watch', { x: 800, y: 300 });
+  const [a, b] = r.ids.map(id => r.level.entities.find(e => e.id === id));
+  assert.deepEqual(a, { id: a.id, type: 'candle', x: 740, y: 409, face: -1, group: r.group, triggerDx: 60, triggerDy: -109 });
+  assert.deepEqual([b.x, b.triggerDx, b.triggerDy], [860, -60, -109]);
+});
+
+// ---- formations, selecting several, saved formations (Task 5) ----
+const { VesperFormations: builtIn } = globalThis;
+const frozenYard = (roof, entities = []) => yard(roof ? [block('roof', roof[0], roof[1], 100, 200)] : [], [], entities);
+// Walk a courier in by teleporting him a few pixels each tick, and note the tick each monster leaves its resting state.
+function wakeTicks(level, from, to, resting) {
+  const s = game.create({ level: structuredClone(level) }), woke = s.monsters.map(() => null), step = from < to ? 3 : -3;
+  s.god = true; // a monster that reaches the courier must not send him back
+  let entered = null;
+  for (let x = from; (to - x) * step > 0; x += step) {
+    Object.assign(s.player, { x, y: 409, grounded: true, vy: 0 });
+    game.step(s, idle);
+    s.monsters.forEach((m, i) => { if (woke[i] === null && m.state !== resting) woke[i] = s.ticks; });
+    if (entered === null && woke.some(t => t !== null)) entered = Math.min(...woke.filter(t => t !== null));
+    if (woke.every(t => t !== null)) break;
+  }
+  return { woke, entered, s };
+}
+
+test('Bat ceiling: four bellbats 70 px apart, delay 0/12/24/36 left to right and delayRight 36/24/12/0', () => {
+  const f = builtIn['bat-ceiling'];
+  assert.ok(f, 'the formation exists');
+  assert.deepEqual(f.members.map(m => m.card), Array(4).fill('bellbat'));
+  assert.deepEqual(f.members.map(m => m.dx), [-105, -35, 35, 105]);
+  assert.deepEqual(f.members.map(m => m.delay ?? 0), [0, 12, 24, 36]);
+  assert.deepEqual(f.members.map(m => m.delayRight), [36, 24, 12, 0]);
+  assert.ok(f.label && f.explain.length > 10);
+});
+
+test('Bat ceiling under one wide block wakes left to right from the left and right to left from the right, 12 ticks apart', () => {
+  const level = frozenYard([400, 1200]);
+  const r = exact(level, l => B.placeFormation(l, 'bat-ceiling', { x: 800, y: 300 }));
+  const bats = r.ids.map(id => r.level.entities.find(e => e.id === id));
+  assert.deepEqual(bats.map(b => [b.x, b.y]), [[695, 200], [765, 200], [835, 200], [905, 200]]);
+  assert.ok('delayRight' in bats[3] && bats[3].delayRight === 0, 'a delayRight of 0 is written, or the right bat would wait 36 from the right');
+  const left = wakeTicks(r.level, 100, 800, 'hang');
+  assert.ok(left.woke.every(t => t !== null), 'all four woke');
+  assert.deepEqual(left.woke.map(t => t - left.woke[0]), [0, 12, 24, 36], 'left to right from the left');
+  const right = wakeTicks(r.level, 1500, 800, 'hang');
+  assert.deepEqual(right.woke.map(t => t - right.woke[3]), [36, 24, 12, 0], 'right to left from the right');
+});
+
+test('Bat ceiling under a ceiling that covers only three of the four places places nothing', () => {
+  const level = frozenYard([650, 880]);
+  const r = B.placeFormation(level, 'bat-ceiling', { x: 800, y: 300 });
+  assert.equal(r.undo, null);
+  assert.equal(r.level, level);
+  assert.equal(B.placeFormation(frozenYard(null), 'bat-ceiling', { x: 800, y: 300 }).undo, null, 'no ceiling at all');
+});
+
+test('Moth trio: three moths at the relative places of the film, delays 0, 27 and 45', () => {
+  const f = builtIn['moth-trio'];
+  assert.ok(f, 'the formation exists');
+  assert.deepEqual(f.members.map(m => m.card), ['moth', 'moth', 'moth']);
+  const film = [[555, 331], [619, 290], [682, 344]], mx = 619, my = 317; // middle of the film's three moths, rounded
+  assert.deepEqual(f.members.map(m => [m.dx, m.dy]), film.map(([x, y]) => [x - mx, y - my]));
+  assert.deepEqual(f.members.map(m => m.delay ?? 0), [0, 27, 45]);
+  assert.ok(f.label && f.explain.length > 10);
+});
+
+test('Moth trio wakes 0, 27 and 45 ticks after the courier enters the radius of the shared anchor', () => {
+  const r = exact(frozenYard(null), l => B.placeFormation(l, 'moth-trio', { x: 900, y: 300 }));
+  const moths = r.ids.map(id => r.level.entities.find(e => e.id === id));
+  assert.deepEqual(new Set(moths.map(m => m.group)).size, 1);
+  assert.deepEqual(moths.map(m => [m.x + m.triggerDx, m.y + m.triggerDy]), Array(3).fill([900, 300]), 'one shared anchor');
+  const w = wakeTicks(r.level, 300, 900, 'sit');
+  assert.deepEqual(w.woke.map(t => t - w.woke[0]), [0, 27, 45]);
+  // The first wake is the tick the courier enters 260 px (chest height) of the anchor: the courier was outside the tick before.
+  const s = game.create({ level: structuredClone(r.level) });
+  s.god = true;
+  let enter = null;
+  for (let x = 300; enter === null && x < 900; x += 3) {
+    Object.assign(s.player, { x, y: 409, grounded: true, vy: 0 });
+    game.step(s, idle);
+    if (s.monsters.some(m => m.triggerTick !== null)) enter = s.ticks;
+  }
+  assert.equal(enter, w.woke[0], 'the first moth wakes on the tick it is triggered');
+  const near = Math.hypot(s.player.x - 900, s.player.y - s.player.bodyHeight / 2 - 300);
+  assert.ok(near <= 260 && near > 255, 'that tick is the courier entering the radius: ' + near);
+});
+
+test('moveItems moves several entities as one undo step', () => {
+  const level = yard([], [], [{ id: 'candle-1', type: 'candle', x: 300, y: 409, face: 1 }, { id: 'candle-2', type: 'candle', x: 400, y: 409, face: -1 },
+    { id: 'moth-1', type: 'moth', x: 700, y: 250, face: 1 }]);
+  const r = exact(level, l => B.moveItems(l, ['candle-1', 'moth-1'], 100, -20));
+  const at = id => r.level.entities.find(e => e.id === id);
+  assert.deepEqual([at('candle-1').x, at('candle-1').y], [400, 409], 'a standing member settles on stone');
+  assert.deepEqual([at('moth-1').x, at('moth-1').y], [800, 230]);
+  assert.deepEqual([at('candle-2').x, at('candle-2').y], [400, 409], 'the one not selected stays');
+  assert.equal(r.undo.label, 'Move');
+});
+
+test('moveItems refuses as a whole when one member cannot settle', () => {
+  const level = yard([], [], [{ id: 'candle-1', type: 'candle', x: 300, y: 409, face: 1 }, { id: 'moth-1', type: 'moth', x: 700, y: 250, face: 1 }]);
+  for (const [dx, dy] of [[1750, 0], [-400, 0], [NaN, 0], [0, Infinity]]) {
+    const r = B.moveItems(level, ['candle-1', 'moth-1'], dx, dy);
+    assert.equal(r.undo, null, JSON.stringify([dx, dy]));
+    assert.equal(r.level, level, 'nothing changed');
+  }
+  assert.equal(B.moveItems(level, ['candle-1', 'nope'], 10, 0).undo, null, 'an unknown id');
+  assert.equal(B.moveItems(level, [], 10, 0).undo, null);
+});
+
+test('moveItems takes a whole group along, and a bat keeps to a ceiling', () => {
+  const level = frozenYard([400, 1200]), placed = B.placeFormation(level, 'bat-ceiling', { x: 700, y: 300 });
+  const moved = exact(placed.level, l => B.moveItems(l, [placed.ids[1]], 100, 0));
+  assert.deepEqual(moved.level.entities.map(e => e.x), [695, 765, 835, 905], 'one selected member moves its group');
+  assert.equal(B.moveItems(placed.level, [placed.ids[0]], 600, 0).undo, null, 'off the end of the roof: all or none');
+});
+
+test('removeItems removes several as one undo step and refuses as a whole when one cannot go', () => {
+  const level = yard([], [], [{ id: 'candle-1', type: 'candle', x: 300, y: 409, face: 1 }, { id: 'moth-1', type: 'moth', x: 700, y: 250, face: 1 },
+    { id: 'lantern-1', type: 'lantern', x: 500, y: 409 }]);
+  const r = exact(level, l => B.removeItems(l, ['candle-1', 'moth-1']));
+  assert.deepEqual(r.level.entities.map(e => e.id), ['lantern-1']);
+  assert.equal(r.undo.label, 'Delete');
+  assert.equal(B.removeItems(level, ['candle-1', 'nope']).undo, null, 'unknown id');
+  assert.equal(B.removeItems(level, ['candle-1', 'perch']).undo, null, 'the roost perch is a set piece');
+  assert.equal(B.removeItems(level, ['candle-1', 'candle-1']).level.entities.length, 2, 'a repeated id is taken once');
+  assert.equal(B.removeItems(level, []).undo, null);
+});
+
+const sample = () => yard([], [], [{ id: 'candle-1', type: 'candle', x: 300, y: 409, face: -1 }, { id: 'candle-2', type: 'candle', x: 400, y: 409, face: 1 },
+  { id: 'moth-1', type: 'moth', x: 350, y: 200, face: 1, delay: 12, delayRight: 4 }, { id: 'lantern-1', type: 'lantern', x: 500, y: 409 }]);
+
+test('formationFrom lists the monsters with offsets from their middle, or null for fewer than two monsters', () => {
+  const level = sample();
+  const f = B.formationFrom(level, ['candle-1', 'candle-2', 'moth-1', 'lantern-1'], { id: 'saved-1', label: 'Mine' });
+  assert.equal(f.id, 'saved-1'); assert.equal(f.label, 'Mine');
+  assert.ok(typeof f.explain === 'string' && f.explain.length > 5);
+  assert.deepEqual(f.members, [{ card: 'candle', dx: -50, dy: 104.5, delay: 0, face: -1 }, { card: 'candle', dx: 50, dy: 104.5, delay: 0, face: 1 },
+    { card: 'moth', dx: 0, dy: -104.5, delay: 12, delayRight: 4, face: 1 }], 'the lantern is no monster and is left out');
+  assert.equal(B.formationFrom(level, ['candle-1'], { id: 'x', label: 'x' }), null, 'one monster');
+  assert.equal(B.formationFrom(level, ['candle-1', 'lantern-1'], { id: 'x', label: 'x' }), null, 'one monster and a marker');
+  assert.equal(B.formationFrom(level, ['candle-1', 'nope'], { id: 'x', label: 'x' }), null, 'unknown ids do not count');
+  assert.equal(B.formationFrom(level, ['candle-1', 'candle-1'], { id: 'x', label: 'x' }), null, 'one monster listed twice');
+  assert.equal(level.entities.length, 4, 'the level is untouched');
+});
+
+test('formationFrom then placeFormation elsewhere reproduces the relative places, facings and delays in one group', () => {
+  const level = sample(), f = B.formationFrom(level, ['candle-1', 'candle-2', 'moth-1'], { id: 'saved-1', label: 'Mine' });
+  const r = exact(level, l => B.placeFormation(l, f, { x: 1000, y: 350 }));
+  const got = r.ids.map(id => r.level.entities.find(e => e.id === id));
+  assert.deepEqual(got.map(e => e.type), ['candle', 'candle', 'moth']);
+  assert.deepEqual(got.map(e => [e.x - 1000, e.y]), [[-50, 409], [50, 409], [0, 350 - 104.5]]);
+  assert.deepEqual(got.map(e => e.face), [-1, 1, 1]);
+  assert.deepEqual([got[2].delay, got[2].delayRight, got[0].delay], [12, 4, undefined]);
+  assert.equal(new Set(got.map(e => e.group)).size, 1, 'one group');
+  assert.ok(got[0].group, 'a group exists');
+  assert.deepEqual(got.map(e => [e.x + e.triggerDx, e.y + e.triggerDy]), Array(3).fill([1000, 350]), 'a shared anchor');
+  assert.equal(r.level.entities.length, 7);
+  // A second placement is a second group.
+  const again = B.placeFormation(r.level, f, { x: 1500, y: 350 });
+  assert.notEqual(again.group, r.group);
+});
+
+test('placeFormation takes a built-in id or a formation object, and refuses a broken object', () => {
+  const level = yard();
+  assert.ok(B.placeFormation(level, 'candle-watch', { x: 800, y: 300 }).undo);
+  assert.ok(B.placeFormation(level, builtIn['candle-watch'], { x: 800, y: 300 }).undo);
+  const bad = [null, 5, {}, { id: 'x', label: 'x', members: [] }, { id: 'x', label: 'x', members: [{ card: 'dragon', dx: 0, dy: 0 }] },
+    { id: 'x', label: 'x', members: [{ card: 'moth', dx: NaN, dy: 0 }] }, { id: 'x', label: 'x', members: [{ card: 'kit', dx: 0, dy: 0 }] }];
+  for (const f of bad) assert.equal(B.placeFormation(level, f, { x: 800, y: 300 }).undo, null, JSON.stringify(f));
+});
+
+// ---- saved formations: storage ----
+const fakeStorage = (initial = {}) => {
+  const data = { ...initial }, box = { data, writes: 0 };
+  return Object.assign(box, { getItem: k => (k in data ? data[k] : null), setItem: (k, v) => { box.writes++; data[k] = String(v); }, removeItem: k => { delete data[k]; } });
+};
+const aFormation = (id = 'saved-1', label = 'Mine') => B.formationFrom(sample(), ['candle-1', 'candle-2', 'moth-1'], { id, label });
+
+test('saved formations live under one key as {id: formation} and survive a round trip', () => {
+  assert.equal(B.formationKey, 'vesper-builder-formations');
+  const store = fakeStorage(), map = { 'saved-1': aFormation() };
+  assert.equal(B.saveFormations(store, map), true);
+  assert.deepEqual(JSON.parse(store.data[B.formationKey]), map);
+  const back = B.loadFormations(store);
+  assert.deepEqual(back.formations, map);
+  assert.equal(back.note, '');
+  assert.deepEqual(B.loadFormations(fakeStorage()), { formations: {}, note: '' }, 'nothing saved yet is not a problem');
+});
+
+test('loading survives corrupt JSON, a wrong shape, unknown cards and bad members, and says so in one line', () => {
+  for (const raw of ['{nope', '[1,2]', '5', 'null', '"text"']) {
+    const r = B.loadFormations(fakeStorage({ [B.formationKey]: raw }));
+    assert.deepEqual(r.formations, {}, raw);
+    if (raw !== 'null') assert.match(r.note, /^[^\n]{5,120}$/, raw);
+  }
+  const good = aFormation('saved-1', 'Good');
+  const broken = { id: 'saved-2', label: 'Broken', explain: 'x', members: [{ card: 'dragon', dx: 0, dy: 0, delay: 0, face: 1 }] };
+  const nan = { id: 'saved-3', label: 'Nan', explain: 'x', members: [{ card: 'moth', dx: 'a', dy: 0 }] };
+  const mismatch = { ...aFormation('saved-9', 'Mismatch') };
+  const r = B.loadFormations(fakeStorage({ [B.formationKey]: JSON.stringify({ 'saved-1': good, 'saved-2': broken, 'saved-3': nan, 'saved-4': 7, 'other-key': mismatch }) }));
+  assert.deepEqual(Object.keys(r.formations), ['saved-1'], 'only the usable formation is kept');
+  assert.match(r.note, /skipped|ignored/i);
+  assert.ok(!r.note.includes('\n'));
+});
+
+test('storage that is absent or throws gives a session-only note and never an exception', () => {
+  const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('quota'); } };
+  for (const bad of [null, undefined, throwing]) {
+    const r = B.loadFormations(bad);
+    assert.deepEqual(r.formations, {});
+    assert.match(r.note, /session/i);
+    assert.equal(B.saveFormations(bad, { 'saved-1': aFormation() }), false);
+  }
+  const setThrows = fakeStorage();
+  setThrows.setItem = () => { throw new Error('quota'); };
+  assert.equal(B.saveFormations(setThrows, {}), false);
+  assert.equal(B.loadFormations(setThrows).note, '', 'reading still works');
+});
+
+test('nameFormation: empty names become "Formation N", duplicates get a number, built-in names count', () => {
+  const named = map => Object.values(map).map(f => f.label);
+  const m = {};
+  const add = name => { const n = B.nameFormation(m, name); m[n.id] = { id: n.id, label: n.label }; return n; };
+  assert.equal(add('').label, 'Formation 1');
+  assert.equal(add('   ').label, 'Formation 2');
+  assert.equal(add(undefined).label, 'Formation 3');
+  assert.equal(add('Pair').label, 'Pair');
+  assert.equal(add('Pair').label, 'Pair 2');
+  assert.equal(add(' pair ').label, 'pair 3', 'a name differing in case or spaces is a duplicate');
+  assert.equal(add('Candle watch').label, 'Candle watch 2', 'a built-in name is taken too');
+  assert.equal(new Set(Object.keys(m)).size, named(m).length, 'every id is different');
+  for (const id of Object.keys(m)) assert.ok(!(id in builtIn), 'no id of a built-in formation is reused: ' + id);
+  assert.ok(add('x'.repeat(100)).label.length <= 30, 'a long name is cut');
+  assert.match(B.nameFormation({}, 'A\nB').label, /^A B$/, 'line breaks become spaces');
+});
+
+// ---- select an area, copy and paste (tools A, Task 3) ----
+const area = (level, id, pad = 2) => { const b = B.boundsOf(level, id); return { x1: b.x1 - pad, y1: b.y1 - pad, x2: b.x2 + pad, y2: b.y2 + pad }; };
+const around = (level, ids, pad = 2) => {
+  const boxes = ids.map(id => area(level, id, pad));
+  return { x1: Math.min(...boxes.map(b => b.x1)), y1: Math.min(...boxes.map(b => b.y1)), x2: Math.max(...boxes.map(b => b.x2)), y2: Math.max(...boxes.map(b => b.y2)) };
+};
+// A floor, a shelf, a back block, a candle on the floor, a moth in the air, a lantern on the shelf and naming it.
+const furnished = () => yard([block('bk', 450, 520, 330, 380, 'back')], [shelf('sh', 300, 420, 300)],
+  [{ id: 'candle-1', type: 'candle', x: 340, y: 409, face: -1, min: 300, max: 400 }, { id: 'moth-1', type: 'moth', x: 480, y: 250, face: 1 },
+    { id: 'lantern-1', type: 'lantern', x: 360, y: 300, span: 'sh' }]);
+const partAt = (level, id) => game.partsOf(level).find(p => p.id === id);
+const entAt = (level, id) => level.entities.find(e => e.id === id);
+
+test('itemsIn selects parts and entities that lie fully inside the box, and never half of one', () => {
+  const level = furnished();
+  assert.deepEqual(B.itemsIn(level, around(level, ['sh', 'bk', 'moth-1'])).sort(), ['bk', 'lantern-1', 'moth-1', 'sh'], 'the lantern on the shelf is inside too');
+  const half = { x1: 290, y1: 280, x2: 360, y2: 330 };
+  assert.deepEqual(B.itemsIn(level, half), [], 'a shelf cut by the box is not in it');
+  const swapped = around(level, ['bk']);
+  assert.deepEqual(B.itemsIn(level, { x1: swapped.x2, y1: swapped.y2, x2: swapped.x1, y2: swapped.y1 }), ['bk'], 'a box dragged up and left is the same box');
+  assert.deepEqual(B.itemsIn(level, { x1: NaN, y1: 0, x2: 10, y2: 10 }), []);
+  assert.deepEqual(B.itemsIn(level, null), []);
+});
+
+test('itemsIn counts the floor of a ground by the stage, so a box that reaches the bottom of the stage takes it', () => {
+  const level = furnished();
+  assert.ok(B.itemsIn(level, { x1: -5, y1: 380, x2: 2010, y2: 560 }).includes('floor'));
+  assert.ok(!B.itemsIn(level, { x1: -5, y1: 380, x2: 2010, y2: 500 }).includes('floor'), 'a box that stops short of the stage floor leaves the ground out');
+});
+
+test('itemsIn never takes a set piece: the niche and its badge, the galleries, the roost span and perch', () => {
+  const level = furnished();
+  const all = { x1: -100, y1: -100, x2: 99999, y2: 99999 };
+  const ids = B.itemsIn(level, all);
+  for (const gone of ['niche', 'niche-badge', 'watch-gallery', 'toad-span', 'perch']) assert.ok(!ids.includes(gone), gone + ' is a set piece');
+  assert.ok(ids.includes('floor') && ids.includes('sh') && ids.includes('candle-1'), 'ordinary things are taken');
+  assert.deepEqual(B.itemsIn(level, around(level, ['niche', 'niche-badge'])), []);
+});
+
+test('itemsIn takes a whole formation group when one member is inside', () => {
+  const placed = B.placeFormation(furnished(), 'candle-watch', { x: 1000, y: 300 });
+  const [a, b] = placed.ids;
+  const ids = B.itemsIn(placed.level, around(placed.level, [a], 1));
+  assert.deepEqual(ids.sort(), [a, b].sort(), 'the other member is far outside the box and comes along');
+});
+
+test('cornerOf is the top-left of the selection on the 10 px grid, or null for nothing selectable', () => {
+  const level = furnished();
+  assert.deepEqual(B.cornerOf(level, ['sh', 'bk']), { x: 300, y: 290 }, 'the shelf board starts 6 px above its line');
+  assert.equal(B.cornerOf(level, ['niche']), null);
+  assert.equal(B.cornerOf(level, []), null);
+  assert.equal(B.cornerOf(level, ['nope']), null);
+});
+
+test('copyItems makes plain data with coordinates from the corner, layers kept, and refuses set pieces and nothing', () => {
+  const level = furnished();
+  const clip = B.copyItems(level, ['sh', 'bk', 'candle-1', 'moth-1', 'lantern-1', 'niche', 'perch']);
+  assert.deepEqual(Object.keys(clip).sort(), ['entities', 'height', 'parts', 'width']);
+  assert.deepEqual(clip.parts.map(p => [p.kind, p.layer]), [['block', 'back'], ['shelf', 'path']], 'in drawing order, set pieces left out');
+  const corner = B.cornerOf(level, ['sh', 'bk', 'candle-1', 'moth-1', 'lantern-1']);
+  const sh = clip.parts.find(p => p.kind === 'shelf');
+  assert.deepEqual([sh.x1, sh.x2, sh.y], [300 - corner.x, 420 - corner.x, 300 - corner.y]);
+  const candle = clip.entities.find(e => e.type === 'candle');
+  assert.deepEqual([candle.x, candle.y, candle.min, candle.max, candle.face], [340 - corner.x, 409 - corner.y, 300 - corner.x, 400 - corner.x, -1]);
+  assert.equal(clip.entities.find(e => e.type === 'lantern').span, sh.id, 'a span inside the clip is kept by its clip id');
+  assert.doesNotThrow(() => structuredClone(clip));
+  assert.equal(JSON.parse(json(clip)).parts.length, 2, 'plain JSON');
+  assert.ok(clip.width >= 220 && clip.height > 0);
+  const lone = B.copyItems(level, ['lantern-1']);
+  assert.equal('span' in lone.entities[0], false, 'a span that is not copied is dropped');
+  assert.equal(B.copyItems(level, ['niche', 'perch']), null);
+  assert.equal(B.copyItems(level, []), null);
+  assert.equal(B.copyItems(level, ['nope']), null);
+  assert.equal(B.copyItems(level, 'sh'), null);
+});
+
+test('copy then paste elsewhere reproduces relative places, layers and facings with new ids, as one undo step', () => {
+  const level = furnished(), ids = ['sh', 'bk', 'candle-1', 'moth-1', 'lantern-1'];
+  const clip = B.copyItems(level, ids), before = json(level);
+  const r = exact(level, l => B.pasteItems(l, clip, { x: 1003, y: 207 }));
+  assert.equal(json(level), before);
+  assert.equal(r.undo.label, 'Paste');
+  assert.equal(r.ids.length, 5);
+  for (const id of r.ids) assert.ok(!ids.includes(id) && !partIds(level).includes(id) && !level.entities.some(e => e.id === id), id + ' is new');
+  assert.equal(new Set(r.ids).size, 5);
+  const [nsh, nbk] = [r.ids.find(i => i.startsWith('shelf')), r.ids.find(i => i.startsWith('block'))].map(id => partAt(r.level, id));
+  const corner = B.cornerOf(level, ids), ox = 1000 - corner.x, oy = 210 - corner.y;   // the point snapped to the grid, the corner put on it
+  assert.deepEqual([nsh.x1, nsh.y], [300 + ox, 300 + oy]);
+  assert.deepEqual([nbk.x1, nbk.x2, nbk.y, nbk.bottom], [450 + ox, 520 + ox, 330 + oy, 380 + oy], 'the block kept its place relative to the shelf');
+  assert.deepEqual([nsh.layer, nbk.layer], ['path', 'back']);
+  const candle = r.level.entities.find(e => e.id === r.ids.find(i => i.startsWith('candle')));
+  assert.deepEqual([candle.x, candle.face, candle.min, candle.max], [340 + ox, -1, 300 + ox, 400 + ox], 'the patrol limits go along');
+  assert.equal(candle.y, 409, 'a standing monster settles on the floor under it');
+  const moth = r.level.entities.find(e => e.id === r.ids.find(i => i.startsWith('moth')));
+  assert.deepEqual([moth.x - 480, moth.y - 250], [ox, oy]);
+  const lantern = r.level.entities.find(e => e.id === r.ids.find(i => i.startsWith('lantern')));
+  assert.notEqual(lantern.span, 'sh');
+  assert.equal(lantern.span, nsh.id, 'the lantern names the pasted shelf, not the old one');
+  assert.deepEqual(r.notes, []);
+  assert.equal(partAt(r.level, 'sh').x1, 300, 'the originals stay');
+});
+
+test('paste at the point snaps it, keeps the clip off the left edge, and refuses clips that are not clips', () => {
+  const level = furnished(), clip = B.copyItems(level, ['sh']);
+  const r = B.pasteItems(level, clip, { x: -300, y: 120 });
+  assert.equal(partAt(r.level, r.ids[0]).x1, 0, 'the corner is kept inside the world');
+  for (const bad of [null, undefined, 5, {}, { width: 10, height: 10 }, { width: 10, height: 10, parts: [], entities: [] }, { width: 10, height: 10, parts: 'x', entities: [] }]) {
+    const n = B.pasteItems(level, bad, { x: 500, y: 100 });
+    assert.equal(n.undo, null, JSON.stringify(bad)); assert.equal(n.level, level); assert.deepEqual(n.ids, []);
+  }
+  assert.equal(B.pasteItems(level, clip, { x: NaN, y: 100 }).undo, null);
+  assert.equal(B.pasteItems(level, clip, null).undo, null);
+  const hostile = { width: 100, height: 50, parts: [{ id: 'a', kind: 'ground', x1: 0, x2: 50, y: 10 }, { kind: '__proto__', x1: 0, x2: 50, y: 10 }, { kind: 'shelf', x1: NaN, x2: 50, y: 10 }],
+    entities: [{ type: 'constructor', x: 5, y: 5 }, { type: 'dragon', x: 5, y: 5 }, { type: 'moth', x: 'a', y: 5 }] };
+  const h = B.pasteItems(level, hostile, { x: 1000, y: 100 });
+  assert.equal(h.ids.length, 1, 'only the sound part is pasted');
+  assert.equal(h.level.entities.length, level.entities.length);
+});
+
+test('Review 4: a ground entity that cannot settle is left out with a note, the parts still paste', () => {
+  const level = furnished(), clip = B.copyItems(level, ['sh', 'candle-1', 'moth-1']);
+  const r = exact(level, l => B.pasteItems(l, clip, { x: 2020, y: 200 }));   // over the gap between the floor (to 2000) and the toad span (from 2100)
+  assert.equal(r.ids.length, 2, 'the shelf and the moth');
+  assert.ok(partAt(r.level, r.ids[0]));
+  assert.equal(r.level.entities.some(e => e.type === 'candle' && e.id !== 'candle-1'), false);
+  assert.equal(r.notes.length, 1);
+  assert.match(r.notes[0], /candle/);
+  assert.match(r.notes[0], /stand/);
+  assert.ok(!r.notes[0].includes('\n'));
+  // Everything left out and nothing else pasted: no edit, but the note is still given.
+  const only = B.pasteItems(level, B.copyItems(level, ['candle-1']), { x: 2040, y: 200 });
+  assert.equal(only.undo, null); assert.equal(only.level, level); assert.deepEqual(only.ids, []); assert.equal(only.notes.length, 1);
+});
+
+test('Review 4: a ceiling entity needs an underside above the paste, and is left out otherwise', () => withHanger(() => {
+  const level = roofed(), placed = B.placeFormation(level, 'hanger-pair', { x: 760, y: 300 });
+  const clip = B.copyItems(placed.level, placed.ids);
+  assert.equal(clip.entities.length, 2);
+  const open = B.pasteItems(placed.level, clip, { x: 100, y: 300 });
+  assert.equal(open.undo, null, 'open air: nothing to hang from');
+  assert.match(open.notes[0], /hang/);
+  assert.equal(open.notes.length, 1, 'one note for the two');
+}));
+
+test('Review 4: a paste past the right end widens the world, undo gives the old level back, and nothing sticks out', () => {
+  const level = furnished(), clip = B.copyItems(level, ['sh', 'bk']);
+  const r = exact(level, l => B.pasteItems(l, clip, { x: 4800, y: 200 }));
+  assert.ok(r.level.width >= 4800 + clip.width, 'the world reaches the right edge of the paste');
+  assert.equal(r.level.width % 10, 0);
+  assert.ok(r.level.width < 4800 + clip.width + 10, 'and no further than needed');
+  for (const id of r.ids) assert.ok(partAt(r.level, id).x2 <= r.level.width);
+  assert.equal(B.undo(B.record(B.history(), r.undo)).level.width, level.width);
+  assert.equal(B.pasteItems(level, clip, { x: 4000, y: 200 }).level.width, level.width, 'a paste that fits leaves the width alone');
+  assert.equal(B.pasteItems(level, clip, { x: 59990, y: 200 }).undo, null, 'the world has a limit');
+  game.compile(r.level);
+});
+
+test('Review 4: pasting a formation renews its group id and keeps the trigger anchor shared and in the same place', () => {
+  const placed = B.placeFormation(furnished(), 'candle-watch', { x: 1000, y: 300 });
+  const level = placed.level, clip = B.copyItems(level, placed.ids), corner = B.cornerOf(level, placed.ids);
+  const first = exact(level, l => B.pasteItems(l, clip, { x: 1400, y: 300 }));
+  const second = B.pasteItems(first.level, clip, { x: 1700, y: 300 });
+  const groupOf = (lv, ids) => new Set(ids.map(id => entAt(lv, id).group));
+  const [g1, g2] = [groupOf(first.level, first.ids), groupOf(second.level, second.ids)];
+  assert.equal(g1.size, 1); assert.equal(g2.size, 1);
+  const [n1] = [...g1], [n2] = [...g2], old = placed.group;
+  assert.ok(n1 && n2 && n1 !== old && n2 !== old && n1 !== n2, 'every paste is a group of its own');
+  assert.equal(first.level.entities.filter(e => e.group === old).length, 2, 'the original group is unchanged');
+  const members = first.ids.map(id => entAt(first.level, id));
+  assert.deepEqual(members.map(m => [m.x + m.triggerDx, m.y + m.triggerDy]), Array(2).fill([1400 + (1000 - corner.x), 300 + (300 - corner.y)]), 'one shared anchor, at the same place relative to the corner');
+  assert.ok(game.compile(first.level).monsters.length >= 4);
+});
+
+test('Review 4: a member of a pasted group that cannot settle is left out and the others keep the anchor', () => withHanger(() => {
+  const level = roofed(), placed = B.placeFormation(level, 'hanger-pair', { x: 760, y: 300 });
+  const clip = B.copyItems(placed.level, placed.ids), corner = B.cornerOf(placed.level, placed.ids);
+  // The roof covers x 600..900 (the niche's underside reaches 867..943, so the second member must land past it): members at the
+  // corner + 20 and + 140 land at 840 (under the roof) and 960 (past it).
+  const r = B.pasteItems(placed.level, clip, { x: 820, y: 300 });
+  assert.equal(r.ids.length, 1);
+  assert.equal(r.notes.length, 1);
+  const kept = entAt(r.level, r.ids[0]);
+  assert.deepEqual([kept.x, kept.y], [840, 200]);
+  assert.notEqual(kept.group, placed.group);
+  const anchor = [820 + (760 - corner.x), 300 + (300 - corner.y)];
+  assert.deepEqual([kept.x + kept.triggerDx, kept.y + kept.triggerDy], anchor, 'the trigger point is where the formation had it, relative to the corner');
+}));
+
+test('a pasted lantern whose span is not in the clip names none', () => {
+  const level = furnished();
+  const clip = B.copyItems(level, ['lantern-1', 'floor']);   // the span 'sh' is not in this clip
+  const r = B.pasteItems(level, clip, { x: 100, y: 100 });
+  const lantern = r.level.entities.find(e => e.id === r.ids.find(i => i.startsWith('lantern')));
+  assert.equal(lantern.span, undefined, 'it named a stone outside the clip');
+});
+
+test('setLayerOf changes the layer of every part in the list as one undo step and ignores entities', () => {
+  const level = furnished();
+  const r = exact(level, l => B.setLayerOf(l, ['sh', 'bk', 'candle-1'], 'front'));
+  assert.deepEqual([partAt(r.level, 'sh').layer, partAt(r.level, 'bk').layer], ['front', 'front']);
+  assert.equal(r.undo.label, 'Layer front');
+  assert.deepEqual(r.level.entities, level.entities);
+  assert.equal(B.setLayerOf(level, ['candle-1'], 'back').undo, null, 'no part in the list');
+  assert.equal(B.setLayerOf(level, ['sh'], 'path').undo, null, 'already there');
+  assert.equal(B.setLayerOf(level, ['sh'], 'sky').undo, null, 'unknown layer');
+  assert.equal(B.setLayerOf(level, [], 'back').undo, null);
+  assert.equal(B.setLayerOf(level, 'sh', 'back').undo, null);
+});
+
+test('moveItems moves parts and entities together and rigidly, stopping at the world end for all of them', () => {
+  const level = furnished();
+  const r = exact(level, l => B.moveItems(l, ['sh', 'bk', 'moth-1'], 40, -20));
+  assert.deepEqual([partAt(r.level, 'sh').x1, partAt(r.level, 'sh').y, partAt(r.level, 'bk').bottom, entAt(r.level, 'moth-1').x], [340, 280, 360, 520]);
+  const left = B.moveItems(level, ['sh', 'bk'], -400, 0);
+  assert.deepEqual([partAt(left.level, 'sh').x1, partAt(left.level, 'bk').x1], [0, 150], 'the leftmost part stops at 0 and the other keeps its distance');
+  assert.equal(r.undo.label, 'Move');
+});
+
+test('Review 5: a box move of twenty items, a paste and a layer change are one undo record each', () => {
+  const shelves = Array.from({ length: 20 }, (_, i) => shelf('s' + i, 100 + i * 60, 140 + i * 60, 200 + (i % 5) * 20));
+  const level = yard([], shelves);
+  const ids = B.itemsIn(level, { x1: 90, y1: 100, x2: 1300, y2: 400 });
+  assert.equal(ids.filter(id => /^s\d+$/.test(id)).length, 20);
+  let h = B.history();
+  const moved = B.moveItems(level, ids, 40, 10); h = B.record(h, moved.undo);
+  const pasted = B.pasteItems(moved.level, B.copyItems(moved.level, ids), { x: 1000, y: 100 }); h = B.record(h, pasted.undo);
+  assert.equal(pasted.ids.length, 20);
+  const layered = B.setLayerOf(pasted.level, pasted.ids, 'back'); h = B.record(h, layered.undo);
+  assert.equal(h.records.length, 3);
+  const a = B.undo(h), b = B.undo(a.history), c = B.undo(b.history);
+  assert.deepEqual([json(a.level), json(b.level), json(c.level)], [json(pasted.level), json(moved.level), json(level)]);
+  assert.equal(c.history.records.length, 0);
+});
+
+// ---- stamps: a clip with a base line ----
+require('../../demos/vesper-lines/reach.js');
+const stamps = globalThis.VesperLevels.stamps;
+const practice = globalThis.VesperLevels.practiceYard;
+// The practice yard's first bank alone (the gate), a start on it, and a finish bell on the same bank.
+function firstBank() {
+  const level = structuredClone(practice);
+  level.platforms = level.platforms.filter(p => p.id === 'gate');
+  level.shelves = [];
+  level.entities = [{ id: 'yard-bell', type: 'bell', x: 480, y: 409 }];
+  return deepFreeze(level);
+}
+// A badge on every pasted path surface, so that the level check's own reach analysis (the envelope of real jumps) says whether
+// each one can be got to on foot. A surface it cannot reach on foot is a 'spear:' or 'unreachable:' warning.
+function reachCheck(level, ids) {
+  const surfaces = game.partsOf(level).filter(p => ids.includes(p.id));
+  const marked = structuredClone(level);
+  surfaces.forEach((p, i) => marked.entities.push({ id: 'mark-' + i, type: 'badge', x: (p.x1 + p.x2) / 2, y: p.y }));
+  const found = B.checkLevel(marked).filter(w => /^(spear|unreachable|gap|off-surface):/.test(w.id));
+  return { surfaces, found };
+}
+
+test('a stamp is placed with its base line on the path surface under the pointer, or at the pointer when there is none', () => {
+  const level = firstBank();
+  const onBank = B.pasteItems(level, stamps.stair, { x: 200, y: 380 });
+  const first = byId(onBank.level, onBank.ids[0]), last = byId(onBank.level, onBank.ids[2]);
+  assert.equal(first.y + (stamps.stair.base - stamps.stair.parts[0].y), 409, 'the base line is the bank, 409');
+  assert.deepEqual([first.x1, last.y], [200, 409 - 180], 'the corner is at the pointer x; the top step is the clip height above the bank');
+  // Pointer inside the stone body and far above it: still the bank under the pointer.
+  assert.equal(byId(B.pasteItems(level, stamps.stair, { x: 200, y: 500 }).level, 'ground-1').y, 409 - 60);
+  assert.equal(byId(B.pasteItems(level, stamps.stair, { x: 200, y: 100 }).level, 'ground-1').y, 409 - 60);
+  // No stone under the pointer: the base line is at the pointer.
+  const off = B.pasteItems(level, stamps.stair, { x: 900, y: 400 });
+  assert.equal(byId(off.level, off.ids[0]).y, 400 - 60, 'the first step is 60 above the pointer line');
+  assert.equal(byId(off.level, off.ids[2]).y, 400 - 180);
+  // A clip without a base line (a copied one) keeps pasting by its corner.
+  const plain = { width: 100, height: 40, parts: [{ id: 'a', kind: 'shelf', layer: 'path', x1: 0, x2: 100, y: 0 }], entities: [] };
+  assert.equal(byId(B.pasteItems(level, plain, { x: 200, y: 300 }).level, 'shelf-1').y, 300);
+  // A clip with a bad base line is placed by its corner too (never NaN into the level).
+  for (const base of ['x', NaN, null]) assert.equal(byId(B.pasteItems(level, { ...plain, base }, { x: 200, y: 300 }).level, 'shelf-1').y, 300);
+  assert.equal(B.pasteItems(level, stamps.stair, { x: 200, y: 380 }).undo.label, 'Paste');
+  const frozen = JSON.stringify(stamps);
+  B.pasteItems(level, stamps.stair, { x: 200, y: 380 });
+  assert.equal(JSON.stringify(stamps), frozen, 'the built-in data is never touched');
+});
+
+test('each built-in stamp pasted onto the practice yard\'s first bank is reachable on foot, by the level check\'s own reach envelope', () => {
+  const level = firstBank();
+  assert.deepEqual(B.checkLevel(level).map(w => w.id), [], 'the bank alone has no warning');
+  const spots = { stair: { x: 200, y: 380 }, 'shelf-ladder': { x: 200, y: 380 }, 'drop-gap': { x: 400, y: 380 } };
+  for (const [id, point] of Object.entries(spots)) {
+    const r = B.pasteItems(level, stamps[id], point);
+    assert.equal(r.ids.length, stamps[id].parts.length, id + ': every part pasted');
+    const { surfaces, found } = reachCheck(r.level, r.ids);
+    assert.equal(surfaces.length, r.ids.length);
+    assert.deepEqual(found.map(w => w.id), [], id + ': ' + JSON.stringify(found));
+    game.compile(r.level);
+  }
+});
+
+test('the reach check really fails for a stamp that is too steep: a stair of 150 px steps', () => {
+  const level = firstBank();
+  const steep = { ...stamps.stair, parts: stamps.stair.parts.map((p, i) => ({ ...p, y: 300 - i * 150 })), height: 450, base: 450 };
+  const r = B.pasteItems(level, steep, { x: 200, y: 380 });
+  assert.ok(reachCheck(r.level, r.ids).found.some(w => /^unreachable:/.test(w.id) || /^spear:/.test(w.id)), 'a jump of 150 px is not on the envelope');
+});
+
+test('the drop gap: too wide to jump, crossed on the shelf, a drop through it lands on the ledge, and both banks are reachable from the ledge', () => {
+  const env = globalThis.VesperReach.envelope(), stamp = stamps['drop-gap'];
+  const [west, shelfPart, east, ledge] = stamp.parts;
+  assert.ok(east.x1 - west.x2 >= 340 && east.x1 - west.x2 > globalThis.VesperReach.gapAt(env, 0), 'at least 340 px, wider than the widest flat running jump');
+  assert.ok(shelfPart.y <= west.y && shelfPart.x1 <= west.x2 && shelfPart.x2 >= east.x1, 'the shelf spans the gap at bank height or above');
+  const r = B.pasteItems(firstBank(), stamp, { x: 400, y: 380 });
+  const [wId, sId, eId, lId] = r.ids, at = id => byId(r.level, id);
+  assert.deepEqual([at(wId).y, at(sId).y, at(eId).y, at(lId).y], [409, 409, 409, 489]);
+  const onGraph = (level, ids, start) => {
+    const marked = structuredClone(level);
+    if (start) marked.start = start;
+    ids.forEach((id, i) => { const q = byId(level, id); marked.entities.push({ id: 'mark-' + i, type: 'badge', x: (q.x1 + q.x2) / 2, y: q.y }); });
+    return B.checkLevel(marked).filter(w => /^(spear|unreachable):/.test(w.id));
+  };
+  // The shelf is reached from the west bank by a running jump: it starts where the bank ends.
+  assert.deepEqual(onGraph(r.level, [sId, eId]), [], 'from the west bank the shelf and then the east bank are reachable');
+  // Without the shelf and the ledge the far bank is out of reach: the gap is too wide.
+  const bare = structuredClone(r.level);
+  bare.shelves = []; bare.platforms = bare.platforms.filter(q => q.id !== lId);
+  assert.ok(onGraph(bare, [eId]).some(w => /^unreachable:/.test(w.id)), 'the gap alone cannot be jumped');
+  // From the ledge both banks are reached by a jump up (the shelf is taken out so that nothing else helps).
+  const ledgeStart = { x: (at(lId).x1 + at(lId).x2) / 2, y: at(lId).y };
+  const noShelf = structuredClone(r.level);
+  noShelf.shelves = [];
+  assert.deepEqual(onGraph(noShelf, [wId, eId], ledgeStart), [], 'from the ledge both banks are within the jump envelope');
+  assert.ok(ledge.y - west.y <= 80 && globalThis.VesperReach.gapAt(env, -(ledge.y - west.y)) >= 90, 'the jump up from the ledge is well inside the envelope');
+  // Real rules: a courier on the shelf who drops through (Down and Jump) lands on the ledge, and never falls to the fall line.
+  const simLevel = structuredClone(r.level);
+  simLevel.entities = [];
+  const s = game.create({ level: simLevel });
+  s.god = true;
+  game.placeCourier(s, { x: ledgeStart.x, y: 409 });
+  for (let i = 0; i < 20; i++) game.step(s, idle);
+  assert.ok(s.player.grounded && s.player.y === 409, 'he stands on the shelf');
+  game.step(s, { down: true, jump: true });
+  let low = 0;
+  for (let i = 0; i < 120; i++) { game.step(s, idle); low = Math.max(low, s.player.y); }
+  assert.ok(s.player.grounded && s.player.y === 489, 'he rests on the ledge: ' + s.player.y);
+  assert.ok(low < r.level.fallY, 'and never went near the fall line');
+  // A jump from the ledge, running to the west, gets back up onto the west bank or the shelf.
+  let top = 489;
+  for (let i = 0; i < 80; i++) { game.step(s, { left: true, jump: i < 30 }); top = Math.min(top, s.player.y); }
+  assert.ok(top <= 409, 'a running jump from the ledge reaches the level of the banks and the shelf');
+});
+
+test('final fix wave: the world is capped, and edits past the parts or entities limit are refused with a reason', () => {
+  const lim = globalThis.VesperLevelFile.limits;
+  const wide = { ...yard(), width: lim.width - 100 };
+  assert.equal(B.extendRight(wide, 600).level.width, lim.width);
+  assert.equal(B.extendRight({ ...wide, width: lim.width }, 600).undo, null);
+  const base = structuredClone(yard());
+  while (base.platforms.length + base.shelves.length < lim.parts) base.shelves.push(shelf('pad-' + base.shelves.length, 0, 10, 10, 'back'));
+  const full = deepFreeze(base);
+  const added = B.addPart(full, { kind: 'ground', x1: 100, x2: 200, y: 409 });
+  assert.equal(added.undo, null);
+  assert.match(added.refused, new RegExp(String(lim.parts)));
+  const crowd = structuredClone(yard());
+  while (crowd.entities.length < lim.entities) crowd.entities.push({ id: 'pad-' + crowd.entities.length, type: 'moth', x: 100, y: 100 });
+  deepFreeze(crowd);
+  const placed = B.placeEntity(crowd, 'moth', { x: 300, y: 200 });
+  assert.equal(placed.undo, null);
+  assert.match(placed.refused, new RegExp(String(lim.entities)));
+  const pasted = B.pasteItems(crowd, { width: 40, height: 40, parts: [], entities: [{ id: 'm', type: 'moth', x: 10, y: 10 }] }, { x: 300, y: 200 });
+  assert.equal(pasted.undo, null);
+  assert.match(pasted.notes.join(' '), new RegExp(String(lim.entities)));
+  const form = B.placeFormation(crowd, 'moth-trio', { x: 300, y: 300 });
+  assert.equal(form.undo, null);
+});
+
+test('final fix wave: a saved formation goes through the same check as one in a file', () => {
+  const ok = { id: 'saved-1', label: 'Fine', explain: '', members: [{ card: 'moth', dx: 0, dy: 0, delay: 10, extra: 1 }] };
+  const checked = globalThis.VesperLevelFile.checkFormation(ok, 'saved-1');
+  assert.equal(checked.ok, true);
+  assert.deepEqual(checked.formation.members[0], { card: 'moth', dx: 0, dy: 0, delay: 10 }, 'unknown member fields are dropped');
+  assert.equal(globalThis.VesperLevelFile.checkFormation({ ...ok, id: 'other' }, 'saved-1').ok, false);
+  assert.equal(globalThis.VesperLevelFile.checkFormation({ ...ok, members: [{ card: 'moth', dx: 0, dy: 0, delay: 1e9 }] }, 'saved-1').ok, false);
+  const r = B.loadFormations(fakeStorage({ [B.formationKey]: JSON.stringify({ 'saved-1': { ...ok, label: "Bob's group" } }) }));
+  assert.equal(r.formations['saved-1'].label, 'Bob-s group', 'an odd label is cleaned, not lost');
+});
+
+test('a ground at the base stage reaches the floor of the stage, a ledge above it 160 px below its top', () => {
+  const level = yard([ground('low', 100, 300, 300), ground('ledge', 400, 600, -300), ground('edge', 700, 800, 0), ground('near', 900, 1000, -1)]);
+  const box = id => B.boundsOf(level, id);
+  assert.equal(box('low').y2, 562, 'a ground at y 300 still reaches 562');
+  assert.equal(box('edge').y2, 562, 'a top at 0 keeps today\'s rule');
+  assert.equal(box('ledge').y2, -140, 'a ground at y -300 reaches -140');
+  assert.equal(box('near').y2, 159, 'one pixel above the base stage is a ledge');
+  assert.equal(box('ledge').y1, -300);
+  // A click inside a ledge hits it; one below it does not, and settles on the floor under it.
+  assert.equal(B.hitTest(level, { x: 500, y: -200 }).id, 'ledge');
+  assert.equal(B.hitTest(level, { x: 500, y: -100 })?.id, undefined, 'below a high ledge there is nothing to hit');
+  assert.equal(B.hitTest(level, { x: 1500, y: 450 }).id, 'floor', 'the floor under the base ground, as before');
+  // A box that encloses a ledge selects it.
+  assert.ok(B.itemsIn(level, { x1: 390, y1: -320, x2: 610, y2: -130 }).includes('ledge'));
+  assert.ok(!B.itemsIn(level, { x1: 390, y1: -320, x2: 610, y2: -150 }).includes('ledge'), 'a box that stops short of its bottom does not');
+});
+
+// ---- growing upwards ----
+test('extendUp lowers top by the amount, is one undo step, and an input that is not a positive number changes nothing', () => {
+  const r = exact(crossing, l => B.extendUp(l, 280));
+  assert.equal(r.level.top, -280);
+  assert.equal(game.topOf(r.level), -280);
+  assert.equal(r.undo.op, 'extendUp');
+  assert.equal('top' in crossing, false, 'the input is untouched');
+  assert.deepEqual(B.undo(B.record(B.history(), r.undo)).level, crossing, 'one undo gives the level back, with no top at all');
+  const again = exact(r.level, l => B.extendUp(l, 280));
+  assert.equal(again.level.top, -560, 'top only goes down');
+  for (const bad of [0, -10, NaN, Infinity, '280', null, undefined]) assert.equal(B.extendUp(crossing, bad).undo, null, String(bad));
+});
+
+test('extendUp stops at -2240: the last step is short and a level at the limit does not change', () => {
+  let level = crossing;
+  const tops = [];
+  for (let i = 0; i < 12; i++) {
+    const r = B.extendUp(level, 280);
+    if (!r.undo) break;
+    level = r.level; tops.push(level.top);
+  }
+  assert.deepEqual(tops, [-280, -560, -840, -1120, -1400, -1680, -1960, -2240]);
+  assert.equal(B.extendUp(level, 280).undo, null, 'nothing above the limit');
+  assert.equal(B.extendUp(level, 280).level, level, 'the same level comes back');
+  const part = exact(crossing, l => B.extendUp(l, 5000));
+  assert.equal(part.level.top, -2240, 'a big step is cut at the limit');
+  const near = B.extendUp({ ...crossing, top: -2100 }, 280);
+  assert.equal(near.level.top, -2240, 'a short step to the limit still counts');
+  assert.equal(B.extendUp({ ...crossing, top: -2240 }, 1).undo, null);
+  assert.equal(globalThis.VesperLevelFile.limits.top, -2240, 'the file format allows what the builder gives');
+});
+
+test('extendUp reads a top that is not a usable number as 0, so a bad value never spreads', () => {
+  for (const top of [NaN, 'x', 5, Infinity, null]) {
+    const r = B.extendUp({ ...crossing, top }, 280);
+    assert.equal(r.level.top, -280, 'a top of ' + String(top) + ' counts as 0 and the result is a clean number');
+  }
+});
+
+test('extendUp goes through the level file check, and its undo record rebuilds on a running state', () => {
+  const r = B.extendUp(crossing, 280);
+  assert.equal(globalThis.VesperLevelFile.checkLevel(r.level).ok, true);
+  const s = game.create({ level: structuredClone(r.level) });
+  game.rebuild(s);
+  assert.equal(game.topOf(s.level), -280);
+  assert.equal(game.cameraY(s), 0, 'the courier is low: the camera stays on the base stage');
+});
+
+// A card may name its own outline, for a monster that cannot always be hit (a sleeper, a grave): {x, y, w, h}, the top left corner.
+test('a card with a box hook is outlined, selected and hit-tested by it, even when it has no hit box', () => {
+  const probe = { id: 'probe', label: 'Probe', explain: 'A test card.', placement: 'ground', tuning: {}, create: e => ({ ...e, card: 'probe' }),
+    step() {}, hitBox: () => null, hurt() {}, contact: () => false, draw() {}, check: () => [], box: e => ({ x: e.x - 20, y: e.y - 30, w: 40, h: 30 }) };
+  const saved = globalThis.VesperMonsters;
+  globalThis.VesperMonsters = Object.freeze({ ...saved, probe });
+  try {
+    const level = yard([], [], [{ id: 'p1', type: 'probe', x: 500, y: 409 }, { id: 'c1', type: 'bellbat', x: 900, y: 300 }]);
+    const b = B.boundsOf(level, 'p1');
+    assert.deepEqual([b.what, b.kind, b.x1, b.y1, b.x2, b.y2], ['entity', 'probe', 480, 379, 520, 409]);
+    assert.equal(B.hitTest(level, { x: 500, y: 395 })?.id, 'p1', 'a click inside the outline selects it');
+    assert.equal(B.hitTest(level, { x: 500, y: 370 })?.id, undefined, 'and one outside does not');
+    // A card without the hook is outlined by its hit box as before.
+    const bat = B.boundsOf(level, 'c1');
+    assert.ok(bat.x2 - bat.x1 === 30 && bat.y2 - bat.y1 === 20);
+  } finally {
+    globalThis.VesperMonsters = saved;
+  }
 });
