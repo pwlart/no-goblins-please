@@ -384,9 +384,20 @@ const tools = {
 const closed = ['true', 'false', 'false'];   // aria-expanded of the palette toggle, More and the check toggle: the drawer is open, the two panels are closed
 
 // ---- the builder around the stage, at one size
+const normalWidth = new Map();   // a level button's width in each normal run, for the wide run to be wider than
 async function builderStory(browser, size, options = {}) {
   const s = await tools.open(browser, size, 'builder', options), { page, advance } = s, at = size.join('x') + (options.wide ? ' with wide fonts' : '');
   assert.deepEqual(s.errors, []);
+  // The width of a level button on the page, before fullscreen. The wide run must show buttons wider than the normal run of the same size: if none of the
+  // stand-in fonts is installed, the @font-face falls back silently and the run would prove nothing.
+  const buttonWidth = await page.evaluate(() => document.querySelector('#level-choice button').getBoundingClientRect().width);
+  if (!options.wide) normalWidth.set(at, buttonWidth);
+  else {
+    const family = await page.evaluate(() => getComputedStyle(document.querySelector('#level-choice button')).fontFamily);
+    assert.ok(family.startsWith('"Vesper Wide"'), 'the wide stand-in font is in use: ' + family);
+    const normal = normalWidth.get(size.join('x'));
+    assert.ok(normal > 0 && buttonWidth > normal * 1.05, 'a level button is wider with the stand-in font (' + buttonWidth.toFixed(1) + ' px against ' + normal + ' px): one of DejaVu Sans, Verdana and Arial must be installed');
+  }
   for (const id of ['palette-toggle', 'bar-more', 'check-toggle']) assert.equal(await tools.visible(s, '#' + id), false, id + ' exists only in fullscreen');
   const x0 = (await tools.state(s)).level.entities.length;
 

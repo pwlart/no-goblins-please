@@ -147,11 +147,10 @@ const scripts = {
   // Jump the wall into the pocket (the scarablet sees him as he lands), stand, jump as it rolls under him into the wall, one throw, on over the east wall.
   small: { ticks: 270, script: [[0, 'r'], [15, 'jr'], [70, 'r'], [76, ''], [89, 'j'], [134, 'l'], [136, 'lt'], [137, ''], [138, 'r'], [215, 'jr'], [265, '']] },
   // Walk to the edge until the far scarab curls, wait while it rolls to the edge and lies on its back, then run and jump the gap.
-  gap: { ticks: 250, script: [[0, 'r'], [57, ''], [95, 'r'], [113, 'jr'], [158, 'r'], [246, '']] },
+  gap: { ticks: 255, script: [[0, 'r'], [57, ''], [95, 'r'], [113, 'jr'], [158, 'r'], [248, '']] },
   // Stop short of the moth, jump the first roll standing, break the scarab on its back with two knives, wait for the moth and shoot it, walk up to the
   // small scarab, jump its roll, one knife, then to the bell.
-  escort: { ticks: 390, script: [[0, 'r'], [15, ''], [37, 'j'], [82, ''], [96, 'lt'], [97, 'l'], [110, 'lt'], [111, 'l'], [114, 'r'], [143, ''],
-    [197, 'rt'], [198, ''], [216, 'rt'], [217, ''], [224, 'r'], [246, ''], [270, 'j'], [315, ''], [318, 'lt'], [319, ''], [324, 'r'], [383, '']] },
+  escort: { ticks: 430, script: [[0,'r'],[35,''],[53,'j'],[98,''],[112,'lt'],[113,'l'],[126,'lt'],[127,'l'],[132,'r'],[163,''],[237,'rt'],[238,''],[257,'rt'],[258,''],[261,'r'],[275,''],[299,'j'],[344,''],[347,'lt'],[348,''],[353,'r'],[420,'']] },
 };
 
 test('the lone scarab is cleared by one full jump and broken on its back with two throws', () => {
@@ -198,6 +197,14 @@ test('the escort is passed without being caught, and the bell is reached', () =>
   assert.equal(r.s.retries, 0, 'never caught');
   assert.ok(r.events.includes('enemy-wake'), 'they woke');
   assert.ok(r.s.finished && r.s.player.x >= bell.x, 'rang the bell');
+});
+
+test('a courier idling 900 ticks on any lantern is not bothered: no scarab leaves its walk', () => {
+  road.entities.filter(e => e.type === 'lantern').forEach((_, n) => {
+    const left = new Set();
+    walk(n + 1, [[0, '']], 900, s => { for (const m of s.monsters) if (m.card !== 'moth' && m.phase !== 'walk') left.add(m.id + ':' + m.phase); if (s.retries) left.add('retry'); });
+    assert.deepEqual([...left], [], 'lantern ' + (n + 1) + ' is out of every beetle\'s sight');
+  });
 });
 
 test('the first scarab is clearable with one full jump held from the start of its roll, and 12 ticks late is caught', () => {

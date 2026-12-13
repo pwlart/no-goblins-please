@@ -148,14 +148,13 @@ const scenarios = {
     [0,'r'],[15,'jr'],[70,'r'],[76,''],[89,'j'],[134,'l'],[136,'lt'],[137,''],[138,'r'],[215,'jr'],[265,''],
   ]},
   // The scarab at the gap: stop at the edge when it curls, wait while it rolls across its bank and ends on its back at the edge, then jump the gap over it.
-  'beetle-gap':{ticks:250,script:[
-    [0,'r'],[57,''],[95,'r'],[113,'jr'],[158,'r'],[246,''],
+  'beetle-gap':{ticks:255,script:[
+    [0,'r'],[57,''],[95,'r'],[113,'jr'],[158,'r'],[248,''],
   ]},
   // The escort: jump the scarab's roll standing, break it on its back with two knives, wait for the moth and shoot it, walk up to the small scarab, jump its
   // roll, one knife, then walk to the bell.
-  'beetle-escort':{ticks:390,script:[
-    [0,'r'],[15,''],[37,'j'],[82,''],[96,'lt'],[97,'l'],[110,'lt'],[111,'l'],[114,'r'],[143,''],[197,'rt'],[198,''],[216,'rt'],[217,''],[224,'r'],
-    [246,''],[270,'j'],[315,''],[318,'lt'],[319,''],[324,'r'],[383,''],
+  'beetle-escort':{ticks:430,script:[
+    [0,'r'],[35,''],[53,'j'],[98,''],[112,'lt'],[113,'l'],[126,'lt'],[127,'l'],[132,'r'],[163,''],[237,'rt'],[238,''],[257,'rt'],[258,''],[261,'r'],[275,''],[299,'j'],[344,''],[347,'lt'],[348,''],[353,'r'],[420,''],
   ]},
 };
 

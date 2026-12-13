@@ -219,15 +219,15 @@
   //   the scarab     one scarab alone on a long flat stretch: it curls (the tell), then rolls. One full jump over it, and it ends on its back
   //   the scarablet  a small scarab in a pocket between two low walls: jump in, and let it roll under you into the wall it faces. One throw breaks it
   //   the gap        a gap of 100 px, and a scarab on the far bank that sees him across it: it rolls to the edge and stops there, on its back
-  //   the escort     a scarab in front, a moth above and a small scarab behind, as placeFormation writes it for a click at (3760, 409)
+  //   the escort     a scarab in front, a moth above and a small scarab behind, as placeFormation writes it for a click at (3880, 409)
   //   the bell       the finish bell
   // Every lantern stands out of the sight of the stretch before it. Level data only: plain parts and entities, none of the crossing's set pieces.
   const beetleRoad = {
-    id:'beetle-road', width:4050, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304,
+    id:'beetle-road', width:4170, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304,
     fallY:630,
     start:{x:132, y:409},
     platforms:[
-      ground('road-1', 0, 2650, 409), ground('road-2', 2750, 4050, 409),
+      ground('road-1', 0, 2650, 409), ground('road-2', 2750, 4170, 409),
       // The two low walls of the pocket: a standing jump climbs them.
       block('pocket-west', 1500, 1540, 369, 409), block('pocket-east', 2040, 2080, 369, 409),
     ],
@@ -239,12 +239,12 @@
       {id:'beetle-scarablet', type:'scarablet', x:1890, y:409, face:-1},
       {id:'beetle-lantern-3', type:'lantern', x:2220, y:409},
       {id:'beetle-gap-scarab', type:'scarab', x:2900, y:409, face:-1},
-      {id:'beetle-lantern-4', type:'lantern', x:3360, y:409},
-      // The escort: three members around the spot (3760, 409), as placeFormation writes them.
-      {id:'escort-scarab-1', type:'scarab', x:3700, y:409, face:-1, group:'escort-1', triggerDx:60, triggerDy:0},
-      {id:'escort-moth-1', type:'moth', x:3760, y:319, face:-1, group:'escort-1', triggerDx:0, triggerDy:90},
-      {id:'escort-scarablet-1', type:'scarablet', x:3815, y:409, face:-1, group:'escort-1', triggerDx:-55, triggerDy:0},
-      {id:'beetle-bell', type:'bell', x:3950, y:409},
+      {id:'beetle-lantern-4', type:'lantern', x:3370, y:409},
+      // The escort: three members around the spot (3880, 409), as placeFormation writes them.
+      {id:'escort-scarab-1', type:'scarab', x:3820, y:409, face:-1, group:'escort-1', triggerDx:60, triggerDy:0},
+      {id:'escort-moth-1', type:'moth', x:3880, y:319, face:-1, group:'escort-1', triggerDx:0, triggerDy:90},
+      {id:'escort-scarablet-1', type:'scarablet', x:3935, y:409, face:-1, group:'escort-1', triggerDx:-55, triggerDy:0},
+      {id:'beetle-bell', type:'bell', x:4070, y:409},
     ],
   };
   // The Bell tower is a climb three stages high (`top` -1120), built from plain parts and entities like the yards. Ledges above the base
