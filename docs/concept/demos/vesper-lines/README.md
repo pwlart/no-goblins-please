@@ -20,7 +20,18 @@ Cross two districts to ring the last bell. On the causeway, try a short hop, the
 | Jump and throw together | C, or press both actions | Hold both buttons |
 | Drop through a shelf or spear shaft | Hold ↓ or S, then tap Jump | Hold down and tap Jump |
 
-Click the scene for keyboard or gamepad control. **P** or **Escape** pauses. The touch buttons accept more than one finger. Opening the settings pauses play, and reduced motion starts the course paused. **Restart crossing** returns to the beginning. **Enable sound** adds the score and cues for your own steps, releases, hits, landings and the bell.
+Click the scene for keyboard or gamepad control. **P** or **Escape** pauses (in [fullscreen](#fullscreen) only **P** does). The touch buttons accept more than one finger. Opening the settings pauses play, and reduced motion starts the course paused. **Restart crossing** returns to the beginning. **Enable sound** adds the score and cues for your own steps, releases, hits, landings and the bell.
+
+### Fullscreen
+
+Press **F** or choose **Fullscreen** in the bar under the scene to let the game fill the screen. The scene keeps its 16:7 shape, centred, with black above and below on a screen of another shape, and the bar (pause, restart, the **Fullscreen** button) runs along the bottom. The game goes on while you enter and leave, and a movement key you hold at that moment is let go.
+
+![The crossing in fullscreen at 1920 by 1080: the scene centred between black bands and the bar along the bottom.](../../../screenshots/vesper-fullscreen.png)
+
+- **Leave** with **F**, the button or **Escape**. In fullscreen **Escape** only leaves; it does not pause. **P** pauses and resumes there as it does anywhere. Outside fullscreen **Escape** pauses again.
+- **F** does nothing while you type in a text field, so a level name can contain the letter.
+- If the browser refuses fullscreen, or has none, the game fills the browser window instead and says so under the button: "The browser did not allow fullscreen. The game fills the window instead." Everything else is the same; **Escape**, **F** and the button leave.
+- The header and the scene row are hidden in fullscreen. Choosing another scene, or the link to one, needs leaving fullscreen first. **F2** is the only switch for the developer tools there (see below), and the touch buttons stay on a touch screen.
 
 **Read the stone.** The pale top edges, broken ends and their shadows describe the surfaces your boots can reach. The courier, the knives, the candle and the lantern share this plane. Rats run on a smaller, fenced service ledge behind it. The ledge scrolls more slowly and has no collision surface. Try throwing through a rat’s silhouette or turning rear critter density down to zero. Neither changes the jump.
 
@@ -69,6 +80,10 @@ Beyond the bridge, the paving leads to two running jumps and the last bell. For 
 Open [the level builder](index.html#builder), the first tile in the scene row, to edit while you play. The keyboard still drives the courier and the mouse changes the level. Every edit applies at once, so you can draw a ledge, jump onto it and move it, all without a pause. Run a built level from the start with **Restart run**.
 
 ![The level builder: toolbar, the crossing with its layers tinted and one front block selected, the palette and the level check.](../../../screenshots/vesper-builder.png)
+
+**The builder in fullscreen.** With the tools on, fullscreen puts the builder's bar on top (the level, tool and layer rows; the other rows wait behind **More**), the palette in a 240 px drawer on the left with a **Palette** tab that opens and closes it, and the level check as a strip at the bottom with its list behind **Check list**. The scene stays 16:7 in what is left, and a click still lands on the world position under the mouse with the drawer or a panel open. An open **More** panel covers the top of the stage and of the drawer; shut it again to reach what lies beneath. A dot on **More** says the builder has a note (storage that does not keep your levels, or a formation note) you cannot see while the panel is shut. Leaving fullscreen, or switching the tools off with **F2**, closes every panel and brings the drawer back to its open state.
+
+![The level builder in fullscreen at 1920 by 1080: the bar on top, the palette drawer on the left, the level check along the bottom.](../../../screenshots/vesper-fullscreen-builder.png)
 
 | To do this | Use |
 |---|---|
@@ -247,6 +262,20 @@ The page is built in three layers, and the arrows only point down.
 
 **Tool markup.** Every element a tool needs sits in `index.html`, carries the attribute `data-dev` (hidden by one rule while the tools are not on) and lies between `<!--dev-->` and `<!--/dev-->` comments, so the pack script can cut it out. Never wrap tool markup in a new element: it would change the layout. A tool element that takes the Space key itself carries `data-own-keys`.
 
+**Tool markup in fullscreen.** In fullscreen `main` becomes a grid and the page never moves an element: the style sheet places it. A tool says where its element goes with an attribute on a direct child of `main`:
+
+| Attribute | Meaning |
+|---|---|
+| `data-fs="top"` | Across the top, above the stage. Up to three such elements stack downwards in document order |
+| `data-fs="bottom"` | Across the bottom, above the game's bar. Up to three, stacked in document order |
+| `data-fs="left"` | A column left of the stage. Up to three, stacked from the edge inwards in document order. Its height is the stage's row, so give it its own scroll |
+| `data-fs-only` | Shown in fullscreen only (a toggle for something the compact layout folds away); a single shell rule hides it otherwise |
+| `data-fs-keep` | A marker for the tool's own style rules, such as the builder's bar rows that stay visible while the others fold behind **More**. The shell attaches no rule to it |
+
+Every other child of `main` is hidden in fullscreen, so an element without `data-fs` is gone there. The stage takes what is left, at 16:7; the page watches `main` and each of its children, so an element that grows or shuts (a drawer, a panel) re-fits the stage and repaints it. An area that holds no element has no size. Where areas overlap, top lies over bottom and bottom over left, so a panel that opens from the bar lies over the top of a drawer and over the stage, and takes no room from them. Keep the tool's rules for fullscreen under `html:is([data-fullscreen=screen],[data-fullscreen=window])` so that they cost nothing otherwise. `app.js` and the shell rules name no id of a tool.
+
+**The `layout(mode)` hook.** `mode` is `'off'`, `'screen'` (the Fullscreen API) or `'window'` (the browser refused). The dock calls it on every change of mode and once right after the tool starts, so a tool started in fullscreen (by `F2`) learns of it. Collapse or expand there: the builder resets its drawer, **More** and the check list. A tool must restore in `stop()` everything its `layout` set (a class, an inline size, an attribute, a mark): the page can be switched off while fullscreen is on, and nothing of the tool may stay behind in the grid. A throw in `layout` stops that tool only, as with any hook. `services.fullscreen()` returns the mode when a tool needs it later.
+
 ### The dock contract
 
 A tool registers once, at the top level of its script, and does nothing else until the dock starts it:
@@ -262,7 +291,7 @@ globalThis.VesperShell?.register({
 });
 ```
 
-`services` (frozen, filled by `app.js`): `id`, `canvas`, `world()`, `scene()`, `run`, `redraw`, `snapCamera`, `setRunning`, `running()`, `focusStage`, `seek`, `time()`, `select`, `schedule`, `repaint`, and `sound` (`enable`, `audition`, `enabled`). A scene of a tool has `kind: 'play'` (a world stepped at 60 Hz; `world(from)` makes a new one) or `kind: 'film'` (a 24 s clock; `start()` gives its first second); its mode button is `#mode-<key>` and its score `#music-<track>`.
+`services` (frozen, filled by `app.js`): `id`, `canvas`, `fullscreen()`, `world()`, `scene()`, `run`, `redraw`, `snapCamera`, `setRunning`, `running()`, `focusStage`, `seek`, `time()`, `select`, `schedule`, `repaint`, and `sound` (`enable`, `audition`, `enabled`). A scene of a tool has `kind: 'play'` (a world stepped at 60 Hz; `world(from)` makes a new one) or `kind: 'film'` (a 24 s clock; `start()` gives its first second); its mode button is `#mode-<key>` and its score `#music-<track>`.
 
 | Hook | Called | With | Used for |
 |---|---|---|---|
@@ -277,7 +306,8 @@ globalThis.VesperShell?.register({
 | `reset(status)` | The clock restarts, or the page is hidden | `{kind, renderable, running, hidden}` | Restart a meter |
 | `frame({now, workMs})` | After each frame | The frame time and the work in it | Frame meter |
 | `available(ok)` | The renderer started, or could not | `true` or `false` | Disable controls that need WebGL |
-| `stop()` | Switch-off, after the signal is aborted | Nothing | Undo everything the tool did to the page |
+| `layout(mode)` | The fullscreen mode changed, and once after the tool starts | `'off'`, `'screen'` or `'window'` | Fold or unfold the tool's controls |
+| `stop()` | Switch-off, after the signal is aborted | Nothing | Undo everything the tool did to the page, including what `layout` set |
 
 A hook that throws is reported once and the dock stops that tool; the game goes on. A `start` that throws gets only its signal aborted. Scene keys and tool names must be unique; `register` throws otherwise.
 

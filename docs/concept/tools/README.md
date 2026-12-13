@@ -29,8 +29,11 @@ The scripts named `*vesper*.cjs` and the tests in `tests/` belong to the [Vesper
 | `pack-vesper.cjs OUT.html` | Packs the whole page into one offline file: the game scripts inline, the tool scripts inline but inert (`type="text/plain" data-dev`), both scores |
 | `pack-vesper.cjs --game OUT.html` | Packs the game alone: cuts every `<!--dev-->` block, every tool script and the switch; one score. Fails if a tool script name, a tool global, a `data-dev` element or a marker is left |
 | `vesper-game-check.cjs [--file PAGE.html] [--game]` | Browser check of the line itself: tools off on a first visit, the four game scenes, the crossing replayed to its first lantern, then the switch, F2, a clean off, three on/off cycles, the stored choice, failed loads. With `--game --file` it plays the game-only page instead: no switch, F2 and the old tool links do nothing, no console error |
+| `vesper-fullscreen-check.cjs [--file PAGE.html] [--game] [--screenshots DIR]` | Browser check of fullscreen at 1366x768, 1920x1080 and 2560x1080 (and two small windows): F and the button, no pause, no stuck key, Escape and P, the refused request and its window fallback, the picture after leaving; with the tools on, the builder's bar, drawer and level check around a 16:7 stage, pointer mapping with every panel open, F2 in fullscreen. With `--game --file` it checks the game-only page. `--screenshots DIR` saves `vesper-fullscreen.png` and `vesper-fullscreen-builder.png` at 1920x1080 (the pictures in the page's README) |
 | `vesper-*-check.cjs`, `vesper-web-smoke.cjs` | The other browser checks (play, spear, toad, belfry, watch, builder, height, monster, tower, layers); each takes `--file PAGE.html` to run on a pack |
 | `tests/vesper-*.test.cjs` | Node tests: `node --test docs/concept/tools/tests/vesper-*.test.cjs` |
+
+Tools that sit around the stage in fullscreen (`data-fs`, `data-fs-keep`, the `layout(mode)` hook, what `stop()` must clear) are described in [the page's README](../demos/vesper-lines/README.md#three-layers-the-game-the-dock-and-the-tools); the fullscreen check is the one to extend for a new tool.
 
 Everything, in the order CI runs it:
 
@@ -41,6 +44,9 @@ node docs/concept/tools/pack-vesper.cjs --game build/the-vesper-crossing-game.ht
 node docs/concept/tools/vesper-game-check.cjs                                              # the checkout
 node docs/concept/tools/vesper-game-check.cjs --file build/the-vesper-crossing.html        # the whole pack
 node docs/concept/tools/vesper-game-check.cjs --game --file build/the-vesper-crossing-game.html   # the game-only pack
+node docs/concept/tools/vesper-fullscreen-check.cjs                                        # fullscreen: the checkout
+node docs/concept/tools/vesper-fullscreen-check.cjs --file build/the-vesper-crossing.html  # the whole pack
+node docs/concept/tools/vesper-fullscreen-check.cjs --game --file build/the-vesper-crossing-game.html   # the game-only pack
 ```
 
 Tools can be switched off at run time: after a switch-off the page behaves as one that never had them, and the game check proves it.

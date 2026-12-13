@@ -15,6 +15,7 @@
 // film study shows the cues on top and the timeline in the bar.
 //   --file <html>   check a packed page instead of the checkout
 //   --game          with --file: the file is the game-only pack; it has no `data-fs` element and fullscreen works all the same
+//   --screenshots <dir>  save the game (vesper-fullscreen.png) and, on a page with tools, the builder (vesper-fullscreen-builder.png) in fullscreen at 1920x1080
 // The frame clock is driven by hand (as in the game check), so ticks are counted exactly.
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -23,9 +24,15 @@ const { pathToFileURL } = require('node:url');
 const { parseArgs } = require('node:util');
 const { chromium } = createRequire(path.resolve(__dirname, '../../../prototypes/first-level/package.json'))('playwright');
 const { waitDev } = require('./vesper-dev-helper.cjs');
-const { values } = parseArgs({ options: { file: { type: 'string' }, game: { type: 'boolean' } } });
+const { values } = parseArgs({ options: { file: { type: 'string' }, game: { type: 'boolean' }, screenshots: { type: 'string' } } });
 if (values.game && !values.file) throw new Error('--game checks a game-only pack: give it with --file');
 
+const shoot = async (page, size, name) => {   // the pictures for the README: only at 1920x1080
+  if (!values.screenshots || size[0] !== 1920 || size[1] !== 1080) return;
+  await require('node:fs/promises').mkdir(path.resolve(values.screenshots), { recursive: true });
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: path.join(path.resolve(values.screenshots), name) });
+};
 const dt = 16.667;   // just over one 60 Hz tick, so every frame steps exactly once
 const refusedNote = 'The browser did not allow fullscreen. The game fills the window instead.';
 const sizes = [[1366, 768], [1920, 1080], [2560, 1080]];
@@ -131,6 +138,7 @@ async function story(browser, size) {
   const t1 = await s.ticks(); await advance(30); const t2 = await s.ticks();
   assert.ok(t1 > t0 && t2 >= t1 + 28, 'the tick counter advances across entering: ' + [t0, t1, t2]);
   assert.equal(await s.verb(), 'Pause', 'entering does not pause');
+  await shoot(page, size, 'vesper-fullscreen.png');
   await press(s, 'KeyF'); await s.waitMode('off'); await settle(s);
   assert.equal(await page.evaluate(() => document.fullscreenElement), null, 'F leaves the browser fullscreen');
   assert.equal(await page.locator('#fullscreen').getAttribute('aria-pressed'), 'false');
@@ -388,6 +396,7 @@ async function builderStory(browser, size) {
   const bar = g.top.reduce((n, e) => n + e.h, 0) + g.bottom.reduce((n, e) => n + e.h, 0) + g.deck.h;
   const rows = await page.evaluate(() => [...document.querySelectorAll('#builder-bar>.builder-row')].map(e => ({ keep: e.hasAttribute('data-fs-keep'), shown: getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0 || getComputedStyle(e).display === 'contents' })));
   assert.deepEqual(rows.map(r => r.keep), [true, false, false, true, false, false], 'rows 1 and 4 of the bar are kept');
+  await shoot(page, size, 'vesper-fullscreen-builder.png');
   console.log('  ' + at + ': top ' + g.top[0].h.toFixed(0) + ' + bottom ' + g.bottom[0].h.toFixed(0) + ' + bar ' + g.deck.h.toFixed(0) + ' = ' + bar.toFixed(0) + ' px; stage ' + g.stage.w.toFixed(0) + ' wide with the drawer open');
   const tall = size[0] === 1366 && size[1] === 768;   // the size the budgets are written for
   if (tall) {

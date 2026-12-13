@@ -51,6 +51,11 @@ jobs:
           node docs/concept/tools/vesper-game-check.cjs
           node docs/concept/tools/vesper-game-check.cjs --file build/vesper-lines/the-vesper-crossing.html
           node docs/concept/tools/vesper-game-check.cjs --game --file build/vesper-lines/the-vesper-crossing-game.html
+      - name: Fill the screen with the game and the builder, on the checkout, the whole page and the game-only page
+        run: |
+          node docs/concept/tools/vesper-fullscreen-check.cjs
+          node docs/concept/tools/vesper-fullscreen-check.cjs --file build/vesper-lines/the-vesper-crossing.html
+          node docs/concept/tools/vesper-fullscreen-check.cjs --game --file build/vesper-lines/the-vesper-crossing-game.html
       - name: Play the crossing offline from a checkout and a single file
         run: |
           node docs/concept/tools/vesper-play-check.cjs
