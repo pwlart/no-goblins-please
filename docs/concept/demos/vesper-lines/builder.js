@@ -63,7 +63,9 @@
   const cardOf = type => type === 'kit' ? undefined : cards()[type];
   const placementOf = type => cardOf(type)?.placement ?? placements[type];
   function boxOf(level, e) {
-    const card = cardOf(e.type), box = card?.hitBox(card.create(e, level));
+    const card = cardOf(e.type);
+    // A card that cannot always be hit (a sleeper, a grave) may name its own outline: {x, y, w, h}, y and x the top left.
+    const own = card?.box?.(e), box = own ? {x1: own.x, y1: own.y, x2: own.x + own.w, y2: own.y + own.h} : card?.hitBox(card.create(e, level));
     if (box) return {x1: box.x1, y1: box.y1, x2: box.x2, y2: box.y2};
     const b = bodies[e.type] ?? {half: 12, up: 24};
     return {x1: e.x - b.half, y1: e.y - b.up, x2: e.x + b.half, y2: e.y + (b.down ?? 0)};

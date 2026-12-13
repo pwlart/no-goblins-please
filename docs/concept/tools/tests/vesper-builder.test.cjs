@@ -1393,3 +1393,23 @@ test('extendUp goes through the level file check, and its undo record rebuilds o
   assert.equal(game.topOf(s.level), -280);
   assert.equal(game.cameraY(s), 0, 'the courier is low: the camera stays on the base stage');
 });
+
+// A card may name its own outline, for a monster that cannot always be hit (a sleeper, a grave): {x, y, w, h}, the top left corner.
+test('a card with a box hook is outlined, selected and hit-tested by it, even when it has no hit box', () => {
+  const probe = { id: 'probe', label: 'Probe', explain: 'A test card.', placement: 'ground', tuning: {}, create: e => ({ ...e, card: 'probe' }),
+    step() {}, hitBox: () => null, hurt() {}, contact: () => false, draw() {}, check: () => [], box: e => ({ x: e.x - 20, y: e.y - 30, w: 40, h: 30 }) };
+  const saved = globalThis.VesperMonsters;
+  globalThis.VesperMonsters = Object.freeze({ ...saved, probe });
+  try {
+    const level = yard([], [], [{ id: 'p1', type: 'probe', x: 500, y: 409 }, { id: 'c1', type: 'bellbat', x: 900, y: 300 }]);
+    const b = B.boundsOf(level, 'p1');
+    assert.deepEqual([b.what, b.kind, b.x1, b.y1, b.x2, b.y2], ['entity', 'probe', 480, 379, 520, 409]);
+    assert.equal(B.hitTest(level, { x: 500, y: 395 })?.id, 'p1', 'a click inside the outline selects it');
+    assert.equal(B.hitTest(level, { x: 500, y: 370 })?.id, undefined, 'and one outside does not');
+    // A card without the hook is outlined by its hit box as before.
+    const bat = B.boundsOf(level, 'c1');
+    assert.ok(bat.x2 - bat.x1 === 30 && bat.y2 - bat.y1 === 20);
+  } finally {
+    globalThis.VesperMonsters = saved;
+  }
+});

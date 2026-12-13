@@ -13,20 +13,6 @@
   const cue = (s, id, x, y, velocity = 1, rate = 1) => s.events.push({id, x, y, velocity, rate});
   // The candle's body: 38 px wide and 58 px tall, standing on its feet.
   const half = 19, height = 58;
-
-  // Where the candle may walk. Its own min and max win; without them it keeps one body half-width
-  // clear of the ends of the stone it stands on. Solid parts that rise across its body are walls.
-  function limits(s, m) {
-    const floor = s.compiled.surfaces.find(f => f.y === m.y && m.x >= f.x1 && m.x <= f.x2);
-    let low = m.min ?? (floor ? floor.x1 + half : m.x), high = m.max ?? (floor ? floor.x2 - half : m.x);
-    for (const f of s.compiled.solids) {
-      if (!(f.y < m.y && m.y - height < f.bottom)) continue;
-      if (f.x2 <= m.x) low = Math.max(low, f.x2 + half);
-      else if (f.x1 >= m.x) high = Math.min(high, f.x1 - half);
-    }
-    return {low, high};
-  }
-
   const candle = {
     id: 'candle',
     label: 'Candle guard',
@@ -69,7 +55,7 @@
         if (c.lastKnownX !== null && Math.abs(c.lastKnownX - c.x) > 1) c.face = Math.sign(c.lastKnownX - c.x);
       }
       if (c.hurtTicks) {c.hurtTicks--; return;}
-      const lane = limits(s, c);
+      const lane = kit.limits(s, c.x, c.y, half, {height, min: c.min, max: c.max});
       c.x = clamp(c.x + c.face * 62 / VesperPlay.hz, lane.low, lane.high);
       if (!c.chasing && (c.x === lane.low || c.x === lane.high)) c.face = c.x === lane.low ? 1 : -1;
     },
@@ -156,6 +142,11 @@
     }
   }
 
+  // The ground bodies' world (px and ticks): gravity as the prototype's 0.25 and 6, both times 2.5.
+  const gravity = 0.625, maxFall = 15;
+  const overCap = (x, f, half) => x + half > f.x1 && x - half < f.x2;
+  const inside = (x, f) => x >= f.x1 && x <= f.x2;
+
   const deepFreeze = value => {
     if (value && typeof value === 'object' && !Object.isFrozen(value)) {
       Object.freeze(value);
@@ -183,6 +174,65 @@
       return s.ticks - m.triggerTick === m.triggerWait;
     },
     rest(m) {m.triggerTick = null; m.triggerWait = null;},
+    // ---- helpers of the ground monsters ----
+    // `m` is {x, y, vx, vy}: x the middle, y the feet. `opts` is {half, height}, half the half-width of the body.
+    // body(s, m, opts)    one tick of a body that falls: gravity 0.625 (fall speed capped at 15) is added to `vy` first, then `m`
+    //                     moves by `vx`, `vy`. It stops at the sides of solid stone (`vx` is zeroed there), its head stops under
+    //                     the underside of stone, and it lands on the highest ground, block top or shelf board it crosses going
+    //                     down; a shelf holds only from above. Returns {grounded, wall: -1|0|1 (the side it was stopped on),
+    //                     fell: below the level's `fallY`}. Grounded is also true while it stands, so call it every tick.
+    // limits(s, x, y, half, {height = 58, min, max})
+    //                     where something `half` wide and `height` tall may walk on the stone whose top is at `y` under `x`:
+    //                     {low, high}. Its own `min` and `max` win over the ends of the stone; solid parts that rise across
+    //                     its body are walls and keep it one half-width clear. Off any stone it has no stretch (low = high = x).
+    // hitsStone(s, box)   true when {x1, y1, x2, y2} overlaps solid stone (a shelf is not stone).
+    // hash(id, salt)      a deterministic non-negative integer from an id and a salt; `hash(id, salt) % n` stands in for a draw.
+    body(s, m, {half, height}) {
+      const oldX = m.x, oldY = m.y, head = oldY - height, solids = s.compiled.solids;
+      m.vy = Math.min(m.vy + gravity, maxFall);
+      m.x += m.vx;
+      let wall = 0;
+      for (const f of solids) {
+        if (oldY <= f.y || head >= f.bottom) continue;
+        if (m.vx > 0 && oldX + half <= f.x1 && m.x + half > f.x1) {m.x = f.x1 - half; wall = 1;}
+        else if (m.vx < 0 && oldX - half >= f.x2 && m.x - half < f.x2) {m.x = f.x2 + half; wall = -1;}
+      }
+      if (wall) m.vx = 0;
+      m.y += m.vy;
+      if (m.vy < 0) {
+        for (const f of solids) {
+          if (overCap(m.x, f, half) && head >= f.bottom && m.y - height < f.bottom) {m.y = f.bottom + height; m.vy = 0; break;}
+        }
+      }
+      let grounded = false;
+      if (m.vy >= 0) {
+        let landing = null;
+        for (const f of s.compiled.walkable[s.bridgeTicks] ?? s.compiled.surfaces) {
+          if (f.oneWay ? !inside(m.x, f) : !overCap(m.x, f, half)) continue;
+          if (oldY <= f.y && m.y >= f.y && (!landing || f.y < landing.y)) landing = f;
+        }
+        if (landing) {m.y = landing.y; m.vy = 0; grounded = true;}
+      }
+      return {grounded, wall, fell: m.y > s.level.fallY};
+    },
+    limits(s, x, y, half, {height = 58, min = null, max = null} = {}) {
+      const floor = s.compiled.surfaces.find(f => f.y === y && x >= f.x1 && x <= f.x2);
+      let low = min ?? (floor ? floor.x1 + half : x), high = max ?? (floor ? floor.x2 - half : x);
+      for (const f of s.compiled.solids) {
+        if (!(f.y < y && y - height < f.bottom)) continue;
+        if (f.x2 <= x) low = Math.max(low, f.x2 + half);
+        else if (f.x1 >= x) high = Math.min(high, f.x1 - half);
+      }
+      return {low, high};
+    },
+    hitsStone: (s, box) => s.compiled.solids.some(f => box.x2 > f.x1 && box.x1 < f.x2 && box.y2 > f.y && box.y1 < f.bottom),
+    hash(id, salt) {
+      let h = 2166136261;
+      for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+      h = Math.imul(h ^ (salt | 0), 16777619);
+      h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13; h = Math.imul(h, 3266489917); h ^= h >>> 16;
+      return h >>> 0;
+    },
     base: e => ({id: e.id, card: e.type, x: e.x, y: e.y, homeX: e.x, homeY: e.y, face: e.face ?? 1, hp: 1, hurtTicks: 0, deadTicks: 0,
       triggerTick: null, triggerWait: null, delay: e.delay ?? 0, ...(e.delayRight === undefined ? {} : {delayRight: e.delayRight}), triggerDx: e.triggerDx ?? 0, triggerDy: e.triggerDy ?? 0}),
   });
@@ -523,6 +573,102 @@
         [{code: 'in-stone', entity: entity.id, x: entity.x, y: entity.y, message: 'A moth sits inside stone.'}] : [];
     },
   };
+  // The Guardian: a heavy walker that patrols near the place it was put. It never wakes and never chases: it turns at walls, at
+  // ledges and when it is `leash` px from home, and touching it is always caught. Six hits put it out.
+  //   `x` is the middle of the body, `y` the feet; `vx`, `vy` and `grounded` belong to kit.body.
+  const guardianTuning = Object.freeze({width: 35, height: 70, hp: 6, speed: 1.25, leash: 160, probe: 1, hurtTicks: 18, deathTicks: 35});
+  const gd = guardianTuning;
+  // Is there stone under the point just beyond the leading edge of its feet?
+  function groundAhead(s, m) {
+    const x = m.x + m.face * (gd.width / 2 + gd.probe);
+    return s.compiled.walkable[s.bridgeTicks].some(f => x >= f.x1 && x <= f.x2 && f.y >= m.y && f.y <= m.y + gd.probe);
+  }
+  const guardian = {
+    id: 'guardian',
+    label: 'Guardian',
+    explain: 'A stone sentry in brass that walks a short beat near where it is put, turning at walls, ledges and the end of its beat. It never wakes and never chases, but it cannot be slipped past on the ground: touching it catches the courier. Six hits put it out.',
+    placement: 'ground',
+    tuning: guardianTuning,
+    create(entity) {
+      return {id: entity.id, card: 'guardian', x: entity.x, y: entity.y, homeX: entity.x, homeY: entity.y, vx: 0, vy: 0, face: entity.face ?? 1,
+        grounded: true, hp: gd.hp, hurtTicks: 0, deadTicks: 0};
+    },
+    step(s, m) {
+      if (m.hp <= 0) {if (m.deadTicks) m.deadTicks--; return;}
+      if (m.hurtTicks) m.hurtTicks--;
+      if (m.grounded && !groundAhead(s, m)) m.face = -m.face;
+      const off = m.x - m.homeX;
+      if (off >= gd.leash) m.face = -1;
+      else if (off <= -gd.leash) m.face = 1;
+      m.vx = m.face * gd.speed;
+      const r = kit.body(s, m, {half: gd.width / 2, height: gd.height});
+      m.grounded = r.grounded;
+      if (r.wall) m.face = -r.wall;
+      if (r.fell) {m.hp = 0; m.deadTicks = 0;}
+    },
+    hitBox: m => m.hp > 0 ? {x1: m.x - gd.width / 2, y1: m.y - gd.height, x2: m.x + gd.width / 2, y2: m.y} : null,
+    hurt(s, m, shot) {
+      m.hp--; m.hurtTicks = m.hp ? gd.hurtTicks : 0; m.deadTicks = m.hp ? 0 : gd.deathTicks;
+      cue(s, m.hp ? 'hit-censer' : 'break-scarab', m.x, shot.up ? m.y - gd.height : shot.y, .9, m.hp ? .8 : .85);
+    },
+    contact(s, m) {
+      const p = s.player;
+      if (m.hp > 0 && Math.abs(m.x - p.x) < gd.width / 2 + s.level.bodyHalfWidth && p.y > m.y - gd.height && p.y - p.bodyHeight < m.y) {
+        cue(s, 'hit-censer', p.x, p.y, .85, .82);
+        return true;
+      }
+      return false;
+    },
+    draw(d, m, cam, t) {
+      const {local, visible, closed, shadow} = VesperPlayArt.kit;
+      if (!visible(m.x - cam, 80)) return;
+      const ink = '#211d30', stone = '#9fb0c8', brass = '#d4a76a', eye = '#fff0bd', rose = '#ff938c';
+      const g = local(d, m.x - cam, m.y, m.face);
+      if (m.hp <= 0) {
+        if (m.deadTicks <= 0) return;
+        const u = 1 - m.deadTicks / gd.deathTicks;
+        for (let i = 0; i < 12; i++) {
+          const dx = (i - 6) * 8 * u, y = -35 - Math.sin(Math.PI * u) * (16 + (i * 19 % 36)) + 34 * u;
+          g.line([[dx - 2.5, y], [dx + 2.5, y + (i % 3) - 1]], i % 2 ? brass : stone, 2, (1 - u) ** .65);
+        }
+        return;
+      }
+      // Two heavy legs step under a tall slab of a body; a helm with one lit slit and a pike held forward.
+      const gait = Math.sin(t * 5.5), bob = Math.abs(gait) * 1.6, hurt = m.hurtTicks > 0, rim = hurt ? eye : stone;
+      g.poly([[-22, 1], [-14, -1], [18, -1], [25, 1], [14, 3], [-16, 3]], shadow);
+      for (const k of [-1, 1]) {
+        const foot = k * (7 + gait * 4), lift = Math.max(0, -k * gait) * 4;
+        const leg = [[k * 6, -26 - bob], [foot - 1, -14 - lift], [foot, -3 - lift]];
+        g.line(leg, ink, 7); g.line(leg, k === 1 ? rim : '#6c7a92', 1.8);
+        g.line([[foot - 5, -2 - lift], [foot + 8, -2 - lift]], brass, 2.2);
+      }
+      const slab = [[-14, -27 - bob], [-17, -50 - bob], [-12, -60 - bob], [12, -60 - bob], [17, -50 - bob], [14, -27 - bob]];
+      g.poly(slab, ink); g.line(closed(slab), rim, 2);
+      g.line([[-9, -34 - bob], [9, -34 - bob]], brass, 1.6);
+      g.line([[0, -34 - bob], [0, -56 - bob]], '#6c7a92', 1.3);
+      if (m.hp <= 3) g.line([[-12, -44 - bob], [-6, -40 - bob], [-9, -37 - bob], [-3, -31 - bob]], eye, 1.2);
+      const helm = [[-9, -60 - bob], [-8, -69 - bob], [0, -73 - bob], [8, -69 - bob], [9, -60 - bob]];
+      g.poly(helm, ink); g.line(closed(helm), brass, 1.8);
+      g.beam([[1, -66 - bob], [8, -66 - bob]], rose, 2);
+      g.line([[0, -73 - bob], [0, -79 - bob]], brass, 1.6);
+      // The pike leans forward from the near hand.
+      const lean = gait * 1.5;
+      g.line([[8, -42 - bob], [26 + lean, -46 - bob]], '#6c7a92', 2.2);
+      g.poly([[26 + lean, -50 - bob], [36 + lean, -46 - bob], [26 + lean, -42 - bob]], ink);
+      g.line([[26 + lean, -50 - bob], [36 + lean, -46 - bob], [26 + lean, -42 - bob]], brass, 1.5);
+      if (hurt) {
+        const u = 1 - m.hurtTicks / gd.hurtTicks;
+        for (let i = 0; i < 4; i++) g.line([[-16 + i * 7 * u, -48 - u * (i - 1) * 9], [-12 + i * 7 * u, -47 - u * (i - 1) * 9]], eye, 1.6, 1 - u);
+      }
+    },
+    // A guardian needs a stretch of stone to patrol: its own width of travel, within its leash of home.
+    check(level, entity) {
+      const {low, high} = kit.limits({compiled: VesperPlay.compile(level)}, entity.x, entity.y, gd.width / 2, {height: gd.height});
+      const reach = Math.min(high, entity.x + gd.leash) - Math.max(low, entity.x - gd.leash);
+      return reach >= gd.width ? [] : [{code: 'no-patrol', entity: entity.id, x: entity.x, y: entity.y,
+        message: 'A guardian has too little stone to patrol on, so it cannot move.'}];
+    },
+  };
   // The Gargoyle: the crossing's gargoyle as a card that can be placed on any path surface. It sits on its perch as a statue,
   // wakes when the courier stands on the nearest path surface 60 to 400 px under the perch within `range` of it, hovers, marks
   // the spot where the courier stood, dives once at that spot, recovers, rises home and stays `spent`. Three hit points, in
@@ -645,7 +791,7 @@
         message: 'A gargoyle has no path surface 60 to 400 px below it to watch, so it will never wake.'}];
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), gargoyle: Object.freeze(gargoyle), kit});
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), gargoyle: Object.freeze(gargoyle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks between the trigger and the wake of a member; the air monsters honour it, the candle ignores it.
   globalThis.VesperFormations = deepFreeze({
