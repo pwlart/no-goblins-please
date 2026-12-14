@@ -274,14 +274,15 @@ function shoot(away, inputs, { phase = 'idle', weapon = 'knife', ticks = 70 } = 
   const s = world({}, HOME - away), m = awake(warden(s), phase);
   s.god = true; s.weapon = weapon;
   const cues = [];
-  let spent = true;
+  let spent = true, blockedMax = 0;
   for (let i = 0; i < ticks; i++) {
     m.phaseTicks = 0; m.x = HOME;
     game.step(s, inputs(i));
+    blockedMax = Math.max(blockedMax, m.blocked);
     cues.push(...s.events.map(e => e.id));
     if (i > 50 && s.shots.length) spent = false;
   }
-  return { s, m, cues, spent };
+  return { s, m, cues, spent, blockedMax };
 }
 const jumpThrow = tick => i => ({ jump: true, throw: i + 1 === tick });
 test('hits: a level throw from a jump on its rising tick 12 counts; standing, crouched, overhead and apex throws are blocked', () => {
@@ -299,7 +300,8 @@ test('hits: a level throw from a jump on its rising tick 12 counts; standing, cr
     const r = shoot(200, inputs);
     assert.equal(r.m.hp, 20, name + ' is blocked');
     assert.ok(r.cues.includes('debris-stone') && !r.cues.includes('hit-censer'), name + ' cues stone');
-    assert.ok(r.m.blocked >= 0 && r.spent, name + ' spends the shot');
+    assert.equal(r.blockedMax, T.blockedTicks, name + ' sets the blocked time right after the hit');
+    assert.ok(r.spent, name + ' spends the shot');
   }
   for (const [name, inputs] of [['overhead, standing under it', i => ({ up: true, throw: i === 0 })],
     ['overhead, from a jump under it', i => ({ jump: true, up: true, throw: i + 1 === 12 })]]) {

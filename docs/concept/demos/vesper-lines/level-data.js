@@ -255,7 +255,8 @@
   //                 then a ledge, a shelf and the top of the ceiling lead to a third lantern
   //   stage three   a terrace over which a gargoyle sleeps on the block above the next step: it wakes when the courier stands on the stone below,
   //                 marks his spot and dives once, so he goes on up; a fourth lantern, five more steps and the loft
-  //   the arena     the loft is 1270 px long: a sixth lantern at x 1735 (outside the Bat ceiling's reach, 1730, and the Bell Warden's wake range), the Warden asleep at x 2360 and the finish bell
+  //   the arena     the loft is 1370 px long and runs to the east edge of the level, so there is no drop behind the bell: a sixth lantern at x 1735 (outside the Bat ceiling's
+  //                 reach, 1730, and the Bell Warden's wake range), the Warden asleep at x 2410 (its west leash ends at 1960, east of the bats' reach) and the finish bell
   //                 behind it at x 2660; the bell does not count until the Warden has fallen
   const bellTower = {
     id:'bell-tower', width:2800, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304,
@@ -267,7 +268,7 @@
       ground('gallery', 790, 1700, 39), block('ceiling', 1240, 1580, -120, -94),
       ground('stair-4', 1750, 1900, -36), ground('stair-6', 1020, 1180, -195),
       ground('terrace', 1220, 1820, -270), ground('stair-7', 1880, 2000, -345),
-      block('stair-9', 1580, 1700, -495, -469), ground('stair-10', 1400, 1520, -570), ground('loft', 1430, 2700, -720),
+      block('stair-9', 1580, 1700, -495, -469), ground('stair-10', 1400, 1520, -570), ground('loft', 1430, 2800, -720),
       // Scenery: two tall walls behind the path.
       block('wall-west', 440, 480, -760, 409, 'back'), block('wall-east', 2760, 2800, -760, 409, 'back'),
     ],
@@ -286,7 +287,7 @@
       {id:'tower-gargoyle', type:'gargoyle', x:1640, y:-495},
       {id:'tower-lantern-5', type:'lantern', x:1440, y:-570, span:'stair-10'},
       {id:'tower-lantern-6', type:'lantern', x:1735, y:-720, span:'loft'},
-      {id:'tower-warden', type:'warden', x:2360, y:-720, face:-1},
+      {id:'tower-warden', type:'warden', x:2410, y:-720, face:-1},
       {id:'tower-bell', type:'bell', x:2660, y:-720},
     ],
   };

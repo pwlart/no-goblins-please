@@ -117,22 +117,22 @@ test('ledges above the base stage use ground parts with y < 0, and there are she
 const partOf = id => game.partsOf(tower).find(p => p.id === id);
 const entityOf = id => tower.entities.find(e => e.id === id);
 
-test('the arena: width 2800, a loft from 1430 to 2700 at -720, the east wall at 2760..2800', () => {
+test('the arena: width 2800, a loft from 1430 to 2800 (the east edge of the level) at -720, the east wall at 2760..2800', () => {
   assert.equal(tower.width, 2800);
   const loft = partOf('loft');
-  assert.deepEqual([loft.x1, loft.x2, loft.y], [1430, 2700, -720]);
+  assert.deepEqual([loft.x1, loft.x2, loft.y], [1430, 2800, -720]);
   const wall = partOf('wall-east');
   assert.deepEqual([wall.x1, wall.x2, wall.layer], [2760, 2800, 'back']);
 });
 
-test('six lanterns, the sixth at the entrance of the loft with its stone named; the Warden at 2360 facing west; the bell at 2660', () => {
+test('six lanterns, the sixth at the entrance of the loft with its stone named; the Warden at 2410 facing west; the bell at 2660', () => {
   const lanterns = ofType('lantern').sort(byX);
   assert.equal(lanterns.length, 6);
   const sixth = entityOf('tower-lantern-6');
   assert.equal(lanterns[5], sixth, 'the last lantern in the order of the climb');
   assert.deepEqual([sixth.x, sixth.y, sixth.span], [1735, -720, 'loft']);
   const warden = entityOf('tower-warden');
-  assert.deepEqual([warden.type, warden.x, warden.y, warden.face], ['warden', 2360, -720, -1]);
+  assert.deepEqual([warden.type, warden.x, warden.y, warden.face], ['warden', 2410, -720, -1]);
   assert.equal(entityOf('tower-bell').x, 2660);
   assert.equal(ofType('warden').length, 1);
   assert.ok(warden.x - sixth.x > cards.warden.tuning.wakeX, 'lantern 6 is outside its wake range (620)');
@@ -153,9 +153,8 @@ const wardenOf = s => s.monsters.find(m => m.card === 'warden');
 function bot(s) {
   const T = cards.warden.tuning;
   const p = s.player, m = wardenOf(s), keys = {};
-  // Once it is falling, walk toward the bell but stop short of it (the lock holds until the fall is over); then ring it.
-  if (m && m.phase === 'dying') return p.x < 2640 ? {right: true} : {};
-  if (!m || m.phase === 'dead') return {right: true};
+  // Once it is falling or fallen, walk to the bell (the lock holds until the fall is over, and the loft goes on behind the bell).
+  if (!m || m.phase === 'dying' || m.phase === 'dead') return {right: true};
   const side = Math.sign(m.x - p.x) || 1, d = (m.x - p.x) * side, toward = side > 0 ? 'right' : 'left', away = side > 0 ? 'left' : 'right';
   const two = m.hp <= T.phaseTwoAt, tk = n => (two ? Math.round(n * T.phaseTwoFactor) : n);
   const h = m.homeY - p.y, half = s.level.bodyHalfWidth;
@@ -171,7 +170,7 @@ function bot(s) {
   const shards = m.phase === 'shards' || m.shards.length > 0 ||
     (m.phase === 'idle' && m.attack % 2 === 1 && tk(T.idleTicks) - m.phaseTicks < 8);
   // The one change to the policy of vesper-warden.test.cjs: it never backs west of x 1740, where the Bat ceiling would wake (its reach ends
-  // at 1730). When the Warden stands at its west leash (1910) that leaves 170 px, so during shards it stands at the room it has (the safe band is 172 to 213 px) instead of exactly 192.
+  // at 1730). The Warden's west leash ends at 1960, which leaves 220 px, so it can stand in the safe band of the shards (172 to 213 px) there.
   const guard = 1740, room = side > 0 ? m.x - guard : Infinity;
   const want = shards ? (room >= 172 ? Math.min(192, room) : 110) : Math.min(250, room), off = d - want, pace = Math.abs(off) > 30 ? s.ticks % 2 === 0 : s.ticks % 4 === 0;
   if (pace && off < -8) keys[away] = true; else if (pace && off > 8) keys[toward] = true;
@@ -232,4 +231,56 @@ test('with god mode on, walking to the bell while the Warden lives does not fini
   for (let i = 0; i < 400 && !s.finished; i++) game.step(s, {});
   assert.equal(wardenOf(s).phase, 'dead');
   assert.ok(s.finished, 'once it has fallen the bell counts');
+});
+
+test('the final hit, then right held through the death scene: the courier waits at the locked bell, never falls, and the bell rings when it is over', () => {
+  const s = atLantern6();
+  const m = wardenOf(s), x0 = 2200;
+  Object.assign(s.player, {x: x0, y: -720, grounded: true, vy: 0});
+  Object.assign(m, {phase: 'idle', phaseTicks: 0, hp: 1, hits: 19});
+  let hitAt = -1, dyingTicks = 0, atBellWhileLocked = false;
+  for (let i = 0; i < 900 && !s.finished; i++) {
+    const dying = m.phase === 'dying';
+    let keys;
+    if (hitAt < 0) {
+      // hold the Warden where it is and throw a level knife from the rise of a jump (the weak spot is hit on tick 12)
+      m.x = 2410; m.phaseTicks = 0;
+      keys = {jump: true, throw: i === 11};
+    } else keys = {right: true};
+    game.step(s, keys);
+    if (hitAt < 0 && m.phase === 'dying') hitAt = i;
+    if (dying) {
+      dyingTicks++;
+      if (s.player.x >= entityOf('tower-bell').x) atBellWhileLocked = true;
+      if (m.phase === 'dying') assert.equal(s.finished, false, 'the bell does not ring during the death scene');
+    }
+    assert.equal(s.retries, 0, 'never caught, never fell (tick ' + i + ', x ' + s.player.x + ', y ' + s.player.y + ')');
+  }
+  assert.ok(hitAt >= 0, 'the throw was the final hit');
+  assert.ok(dyingTicks >= 100 && atBellWhileLocked, 'he stood at the locked bell while it fell: ' + dyingTicks);
+  assert.equal(wardenOf(s).phase, 'dead');
+  assert.ok(s.finished, 'the bell rings once it is over');
+  assert.ok(s.player.y === -720 && s.player.x >= entityOf('tower-bell').x);
+});
+
+test('a courier who keeps about 200 px from the Warden (never jumps) is never touched by the Bat ceiling: the bats lie asleep behind him', () => {
+  const s = atLantern6();
+  const bats = () => s.monsters.filter(m => m.card === 'bellbat');
+  let caught = 0, woken = false, minX = Infinity, hits = 0;
+  for (let i = 0; i < 2400; i++) {
+    const m = wardenOf(s);
+    const d = m.x - s.player.x, keys = {};
+    if (m.phase !== 'sleep') {
+      if (d > 215) keys.right = true; else if (d < 190) keys.left = true;
+    } else keys.right = true;
+    const before = s.retries;
+    game.step(s, keys);
+    minX = Math.min(minX, s.player.x);
+    if (bats().some(b => b.state !== 'hang')) woken = true;
+    if (s.retries > before) caught++;
+  }
+  assert.equal(woken, false, 'no bellbat ever woke');
+  assert.ok(minX >= 1735, 'he never went west of the lantern: ' + minX);
+  // How he fares otherwise is not the point (a standing courier is caught by a slam wave or a shard), but the bats are not the reason.
+  assert.ok(caught >= 0);
 });
