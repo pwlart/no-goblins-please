@@ -254,9 +254,11 @@
   //   stage two     a long gallery under a stone ceiling with the Bat ceiling (four bellbats) hanging from it: crouch and throw straight up;
   //                 then a ledge, a shelf and the top of the ceiling lead to a third lantern
   //   stage three   a terrace over which a gargoyle sleeps on the block above the next step: it wakes when the courier stands on the stone below,
-  //                 marks his spot and dives once, so he goes on up; a fourth lantern, five more steps and the finish bell on top
+  //                 marks his spot and dives once, so he goes on up; a fourth lantern, five more steps and the loft
+  //   the arena     the loft is 1270 px long: a sixth lantern at x 1735 (outside the Bat ceiling's reach, 1730, and the Bell Warden's wake range), the Warden asleep at x 2360 and the finish bell
+  //                 behind it at x 2660; the bell does not count until the Warden has fallen
   const bellTower = {
-    id:'bell-tower', width:2400, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304,
+    id:'bell-tower', width:2800, capDepth:26, bodyHeight:69, crouchHeight:39, bodyHalfWidth:10, rearFloorY:304,
     fallY:630, top:-1120,
     start:{x:132, y:409},
     platforms:[
@@ -265,9 +267,9 @@
       ground('gallery', 790, 1700, 39), block('ceiling', 1240, 1580, -120, -94),
       ground('stair-4', 1750, 1900, -36), ground('stair-6', 1020, 1180, -195),
       ground('terrace', 1220, 1820, -270), ground('stair-7', 1880, 2000, -345),
-      block('stair-9', 1580, 1700, -495, -469), ground('stair-10', 1400, 1520, -570), ground('loft', 1430, 2300, -720),
+      block('stair-9', 1580, 1700, -495, -469), ground('stair-10', 1400, 1520, -570), ground('loft', 1430, 2700, -720),
       // Scenery: two tall walls behind the path.
-      block('wall-west', 440, 480, -760, 409, 'back'), block('wall-east', 2360, 2400, -760, 409, 'back'),
+      block('wall-west', 440, 480, -760, 409, 'back'), block('wall-east', 2760, 2800, -760, 409, 'back'),
     ],
     shelves:[shelf('stair-1', 740, 880, 339), shelf('stair-5', 1620, 1730, -111), shelf('stair-8', 1720, 1840, -420), shelf('stair-11', 1230, 1350, -645)],
     entities:[
@@ -283,7 +285,9 @@
       {id:'tower-lantern-4', type:'lantern', x:1240, y:-270, span:'terrace'},
       {id:'tower-gargoyle', type:'gargoyle', x:1640, y:-495},
       {id:'tower-lantern-5', type:'lantern', x:1440, y:-570, span:'stair-10'},
-      {id:'tower-bell', type:'bell', x:2260, y:-720},
+      {id:'tower-lantern-6', type:'lantern', x:1735, y:-720, span:'loft'},
+      {id:'tower-warden', type:'warden', x:2360, y:-720, face:-1},
+      {id:'tower-bell', type:'bell', x:2660, y:-720},
     ],
   };
   // Stamps: pieces of level the builder can place, as clips (see the builder's copyItems and pasteItems). Coordinates are from the
