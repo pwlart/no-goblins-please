@@ -563,14 +563,25 @@ const spread = ops => {
   for (const { kind, args } of ops) for (const [x, y] of (kind === 'disc' ? [[args[0], args[1]]] : args[0])) { xs.push(x); ys.push(y); }
   return { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
 };
+// Plain JSON data: objects, arrays, strings, booleans, null and finite numbers only (the box is another realm, so no deepEqual).
+const isPlain = v => v === null || ['string', 'boolean'].includes(typeof v) || (typeof v === 'number' && Number.isFinite(v)) ||
+  (typeof v === 'object' && (Array.isArray(v) ? v.every(isPlain) : Object.values(v).every(isPlain)));
 function drawer() {
   const box = artBox();
   const card = box.VesperMonsters.warden;
   const s = box.VesperPlay.create({ level: JSON.parse(JSON.stringify(arena())) });
   const m = s.monsters.find(q => q.card === 'warden');
   const CAM = 700;
-  const draw = (mutate = {}, cam = CAM) => { Object.assign(m, mutate); const r = recorder(); card.draw(r.d, m, cam, 2.1); return r.ops; };
-  return { card, m, draw, CAM };
+  // Every draw leaves the instance exactly as it was (and still plain JSON): compared directly before and after the call.
+  const draw = (mutate = {}, cam = CAM, t = 2.1) => {
+    Object.assign(m, mutate);
+    const before = JSON.stringify(m), r = recorder();
+    card.draw(r.d, m, cam, t);
+    assert.equal(JSON.stringify(m), before, 'draw does not change the instance');
+    assert.ok(isPlain(m), 'and it is still plain JSON data');
+    return r.ops;
+  };
+  return { card, m, s, draw, CAM };
 }
 // The bar is the one 100 x 6 px box in the drawing (the track).
 const hasBar = ops => ops.some(({ kind, args }) => {
@@ -662,4 +673,30 @@ test('draw: the tells can be read from the picture alone (arms up before the sla
   assert.notEqual(pose('idle', 3, { hurtTicks: 0 }), pose('idle', 3, { hurtTicks: 8 }), 'a counted hit flashes');
   assert.notEqual(pose('idle', 3, { blocked: 0 }), pose('idle', 3, { blocked: 6 }), 'a blocked hit throws sparks');
   assert.equal(pose('slam', 20), pose('slam', 20), 'a function of the state');
+  // `t` is the only input that varies besides the instance: the same state at other t values is still finite (the recorder asserts it) and drawn.
+  for (const t of [0, 0.37, 2.1, 59.9, 1e4]) {
+    for (const phase of ['sleep', 'intro', 'idle', 'slam', 'shards', 'stagger', 'dying', 'dead']) {
+      assert.ok(draw({ phase, phaseTicks: 7, hp: phase === 'dying' || phase === 'dead' ? 0 : 8, cycle: 2, bats: [{ x: m.x + 300, y: m.y - 50, dir: -1, wait: 0, gone: 30 }] }, 700, t).length > 0, phase + ' at t=' + t);
+    }
+  }
+  assert.equal(JSON.stringify(draw({ phase: 'idle', phaseTicks: 3, bats: [] }, 700, 5)), JSON.stringify(draw({ phase: 'idle', phaseTicks: 3, bats: [] }, 700, 5)), 'the same state at the same t is the same picture');
+});
+
+test('draw: the ring of light before a summon shows exactly when the next idle starts a summon', () => {
+  const { card, m, s, draw } = drawer();
+  const t = card.tuning;
+  // Closed 24-gon beams: the light in the chest is always one; the gathering ring adds two.
+  const rings = ops => ops.filter(o => o.kind === 'beam' && o.args[0].length === 25).length - 1;
+  // The last tick of the recover of a phase-two attack: the next card step enters idle (a summon when the card says so).
+  const last = Math.round(t.slamWindup * t.phaseTwoFactor) + Math.round(t.slamRecover * t.phaseTwoFactor) - 1;
+  for (const [phase, ticks] of [['slam', last], ['stagger', t.staggerTicks - 1]]) for (const cycle of [0, 1, 2, 3, 4, 5]) {
+    Object.assign(m, { phase, phaseTicks: ticks, hp: 8, cycle, bats: [], waves: [], shards: [], bells: [], hurtTicks: 0, blocked: 0 });
+    const ringed = rings(draw()) > 0;
+    card.step(s, m);
+    assert.equal(m.phase, 'idle', 'it went on to idle');
+    assert.equal(ringed, m.bats.length > 0, phase + ', cycle ' + cycle + ': the ring shows iff the idle summoned');
+  }
+  // Phase one never summons and never shows the ring.
+  Object.assign(m, { phase: 'slam', phaseTicks: 60, hp: 14, cycle: 0, bats: [] });
+  assert.equal(rings(draw()), 0);
 });
