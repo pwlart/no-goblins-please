@@ -511,7 +511,7 @@ async function check(browser, file) {
       assert.deepEqual((await state()).level, start.level, 'the crossing is one click away');
     }
 
-    // Bell tower, the fourth level: choosing it swaps the level (three stages high), restarts the run and the level check finds nothing.
+    // Bell tower, the fourth level: choosing it swaps the level (three stages high, the Bell Warden on its loft), restarts the run and the level check finds nothing.
     {
       await press('level-tower');
       await page.waitForFunction(() => __builder.state().level.id === 'bell-tower');
@@ -523,7 +523,7 @@ async function check(browser, file) {
       assert.deepEqual([s.level.top, s.player.x, s.player.y, s.retries, s.undoDepth], [-1120, 132, 409, 0, 0], 'a fresh run at the foot of the tower');
       assert.deepEqual(s.warnings, [], 'no warning and no note');
       assert.equal(s.level.entities.filter(e => ['gargoyle', 'thurible'].includes(e.type)).length, 2);
-      assert.deepEqual(s.monsters.map(m => m.id).sort(), ['bat-ceiling-bat-1', 'bat-ceiling-bat-2', 'bat-ceiling-bat-3', 'bat-ceiling-bat-4', 'tower-gargoyle', 'tower-thurible'], 'the six monsters of the tower stand in it');
+      assert.deepEqual(s.monsters.map(m => m.id).sort(), ['bat-ceiling-bat-1', 'bat-ceiling-bat-2', 'bat-ceiling-bat-3', 'bat-ceiling-bat-4', 'tower-gargoyle', 'tower-thurible', 'tower-warden'], 'the seven monsters of the tower stand in it');
       assert.equal(await onStage(), true);
       await press('level-crossing');
       await page.waitForFunction(() => __builder.state().level.id === 'crossing');

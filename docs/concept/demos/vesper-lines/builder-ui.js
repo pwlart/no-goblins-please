@@ -112,7 +112,7 @@
       const l = globalThis.VesperLevels ?? {};
       return [['crossing', 'The crossing', l.crossing, ''], ['yard', 'Practice yard', l.practiceYard, 'A short level with a lesson in every stretch: jump, crouch, sneak, throw, spear'],
         ['monsters', 'Monster yard', l.monsterYard, 'Three monsters and two formations, one stretch each, with a lantern before every stretch: bellbat, thurible, moth, bat ceiling, moth trio'],
-        ['tower', 'Bell tower', l.bellTower, 'A climb three stages high over ledges, shelves and blocks: a thurible, a Bat ceiling and a gargoyle on the way, a lantern at each stage and the finish bell on top'],
+        ['tower', 'Bell tower', l.bellTower, 'A climb three stages high over ledges, shelves and blocks: a thurible, a Bat ceiling and a gargoyle on the way, a lantern at each stage, and on top the Bell Warden that guards the finish bell'],
         ['crypt', 'Crypt walk', l.cryptWalk, 'One of each of the six newest monsters, one stretch each, with a lantern before every stretch: guardian, mimic, hollow, thief, ember censer, spire fiend'],
         ['beetle', 'Beetle road', l.beetleRoad, 'The scarab, the small scarab and their escort, one stretch each, with a lantern before every stretch: a lone scarab, a small scarab between two walls, a scarab at a gap, the escort']]
         .filter(entry => entry[2]).map(([key, label, base, title]) => ({key, label, base, title}));

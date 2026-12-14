@@ -1,11 +1,13 @@
-// Play the Bell tower from the foot to its bell in an offline browser, with real key events, god mode off and the page's clock under
+// Play the Bell tower from the foot to its last lantern in an offline browser, with real key events, god mode off and the page's clock under
 // the script's control (a Playwright fake clock: one frame is 16 ms, so the run is the same every time). The run is the one the golden
 // test records in vesper-golden.test.cjs ("bell-tower"): a wait for the thurible to close and a walk under it, the first stage of
 // ledges, a shelf and a block, the gallery under the Bat ceiling with six throws straight up from a crouch, the ceiling top and a
 // ledge to the terrace, where the gargoyle wakes, marks the stone he stands on and dives once while he is already on the block
-// above, the last steps and the walk along the loft to the bell. Browser frames are not physics ticks, so the key times can be a
-// tick off from the golden run; what must hold is the outcome: not caught once, every lantern lit, the four bats put out, the
-// gargoyle spent, the bell rung.
+// above, the last steps and the walk along the loft to the sixth lantern, where he stops with the Bell Warden asleep in front of him.
+// Then god mode goes on and he walks to the bell: it does not ring while the Warden lives. (The fight itself is the bot of
+// vesper-bell-tower.test.cjs and the scenario "bell-tower-warden" of the golden test; the monster check looks at the Warden.)
+// Browser frames are not physics ticks, so the key times can be a tick off from the golden run; what must hold is the outcome: not
+// caught once, six lanterns lit, the four bats put out, the gargoyle spent, the Warden asleep, the bell not rung.
 //   --file <html>         a packed page instead of the checkout
 //   --screenshots <dir>   also save, as pictures for the README: the tower, the gargoyle card marking its spot and diving, a practice
 //                         yard dressed by Enhance level, and the trail of a run with the cross where the courier fell
@@ -27,7 +29,7 @@ const script = [
   [597,'r'],[702,'jr'],[714,'r'],[728,''],[748,'l'],[758,'jl'],[770,'l'],[775,''],[804,'l'],[813,'jl'],[853,'j'],[873,''],
   [893,'l'],[923,'jl'],[935,'l'],[949,''],[969,'r'],[979,'jr'],[1039,''],[1059,'r'],[1111,'jr'],[1127,'r'],[1142,''],
   [1162,'jl'],[1178,'l'],[1191,''],[1213,'jl'],[1225,'l'],[1239,''],[1259,'l'],[1269,'jl'],[1281,'l'],[1292,''],[1315,'l'],
-  [1320,'jl'],[1332,'l'],[1346,''],[1366,'r'],[1378,'jr'],[1438,''],[1458,'r'],
+  [1320,'jl'],[1332,'l'],[1346,''],[1366,'r'],[1378,'jr'],[1438,''],[1458,'r'],[1468,''],
 ];
 const keyOf = { r: 'ArrowRight', l: 'ArrowLeft', d: 'ArrowDown', u: 'ArrowUp', j: 'Space', t: 'KeyX' };
 // Pictures of the run, taken at a tick, with where the gargoyle must be then: asleep at its perch ('home') or flying ('away').
@@ -102,18 +104,20 @@ async function play(browser, file) {
       if (g.x !== perch.x || g.y !== perch.y - 18) flew = true;
       assert.equal(now.retries, 0, 'the courier was caught by tick ' + event.at + ' (' + JSON.stringify(now.player) + ')');
     }
-    // The last walk to the bell, key still held: three seconds at most.
-    for (let i = 0; i < 30 && (await stage.getAttribute('data-finished')) !== 'true'; i++) await page.clock.runFor(100);
+    // He has stopped on the loft at the sixth lantern: a few more frames for the last tick to land.
+    await page.clock.runFor(200);
     for (const k of [...held]) await page.keyboard.up(k);
     const dataset = await stage.evaluate(s => ({ ...s.dataset }));
     const end = await state();
     assert.equal(end.retries, 0, 'never caught, never fell');
-    assert.equal(dataset.finished, 'true', 'the bell was rung: ' + JSON.stringify(dataset));
-    assert.equal(dataset.checkpoint, '5', 'all five lanterns were lit, one at each stage and two more on the way');
-    assert.equal(await page.locator('#course-status').textContent(), 'Knife · Last bell rung. Run complete.');
-    const bell = level.entities.find(e => e.type === 'bell');
-    assert.ok(end.player.x >= bell.x && end.player.y === bell.y, 'the courier stands on the loft at the bell: ' + JSON.stringify(end.player));
-    assert.equal(end.cameraY, level.top < bell.y - 373 ? bell.y - 373 : Math.max(level.top, bell.y - 373), 'the camera follows him up to the bell');
+    assert.equal(dataset.finished, 'false', 'the bell is not rung yet: ' + JSON.stringify(dataset));
+    assert.equal(dataset.checkpoint, '6', 'all six lanterns were lit, one at each stage and the sixth at the entrance of the arena');
+    const bell = level.entities.find(e => e.type === 'bell'), lantern6 = level.entities.find(e => e.id === 'tower-lantern-6');
+    assert.ok(end.player.x >= lantern6.x && end.player.x < 1745 && end.player.y === bell.y, 'the courier stands on the loft at the last lantern: ' + JSON.stringify(end.player));
+    // The builder's state shows a monster's id and place only: a sleeping Warden stands at its home, an awake one walks.
+    const wardenHome = level.entities.find(e => e.id === 'tower-warden'), warden = end.monsters.find(m => m.id === 'tower-warden');
+    assert.deepEqual([warden.x, warden.y], [wardenHome.x, wardenHome.y], 'the Bell Warden sleeps at its home');
+    assert.ok(wardenHome.x - end.player.x > 620, 'he stands outside its wake range');
     // A put-out bat stays where it was hit: out in the air near the courier's crouch, not back at its ceiling.
     const bats = end.monsters.filter(m => m.id.startsWith('bat-ceiling-bat'));
     assert.equal(bats.length, 4);
@@ -123,9 +127,24 @@ async function play(browser, file) {
     assert.ok(flew, 'the gargoyle left its perch');
     assert.deepEqual([gargoyle.x, gargoyle.y], [perch.x, perch.y - 18], 'and settled on it again, never to wake once more');
     assert.equal(values.screenshots ? saved.length : looks.length, looks.length, 'every picture was taken');
+    // God mode on, he walks through the arena to the bell (the Warden wakes and walks after him, but cannot hurt him): the bell does not ring
+    // while the Warden lives. He stops a little past it, short of the end of the loft.
+    await press('god-mode');
+    assert.equal(await page.locator('#god-mode').getAttribute('aria-pressed'), 'true');
+    await stage.focus();
+    await page.keyboard.down('ArrowRight');
+    let x = (await state()).player.x;
+    for (let i = 0; i < 400 && x < bell.x + 14; i++) { await page.clock.runFor(x < bell.x - 120 ? 96 : 16); x = (await state()).player.x; }
+    await page.keyboard.up('ArrowRight');
+    await page.clock.runFor(300);
+    const walked = await state();
+    assert.ok(walked.player.x >= bell.x && walked.player.x < 2700 && walked.player.y === bell.y, 'he stands past the bell, on the loft: ' + JSON.stringify(walked.player));
+    assert.ok(walked.monsters.find(m => m.id === 'tower-warden').x !== wardenHome.x, 'the Warden woke and walked toward him');
+    assert.equal(await stage.getAttribute('data-finished'), 'false', 'the bell does not ring while the Warden lives');
+    assert.equal(await page.locator('#course-status').textContent().then(t => /Run complete/.test(t)), false);
     assert.deepEqual(errors, [], 'no uncaught page errors');
     assert.deepEqual(external, [], 'all resources are available offline');
-    console.log('Played the Bell tower from the foot to its bell with god mode off and no retry: five lanterns lit, four bats put out, the gargoyle woke and dived once' +
+    console.log('Played the Bell tower from the foot to the arena with god mode off and no retry: six lanterns lit, four bats put out, the gargoyle woke and dived once, the Warden asleep; in god mode the bell does not ring while it lives' +
       (values.screenshots ? ', and saved ' + saved.join(', ') + ' to ' + values.screenshots : '') + '.');
   } finally { await context.close(); }
 }

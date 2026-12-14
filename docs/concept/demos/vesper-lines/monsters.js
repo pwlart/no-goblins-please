@@ -1510,6 +1510,362 @@
     tuning: {scale: .85, width: 34, height: 27, backHeight: 52, hp: 1, speed: 1.5, leash: 110, sightAhead: 260, sightAheadLow: 170, sightBehind: 90,
       sightY: 60, curlTicks: 24, rollSpeed: 8, rollMax: 360, backTicks: 70, riseTicks: 20, blockedTicks: 10, hurtTicks: 18, deathTicks: 35},
   });
+
+  // The Bell Warden: the boss of the Bell tower, ported from the prototype's boss (lengths times 2.5, tick counts as they are). It stands
+  // at home as a statue until the courier is within `wakeX` across and `wakeY` up or down (feet), then stands `introTicks` (hits are
+  // blocked) and fights until it falls; it never sleeps again. The fight is a cycle: `idle` (it faces the courier and walks toward him
+  // at `speed`, no nearer than `keepAway`, within `leash` of home and on its stone), then an attack, slam and shards in turn.
+  //   slam    a windup (cue at its start), then the bell hits the floor: two waves start at the sides of the body and run outward
+  //           at `waveSpeed`; a wave ends after `waveReach` px, at a wall or where its stone ends. Then a recover.
+  //   shards  a windup, then three shards leave its middle 135 px above the feet at `shardVy` and the `shardVx` toward the courier,
+  //           under the ground bodies' gravity; a shard ends on stone or below `fallY`. Then a recover.
+  // At hp `phaseTwoAt` or less it is in phase two: idle, windup and recover ticks are times `phaseTwoFactor`, rounded, and every
+  // `batEvery`th idle (counting from the first) starts with a summon: two bats start 700 px behind the courier (from his side, away
+  // from the Warden) and fly straight at the Warden at `batSpeed`, the second `batGap` ticks after the first, at the two `batHeights`
+  // (underside above the floor); a bat ends at the body or after 1200 px. No attack starts while a bat is out. Bats cannot be hit.
+  // A hit counts only when it is a level throw at the light in its chest (the shot's y between `weakBottom` and `weakBottom` plus
+  // `weakHeight` above its feet) and it is awake; anything else is blocked. Every `staggerEvery`th counted hit staggers it for
+  // `staggerTicks` (a windup is cancelled, what flies flies on); the last starts `dying`, which clears every wave, shard and bat.
+  // While it is not `dead`, the bells east of its home are taken out of `s.compiled.bells` (a new array every tick, recomputed from
+  // the level's entities, so nothing goes stale); `m.bells` holds plain copies of them for the drawing.
+  //   phase  'sleep' | 'intro' | 'idle' | 'slam' | 'shards' | 'stagger' | 'dying' | 'dead'     phaseTicks  ticks into the phase
+  //   attack  attacks started   cycle  idles begun in phase two   hits  counted hits   blocked  ticks of the blocked flash
+  //   waves [{x, y, dir, gone}]  x the middle, y the floor, gone the px run      shards [{x, y, vx, vy}]  x, y the middle
+  //   bats [{x, y, dir, wait, gone}]  y the underside, wait the ticks before it leaves
+  const wardenTuning = deepFreeze({width: 100, height: 240, hp: 20, weakWidth: 40, weakHeight: 40, weakBottom: 115, wakeX: 620, wakeY: 120,
+    introTicks: 60, idleTicks: 50, speed: 1.25, keepAway: 120, leash: 450, slamWindup: 40, slamRecover: 30, waveWidth: 40, waveHeight: 25,
+    waveSpeed: 7.5, waveReach: 600, shardWindup: 30, shardRecover: 30, shardSize: 15, shardVy: -10, shardVx: [3.75, 6.25, 8.75],
+    phaseTwoAt: 10, phaseTwoFactor: .75, staggerEvery: 5, staggerTicks: 30, batEvery: 2, batWidth: 30, batHeight: 20, batSpeed: 6,
+    batHeights: [50, 95], batGap: 40, hurtTicks: 12, blockedTicks: 10, dyingTicks: 180});
+  const wd = wardenTuning;
+  const shardFrom = 135, batFrom = 700, batRange = 1200;
+  const phaseTwo = m => m.hp <= wd.phaseTwoAt;
+  const wardenTicks = (m, n) => phaseTwo(m) ? Math.round(n * wd.phaseTwoFactor) : n;
+  const alive = m => m.phase !== 'dying' && m.phase !== 'dead';
+  const wardenBox = m => ({x1: m.x - wd.width / 2, y1: m.y - wd.height, x2: m.x + wd.width / 2, y2: m.y});
+  const begin = (m, phase) => {m.phase = phase; m.phaseTicks = 0;};
+  function wardenIdle(s, m) {
+    begin(m, 'idle');
+    if (!phaseTwo(m) || (m.cycle++) % wd.batEvery !== 0) return;
+    const p = s.player, side = Math.sign(m.x - p.x) || m.face, x = p.x - batFrom * side;
+    m.bats.push({x, y: m.homeY - wd.batHeights[0], dir: side, wait: 0, gone: 0}, {x, y: m.homeY - wd.batHeights[1], dir: side, wait: wd.batGap, gone: 0});
+    cue(s, 'enemy-wake', m.x, m.y - wd.height, .95, .7);
+  }
+  // Waves, shards and bats move first, as the censer's embers do.
+  function wardenFly(s, m) {
+    const level = s.level, w2 = wd.waveWidth / 2, r = wd.shardSize / 2;
+    m.waves = m.waves.filter(w => {
+      w.x += w.dir * wd.waveSpeed; w.gone += wd.waveSpeed;
+      if (w.gone > wd.waveReach) return false;
+      if (!s.compiled.surfaces.some(f => f.y === w.y && w.x >= f.x1 && w.x <= f.x2)) return false;
+      return !kit.hitsStone(s, {x1: w.x - w2, y1: w.y - wd.waveHeight, x2: w.x + w2, y2: w.y});
+    });
+    m.shards = m.shards.filter(q => {
+      q.vy = Math.min(q.vy + gravity, maxFall); q.x += q.vx; q.y += q.vy;
+      if (q.y > level.fallY || q.x < 0 || q.x > level.width) return false;
+      if (!kit.hitsStone(s, {x1: q.x - r, y1: q.y - r, x2: q.x + r, y2: q.y + r})) return true;
+      cue(s, 'debris-stone', q.x, q.y + r, .45, 1.2);
+      return false;
+    });
+    m.bats = m.bats.filter(b => {
+      if (b.wait > 0) {b.wait--; return true;}
+      b.x += b.dir * wd.batSpeed; b.gone += wd.batSpeed;
+      return b.gone < batRange && (m.x - b.x) * b.dir > (wd.width + wd.batWidth) / 2;
+    });
+  }
+  // The finish lock: the bells of the level that count now are those west of every living Warden.
+  function lockBells(s, m) {
+    const all = s.level.entities.filter(e => e.type === 'bell').map(e => ({...e})).sort((a, b) => a.x - b.x);
+    const living = s.monsters.filter(q => q.card === 'warden' && q.phase !== 'dead');
+    s.compiled.bells = all.filter(b => living.every(q => b.x <= q.homeX));
+    m.bells = m.phase === 'dead' ? [] : all.filter(b => b.x > m.homeX);
+  }
+  const warden = {
+    id: 'warden',
+    label: 'Bell Warden',
+    explain: 'The keeper of the bell: a giant that only a throw from a jump can hurt, at the light in its chest. It slams the floor (jump the waves), throws shards (step aside) and, when half broken, calls bats (duck). Twenty hits fell it, and only then does the bell ring.',
+    placement: 'ground',
+    tuning: wardenTuning,
+    create(entity) {
+      return {id: entity.id, card: 'warden', x: entity.x, y: entity.y, homeX: entity.x, homeY: entity.y, vx: 0, vy: 0, face: entity.face ?? -1,
+        hp: wd.hp, phase: 'sleep', phaseTicks: 0, attack: 0, cycle: 0, hits: 0, hurtTicks: 0, blocked: 0, waves: [], shards: [], bats: [], bells: []};
+    },
+    step(s, m) {
+      wardenFly(s, m);
+      if (m.blocked) m.blocked--;
+      if (m.hurtTicks) m.hurtTicks--;
+      const p = s.player;
+      m.vx = 0;
+      switch (m.phase) {
+        case 'sleep':
+          if (Math.abs(p.x - m.homeX) <= wd.wakeX && Math.abs(p.y - m.homeY) <= wd.wakeY) {
+            begin(m, 'intro'); m.face = p.x >= m.x ? 1 : -1;
+            cue(s, 'enemy-wake', m.x, m.y - wd.height / 2, 1, .6);
+          }
+          break;
+        case 'intro':
+          if (++m.phaseTicks >= wd.introTicks) wardenIdle(s, m);
+          break;
+        case 'idle': {
+          m.face = p.x >= m.x ? 1 : -1;
+          const room = Math.abs(p.x - m.x) - wd.keepAway;
+          if (room > 0) {
+            const {low, high} = kit.limits(s, m.x, m.y, wd.width / 2, {height: wd.height});
+            const to = clamp(m.x + m.face * Math.min(wd.speed, room), Math.max(low, m.homeX - wd.leash), Math.min(high, m.homeX + wd.leash));
+            if (m.face * (to - m.x) > 0) {m.vx = to - m.x; m.x = to;}
+          }
+          if (++m.phaseTicks >= wardenTicks(m, wd.idleTicks) && !m.bats.length) begin(m, m.attack++ % 2 ? 'shards' : 'slam');
+          break;
+        }
+        case 'slam':
+        case 'shards': {
+          const slam = m.phase === 'slam', windup = wardenTicks(m, slam ? wd.slamWindup : wd.shardWindup);
+          if (m.phaseTicks === 0) {
+            m.face = p.x >= m.x ? 1 : -1;
+            cue(s, 'toad-windup', m.x, m.y - wd.height, .9, slam ? .7 : .85);
+          }
+          if (++m.phaseTicks === windup) {
+            if (slam) {
+              for (const dir of [-1, 1]) m.waves.push({x: m.x + dir * (wd.width + wd.waveWidth) / 2, y: m.y, dir, gone: 0});
+              cue(s, 'debris-stone', m.x, m.y, 1, .7);
+            } else {
+              for (const vx of wd.shardVx) m.shards.push({x: m.x, y: m.y - shardFrom, vx: m.face * vx, vy: wd.shardVy});
+              cue(s, 'throw-grenade', m.x, m.y - shardFrom, .9, .8);
+            }
+          }
+          if (m.phaseTicks >= windup + wardenTicks(m, slam ? wd.slamRecover : wd.shardRecover)) wardenIdle(s, m);
+          break;
+        }
+        case 'stagger':
+          if (++m.phaseTicks >= wd.staggerTicks) wardenIdle(s, m);
+          break;
+        case 'dying':
+          if (++m.phaseTicks >= wd.dyingTicks) {begin(m, 'dead'); cue(s, 'blast-grenade', m.x, m.y - 40, .9, .8);}
+          break;
+      }
+      lockBells(s, m);
+    },
+    hitBox: m => alive(m) ? wardenBox(m) : null,
+    hurt(s, m, shot) {
+      const at = shot.up ? m.y - wd.height : shot.y, top = m.y - wd.weakBottom - wd.weakHeight, bottom = m.y - wd.weakBottom;
+      if (m.phase === 'sleep' || m.phase === 'intro' || shot.up || shot.y < top || shot.y > bottom) {
+        m.blocked = wd.blockedTicks;
+        cue(s, 'debris-stone', m.x, at, .85, .8);
+        return;
+      }
+      m.hp--; m.hits++; m.hurtTicks = wd.hurtTicks;
+      if (m.hp <= 0) {
+        m.hp = 0; begin(m, 'dying'); m.waves = []; m.shards = []; m.bats = [];
+        cue(s, 'break-scarab', m.x, at, 1, .6);
+        return;
+      }
+      cue(s, 'hit-censer', m.x, at, .95, .7);
+      if (m.hits % wd.staggerEvery === 0) begin(m, 'stagger');
+    },
+    // The courier's box is x +- bodyHalfWidth, from his feet up bodyHeight; strict overlaps, as the censer's embers.
+    contact(s, m) {
+      if (!alive(m)) return false;
+      const p = s.player, half = s.level.bodyHalfWidth, head = p.y - p.bodyHeight;
+      const hits = (x, y1, y2, w) => Math.abs(x - p.x) < w / 2 + half && p.y > y1 && head < y2;
+      const caught = hits(m.x, m.y - wd.height, m.y, wd.width) ||
+        m.waves.some(w => w.gone > 0 && hits(w.x, w.y - wd.waveHeight, w.y, wd.waveWidth)) ||
+        m.shards.some(q => hits(q.x, q.y - wd.shardSize / 2, q.y + wd.shardSize / 2, wd.shardSize)) ||
+        m.bats.some(b => b.wait === 0 && hits(b.x, b.y - wd.batHeight, b.y, wd.batWidth));
+      if (caught) cue(s, 'hit-censer', p.x, p.y - p.bodyHeight / 2, .85, .82);
+      return caught;
+    },
+    // The Warden: an ink giant with a great bell for a head. The light in its chest (the weak spot, drawn exactly 40 px tall) glows amber, red in
+    // phase two; cracks spread over the bell and torso in four steps (15, 10, 5 and 0 hit points left); a 100 x 6 bar floats 20 px over the head
+    // from `intro` to `dying`. The tells are poses of the picture: the arms rise over the windup of the slam and strike down at the
+    // impact, the bell tilts back over the windup of the shards and snaps forward at the release, and in phase two a ring of light gathers
+    // while the next idle will call the bats and bursts when it does. Waves are low arcs of dust, shards tumble, bats are small winged bells.
+    // Everything is a function of the instance (and `t` for the flicker), through the demo's line kit; the finish bells it guards are drawn
+    // from `m.bells` with the kit's carillon, dark and chained, until it is dead.
+    draw(d, m, cam, t = 0) {
+      const {local, visible, closed, carillon, shadow} = VesperPlayArt.kit;
+      const ink = '#211d30', amber = '#ffc16d', copper = '#c87f76', red = '#ff6a4c', dim = '#6c7a92', eye = '#fff0bd', dust = '#5d4c58', stone = '#2c2a3e';
+      const two = phaseTwo(m), glow = two ? red : amber;
+      const circle = (x, y, r) => closed(Array.from({length: 24}, (_, i) => [x + Math.cos(i * Math.PI / 12) * r, y + Math.sin(i * Math.PI / 12) * r * .92]));
+      const lerp = (a, b, u) => a + (b - a) * u, mix = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
+      const ease = u => u * u * (3 - 2 * u), clamp01 = u => Math.max(0, Math.min(1, u));
+      // The finish bells, locked: the kit's bell, darkened, with two chains across it and a seal.
+      if (m.phase !== 'dead') for (const b of m.bells) {
+        if (!visible(b.x - cam, 70)) continue;
+        carillon(d, b, cam, false, t);
+        const g = local(d, b.x - cam, b.y);
+        g.poly([[-46, -160], [46, -160], [46, 0], [-46, 0]], ink, .55);
+        for (const k of [-1, 1]) {
+          const chain = [[-42 * k, -16], [-14 * k, -62], [14 * k, -98], [42 * k, -138]];
+          g.line(chain, '#15121f', 7); g.line(chain, dim, 4.2);
+          for (let i = 0; i < 7; i++) {const u = (i + .5) / 7, x = lerp(-42 * k, 42 * k, u), y = lerp(-16, -138, u); g.line([[x - 4, y + 4 * k], [x + 4, y - 4 * k]], ink, 1.6);}
+        }
+        g.disc(0, -77, 13, '#15121f'); g.disc(0, -77, 11, dim); g.disc(0, -77, 7, red, .85);
+        g.line([[-4, -81], [4, -73]], ink, 1.6); g.line([[4, -81], [-4, -73]], ink, 1.6);
+      }
+      for (const w of m.waves) {
+        if (!visible(w.x - cam, 60)) continue;
+        const g = local(d, w.x - cam, w.y, w.dir), arc = [[-22, 0], [-15, -9], [-2, -20], [6, -25], [15, -17], [22, -5], [24, 0]];
+        for (let i = 0; i < 4; i++) g.line([[-30 - i * 9, -3 - (i * 5) % 9], [-36 - i * 9, -7 - (i * 7) % 10]], dust, 2.2, .75 - i * .15);
+        g.poly(arc, dust, .85); g.line(arc, amber, 2.6); g.line([[-6, -8], [4, -17]], eye, 1.5);
+      }
+      for (const q of m.shards) {
+        if (!visible(q.x - cam, 40)) continue;
+        const g = local(d, q.x - cam, q.y), a = (q.x + q.y) * .07, c = Math.cos(a), s = Math.sin(a), at = (x, y) => [x * c - y * s, x * s + y * c];
+        const splinter = [at(-10, -3), at(-2, -7), at(11, 0), at(-3, 5)];
+        g.line([[-q.vx * 3.2, -q.vy * 3.2], [-q.vx * 1.2, -q.vy * 1.2]], amber, 2.2, .4);
+        g.poly(splinter, ink); g.line(closed(splinter), amber, 1.9);
+      }
+      for (const b of m.bats) {
+        if (b.wait || !visible(b.x - cam, 40)) continue;
+        const g = local(d, b.x - cam, b.y, b.dir), flap = Math.sin(t * 14 + b.gone * .06) * 6;
+        for (const k of [-1, 1]) {
+          const wing = [[k * 4, -11], [k * 14, -13 - flap - 5], [k * 15, -9 - flap], [k * 9, -7], [k * 4, -5]];
+          g.poly(wing, ink); g.line(wing, dim, 1.5);
+        }
+        const bell = [[-6, -1], [-7, -9], [-4, -15], [0, -18], [4, -15], [7, -9], [6, -1]];
+        g.poly(bell, ink); g.line(closed(bell), copper, 1.7); g.disc(0, 0, 1.8, amber); g.disc(3, -10, 1.5, eye);
+      }
+      if (!visible(m.x - cam, 160)) return;
+      const g = local(d, m.x - cam, m.y, m.face);
+      const ph = m.phase, dying = ph === 'dying', dead = ph === 'dead', sleep = ph === 'sleep';
+      const u = dying ? m.phaseTicks / wd.dyingTicks : 0, e = ease(u);
+      // One half of the great bell (the right one; the left is its mirror), standing on the origin of its own base.
+      const half = [[0, -68], [9, -68], [24, -56], [38, -38], [46, -18], [50, 0]];
+      const piece = (k, a, tx, ty, rim, edge) => {
+        const c = Math.cos(a), s = Math.sin(a), at = ([x, y]) => [tx + (x * k) * c - y * s, ty + (x * k) * s + y * c];
+        const pts = half.map(at);
+        g.poly(pts, ink); g.line(pts, edge, 2.2); g.line([at([0, 0]), at([0, -68])], rim, 1.8);
+        g.line([at([50, 0]), at([0, 0])], rim, 3);
+      };
+      if (dead) {
+        g.poly([[-70, 1], [-40, -1], [40, -1], [70, 1], [40, 4], [-40, 4]], shadow, .8);
+        for (const k of [-1, 1]) piece(k, -k * Math.PI / 2, k * 62, 0, dim, dim);
+        g.line([[-8, -3], [0, -16], [9, -3]], dim, 1.6);
+        return;
+      }
+      // The pose: how far the attack has come (`wind` over the windup, `after` over the recover).
+      const slam = ph === 'slam', shoot = ph === 'shards', attack = slam || shoot, stagger = ph === 'stagger';
+      const windup = attack ? wardenTicks(m, slam ? wd.slamWindup : wd.shardWindup) : 1, recover = attack ? wardenTicks(m, slam ? wd.slamRecover : wd.shardRecover) : 1;
+      const wind = attack ? clamp01(m.phaseTicks / windup) : 0, after = attack && m.phaseTicks >= windup ? clamp01((m.phaseTicks - windup) / recover) : 0;
+      const wobble = stagger ? Math.sin(m.phaseTicks * .9) : 0, sagged = stagger ? ease(clamp01(m.phaseTicks / 8)) * (1 - clamp01((m.phaseTicks - 22) / 8)) : 0;
+      const raise = slam ? (after > 0 ? clamp01(1 - after * 4.5) : ease(wind)) : stagger ? .3 + .08 * wobble : 0;
+      const strike = slam && after > 0 ? clamp01(after * 4.5) * (1 - clamp01((after - .45) * 2)) : 0;
+      const grip = shoot ? ease(wind) * (1 - after) : 0;
+      const tilt = shoot ? (after > 0 ? .28 * (1 - after) : -.62 * ease(wind)) : slam ? -.16 * ease(wind) * (after > 0 ? 0 : 1) + .2 * strike : stagger ? -.32 * sagged + .1 * wobble : 0;
+      const lean = (slam ? -9 * ease(wind) * (after > 0 ? 0 : 1) + 13 * strike : shoot ? -6 * ease(wind) * (1 - after) : stagger ? -16 * sagged + 3 * wobble : 0);
+      const sq = dying ? 1 - .5 * e : 1, body = dying ? Math.max(0, 1 - u * 1.25) : 1;
+      const P = ([x, y]) => [x + lean * -y / 240, y * sq], path = pts => pts.map(P);
+      const edge = sleep ? dim : m.hurtTicks ? eye : copper, fill = sleep ? stone : ink;
+      g.poly([[-70, 1], [-40, -1], [40, -1], [70, 1], [40, 4], [-40, 4]], shadow, .8 * body);
+      // Legs, one behind the other; in idle, with the walk, the feet lift in turn.
+      for (const k of [-1, 1]) {
+        const lift = m.vx ? Math.max(0, Math.sin(m.x * .16 + (k > 0 ? 0 : Math.PI))) * 9 : 0;
+        const leg = [[k * 12 - 12, -68], [k * 12 + 12, -68], [k * 22 + 15, -lift], [k * 22 - 15, -lift]];
+        g.poly(path(leg), fill, body); g.line(closed(path(leg)), edge, 2.2, body);
+      }
+      const arm = (k, front) => {
+        const shoulder = [k * 42, -150];
+        let elbow = [k * 64, -108], hand = [k * 60, -56];
+        const to = (e2, h2, w) => {if (w > 0) {elbow = mix(elbow, e2, w); hand = mix(hand, h2, w);}};
+        to([k * 82, -214], [k * 50, -292], raise); to([k * 78, -150], [k * 34, -192], grip); to([k * 94, -86], [k * 90, -16], strike);
+        if (stagger) {elbow = mix(elbow, [k * 90, -160 + wobble * 10], sagged); hand = mix(hand, [k * 100, -176 - wobble * 14], sagged);}
+        const pts = path([shoulder, elbow, hand]);
+        g.line(pts, edge, 17, body); g.line(pts, fill, 12, body);
+        g.disc(...P(hand), 11, edge, body); g.disc(...P(hand), 8, fill, body);
+      };
+      arm(-1);
+      const torso = [[-30, -62], [-44, -100], [-48, -140], [-40, -168], [40, -168], [48, -140], [44, -100], [30, -62]];
+      g.poly(path(torso), fill, body); g.line(closed(path(torso)), edge, 2.4, body);
+      g.line(path([[-33, -80], [33, -80]]), dim, 3, body); g.line(path([[-37, -100], [37, -100]]), dim, 1.4, body);
+      // The socket of the light, then the light: ring and disc fill the weak spot (40 x 40 px) and shine over it.
+      const c = P([0, -135]), flash = m.hurtTicks / wd.hurtTicks;
+      const on = sleep ? .28 : ph === 'intro' ? .3 + .7 * m.phaseTicks / wd.introTicks : dying ? Math.max(0, 1 - u * 2.2) : 1;
+      g.disc(c[0], c[1], 25, copper, body); g.disc(c[0], c[1], 23, '#15121f', body);
+      if (on > 0) {
+        const pulse = Math.sin(t * 6) * 1.4;
+        g.disc(c[0], c[1], 33 + pulse, flash > 0 ? eye : glow, .2 * on);
+        g.beam(circle(c[0], c[1], 21 + pulse * .3), flash > 0 ? eye : glow, 2.2, on);
+        g.disc(c[0], c[1], 17, flash > 0 ? eye : glow, .92 * on); g.disc(c[0], c[1], 8, eye, on);
+        if (flash > 0) {
+          const f = 1 - flash;
+          for (let i = 0; i < 8; i++) {const a = i * Math.PI / 4 + .4, r1 = 20 + f * 8, r2 = 26 + f * 34; g.line([[c[0] + Math.cos(a) * r1, c[1] + Math.sin(a) * r1], [c[0] + Math.cos(a) * r2, c[1] + Math.sin(a) * r2]], eye, 2.4, flash);}
+        }
+      }
+      // Cracks: four steps, at 15, 10, 5 and 0 hit points left (torso strokes in body space, bell strokes in head space).
+      const step = (m.hp <= 15) + (m.hp <= 10) + (m.hp <= 5) + (m.hp <= 0);
+      const bellStrokes = [[[0, -238], [-3, -222], [3, -210], [-2, -196], [1, -178]], [[12, -232], [19, -216], [10, -203], [17, -186]],
+        [[-14, -229], [-25, -214], [-18, -200], [-31, -184]], [[-46, -182], [-30, -193], [-12, -184], [6, -197], [26, -187], [46, -177]]];
+      const torsoStrokes = [[], [[-22, -166], [-14, -152], [-24, -140], [-18, -128]], [[26, -164], [32, -146], [23, -128], [29, -108]], [[-40, -120], [-24, -104], [-30, -88], [-14, -72]]];
+      const hot = glow, headAt = pts => path(pts.map(([x, y]) => {
+        if (!tilt) return [x, y];
+        const cs = Math.cos(tilt), sn = Math.sin(tilt);
+        return [x * cs - (y + 172) * sn, x * sn + (y + 172) * cs - 172];
+      }));
+      for (let i = 0; i < step; i++) if (torsoStrokes[i].length) {g.line(path(torsoStrokes[i]), '#15121f', 4.6, body); g.line(path(torsoStrokes[i]), hot, 2.4, body);}
+      arm(1);
+      if (!sleep) {
+        const top = -wd.height - 26, bar = [[-50, top], [50, top], [50, top + 6], [-50, top + 6]];
+        g.poly(bar, '#15121f'); g.line(closed(bar), dim, 1.5);
+        if (m.hp > 0) g.line([[-48, top + 3], [-48 + 96 * m.hp / wd.hp, top + 3]], glow, 4);
+        for (const q of [-25, 0, 25]) g.line([[q, top], [q, top + 6]], dim, 1.2);
+      }
+      // The great bell: the head. It tilts about its rim; halves fall apart when it dies.
+      if (dying) {
+        for (const k of [-1, 1]) piece(k, -k * Math.PI / 2 * e + k * (1 - e) * .0, k * 62 * e, lerp(-172, 0, e), glow, edge);
+        for (let i = 0; i < 7; i++) {
+          const x = (i - 3) * 20 + Math.sin(i * 2.3) * 8, rise = e * (36 + (i * 13) % 26);
+          g.line([[x, -6], [x + Math.sin(i * 1.7) * 6, -6 - rise]], dust, 5 - u * 2, (1 - u) * .8);
+        }
+        return;
+      }
+      const bell = [[-50, -172], [-46, -190], [-38, -210], [-24, -228], [-9, -240], [9, -240], [24, -228], [38, -210], [46, -190], [50, -172]];
+      const bellPath = headAt(bell);
+      g.poly(bellPath, fill); g.line(bellPath, edge, 2.6);
+      g.line(headAt([[-50, -172], [50, -172]]), sleep ? dim : glow, 4);
+      g.line(headAt([[-47, -191], [47, -191]]), dim, 2); g.disc(...headAt([[0, -246]])[0], 6, sleep ? dim : amber);
+      if (!sleep) {
+        g.line(headAt([[-19, -206], [-7, -208]]), glow, 3.4); g.line(headAt([[7, -208], [19, -206]]), glow, 3.4);
+        if (shoot && !after) g.beam(headAt([[-44, -168], [0, -160], [44, -168]]), glow, 3, ease(wind));
+      }
+      for (let i = 0; i < step; i++) {
+        const stroke = headAt(bellStrokes[i]);
+        g.line(stroke, '#15121f', 4.6); g.line(stroke, i === 3 ? eye : hot, 2.6);
+      }
+      // A ring of light gathers while the next idle will call the bats, and bursts when it does.
+      const pending = two && m.cycle % wd.batEvery === 0 && (stagger || after > 0);
+      const gather = stagger ? clamp01(m.phaseTicks / wd.staggerTicks) : after;
+      const hub = P([0, -205]);
+      if (pending) {
+        g.beam(circle(hub[0], hub[1], 100 - 58 * gather), red, 3 + 2 * gather, .35 + .6 * gather);
+        g.beam(circle(hub[0], hub[1], 70 - 30 * gather), eye, 1.8, .2 + .6 * gather);
+      } else if (two && ph === 'idle' && m.bats.length && m.phaseTicks < 25) {
+        const f = m.phaseTicks / 25;
+        g.beam(circle(hub[0], hub[1], 36 + f * 70), red, 4.6 * (1 - f) + 1, 1 - f);
+      }
+      if (ph === 'intro') {
+        const f = m.phaseTicks / wd.introTicks;
+        g.beam(circle(c[0], c[1], 26 + f * 80), amber, 3.6 * (1 - f) + 1, 1 - f);
+      }
+      // Sparks off the body on a blocked throw.
+      if (m.blocked) {
+        const f = 1 - m.blocked / wd.blockedTicks;
+        for (let i = 0; i < 5; i++) {const x = 50 + f * 14 * (1 + i % 3), y = -118 - i * 9 - f * (i - 2) * 8; g.line([[x, y], [x + 7 + i % 2 * 3, y - (i - 2) * 2]], eye, 2.2, 1 - f);}
+      }
+    },
+    // It needs stone under it with room for its 240 px body, at least 600 px of it to fight on, and a bell east of it to guard.
+    check(level, entity) {
+      const compiled = VesperPlay.compile(level), found = [];
+      const add = (code, severity, message) => found.push({code, entity: entity.id, x: entity.x, y: entity.y, message, severity});
+      const floor = compiled.surfaces.find(f => f.y === entity.y && entity.x >= f.x1 && entity.x <= f.x2);
+      if (!floor) add('no-ground', 'warn', 'A Bell Warden has no stone under it, so it would hang in the air.');
+      const body = {x1: entity.x - wd.width / 2, y1: entity.y - wd.height, x2: entity.x + wd.width / 2, y2: entity.y};
+      if (compiled.solids.some(f => body.x2 > f.x1 && body.x1 < f.x2 && body.y2 > f.y && body.y1 < f.bottom))
+        add('in-stone', 'warn', 'Stone cuts into the Bell Warden\'s 240 px body.');
+      if (floor && floor.x2 - floor.x1 < 600) add('short-stone', 'info', 'A Bell Warden stands on stone shorter than 600 px, so the fight has little room.');
+      if (!compiled.bells.some(b => b.x > entity.x)) add('no-bell-east', 'info', 'No bell stands east of the Bell Warden, so it guards nothing.');
+      return found;
+    },
+  };
   // The Gargoyle: the crossing's gargoyle as a card that can be placed on any path surface. It sits on its perch as a statue,
   // wakes when the courier stands on the nearest path surface 60 to 400 px under the perch within `range` of it, hovers, marks
   // the spot where the courier stood, dives once at that spot, recovers, rises home and stays `spent`. Three hit points, in
@@ -1632,7 +1988,7 @@
         message: 'A gargoyle has no path surface 60 to 400 px below it to watch, so it will never wake.'}];
     },
   };
-  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), thief: Object.freeze(thief), censer: Object.freeze(emberCenser), fiend: Object.freeze(fiend), scarab: Object.freeze(scarab), scarablet: Object.freeze(scarablet), gargoyle: Object.freeze(gargoyle), kit});
+  globalThis.VesperMonsters = Object.freeze({candle: Object.freeze(candle), bellbat: Object.freeze(bellbat), thurible: Object.freeze(thurible), moth: Object.freeze(moth), guardian: Object.freeze(guardian), mimic: Object.freeze(mimic), hollow: Object.freeze(hollow), thief: Object.freeze(thief), censer: Object.freeze(emberCenser), fiend: Object.freeze(fiend), scarab: Object.freeze(scarab), scarablet: Object.freeze(scarablet), warden: Object.freeze(warden), gargoyle: Object.freeze(gargoyle), kit});
   // Two candles on one stretch of stone, facing away from each other, so their patrols cover both ways.
   // `delay` is the number of ticks between the trigger and the wake of a member; the air monsters honour it, the candle ignores it.
   globalThis.VesperFormations = deepFreeze({

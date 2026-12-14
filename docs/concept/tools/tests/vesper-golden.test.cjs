@@ -124,18 +124,19 @@ const scenarios = {
     [1410,'t'],[1411,''],[1420,'t'],[1421,''],[1430,'t'],[1431,''],[1440,'t'],[1441,''],[1450,'t'],[1451,''],
     [1460,'t'],[1461,''],[1470,'t'],[1471,''],[1480,'t'],[1481,''],[1490,'t'],[1491,''],[1505,'r'],
   ]},
-  // The Bell tower, from the start to the bell with god mode off: a wait of eleven ticks and then under the thurible while it is closed, the three stages of ledges, shelves and a block up to the
+  // The Bell tower, from the start to the last lantern with god mode off: a wait of eleven ticks and then under the thurible while it is closed, the three stages of ledges, shelves and a block up to the
   // gallery, crouched under the Bat ceiling with six throws straight up, the ceiling top and a ledge to the terrace where the gargoyle wakes, marks the spot where he
-  // stood and dives once while he is already on the block above, then the last steps and the walk along the loft to the bell. Found by a search over run-up and jump
-  // lengths on the real simulation, one hop at a time; it holds no tuning of its own.
-  'bell-tower':{ticks:1570,script:[
+  // stood and dives once while he is already on the block above, then the last steps and the walk along the loft to the sixth lantern, where he stops: the Bell Warden
+  // (wake range 620 px from x 2410) is still asleep and the bell is not rung. Found by a search over run-up and jump lengths on the real simulation, one hop at a
+  // time; it holds no tuning of its own. The fight is the scenario "bell-tower-warden" at the end.
+  'bell-tower':{ticks:1500,script:[
     [0,''],[11,'r'],[107,'jr'],[119,'r'],[134,''],[154,'r'],[163,'jr'],[175,'r'],[189,''],[209,'l'],[219,'jl'],[231,'l'],
     [245,''],[265,'l'],[267,'jl'],[279,'l'],[293,''],[313,'r'],[324,'jr'],[384,''],[404,'r'],[416,'d'],[512,'dut'],[513,'d'],
     [526,'dut'],[527,'d'],[540,'dut'],[541,'d'],[554,'dut'],[555,'d'],[568,'dut'],[569,'d'],[582,'dut'],[583,'d'],[596,''],
     [597,'r'],[702,'jr'],[714,'r'],[728,''],[748,'l'],[758,'jl'],[770,'l'],[775,''],[804,'l'],[813,'jl'],[853,'j'],[873,''],
     [893,'l'],[923,'jl'],[935,'l'],[949,''],[969,'r'],[979,'jr'],[1039,''],[1059,'r'],[1111,'jr'],[1127,'r'],[1142,''],
     [1162,'jl'],[1178,'l'],[1191,''],[1213,'jl'],[1225,'l'],[1239,''],[1259,'l'],[1269,'jl'],[1281,'l'],[1292,''],[1315,'l'],
-    [1320,'jl'],[1332,'l'],[1346,''],[1366,'r'],[1378,'jr'],[1438,''],[1458,'r'],
+    [1320,'jl'],[1332,'l'],[1346,''],[1366,'r'],[1378,'jr'],[1438,''],[1458,'r'],[1468,''],
   ]},
   // Beetle road, one scenario per lantern, appended after the older ones. Each starts at its lantern (see `startsAt`) and was found by driving the real
   // simulation with a small bot, so it holds no tuning of its own.
@@ -155,6 +156,54 @@ const scenarios = {
   // roll, one knife, then walk to the bell.
   'beetle-escort':{ticks:430,script:[
     [0,'r'],[35,''],[53,'j'],[98,''],[112,'lt'],[113,'l'],[126,'lt'],[127,'l'],[132,'r'],[163,''],[237,'rt'],[238,''],[257,'rt'],[258,''],[261,'r'],[275,''],[299,'j'],[344,''],[347,'lt'],[348,''],[353,'r'],[420,''],
+  ]},
+  // The Bell Warden, from the sixth lantern with god mode off: the key presses of the test bot of vesper-bell-tower.test.cjs written out (a policy that
+  // reads the state: walk in to about 250 px, jump and throw on the rise and the fall, hold a jump over a wave, stand in a gap between shards, crouch for the
+  // low bat), recorded once. Twenty counted hits, never caught, then the walk to the bell once it has fallen. The Bat ceiling lies asleep behind him.
+  'bell-tower-warden':{ticks:1594,script:[
+    [0,'jr'],[1,'j'],[2,'jr'],[3,'j'],[4,'jr'],[5,'j'],[6,'jr'],[7,'j'],[8,'jr'],[9,'j'],[10,'jrt'],[11,'j'],[12,'jrt'],[13,'j'],[14,'jrt'],[15,'j'],
+    [16,'jrt'],[17,'j'],[18,'jr'],[19,'j'],[20,'jr'],[21,'j'],[22,'jr'],[23,'j'],[24,'jr'],[25,'j'],[26,'jr'],[27,'j'],[28,'jr'],[29,'j'],[30,'jr'],
+    [31,'j'],[32,'jrt'],[33,'j'],[34,'jrt'],[35,'j'],[36,'jrt'],[37,'j'],[38,'jrt'],[39,'j'],[40,'jr'],[41,'j'],[42,'jr'],[43,'j'],[44,'jr'],[45,'j'],
+    [46,'jr'],[47,'j'],[48,'r'],[49,'j'],[50,'jr'],[51,'j'],[52,'jr'],[53,'j'],[54,'jr'],[55,'j'],[56,'jr'],[57,'j'],[58,'jrt'],[59,'j'],[60,'jrt'],
+    [61,'j'],[62,'jrt'],[63,'j'],[64,'jrt'],[65,'j'],[66,'jr'],[67,'j'],[68,'jr'],[69,'j'],[70,'jr'],[71,'j'],[72,'jr'],[73,'j'],[74,'jr'],[75,'j'],
+    [76,'jr'],[77,'j'],[78,'jr'],[79,'j'],[80,'jrt'],[81,'j'],[82,'jrt'],[83,'j'],[84,'jrt'],[85,'j'],[86,'jrt'],[87,'j'],[88,'jr'],[89,'j'],
+    [90,'jr'],[91,'j'],[92,'jr'],[93,'j'],[94,'jr'],[95,'j'],[96,'jr'],[97,''],[98,'jr'],[99,'j'],[100,'jr'],[101,'j'],[102,'jr'],[103,'j'],
+    [104,'jr'],[105,'j'],[106,'jr'],[107,'j'],[108,'jrt'],[109,'j'],[110,'jrt'],[111,'j'],[112,'jrt'],[113,'j'],[114,'jrt'],[115,'j'],[116,'jr'],
+    [117,'j'],[118,'jr'],[119,'j'],[120,'jr'],[121,'j'],[122,'jr'],[123,'j'],[124,'jr'],[125,'j'],[128,'jr'],[129,'j'],[130,'jrt'],[131,'j'],
+    [132,'jrt'],[133,'j'],[134,'jrt'],[135,'j'],[136,'jrt'],[137,'j'],[140,'jl'],[141,'j'],[146,''],[162,'j'],[172,'jrt'],[173,'j'],[174,'jrt'],
+    [175,'j'],[176,'jrt'],[177,'j'],[178,'jrt'],[179,'j'],[180,'jl'],[181,'j'],[184,'jl'],[185,'j'],[188,'jl'],[189,'j'],[192,'jl'],[193,'j'],
+    [194,'jrt'],[195,'j'],[196,'jrt'],[197,'j'],[198,'jrt'],[199,'j'],[200,'jrt'],[201,'j'],[202,'jl'],[203,'j'],[204,'jl'],[205,'j'],[208,'jl'],
+    [209,'j'],[210,''],[211,'j'],[212,'jl'],[213,'j'],[216,'jl'],[217,'j'],[220,'jrt'],[221,'j'],[222,'jrt'],[223,'j'],[224,'jrt'],[225,'j'],
+    [226,'jrt'],[227,'j'],[228,'jl'],[229,'j'],[230,'jl'],[231,'j'],[232,'jl'],[233,'j'],[234,'jl'],[235,'j'],[236,'jl'],[237,'j'],[238,'jl'],
+    [239,'j'],[240,'jl'],[241,'j'],[242,'jrt'],[243,'j'],[244,'jrt'],[245,'j'],[246,'jrt'],[247,'j'],[248,'jrt'],[249,'j'],[250,'jl'],[251,'j'],
+    [252,'jl'],[253,'j'],[254,'jl'],[255,'j'],[256,'jl'],[257,'j'],[259,''],[260,'jl'],[261,'j'],[264,'jl'],[265,'j'],[268,'jl'],[269,'j'],
+    [270,'jrt'],[271,'j'],[272,'jrt'],[273,'j'],[274,'jrt'],[275,'j'],[276,'jrt'],[277,'j'],[278,'jl'],[279,'j'],[280,'jl'],[281,'j'],[282,'jl'],
+    [283,'j'],[284,'jl'],[285,'j'],[286,'jl'],[287,'j'],[288,'jl'],[289,'j'],[290,'jl'],[291,'j'],[292,'jrt'],[293,'j'],[294,'jrt'],[295,'j'],
+    [296,'jrt'],[297,'j'],[298,'jrt'],[299,'j'],[300,'jl'],[301,'j'],[302,'jl'],[303,'j'],[304,'jl'],[305,'j'],[308,''],[380,'l'],[381,''],[384,'jl'],
+    [385,'j'],[386,'jl'],[387,'j'],[388,'jl'],[389,'j'],[390,'jl'],[391,'j'],[392,'jl'],[393,'j'],[394,'jrt'],[395,'j'],[396,'jrt'],[397,'j'],
+    [398,'jrt'],[399,'j'],[400,'jrt'],[401,'j'],[402,'jl'],[403,'j'],[404,'jl'],[405,'j'],[406,'jl'],[407,'j'],[408,'jl'],[409,'j'],[410,'jl'],
+    [411,'j'],[412,'jl'],[413,'j'],[414,'jl'],[415,'j'],[416,'jrt'],[417,'j'],[418,'jrt'],[419,'j'],[420,'jrt'],[421,'j'],[422,'jrt'],[423,'j'],
+    [424,'jl'],[425,'j'],[426,'jl'],[427,'j'],[428,'jl'],[429,'j'],[430,'jl'],[431,'j'],[432,'l'],[433,'j'],[434,'jl'],[435,'j'],[436,'jl'],[437,'j'],
+    [438,'jl'],[439,'j'],[440,'jl'],[441,'j'],[442,'jrt'],[443,'j'],[444,'jrt'],[445,'j'],[446,'jrt'],[447,'j'],[448,'jrt'],[449,'j'],[450,'jl'],
+    [451,'j'],[452,'jl'],[453,'j'],[454,'jl'],[455,'j'],[456,'jl'],[457,'j'],[458,'jl'],[459,'j'],[460,'jl'],[461,'j'],[462,'jl'],[463,'j'],
+    [464,'jrt'],[465,'j'],[466,'jrt'],[467,'j'],[468,'jrt'],[469,'j'],[470,'jrt'],[471,'j'],[472,'jl'],[473,'j'],[474,'jl'],[475,'j'],[476,'jl'],
+    [477,'j'],[478,'jl'],[479,'j'],[480,'jl'],[481,''],[482,'l'],[483,''],[484,'l'],[485,''],[486,'l'],[487,''],[488,'r'],[489,''],[500,'l'],[501,''],
+    [504,'l'],[505,''],[508,'l'],[509,''],[512,'l'],[513,''],[520,'l'],[521,''],[524,'l'],[525,''],[528,'l'],[529,''],[532,'l'],[533,'d'],[566,'l'],
+    [567,''],[568,'l'],[569,''],[570,'l'],[571,''],[572,'l'],[573,''],[574,'l'],[575,''],[576,'l'],[577,''],[578,'l'],[579,''],[580,'l'],[581,''],
+    [584,'l'],[585,''],[588,'l'],[589,''],[592,'l'],[593,''],[596,'l'],[597,''],[600,'l'],[601,''],[604,'l'],[605,''],[608,'l'],[609,''],[612,'l'],
+    [613,''],[616,'l'],[617,''],[656,'l'],[657,''],[660,'l'],[661,''],[664,'l'],[665,''],[668,'l'],[669,''],[670,'l'],[671,''],[672,'l'],[673,''],
+    [674,'l'],[675,''],[676,'l'],[677,''],[680,'l'],[681,''],[684,'l'],[685,''],[688,'l'],[689,''],[708,'j'],[718,'jrt'],[719,'j'],[720,'jrt'],
+    [721,'j'],[722,'jrt'],[723,'j'],[724,'jrt'],[725,'j'],[728,'jl'],[729,'j'],[732,'jl'],[733,'j'],[736,'jl'],[737,'j'],[740,'jrt'],[741,'j'],
+    [742,'jrt'],[743,'j'],[744,'jrt'],[745,'j'],[746,'jrt'],[747,'j'],[748,'jl'],[749,'j'],[752,'jl'],[753,'j'],[756,'l'],[757,''],[760,'l'],[761,''],
+    [764,'l'],[765,''],[776,'r'],[777,''],[780,'r'],[781,''],[784,'r'],[785,''],[833,'d'],[867,''],[988,'l'],[989,''],[992,'l'],[993,''],[996,'l'],
+    [997,''],[1025,'j'],[1034,'jrt'],[1035,'j'],[1036,'jrt'],[1037,'j'],[1038,'jrt'],[1039,'j'],[1040,'jrt'],[1041,'j'],[1044,'jl'],[1045,'j'],
+    [1048,'jl'],[1049,'j'],[1052,'jl'],[1053,'j'],[1056,'jrt'],[1057,'j'],[1058,'jrt'],[1059,'j'],[1060,'jrt'],[1061,'j'],[1062,'jrt'],[1063,'j'],
+    [1064,'jl'],[1065,'j'],[1068,'jl'],[1069,'j'],[1072,'jl'],[1073,''],[1074,'j'],[1076,'jl'],[1077,'j'],[1080,'jl'],[1081,'j'],[1084,'jrt'],
+    [1085,'j'],[1086,'jrt'],[1087,'j'],[1088,'jrt'],[1089,'j'],[1090,'jrt'],[1091,'j'],[1092,'jl'],[1093,'j'],[1096,'jl'],[1097,'j'],[1100,'jl'],
+    [1101,'j'],[1104,'jl'],[1105,'j'],[1106,'jrt'],[1107,'j'],[1108,'jrt'],[1109,'j'],[1110,'jrt'],[1111,'j'],[1112,'jrt'],[1113,'j'],[1122,''],
+    [1170,'d'],[1204,''],[1324,'l'],[1325,''],[1328,'l'],[1329,''],[1332,'l'],[1333,''],[1336,'l'],[1337,''],[1361,'j'],[1370,'jrt'],[1371,'j'],
+    [1372,'jrt'],[1373,'j'],[1374,'jrt'],[1375,'j'],[1376,'jrt'],[1377,'j'],[1380,'jl'],[1381,'j'],[1384,'jl'],[1385,'j'],[1388,'jl'],[1389,'j'],
+    [1392,'jrt'],[1393,'j'],[1394,'jrt'],[1395,'j'],[1396,'jrt'],[1397,'j'],[1398,'jrt'],[1399,'j'],[1400,'jl'],[1401,'j'],[1404,'r'],
   ]},
 };
 
@@ -180,10 +229,11 @@ const options = {
   'candle-contact': {}, 'gargoyle-hits': { practiceToad: true }, yard: { level: box.VesperLevels.practiceYard }, 'monster-yard': { level: box.VesperLevels.monsterYard }, 'bell-tower': { level: box.VesperLevels.bellTower },
   ...Object.fromEntries(['guardian', 'mimic', 'hollow', 'thief', 'censer', 'fiend'].map(k => ['crypt-' + k, { level: box.VesperLevels.cryptWalk }])),
   ...Object.fromEntries(['scarab', 'small', 'gap', 'escort'].map(k => ['beetle-' + k, { level: box.VesperLevels.beetleRoad }])),
+  'bell-tower-warden': { level: box.VesperLevels.bellTower },
 };
 // The Crypt walk and Beetle road scenarios start at the lantern before their stretch.
 const startsAt = { 'crypt-guardian': 1, 'crypt-mimic': 2, 'crypt-hollow': 3, 'crypt-thief': 4, 'crypt-censer': 5, 'crypt-fiend': 6,
-  'beetle-scarab': 1, 'beetle-small': 2, 'beetle-gap': 3, 'beetle-escort': 4 };
+  'beetle-scarab': 1, 'beetle-small': 2, 'beetle-gap': 3, 'beetle-escort': 4, 'bell-tower-warden': 6 };
 
 // Play a scenario and keep what a later goal check needs next to the trace.
 function play(name) {
@@ -201,6 +251,8 @@ function play(name) {
     killedAt: {}, ducked: false, cloudSeen: false, underCensers: [],
     // The Bell tower: the phases the placed gargoyle went through.
     gargoylePhases: new Set(),
+    // The Bell tower: the phases the Warden went through, and its hit points when it first fell below each fifth.
+    wardenPhases: new Set(),
     // Beetle road: the phases each monster went through and the furthest it got to either side.
     phasesOf: {}, minXOf: {}, maxXOf: {}, bodyYOf: {},
   };
@@ -220,6 +272,7 @@ function play(name) {
     }
     for (const m of s.monsters) {
       if (m.card === 'gargoyle') seen.gargoylePhases.add(m.phase);
+      if (m.card === 'warden') seen.wardenPhases.add(m.phase);
       if (m.hp <= 0 && seen.killedAt[m.id] === undefined) seen.killedAt[m.id] = s.ticks;
       // Ducking: crouched with a bat on him at a height that a standing courier's head would meet.
       if (m.card === 'bellbat' && m.hp > 0 && p.crouched && Math.abs(m.x - p.x) < 25 && m.y > p.y - level.bodyHeight) seen.ducked = true;
@@ -394,7 +447,12 @@ const goals = {
   'bell-tower'(run) {
     const { final, seen } = run, tower = box.VesperLevels.bellTower, bell = tower.entities.find(e => e.type === 'bell');
     const killed = prefix => Object.keys(seen.killedAt).filter(id => id.startsWith(prefix)), s = run.state;
-    assert.ok(final.finished && final.x >= bell.x && final.y === bell.y && has(run, 'bell-greeting'), 'rang the finish bell on top');
+    const warden = tower.entities.find(e => e.type === 'warden'), last = tower.entities.filter(e => e.type === 'lantern').at(-1);
+    assert.ok(!final.finished && !has(run, 'bell-greeting'), 'the bell is not rung: he stops on the loft');
+    assert.ok(final.y === bell.y && final.x >= last.x && final.x < 2000, 'on the loft, at the last lantern, before x 2000: ' + final.x);
+    assert.ok(warden.x - final.x > box.VesperMonsters.warden.tuning.wakeX, 'outside the wake range of the Bell Warden');
+    assert.equal(s.monsters.find(m => m.card === 'warden').phase, 'sleep', 'the Warden is asleep');
+    assert.deepEqual([...seen.wardenPhases], ['sleep']);
     assert.equal(final.retries, 0, 'never caught, never fell, god mode off');
     assert.ok(!s.god);
     assert.equal(final.checkpoint, tower.entities.filter(e => e.type === 'lantern').length, 'every lantern was lit, one at each stage');
@@ -408,6 +466,18 @@ const goals = {
     assert.equal(gargoyle.phase, 'spent', 'it woke, dived once and settled again, never touching the courier');
     assert.equal(gargoyle.hp, 3);
     assert.equal(count(run, 'toad-windup'), 1);
+  },
+  'bell-tower-warden'(run) {
+    const { final, seen, state: s } = run, tower = box.VesperLevels.bellTower, bell = tower.entities.find(e => e.type === 'bell'), m = s.monsters.find(x => x.card === 'warden');
+    assert.ok(!s.god);
+    assert.equal(final.retries, 0, 'never caught, never fell, god mode off');
+    for (const phase of ['intro', 'idle', 'slam', 'shards', 'stagger', 'dying', 'dead']) assert.ok(seen.wardenPhases.has(phase), 'the Warden went through ' + phase);
+    assert.equal(m.phase, 'dead');
+    assert.equal(count(run, 'break-scarab'), 1, 'it began to fall once');
+    assert.equal(count(run, 'blast-grenade'), 1, 'and broke once');
+    assert.ok(count(run, 'hit-censer') >= 19, 'twenty counted hits (the last one sounds as the fall)');
+    assert.ok(final.finished && final.x >= bell.x && final.y === bell.y && has(run, 'bell-greeting'), 'rang the finish bell after the fall');
+    assert.equal(final.checkpoint, 6);
   },
   'crypt-guardian'(run) {
     const { final, state: s } = run, crypt = box.VesperLevels.cryptWalk;
