@@ -1674,27 +1674,182 @@
       if (caught) cue(s, 'hit-censer', p.x, p.y - p.bodyHeight / 2, .85, .82);
       return caught;
     },
-    // A plain placeholder: the body, the light in its chest, the bar, waves, shards, bats and the bound bells as boxes.
-    draw(d, m, cam) {
-      const {local, visible, closed} = VesperPlayArt.kit;
-      const ink = '#211d30', amber = '#ffc16d', red = '#ff6a4c', dim = '#6c7a92', eye = '#fff0bd';
-      const rect = (g, x1, y1, x2, y2, fill, edge) => {const r = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]; if (fill) g.poly(r, fill); g.line(closed(r), edge, 1.6);};
-      for (const b of m.bells) if (visible(b.x - cam, 40)) {
+    // The Warden: an ink giant with a great bell for a head. The light in its chest (the weak spot, drawn exactly 40 px tall) glows amber, red in
+    // phase two; cracks spread over the bell and torso in four steps (15, 10, 5 and 0 hit points left); a 100 x 6 bar floats 20 px over the head
+    // from `intro` to `dying`. The tells are poses of the picture: the arms rise over the windup of the slam and strike down at the
+    // impact, the bell tilts back over the windup of the shards and snaps forward at the release, and in phase two a ring of light gathers
+    // while the next idle will call the bats and bursts when it does. Waves are low arcs of dust, shards tumble, bats are small winged bells.
+    // Everything is a function of the instance (and `t` for the flicker), through the demo's line kit; the finish bells it guards are drawn
+    // from `m.bells` with the kit's carillon, dark and chained, until it is dead.
+    draw(d, m, cam, t = 0) {
+      const {local, visible, closed, carillon, shadow} = VesperPlayArt.kit;
+      const ink = '#211d30', amber = '#ffc16d', copper = '#c87f76', red = '#ff6a4c', dim = '#6c7a92', eye = '#fff0bd', dust = '#5d4c58', stone = '#2c2a3e';
+      const two = phaseTwo(m), glow = two ? red : amber;
+      const circle = (x, y, r) => closed(Array.from({length: 24}, (_, i) => [x + Math.cos(i * Math.PI / 12) * r, y + Math.sin(i * Math.PI / 12) * r * .92]));
+      const lerp = (a, b, u) => a + (b - a) * u, mix = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
+      const ease = u => u * u * (3 - 2 * u), clamp01 = u => Math.max(0, Math.min(1, u));
+      // The finish bells, locked: the kit's bell, darkened, with two chains across it and a seal.
+      if (m.phase !== 'dead') for (const b of m.bells) {
+        if (!visible(b.x - cam, 70)) continue;
+        carillon(d, b, cam, false, t);
         const g = local(d, b.x - cam, b.y);
-        rect(g, -14, -60, 14, 0, ink, dim); g.line([[-18, -50], [18, -10]], dim, 2); g.line([[18, -50], [-18, -10]], dim, 2);
+        g.poly([[-46, -160], [46, -160], [46, 0], [-46, 0]], ink, .55);
+        for (const k of [-1, 1]) {
+          const chain = [[-42 * k, -16], [-14 * k, -62], [14 * k, -98], [42 * k, -138]];
+          g.line(chain, '#15121f', 7); g.line(chain, dim, 4.2);
+          for (let i = 0; i < 7; i++) {const u = (i + .5) / 7, x = lerp(-42 * k, 42 * k, u), y = lerp(-16, -138, u); g.line([[x - 4, y + 4 * k], [x + 4, y - 4 * k]], ink, 1.6);}
+        }
+        g.disc(0, -77, 13, '#15121f'); g.disc(0, -77, 11, dim); g.disc(0, -77, 7, red, .85);
+        g.line([[-4, -81], [4, -73]], ink, 1.6); g.line([[4, -81], [-4, -73]], ink, 1.6);
       }
-      for (const w of m.waves) if (visible(w.x - cam, 30)) rect(local(d, w.x - cam, w.y), -wd.waveWidth / 2, -wd.waveHeight, wd.waveWidth / 2, 0, null, amber);
-      for (const q of m.shards) if (visible(q.x - cam, 15)) rect(local(d, q.x - cam, q.y), -wd.shardSize / 2, -wd.shardSize / 2, wd.shardSize / 2, wd.shardSize / 2, ink, amber);
-      for (const b of m.bats) if (!b.wait && visible(b.x - cam, 20)) rect(local(d, b.x - cam, b.y), -wd.batWidth / 2, -wd.batHeight, wd.batWidth / 2, 0, ink, dim);
-      if (m.phase === 'dead' || !visible(m.x - cam, wd.width)) return;
-      const g = local(d, m.x - cam, m.y), glow = phaseTwo(m) ? red : amber;
-      const sink = m.phase === 'dying' ? m.phaseTicks / wd.dyingTicks * wd.height * .6 : 0;
-      rect(g, -wd.width / 2, -wd.height + sink, wd.width / 2, 0, ink, m.hurtTicks ? eye : glow);
-      if (m.phase === 'dying') return;
-      g.disc(0, -wd.weakBottom - wd.weakHeight / 2, wd.weakWidth / 2, m.hurtTicks ? eye : glow, m.phase === 'sleep' ? .3 : .8);
-      if (m.phase !== 'sleep') {
-        rect(g, -50, -wd.height - 26, 50, -wd.height - 20, ink, dim);
-        g.line([[-50, -wd.height - 23], [-50 + 100 * m.hp / wd.hp, -wd.height - 23]], glow, 4);
+      for (const w of m.waves) {
+        if (!visible(w.x - cam, 60)) continue;
+        const g = local(d, w.x - cam, w.y, w.dir), arc = [[-22, 0], [-15, -9], [-2, -20], [6, -25], [15, -17], [22, -5], [24, 0]];
+        for (let i = 0; i < 4; i++) g.line([[-30 - i * 9, -3 - (i * 5) % 9], [-36 - i * 9, -7 - (i * 7) % 10]], dust, 2.2, .75 - i * .15);
+        g.poly(arc, dust, .85); g.line(arc, amber, 2.6); g.line([[-6, -8], [4, -17]], eye, 1.5);
+      }
+      for (const q of m.shards) {
+        if (!visible(q.x - cam, 40)) continue;
+        const g = local(d, q.x - cam, q.y), a = (q.x + q.y) * .07, c = Math.cos(a), s = Math.sin(a), at = (x, y) => [x * c - y * s, x * s + y * c];
+        const splinter = [at(-10, -3), at(-2, -7), at(11, 0), at(-3, 5)];
+        g.line([[-q.vx * 3.2, -q.vy * 3.2], [-q.vx * 1.2, -q.vy * 1.2]], amber, 2.2, .4);
+        g.poly(splinter, ink); g.line(closed(splinter), amber, 1.9);
+      }
+      for (const b of m.bats) {
+        if (b.wait || !visible(b.x - cam, 40)) continue;
+        const g = local(d, b.x - cam, b.y, b.dir), flap = Math.sin(t * 14 + b.gone * .06) * 6;
+        for (const k of [-1, 1]) {
+          const wing = [[k * 4, -11], [k * 14, -13 - flap - 5], [k * 15, -9 - flap], [k * 9, -7], [k * 4, -5]];
+          g.poly(wing, ink); g.line(wing, dim, 1.5);
+        }
+        const bell = [[-6, -1], [-7, -9], [-4, -15], [0, -18], [4, -15], [7, -9], [6, -1]];
+        g.poly(bell, ink); g.line(closed(bell), copper, 1.7); g.disc(0, 0, 1.8, amber); g.disc(3, -10, 1.5, eye);
+      }
+      if (!visible(m.x - cam, 160)) return;
+      const g = local(d, m.x - cam, m.y, m.face);
+      const ph = m.phase, dying = ph === 'dying', dead = ph === 'dead', sleep = ph === 'sleep';
+      const u = dying ? m.phaseTicks / wd.dyingTicks : 0, e = ease(u);
+      // One half of the great bell (the right one; the left is its mirror), standing on the origin of its own base.
+      const half = [[0, -68], [9, -68], [24, -56], [38, -38], [46, -18], [50, 0]];
+      const piece = (k, a, tx, ty, rim, edge) => {
+        const c = Math.cos(a), s = Math.sin(a), at = ([x, y]) => [tx + (x * k) * c - y * s, ty + (x * k) * s + y * c];
+        const pts = half.map(at);
+        g.poly(pts, ink); g.line(pts, edge, 2.2); g.line([at([0, 0]), at([0, -68])], rim, 1.8);
+        g.line([at([50, 0]), at([0, 0])], rim, 3);
+      };
+      if (dead) {
+        g.poly([[-70, 1], [-40, -1], [40, -1], [70, 1], [40, 4], [-40, 4]], shadow, .8);
+        for (const k of [-1, 1]) piece(k, -k * Math.PI / 2, k * 62, 0, dim, dim);
+        g.line([[-8, -3], [0, -16], [9, -3]], dim, 1.6);
+        return;
+      }
+      // The pose: how far the attack has come (`wind` over the windup, `after` over the recover).
+      const slam = ph === 'slam', shoot = ph === 'shards', attack = slam || shoot, stagger = ph === 'stagger';
+      const windup = attack ? wardenTicks(m, slam ? wd.slamWindup : wd.shardWindup) : 1, recover = attack ? wardenTicks(m, slam ? wd.slamRecover : wd.shardRecover) : 1;
+      const wind = attack ? clamp01(m.phaseTicks / windup) : 0, after = attack && m.phaseTicks >= windup ? clamp01((m.phaseTicks - windup) / recover) : 0;
+      const wobble = stagger ? Math.sin(m.phaseTicks * .9) : 0, sagged = stagger ? ease(clamp01(m.phaseTicks / 8)) * (1 - clamp01((m.phaseTicks - 22) / 8)) : 0;
+      const raise = slam ? (after > 0 ? clamp01(1 - after * 4.5) : ease(wind)) : stagger ? .3 + .08 * wobble : 0;
+      const strike = slam && after > 0 ? clamp01(after * 4.5) * (1 - clamp01((after - .45) * 2)) : 0;
+      const grip = shoot ? ease(wind) * (1 - after) : 0;
+      const tilt = shoot ? (after > 0 ? .28 * (1 - after) : -.62 * ease(wind)) : slam ? -.16 * ease(wind) * (after > 0 ? 0 : 1) + .2 * strike : stagger ? -.32 * sagged + .1 * wobble : 0;
+      const lean = (slam ? -9 * ease(wind) * (after > 0 ? 0 : 1) + 13 * strike : shoot ? -6 * ease(wind) * (1 - after) : stagger ? -16 * sagged + 3 * wobble : 0);
+      const sq = dying ? 1 - .5 * e : 1, body = dying ? Math.max(0, 1 - u * 1.25) : 1;
+      const P = ([x, y]) => [x + lean * -y / 240, y * sq], path = pts => pts.map(P);
+      const edge = sleep ? dim : m.hurtTicks ? eye : copper, fill = sleep ? stone : ink;
+      g.poly([[-70, 1], [-40, -1], [40, -1], [70, 1], [40, 4], [-40, 4]], shadow, .8 * body);
+      // Legs, one behind the other; in idle, with the walk, the feet lift in turn.
+      for (const k of [-1, 1]) {
+        const lift = m.vx ? Math.max(0, Math.sin(m.x * .16 + (k > 0 ? 0 : Math.PI))) * 9 : 0;
+        const leg = [[k * 12 - 12, -68], [k * 12 + 12, -68], [k * 22 + 15, -lift], [k * 22 - 15, -lift]];
+        g.poly(path(leg), fill, body); g.line(closed(path(leg)), edge, 2.2, body);
+      }
+      const arm = (k, front) => {
+        const shoulder = [k * 42, -150];
+        let elbow = [k * 64, -108], hand = [k * 60, -56];
+        const to = (e2, h2, w) => {if (w > 0) {elbow = mix(elbow, e2, w); hand = mix(hand, h2, w);}};
+        to([k * 82, -214], [k * 50, -292], raise); to([k * 78, -150], [k * 34, -192], grip); to([k * 94, -86], [k * 90, -16], strike);
+        if (stagger) {elbow = mix(elbow, [k * 90, -160 + wobble * 10], sagged); hand = mix(hand, [k * 100, -176 - wobble * 14], sagged);}
+        const pts = path([shoulder, elbow, hand]);
+        g.line(pts, edge, 17, body); g.line(pts, fill, 12, body);
+        g.disc(...P(hand), 11, edge, body); g.disc(...P(hand), 8, fill, body);
+      };
+      arm(-1);
+      const torso = [[-30, -62], [-44, -100], [-48, -140], [-40, -168], [40, -168], [48, -140], [44, -100], [30, -62]];
+      g.poly(path(torso), fill, body); g.line(closed(path(torso)), edge, 2.4, body);
+      g.line(path([[-33, -80], [33, -80]]), dim, 3, body); g.line(path([[-37, -100], [37, -100]]), dim, 1.4, body);
+      // The socket of the light, then the light: ring and disc fill the weak spot (40 x 40 px) and shine over it.
+      const c = P([0, -135]), flash = m.hurtTicks / wd.hurtTicks;
+      const on = sleep ? .28 : ph === 'intro' ? .3 + .7 * m.phaseTicks / wd.introTicks : dying ? Math.max(0, 1 - u * 2.2) : 1;
+      g.disc(c[0], c[1], 25, copper, body); g.disc(c[0], c[1], 23, '#15121f', body);
+      if (on > 0) {
+        const pulse = Math.sin(t * 6) * 1.4;
+        g.disc(c[0], c[1], 33 + pulse, flash > 0 ? eye : glow, .2 * on);
+        g.beam(circle(c[0], c[1], 21 + pulse * .3), flash > 0 ? eye : glow, 2.2, on);
+        g.disc(c[0], c[1], 17, flash > 0 ? eye : glow, .92 * on); g.disc(c[0], c[1], 8, eye, on);
+        if (flash > 0) {
+          const f = 1 - flash;
+          for (let i = 0; i < 8; i++) {const a = i * Math.PI / 4 + .4, r1 = 20 + f * 8, r2 = 26 + f * 34; g.line([[c[0] + Math.cos(a) * r1, c[1] + Math.sin(a) * r1], [c[0] + Math.cos(a) * r2, c[1] + Math.sin(a) * r2]], eye, 2.4, flash);}
+        }
+      }
+      // Cracks: four steps, at 15, 10, 5 and 0 hit points left (torso strokes in body space, bell strokes in head space).
+      const step = (m.hp <= 15) + (m.hp <= 10) + (m.hp <= 5) + (m.hp <= 0);
+      const bellStrokes = [[[0, -238], [-3, -222], [3, -210], [-2, -196], [1, -178]], [[12, -232], [19, -216], [10, -203], [17, -186]],
+        [[-14, -229], [-25, -214], [-18, -200], [-31, -184]], [[-46, -182], [-30, -193], [-12, -184], [6, -197], [26, -187], [46, -177]]];
+      const torsoStrokes = [[], [[-22, -166], [-14, -152], [-24, -140], [-18, -128]], [[26, -164], [32, -146], [23, -128], [29, -108]], [[-40, -120], [-24, -104], [-30, -88], [-14, -72]]];
+      const hot = glow, headAt = pts => path(pts.map(([x, y]) => {
+        if (!tilt) return [x, y];
+        const cs = Math.cos(tilt), sn = Math.sin(tilt);
+        return [x * cs - (y + 172) * sn, x * sn + (y + 172) * cs - 172];
+      }));
+      for (let i = 0; i < step; i++) if (torsoStrokes[i].length) {g.line(path(torsoStrokes[i]), '#15121f', 4.6, body); g.line(path(torsoStrokes[i]), hot, 2.4, body);}
+      arm(1);
+      if (!sleep) {
+        const top = -wd.height - 26, bar = [[-50, top], [50, top], [50, top + 6], [-50, top + 6]];
+        g.poly(bar, '#15121f'); g.line(closed(bar), dim, 1.5);
+        if (m.hp > 0) g.line([[-48, top + 3], [-48 + 96 * m.hp / wd.hp, top + 3]], glow, 4);
+        for (const q of [-25, 0, 25]) g.line([[q, top], [q, top + 6]], dim, 1.2);
+      }
+      // The great bell: the head. It tilts about its rim; halves fall apart when it dies.
+      if (dying) {
+        for (const k of [-1, 1]) piece(k, -k * Math.PI / 2 * e + k * (1 - e) * .0, k * 62 * e, lerp(-172, 0, e), glow, edge);
+        for (let i = 0; i < 7; i++) {
+          const x = (i - 3) * 20 + Math.sin(i * 2.3) * 8, rise = e * (36 + (i * 13) % 26);
+          g.line([[x, -6], [x + Math.sin(i * 1.7) * 6, -6 - rise]], dust, 5 - u * 2, (1 - u) * .8);
+        }
+        return;
+      }
+      const bell = [[-50, -172], [-46, -190], [-38, -210], [-24, -228], [-9, -240], [9, -240], [24, -228], [38, -210], [46, -190], [50, -172]];
+      const bellPath = headAt(bell);
+      g.poly(bellPath, fill); g.line(bellPath, edge, 2.6);
+      g.line(headAt([[-50, -172], [50, -172]]), sleep ? dim : glow, 4);
+      g.line(headAt([[-47, -191], [47, -191]]), dim, 2); g.disc(...headAt([[0, -246]])[0], 6, sleep ? dim : amber);
+      if (!sleep) {
+        g.line(headAt([[-19, -206], [-7, -208]]), glow, 3.4); g.line(headAt([[7, -208], [19, -206]]), glow, 3.4);
+        if (shoot && !after) g.beam(headAt([[-44, -168], [0, -160], [44, -168]]), glow, 3, ease(wind));
+      }
+      for (let i = 0; i < step; i++) {
+        const stroke = headAt(bellStrokes[i]);
+        g.line(stroke, '#15121f', 4.6); g.line(stroke, i === 3 ? eye : hot, 2.6);
+      }
+      // A ring of light gathers while the next idle will call the bats, and bursts when it does.
+      const pending = two && m.cycle % wd.batEvery === 0 && (stagger || after > 0);
+      const gather = stagger ? clamp01(m.phaseTicks / wd.staggerTicks) : after;
+      const hub = P([0, -205]);
+      if (pending) {
+        g.beam(circle(hub[0], hub[1], 100 - 58 * gather), red, 3 + 2 * gather, .35 + .6 * gather);
+        g.beam(circle(hub[0], hub[1], 70 - 30 * gather), eye, 1.8, .2 + .6 * gather);
+      } else if (two && ph === 'idle' && m.bats.length && m.phaseTicks < 25) {
+        const f = m.phaseTicks / 25;
+        g.beam(circle(hub[0], hub[1], 36 + f * 70), red, 4.6 * (1 - f) + 1, 1 - f);
+      }
+      if (ph === 'intro') {
+        const f = m.phaseTicks / wd.introTicks;
+        g.beam(circle(c[0], c[1], 26 + f * 80), amber, 3.6 * (1 - f) + 1, 1 - f);
+      }
+      // Sparks off the body on a blocked throw.
+      if (m.blocked) {
+        const f = 1 - m.blocked / wd.blockedTicks;
+        for (let i = 0; i < 5; i++) {const x = 50 + f * 14 * (1 + i % 3), y = -118 - i * 9 - f * (i - 2) * 8; g.line([[x, y], [x + 7 + i % 2 * 3, y - (i - 2) * 2]], eye, 2.2, 1 - f);}
       }
     },
     // It needs stone under it with room for its 240 px body, at least 600 px of it to fight on, and a bell east of it to guard.

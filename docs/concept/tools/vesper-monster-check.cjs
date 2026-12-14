@@ -8,10 +8,11 @@
 // read from its sway, which is a function of the tick.
 //   --file <html>         a packed page instead of the checkout
 //   --screenshots <dir>   save the stage, without the builder's overlay, in each state, as vesper-<monster>-<state>.png
-//   --part yard|cards     only the yard run or only the run of the eight newest cards (default: both, one after the other)
-// The second run puts each of the guardian, mimic, hollow, thief, ember censer, spire fiend, scarab and small scarab on a fresh yard from the palette,
+//   --part yard|cards     only the yard run or only the run of the nine newest cards (default: both, one after the other)
+// The second run puts each of the guardian, mimic, hollow, thief, ember censer, spire fiend, scarab, small scarab and Bell Warden on a fresh yard from the palette,
 // ticks the game until it wakes or acts, sees the courier caught where the card hurts, puts it out the way the card says, and looks at its drawing
-// (the scarabs: curled and rolling, caught by the roll, a full jump over it, then on its back until the knives break it).
+// (the scarabs: curled and rolling, caught by the roll, a full jump over it, then on its back until the knives break it; the Bell Warden: woken, a throw from
+// the ground blocked, a throw from a jump counted at the light in its chest, its drawing, then caught by the wave of its slam).
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -153,7 +154,7 @@ async function checkYard(browser, file) {
   } finally { await context.close(); }
 }
 
-// ---- The eight newest monsters, one after the other, each on a fresh Monster yard: placed from the palette, woken, seen to hurt where the
+// ---- The nine newest monsters, one after the other, each on a fresh Monster yard: placed from the palette, woken, seen to hurt where the
 // card hurts, put out the way its text says, and drawn. The page's clock is the script's, and the script waits for ticks, never for time.
 // The builder's small view does not show what a monster is doing, so the check wraps the page's step function (a test hook on the page
 // of this one browser context): it keeps the latest play state and every sound cue with its tick. Nothing of the page's files is changed.
@@ -461,10 +462,41 @@ async function checkCards(browser, file) {
       assert.equal((await sim()).retries, before, 'and the courier was not caught again');
     }
 
-    assert.deepEqual(looked, ['guardian', 'mimic', 'hollow', 'thief', 'censer', 'fiend', 'scarab', 'scarablet'], 'every drawing was looked at');
+    // ---- Bell Warden: a statue until he is within 620 px, then it stands for its intro and fights. A throw from the ground is blocked by its body,
+    // a level throw from a jump reaches the light in its chest and counts; its slam sends a wave along the floor that catches a courier who stands still ----
+    {
+      trace('warden');
+      const id = await place('warden', free, 400);
+      await until('the warden wakes', id, (s, m) => m.phase !== 'sleep', 120, 1);
+      assert.equal((await mon(id)).hp, 20, 'a fresh warden');
+      await walkTo(330);
+      await until('the intro is over', id, (s, m) => m.phase === 'idle', 200, 1);
+      assert.equal((await sim()).retries, 0, 'standing before it is not a catch');
+      const feet = (await mon(id)).y;
+      // From the ground: the knife meets the body below the light, so it is blocked.
+      await tap('KeyX');
+      await until('the throw from the ground is blocked', id, (s, m) => m.blocked > 0 || m.hp < 20, 80, 1);
+      assert.equal((await mon(id)).hp, 20, 'a throw from the ground does not count');
+      assert.ok((await mon(id)).blocked > 0, 'it shows the blocked flash');
+      // From a jump: the level throw at the light's height counts.
+      await keys('Space');
+      await until('the jump rises to the light', null, `(s) => s.player.y <= ${feet - 78} && s.player.y >= ${feet - 100}`, 60, 1);
+      await tap('KeyX');
+      await keys();
+      await until('the throw from a jump counts', id, (s, m) => m.hp < 20, 80, 1);
+      assert.equal((await mon(id)).hp, 19, 'one counted hit');
+      assert.equal((await mon(id)).hits, 1);
+      await draws('warden', id, -120);
+      await keys();
+      await caught('the wave of the slam catches a courier who stands still', 700);
+      const fresh = await mon(id);
+      assert.ok(['sleep', 'intro'].includes(fresh.phase) && fresh.hp === 20 && fresh.hits === 0, 'a fresh warden, with full hit points, after the courier respawned (it wakes again at once: the start is within its range): ' + JSON.stringify([fresh.phase, fresh.hp, fresh.hits]));
+    }
+
+    assert.deepEqual(looked, ['guardian', 'mimic', 'hollow', 'thief', 'censer', 'fiend', 'scarab', 'scarablet', 'warden'], 'every drawing was looked at');
     assert.deepEqual(errors, [], 'no uncaught page errors');
     assert.deepEqual(external, [], 'all resources are available offline');
-    console.log('Placed the guardian, mimic, hollow, thief, ember censer, spire fiend, scarab and small scarab from the palette on the Monster yard: each one woke or acted as its card says, ' +
+    console.log('Placed the guardian, mimic, hollow, thief, ember censer, spire fiend, scarab, small scarab and Bell Warden from the palette on the Monster yard: each one woke or acted as its card says, ' +
       'hurt where it hurts, was put out the way its text says, and its drawing was not blank.');
   } finally { await context.close(); }
 }

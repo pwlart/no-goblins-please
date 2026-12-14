@@ -536,3 +536,130 @@ test('check: no stone under it, stone in its body, a short stone, no bell east o
   const f = W.check(arena({ floor: [700, 1250] }), wardenAt(), {})[0];
   assert.deepEqual([f.entity, f.x, f.y, typeof f.message], ['w', HOME, FLOOR, 'string']);
 });
+
+// ---- drawing: a recording stub of the drawing context, in a box that has the art kit ----
+const vm = require('node:vm');
+const fs = require('node:fs');
+const path = require('node:path');
+const demoDir = path.resolve(__dirname, '../../demos/vesper-lines');
+function artBox() {
+  const box = vm.createContext({});
+  for (const file of ['scenery.js', 'cast.js', 'action.js', 'scene.js', 'level-data.js', 'monsters.js', 'play.js', 'play-art.js']) {
+    vm.runInContext(fs.readFileSync(path.join(demoDir, file), 'utf8'), box, { filename: file });
+  }
+  return box;
+}
+function recorder() {
+  const ops = [];
+  const d = Object.fromEntries(['poly', 'line', 'beam', 'disc'].map(kind => [kind, (...args) => {
+    const points = kind === 'disc' ? [[args[0], args[1]]] : args[0];
+    for (const xy of points) assert.ok(Array.from(xy).every(Number.isFinite), 'finite ' + kind);
+    ops.push({ kind, args });
+  }]));
+  return { d, ops };
+}
+const spread = ops => {
+  const xs = [], ys = [];
+  for (const { kind, args } of ops) for (const [x, y] of (kind === 'disc' ? [[args[0], args[1]]] : args[0])) { xs.push(x); ys.push(y); }
+  return { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
+};
+function drawer() {
+  const box = artBox();
+  const card = box.VesperMonsters.warden;
+  const s = box.VesperPlay.create({ level: JSON.parse(JSON.stringify(arena())) });
+  const m = s.monsters.find(q => q.card === 'warden');
+  const CAM = 700;
+  const draw = (mutate = {}, cam = CAM) => { Object.assign(m, mutate); const r = recorder(); card.draw(r.d, m, cam, 2.1); return r.ops; };
+  return { card, m, draw, CAM };
+}
+// The bar is the one 100 x 6 px box in the drawing (the track).
+const hasBar = ops => ops.some(({ kind, args }) => {
+  if (kind !== 'poly') return false;
+  const b = spread([{ kind, args }]);
+  return Math.abs(b.x2 - b.x1 - 100) < 0.01 && Math.abs(b.y2 - b.y1 - 6) < 0.01;
+});
+
+test('draw: every phase, hurt and blocked, with full lists, finite, inside the camera and nothing far outside', () => {
+  const { card, m, draw, CAM } = drawer();
+  const t = card.tuning;
+  const idle = draw({ phase: 'idle', phaseTicks: 3 });
+  assert.ok(idle.length >= 20, 'something is drawn');
+  const b = spread(idle);
+  assert.ok(b.x1 >= m.x - CAM - 130 && b.x2 <= m.x - CAM + 130 && b.y1 >= m.y - 310 && b.y2 <= m.y + 12, 'close to the body: ' + JSON.stringify(b));
+  assert.equal(draw({}, 3700).length, 0, 'far off screen');
+  assert.equal(draw({}, -3700).length, 0, 'far off screen on the other side');
+  m.waves = [{ x: m.x + 200, y: m.y, dir: 1, gone: 90 }, { x: m.x - 200, y: m.y, dir: -1, gone: 90 }];
+  m.shards = [{ x: m.x - 100, y: m.y - 150, vx: -3.75, vy: -4 }, { x: m.x - 190, y: m.y - 100, vx: -6.25, vy: 2 }];
+  m.bats = [{ x: m.x - 300, y: m.y - 50, dir: 1, wait: 0, gone: 10 }, { x: m.x - 400, y: m.y - 95, dir: 1, wait: 12, gone: 0 }];
+  m.bells = [{ id: 'bell', type: 'bell', x: m.x + 500, y: m.y }];
+  const listed = draw({ phase: 'idle' });
+  assert.ok(listed.length > idle.length, 'waves, shards, bats and the bound bell are drawn too');
+  for (const phase of ['sleep', 'intro', 'idle', 'slam', 'shards', 'stagger', 'dying', 'dead']) {
+    const ticks = { sleep: [0], intro: [0, 30, t.introTicks - 1], idle: [0, 25, 49], slam: [0, 20, 39, 40, 44, 55, 69], shards: [0, 15, 29, 30, 40, 59], stagger: [0, 10, 29], dying: [0, 90, 179], dead: [0] }[phase];
+    for (const phaseTicks of ticks) for (const face of [1, -1]) for (const hp of [20, 15, 10, 5, 1]) for (const extra of [{}, { hurtTicks: 7 }, { blocked: 5 }, { vx: 1.25 }]) {
+      const ops = draw({ phase, phaseTicks, face, hp: phase === 'dying' || phase === 'dead' ? 0 : hp, hurtTicks: 0, blocked: 0, vx: 0, cycle: 2, ...extra });
+      assert.ok(ops.length > 0, phase + ' draws');
+    }
+  }
+  draw({ phase: 'idle', phaseTicks: 4, hp: 8, cycle: 2, bats: [], waves: [], shards: [] });
+  draw({ phase: 'slam', phaseTicks: 50, hp: 8, cycle: 2 });
+  draw({ phase: 'stagger', phaseTicks: 12, hp: 10, cycle: 0 });
+});
+
+test('draw: the bar is there from intro to dying and not in sleep or dead; it follows the hit points', () => {
+  const { m, draw } = drawer();
+  const base = { phaseTicks: 5, hp: 20, hurtTicks: 0, blocked: 0 };
+  for (const phase of ['intro', 'idle', 'slam', 'shards', 'stagger', 'dying']) assert.equal(hasBar(draw({ ...base, phase })), true, phase + ' has the bar');
+  for (const phase of ['sleep', 'dead']) assert.equal(hasBar(draw({ ...base, phase })), false, phase + ' has no bar');
+  const full = JSON.stringify(draw({ ...base, phase: 'idle', hp: 20 })), half = JSON.stringify(draw({ ...base, phase: 'idle', hp: 10 }));
+  assert.notEqual(full, half, 'the filled part of the bar shrinks with the hit points');
+  assert.ok(m.hp > 0);
+});
+
+test('draw: the bound bell comes from m.bells before dead; in dead there is no bell of its own, only the wreck', () => {
+  const { m, draw } = drawer();
+  const bell = { id: 'bell', type: 'bell', x: m.x + 500, y: m.y };
+  for (const phase of ['sleep', 'intro', 'idle', 'slam', 'shards', 'stagger', 'dying']) {
+    const without = draw({ phase, phaseTicks: 5, bells: [], hp: phase === 'dying' ? 0 : 20 });
+    const withBell = draw({ phase, phaseTicks: 5, bells: [bell], hp: phase === 'dying' ? 0 : 20 });
+    assert.ok(withBell.length > without.length + 8, phase + ': the locked bell is drawn');
+    const far = spread(withBell);
+    assert.ok(far.x2 > m.x - 700 + 440, 'near the bell');
+  }
+  const wreck = draw({ phase: 'dead', phaseTicks: 0, bells: [], hp: 0 });
+  assert.ok(wreck.length > 0, 'the broken bell lies on the floor');
+  const b = spread(wreck);
+  assert.ok(b.x1 > m.x - 700 - 90 && b.x2 < m.x - 700 + 90 && b.y1 > m.y - 60 && b.y2 <= m.y + 12, 'low and near the body: ' + JSON.stringify(b));
+  assert.equal(JSON.stringify(draw({ phase: 'dead', phaseTicks: 0, bells: [bell], hp: 0 })), JSON.stringify(wreck), 'no bell of its own in dead');
+});
+
+test('draw: more crack strokes at hp 5 than at hp 15, and none at full health', () => {
+  const { draw } = drawer();
+  const at = hp => draw({ phase: 'idle', phaseTicks: 3, hp, hurtTicks: 0, blocked: 0 }).length;
+  assert.ok(at(15) > at(20), 'the first crack at 15');
+  assert.ok(at(10) > at(15), 'a second step at 10');
+  assert.ok(at(5) > at(10), 'a third step at 5');
+  assert.ok(at(5) > at(15) + 1, 'more strokes at 5 than at 15');
+});
+
+test('draw: the tells can be read from the picture alone (arms up before the slam, bell tilted before the shards, ring before a summon)', () => {
+  const { m, draw } = drawer();
+  const pose = (phase, phaseTicks, rest = {}) => JSON.stringify(draw({ phase, phaseTicks, hp: 20, hurtTicks: 0, blocked: 0, cycle: 1, vx: 0, ...rest }));
+  const top = (phase, phaseTicks, rest = {}) => spread(draw({ phase, phaseTicks, hp: 20, hurtTicks: 0, blocked: 0, cycle: 1, vx: 0, ...rest })).y1;
+  assert.ok(top('slam', 39) < top('slam', 0) - 25, 'the arms rise above the head over the windup');
+  assert.ok(top('slam', 55) > top('slam', 39) + 20, 'and come down after the impact');
+  assert.notEqual(pose('shards', 0), pose('shards', 29), 'the bell tilts back over the shard windup');
+  assert.notEqual(pose('shards', 29), pose('shards', 36), 'and snaps forward at the release');
+  assert.notEqual(pose('idle', 3), pose('slam', 20), 'an idle giant and a winding-up one differ');
+  assert.notEqual(pose('idle', 3), pose('shards', 20), 'idle and shard windup differ');
+  assert.notEqual(pose('slam', 0, { hp: 8 }), pose('slam', 0, { hp: 11 }), 'phase two glows red');
+  // A summon is coming when phase two's recover or stagger ends in an idle that calls the bats: a ring gathers.
+  const ring = (rest) => draw({ phase: 'slam', phaseTicks: 52, hp: 8, hurtTicks: 0, blocked: 0, vx: 0, ...rest }).length;
+  assert.ok(ring({ cycle: 2 }) > ring({ cycle: 3 }), 'a ring of light gathers when the next idle will summon');
+  const burst = rest => draw({ phase: 'idle', phaseTicks: 4, hp: 8, hurtTicks: 0, blocked: 0, vx: 0, cycle: 1, ...rest }).length;
+  assert.ok(burst({ bats: [{ x: m.x + 300, y: m.y - 50, dir: -1, wait: 0, gone: 0 }] }) > burst({ bats: [] }), 'the ring bursts when the bats are called');
+  assert.notEqual(pose('stagger', 3, { hp: 15 }), pose('stagger', 20, { hp: 15 }), 'the stagger moves');
+  assert.notEqual(pose('idle', 3, { hurtTicks: 0 }), pose('idle', 3, { hurtTicks: 8 }), 'a counted hit flashes');
+  assert.notEqual(pose('idle', 3, { blocked: 0 }), pose('idle', 3, { blocked: 6 }), 'a blocked hit throws sparks');
+  assert.equal(pose('slam', 20), pose('slam', 20), 'a function of the state');
+});
