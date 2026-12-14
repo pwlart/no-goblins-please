@@ -13,7 +13,8 @@
 //   4  a Bellbat under each path ceiling that hangs 120 to 240 px over a stone, at most one per ceiling
 //   5  a Thurible 180 px above a flat stretch of at least 260 px with no ceiling over it; a Moth above each wide gap
 // A monster is never within 300 px after the start or a lantern, so a respawn is never an ambush, and always has a light 300 to 900 px
-// behind it. A lantern is never put within 300 px of an old monster (a scarab: its leash plus its sight). The Gargoyle is not part of the rules.
+// behind it. A lantern is never put within 300 px of an old monster (a scarab: its leash plus its sight; a Bell Warden: its wake range beyond its
+// leash). The Gargoyle is not part of the rules.
 (() => {
   'use strict';
   const kinds = ['lantern', 'badge', 'candle', 'bellbat', 'thurible', 'moth'];
@@ -46,9 +47,15 @@
     const lights = () => [startX, ...lanternXs()].sort((a, b) => a - b);
     // What a monster covers: its place, and for a candle with a patrol range (`min`, `max`) the whole range. A candle without a range patrols its whole stone and a
     // Moth flutters up to 520 px from home; those are measured by their place only (a known limit).
-    // A third entry is how close a lantern may come: 300 px, or for a scarab its leash plus its sight and a grid cell (it patrols, then sees you from there).
-    const keepOff = e => { const t = M()[e.type]?.tuning; return t && Number.isFinite(t.leash) && Number.isFinite(t.sightAhead) ? Math.max(tune.ambush, t.leash + t.sightAhead + tune.grid) : tune.ambush; };
-    const monsterSpans = () => [...entitiesOf(cur).filter(isMonster).map(e => [...(Number.isFinite(e.min) && Number.isFinite(e.max) ? [Math.min(e.min, e.x), Math.max(e.max, e.x)] : [e.x, e.x]), keepOff(e)]),
+    // A third entry is how close a lantern may come: 300 px, or for a scarab its leash plus its sight and a grid cell (it patrols, then sees you from there),
+    // or for a monster with a wake range (`wakeX`) at least that range. A monster that wakes and then walks within a leash (the Bell Warden) covers home +- leash.
+    const keepOff = e => {
+      const t = M()[e.type]?.tuning;
+      if (t && Number.isFinite(t.leash) && Number.isFinite(t.sightAhead)) return Math.max(tune.ambush, t.leash + t.sightAhead + tune.grid);
+      return t && Number.isFinite(t.wakeX) ? Math.max(tune.ambush, t.wakeX) : tune.ambush;
+    };
+    const roams = e => { const t = M()[e.type]?.tuning; return t && Number.isFinite(t.wakeX) && Number.isFinite(t.leash) ? [e.x - t.leash, e.x + t.leash] : null; };
+    const monsterSpans = () => [...entitiesOf(cur).filter(isMonster).map(e => [...(Number.isFinite(e.min) && Number.isFinite(e.max) ? [Math.min(e.min, e.x), Math.max(e.max, e.x)] : roams(e) ?? [e.x, e.x]), keepOff(e)]),
       ...(perch ? [[(perch.x1 + perch.x2) / 2, (perch.x1 + perch.x2) / 2, tune.ambush]] : [])];
     const badgesOf = () => entitiesOf(cur).filter(e => e.type === 'badge');
     // Room for a thing that stands on stone: no solid within its height over the spot.

@@ -336,3 +336,13 @@ test('a lantern Enhance adds never stands where a scarab can see a courier who i
     }
   }
 });
+
+test('no lantern Enhance adds stands within 620 px west of a Bell Warden (its wake range)', () => {
+  const level = made({ platforms: [ground('floor', 0, 3200, 409)], width: 3200,
+    entities: [{ id: 'w', type: 'warden', x: 2000, y: 409, face: -1 }, { id: 'bell', type: 'bell', x: 3000, y: 409 }] });
+  const r = E.enhance(level);
+  const lanterns = r.level.entities.filter(e => e.type === 'lantern');
+  assert.ok(lanterns.length > 0, 'Enhance added a lantern');
+  for (const l of lanterns) assert.ok(!(l.x > 2000 - 620 && l.x < 2000), 'lantern at ' + l.x + ' is inside the wake range');
+  assert.equal(E.enhance(r.level).undo, null);
+});
