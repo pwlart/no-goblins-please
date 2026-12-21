@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Kopflos</title>
+<meta name="claude:search" content="Kopflos is a short gothic side-scrolling platform game in 2.5D. You play a skeleton whose glowing skull is both weapon and lamp: throw it, chase the goblin who steals it with a rubber chicken, and fight a bell-headed boss in a storm. Keyboard, gamepad and touch; the title screen plays itself.">
+<style>
+html,body{margin:0;height:100%;background:#05070d;overflow:hidden;color:#efe6d0;font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;-webkit-user-select:none;user-select:none;touch-action:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}#ui{position:fixed;inset:0;text-align:center;text-shadow:0 2px 12px #000,0 0 3px #000}
+#title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:7vh 5vw 5vh;box-sizing:border-box;pointer-events:none}
+[data-mode=play] #title,[data-mode=bot] #title{display:none!important}h1{margin:0;font-size:clamp(52px,13vw,168px);line-height:.95;letter-spacing:.02em;font-weight:700;color:#ffdf9e;text-shadow:0 0 50px #ff9a3399,0 4px 0 #3a1d08,0 6px 24px #000}
+h1 i{display:inline-block;font-style:normal;transform:translateY(.17em) rotate(24deg);transform-origin:50% 60%}#sub{font-size:clamp(16px,2.1vw,26px);margin-top:3vh;font-style:italic}
+#go{font-size:clamp(18px,2.2vw,28px);animation:p 2s ease-in-out infinite;margin-bottom:12px}@keyframes p{50%{opacity:.45}}#keys{font:clamp(12px,1.15vw,15px)/1.6 system-ui,sans-serif;max-width:1000px;opacity:.85}#demo{font:12px system-ui,sans-serif;letter-spacing:.08em;opacity:.6;margin-top:10px}
+#say{position:absolute;left:5vw;right:5vw;top:15vh;font-size:clamp(18px,2.4vw,32px);font-style:italic;opacity:0;transition:opacity .35s}#say.on{opacity:1}#say.big{font-style:normal;font-size:clamp(34px,6vw,84px);color:#ffdf9e}body[data-mode=title] #say{display:none}
+#stats{position:absolute;left:5vw;right:5vw;top:32vh;font-size:clamp(16px,1.9vw,24px);opacity:0;transition:opacity 1s}#stats.on{opacity:1}body[data-mode=title] #stats{display:none}
+#bar{position:absolute;left:50%;bottom:5vh;width:min(560px,70vw);transform:translateX(-50%);opacity:0;transition:opacity .6s;font-size:15px;letter-spacing:.14em}#bar.on{opacity:1}#bar div{height:9px;margin-top:7px;background:#0009;border:1px solid #c98c4577;border-radius:5px;overflow:hidden}#hp{display:block;height:100%;background:linear-gradient(90deg,#a63a14,#ffb347);transform-origin:0 50%;transition:transform .2s}body[data-mode=title] #bar{display:none}
+.k{display:none;position:absolute;bottom:max(22px,env(safe-area-inset-bottom));width:66px;height:66px;border-radius:50%;background:#fff1;border:1px solid #fff4;font:24px/66px system-ui}.touch[data-mode=play] .k{display:block}.touch #bar{bottom:auto;top:4vh}
+@media(prefers-reduced-motion:reduce){#go{animation:none}}
+</style></head><body data-mode="title"><canvas id="c"></canvas>
+<div id="ui"><div id="title"><div><h1>K<i>o</i>pflos</h1><div id="sub"></div></div><div><div id="go"></div><div id="keys"></div><div id="demo"></div></div></div>
+<div id="say" role="status"></div><div id="stats"></div><div id="bar"><span id="bn"></span><div><span id="hp"></span></div></div>
+<div class="k" data-k="l" style="left:18px">◀</div><div class="k" data-k="r" style="left:98px">▶</div><div class="k" data-k="u" style="left:58px;bottom:98px">▲</div><div class="k" data-k="throw" style="right:98px">☠</div><div class="k" data-k="jump" style="right:18px;bottom:62px">⤒</div></div>
+<script>/*SCRIPT*/</script></body></html>
