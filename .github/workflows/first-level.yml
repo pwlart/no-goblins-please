@@ -61,6 +61,22 @@ jobs:
           python3 tools/package_playtest.py
           python3 tools/package_playtest.py --pwl-site
 
+  kopflos:
+    runs-on: ubuntu-latest
+    env:
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototypes/first-level/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Check the Kopflos demo, keyboard and touch controls
+        run: NODE_PATH="$PWD/node_modules" node ../kopflos/tests/live.cjs
+
   e2e:
     runs-on: ubuntu-latest
     env:
@@ -76,8 +92,6 @@ jobs:
       - run: npx playwright install --with-deps chromium firefox webkit
       # Firefox gets WebGL on the runner only with a window: Mesa's software driver behind a virtual display.
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libgl1-mesa-dri libegl-mesa0 xvfb
-      - name: Check the Kopflos demo, keyboard and touch controls
-        run: NODE_PATH="$PWD/node_modules" node ../kopflos/tests/live.cjs
       - run: xvfb-run -a npm run e2e
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -90,7 +104,7 @@ jobs:
 
   prerelease:
     if: github.ref_type == 'tag' && github.event_name == 'push'
-    needs: [test, e2e]
+    needs: [test, e2e, kopflos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
