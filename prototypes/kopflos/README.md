@@ -4,7 +4,7 @@ A short 2.5D playtest about Sir Klapper, the skeleton from the [hero concept](..
 
 ![The skull lights the graveyard while its owner jumps a gap without it.](docs/grave.jpg)
 
-**Play:** open `prototypes/kopflos/kopflos.html` in a current desktop browser on Windows, macOS or Linux. It is one offline file and needs WebGL2. The title screen plays itself until you press a key.
+[Play online](https://www.pwl.art/no-goblins-please/kopflos/) or open [kopflos.html](kopflos.html) in a browser with WebGL2 on Windows, macOS or Linux. On GitHub, choose **Download raw file** first. The saved HTML works offline on its own. Press **Enter** or tap the title to take over from the demo. Press **L** to switch between English and German.
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -41,8 +41,16 @@ From this directory, with Node.js 22:
 ```sh
 node build.cjs                      # writes kopflos.html
 node --test tests/sim.test.cjs      # rules, and the bot finishing the route with five seeds
-node tests/live.cjs                 # keyboard and touch in Chromium (needs Playwright)
-node tests/shots.cjs <out-dir> 960  # pictures of twelve moments
+```
+
+For the browser checks, reuse the first level’s Playwright installation. In a POSIX shell, still in `prototypes/kopflos/`, run the following.
+
+```sh
+(cd ../first-level && npm ci && npx playwright install chromium)
+export NODE_PATH="$PWD/../first-level/node_modules"
+node tests/live.cjs                 # keyboard and touch in Chromium
+mkdir -p ../../build/kopflos
+node tests/shots.cjs ../../build/kopflos 960
 ```
 
 Add `?q=mid` or `?q=low` to the address for slower graphics cards. The game also lowers its resolution by itself when frames take too long.

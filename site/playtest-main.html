@@ -1,12 +1,12 @@
   <main id="main">
     <section class="wrap hero" aria-labelledby="title">
       <div>
-        <p class="edition">Browser playtest · @@VERSION@@</p>
+        <p class="edition">First level · @@VERSION@@</p>
         <h1 id="title">No Goblins <em>Please</em></h1>
         <p class="lead">Carry a spear through a moonlit cloister, cross the storm bridge and face the Bell Warden in this gothic arcade platformer.</p>
         <div class="actions">
-          <a class="button" href="play/index.html?v=@@VERSION@@">Play in your browser <span aria-hidden="true">→</span></a>
-          <a class="minor" href="play/index.html?v=@@VERSION@@" download="no-goblins-please-@@VERSION@@.html">Download offline HTML</a>
+          <a class="button" href="play/index.html?v=@@TAG@@">Play the first level <span aria-hidden="true">→</span></a>
+          <a class="minor" href="play/index.html?v=@@TAG@@" download="no-goblins-please-@@VERSION@@.html">Download offline HTML</a>
         </div>
         <p class="platforms">Windows · macOS · Linux<br>Desktop browser with WebGL2</p>
       </div>
@@ -15,10 +15,39 @@
         <figcaption>The cloister ruins <span>Gameplay still</span></figcaption>
       </figure>
     </section>
+    <section class="wrap field games" aria-labelledby="games">
+      <h2 id="games">Two more games to play</h2>
+      <div class="scenes">
+        <figure class="scene">
+          <img src="screenshots/kopflos-grave.jpg" width="1280" height="720" alt="Sir Klapper leaps over a gap as his glowing skull lights the far side.">
+          <figcaption>
+            <h3>Kopflos</h3>
+            <p>Sir Klapper’s skull is his only lamp. Throw it ahead to light the crypt. If Nib steals it, try tempting him with a rubber chicken.</p>
+            <p>Press <kbd>Enter</kbd> or tap to start. Run with the arrows, jump with <kbd>Space</kbd> and press <kbd>X</kbd> to throw or recall your skull. Switch between English and German with <kbd>L</kbd>.</p>
+            <div class="actions">
+              <a class="button" href="kopflos/index.html?v=@@TAG@@">Play Kopflos <span aria-hidden="true">→</span></a>
+              <a class="minor" href="kopflos/index.html?v=@@TAG@@" download="kopflos.html">Download Kopflos</a>
+            </div>
+          </figcaption>
+        </figure>
+        <figure class="scene">
+          <img src="screenshots/vesper-bell-warden-slam.png" width="1276" height="557" alt="The Bell Warden slams the floor of the loft and sends dust waves towards the courier.">
+          <figcaption>
+            <h3>The Vesper Crossing</h3>
+            <p>Slip past the candle watch and cross the folding bridge. Move with the arrows, jump with <kbd>Space</kbd> and throw with <kbd>X</kbd>.</p>
+            <p>For a boss fight, <a href="vesper/index.html?v=@@TAG@@#builder">open the level builder</a>, choose <strong>Bell tower</strong> and turn <strong>God mode</strong> off. Climb to the loft and aim for the light in the Warden’s chest.</p>
+            <div class="actions">
+              <a class="button" href="vesper/index.html?v=@@TAG@@#play">Play the crossing <span aria-hidden="true">→</span></a>
+              <a class="minor" href="vesper/index.html?v=@@TAG@@" download="the-vesper-crossing.html">Download The Vesper Crossing</a>
+            </div>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
     <div class="briefing">
       <div class="wrap briefing-inner">
         <section aria-labelledby="start">
-          <h2 id="start">Your first run</h2>
+          <h2 id="start">Start the first level</h2>
           <ol>
             <li>Open the level in your browser. Click inside the game or press a key to enable sound, even when using a gamepad.</li>
             <li>Choose <strong>Start</strong> with the arrows and press Jump to confirm. Try a short run-up before the first gap.</li>
@@ -26,13 +55,14 @@
           </ol>
         </section>
         <section aria-labelledby="controls">
-          <h2 id="controls">Controls</h2>
+          <h2 id="controls">First level controls</h2>
           <table aria-labelledby="controls">
             <thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Standard gamepad</th></tr></thead>
             <tbody>
               <tr><th scope="row">Move, climb, crouch</th><td>Arrows or <kbd>WASD</kbd></td><td>D-pad or left stick</td></tr>
               <tr><th scope="row">Jump / confirm</th><td><kbd>Space</kbd> or <kbd>Z</kbd></td><td>A</td></tr>
               <tr><th scope="row">Throw weapon</th><td><kbd>X</kbd> or <kbd>J</kbd></td><td>B or X</td></tr>
+              <tr><th scope="row">Jump and throw</th><td><kbd>C</kbd></td><td>A + B or A + X</td></tr>
               <tr><th scope="row">Swap weapons</th><td><kbd>K</kbd></td><td>Y</td></tr>
               <tr><th scope="row">Toss the rubber chicken (once found)</th><td colspan="2">Hold Up and press Throw</td></tr>
               <tr><th scope="row">Pause / back</th><td><kbd>Esc</kbd> or <kbd>P</kbd></td><td>Start</td></tr>
@@ -43,7 +73,7 @@
       </div>
     </div>
     <section class="wrap field" aria-labelledby="test">
-      <h2 id="test">What to test</h2>
+      <h2 id="test">What to test in the first level</h2>
       <p>Try the same gap with a fixed jump and with air control in Options. Which setting makes the landing feel fair?</p>
       <div class="scenes">
         <figure class="scene">
@@ -59,22 +89,19 @@
     <section class="wrap feedback" aria-labelledby="feedback">
       <div class="feedback-copy">
         <h2 id="feedback">Tell us about your run</h2>
-        <p>Open a GitHub issue with the playtest version, operating system, browser and input device. Name the spot, the steps you took, what you expected and what happened. A short report from a run that went smoothly helps too.</p>
+        <p>Open a GitHub issue with the game name, version, operating system, browser and input device. Name the spot, the steps you took, what you expected and what happened. A short report from a run that went smoothly helps too.</p>
         <div class="actions">
           <a class="button" href="https://github.com/pwlart/no-goblins-please/issues/new">Report a playtest</a>
           <a href="https://github.com/pwlart/no-goblins-please/blob/@@TAG@@/docs/playtest-plan.md">Playtest plan and roadmap</a>
         </div>
       </div>
       <aside class="native" aria-labelledby="cpp">
-        <h3 id="cpp">Trace the C++ test room</h3>
-        <p>This C++20 development build simulates a running jump and spear throw in the test room. Across five recordings, the hero and spear positions and the order of events matched the browser on all 715 ticks.</p>
-        <p>For Windows or Linux, sign in to GitHub, choose your x64 build under <strong>Artifacts</strong> and unpack both ZIPs. On Apple silicon, the same core passed in a local build.</p>
-        <p>From the unpacked folder, run <code>./bin/ngp-replay --trace levels/test-room.txt replays/running-jump-throw.json</code>. Look for the jump and throw on tick 3, spear impact on tick 31 and landing on tick 38. Add <code>-v</code> for a short diagnostic while saving the trace to a file.</p>
+        <h3 id="cpp">Try the native gate room</h3>
+        <p>Choose a successful build, sign in to GitHub and download the room for your platform or <code>ngp-room-web</code>. Unpack both ZIPs and launch the room. Press <kbd>T</kbd> to start by the knives. Pick them up, throw with <kbd>X</kbd> and switch back to the spear with <kbd>K</kbd>.</p>
         <div class="actions">
-          <a href="https://github.com/pwlart/no-goblins-please/actions/runs/46840137863">Windows and Linux replay builds</a>
-          <a href="https://github.com/pwlart/no-goblins-please/blob/0acf981bac092e22d1096031a7d5c9d7927eaa60/native/README.md#build-and-run">Command-line guide</a>
+          <a href="https://github.com/pwlart/no-goblins-please/actions/workflows/native.yml">Desktop and WebAssembly builds</a>
+          <a href="https://github.com/pwlart/no-goblins-please/blob/@@TAG@@/native/PLAYTEST.md">Gate room controls</a>
         </div>
-        <p><strong>Next comes a room you can play.</strong> We’ll connect the C++ simulation to the browser’s controls and graphics through WebAssembly, then open the same room in a desktop window on macOS, Linux and Windows.</p>
       </aside>
     </section>
   </main>

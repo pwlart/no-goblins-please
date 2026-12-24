@@ -1,3 +1,9 @@
+.games { border-top: 1px solid var(--line); }
+.games .scene, .games figcaption { display: flex; flex-direction: column; }
+.games .scene img { aspect-ratio: 16 / 9; object-fit: contain; background: #07080f; }
+.games figcaption { flex: 1; }
+.games .actions { margin-top: auto; padding-top: 1.25rem; display: flex; flex-wrap: wrap; align-items: center; gap: .9rem 1.25rem; }
+
 .project-history ul {
   max-width: 76ch;
   padding-inline-start: 1.4rem;

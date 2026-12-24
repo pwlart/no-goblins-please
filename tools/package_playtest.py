@@ -78,16 +78,25 @@ def main():
     if not npm:
         raise SystemExit("Install Node.js 22 with npm, then run npm ci in prototypes/first-level.")
     subprocess.run([npm, "run", "build:single"], cwd=GAME, check=True)
+    # Include the tools so that the offline Bell tower link works as well as normal play.
+    with TemporaryDirectory() as temp:
+        vesper = Path(temp) / "the-vesper-crossing.html"
+        subprocess.run(["node", ROOT / "docs/concept/tools/pack-vesper.cjs", vesper], check=True)
+        crossing = vesper.read_bytes()
     template = "pwl.html" if args.pwl_site else "playtest.html"
     shell = (ROOT / "site" / template).read_text(encoding="utf-8")
     main_content = (ROOT / "site/playtest-main.html").read_text(encoding="utf-8")
     landing = shell.replace("@@PLAYTEST_MAIN@@", main_content.rstrip("\n"))
-    history_css = (ROOT / "site/playtest-history.css").read_text(encoding="utf-8")
-    landing = landing.replace("@@PROJECT_HISTORY_CSS@@", history_css.rstrip())
+    shared_css = (ROOT / "site/playtest-shared.css").read_text(encoding="utf-8")
+    landing = landing.replace("@@PLAYTEST_CSS@@", shared_css.rstrip())
     landing = landing.replace("@@VERSION@@", version).replace("@@TAG@@", source_ref)
     files = {
         "index.html": landing.replace("@@PROJECT_HISTORY@@", history).encode(),
         "play/index.html": (GAME / "dist-single/no-goblins-please-first-level.html").read_bytes(),
+        "kopflos/index.html": (ROOT / "prototypes/kopflos/kopflos.html").read_bytes(),
+        "screenshots/kopflos-grave.jpg": (ROOT / "prototypes/kopflos/docs/grave.jpg").read_bytes(),
+        "vesper/index.html": crossing,
+        "screenshots/vesper-bell-warden-slam.png": (ROOT / "docs/screenshots/vesper-bell-warden-slam.png").read_bytes(),
         "LICENSE.txt": (ROOT / "LICENSE").read_bytes(),
         "ASSETS.md": (GAME / "ASSETS.md").read_bytes(),
     }

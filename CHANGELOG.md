@@ -34,11 +34,13 @@
 
 ## Highlights
 
+- In Kopflos, Sir Klapper throws his own skull to light the crypt. When Nib steals it, a rubber chicken comes in handy.
+- The Vesper Crossing now includes a level builder and a three-stage Bell tower. Climb to the sixth lantern and hit the Bell Warden’s glowing chest to unlock the finish bell.
 - Browser version 1.1.0 adds thirteen optional hidden places. Carry a spare weapon and swap it into your hand, or try a found rubber chicken as a lure for the Bell Warden.
 - Choose MAM in the music options to hear the monastery and storm bridge scores. Finish the level to see your time, score and discoveries.
-- The C++20 test room matches the browser’s hero and spear positions across five recordings and all 715 simulation ticks. The command-line tool can save one JSON record per tick.
+- The C++20 gate room runs on desktop and in the browser. Practise by the ladder, pick up three throwing knives and switch back to the spear.
 
-[Play the browser game](https://www.pwl.art/no-goblins-please/) · [Build the native development snapshot and trace a run](https://github.com/pwlart/no-goblins-please/blob/0acf981bac092e22d1096031a7d5c9d7927eaa60/native/README.md)
+[Play the browser game](https://www.pwl.art/no-goblins-please/) · [Try the native gate room](native/PLAYTEST.md)
 
 ## Earlier milestones
 

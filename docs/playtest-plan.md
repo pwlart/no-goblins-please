@@ -2,7 +2,15 @@
 
 The TypeScript first level at 1.1.0 supplies the reference behaviour for the C++ room. Record each native iteration against its commit and the browser replay it reproduces. [Development cycle](../CONTRIBUTING.md)
 
+## Kopflos playtest
+
+Open [Kopflos](../prototypes/kopflos/kopflos.html) in a browser with WebGL2. Press **Enter** or tap the demo to start. Try a short jump, then hold **Space** for a higher one. Throw with **X** and check that the light travels with the skull. Press **X** again to recall it.
+
+Let the player enter the crypt without a hint. Ask **“What made you throw the skull in the dark?”** Then try **Down + X** to roll it past the spikes. When Nib takes it, test both ways to recover it, with the chicken and by following him to the door. At the tower, aim **Up + X** at the bell. Record the revision, browser, input device, first point of confusion and any slowdown. [Route, automated checks and controls](../prototypes/kopflos/README.md)
+
 ## Current vector playtest
+
+For the [Bell tower](concept/demos/vesper-lines/index.html#builder), choose **Bell tower** and turn **God mode** off. Climb to the sixth lantern. Check that the finish bell stays silent until the Warden falls. Ask **“When did you know it was time to jump?”** [Attack cues and checkpoints](concept/demos/vesper-lines/README.md#fell-the-bell-warden)
 
 Open the [candle watch](concept/demos/vesper-lines/README.md#pass-the-candle-watch) with sound off. Cross the gallery at a run, retry and take the same route holding Shift. Ask **“When could you tell that the guard had noticed you?”** Record the revision, input device and the player’s words. On a fresh attempt, throw each weapon at the overhead ring, then crouch and throw along the boards. Check that the release direction feels predictable while moving. The maintainer approved the preceding Belfry Reach build. [All prototype start commands](../prototypes/README.md)
 

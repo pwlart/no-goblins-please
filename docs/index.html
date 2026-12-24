@@ -17,7 +17,7 @@ a{color:var(--accent)}
 .links{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}
 .links a{display:inline-block;padding:6px 12px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:var(--text);background:var(--card)}
 .links a:hover{border-color:var(--accent)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;margin-top:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px;margin-top:16px}
 .grid.small{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 figure img{display:block;width:100%;height:auto}
@@ -27,7 +27,12 @@ figcaption b{color:var(--text);font-weight:600}
 figcaption audio{display:block;width:100%;margin-top:8px}
 .badge{display:inline-block;font-size:12px;padding:1px 8px;margin-left:6px;border-radius:999px;background:#3a2a12;color:var(--accent)}
 .demo{display:block;text-decoration:none;color:inherit}
-.demo:hover figure{border-color:var(--accent)}
+.demo:hover figure,.demo:focus-visible figure{border-color:var(--accent)}
+.games figure,.games figcaption{display:flex;flex-direction:column}
+.games figure{height:100%}
+.games img{aspect-ratio:16/9;object-fit:contain;background:var(--bg)}
+.games figcaption{flex:1;align-items:flex-start;gap:6px;padding:14px}
+.games .play{margin-top:auto}
 .play{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:6px;background:var(--accent);color:#1a1205;font-weight:600;font-size:13px}
 footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 </style>
@@ -35,7 +40,7 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--line);font-si
 <body>
 <main>
 <h1>No Goblins Please</h1>
-<p class="lead">A hard 2D action platformer that plays like a 1980s arcade game and looks like a game from today. Explore the pixel-art game, the vector crossing, the painted Godot monastery and the native C++ room. Open source under MIT.</p>
+<p class="lead">Five playable takes on a gothic arcade platformer. Throw a glowing skull in Kopflos, climb the Bell tower in The Vesper Crossing or cross the storm bridge in the original first level. Open source under MIT.</p>
 <div class="links">
 <a href="../prototypes/README.md">Developer start guide</a>
 <a href="https://github.com/pwlart/no-goblins-please/blob/main/docs/concept/goals.md">Goals and style</a>
@@ -46,12 +51,23 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--line);font-si
 </div>
 
 <h2>Choose a playable prototype</h2>
-<p class="lead">Start with a single encounter or play a whole level. The Godot and C++ guides explain how to launch their builds.</p>
-<div class="grid">
-<a class="demo" href="concept/demos/vesper-lines/index.html#watch"><figure><img src="screenshots/vesper-watch.png" alt="The courier and the candle guard at the watch gallery"><figcaption><b>The Vesper Crossing · candle watch</b><br>Slip past the guard, or ring the bronze target above your head. Choose Play the crossing to carry on to the gargoyle and the folding bridge.<br><span class="play">Practise the candle watch</span></figcaption></figure></a>
-<a class="demo" href="https://www.pwl.art/no-goblins-please/play/"><figure><img src="../prototypes/first-level/docs/stills/bridge.png" alt="First-level prototype: hooded hero in armour on the storm bridge, lightning, rain and a torch"><figcaption><b>First level, browser prototype</b><br>Graveyard gate, cloister ruins, storm bridge and the boss, the Bell Warden. About three to five minutes, keyboard or gamepad, needs WebGL2.<br><span class="play">Play</span></figcaption></figure></a>
-<a class="demo" href="../prototypes/godot-2_5d/README.md"><figure><img src="screenshots/godot-monastery.jpg" alt="A torch lights the painted arches in the Godot monastery"><figcaption><b>Painted monastery · Godot 2.5D</b><br>Meet the original toad and light the storm bridge with a thrown torch.<br><span class="play">Godot start guide</span></figcaption></figure></a>
-<a class="demo" href="../native/README.md"><figure><img src="screenshots/gate-knives.png" alt="The C++ test courier throws knives past a ladder"><figcaption><b>Gate practice room · C++20</b><br>Pick up the knives above the ladder. Compare the same room in a desktop executable and a WebAssembly build.<br><span class="play">Native start guide</span></figcaption></figure></a>
+<p class="lead">Play in your browser or follow the Godot and C++ guides to run a desktop build.</p>
+<div class="grid games">
+<a class="demo" href="../prototypes/kopflos/kopflos.html"><figure>
+  <img src="../prototypes/kopflos/docs/grave.jpg" alt="Sir Klapper jumps a gap while his glowing skull lights the graveyard.">
+  <figcaption><b>Kopflos · 2.5D</b><p>Press Enter or tap to take over. Jump with Space. Throw your skull with X to light the crypt and press X again to call it back. Requires WebGL2.</p><span class="play">Play Kopflos</span></figcaption>
+</figure></a>
+<a class="demo" href="concept/demos/vesper-lines/index.html#builder"><figure>
+  <img src="screenshots/vesper-bell-warden-slam.png" alt="The Bell Warden sends a shockwave across the loft.">
+  <figcaption><b>The Vesper Crossing · Bell tower</b><p>Choose Bell tower in the builder and switch God mode off. Climb to the sixth lantern and jump to hit the Warden’s glowing chest.</p><span class="play">Open the level builder</span></figcaption>
+</figure></a>
+<a class="demo" href="https://www.pwl.art/no-goblins-please/play/"><figure><img src="../prototypes/first-level/docs/stills/bridge.png" alt="First-level prototype: hooded hero in armour on the storm bridge, lightning, rain and a torch"><figcaption><b>First level, browser prototype</b><p>Graveyard gate, cloister ruins, storm bridge and the boss, the Bell Warden. About three to five minutes, keyboard or gamepad, needs WebGL2.</p><span class="play">Play</span></figcaption></figure></a>
+<a class="demo" href="concept/demos/vesper-lines/index.html#watch"><figure>
+  <img src="screenshots/vesper-watch.png" alt="The courier and the candle guard at the watch gallery.">
+  <figcaption><b>The Vesper Crossing · candle watch</b><p>Slip past the guard with Shift. Choose Play the crossing to carry on to the gargoyle and the folding bridge.</p><span class="play">Practise the candle watch</span></figcaption>
+</figure></a>
+<a class="demo" href="../prototypes/godot-2_5d/README.md"><figure><img src="screenshots/godot-monastery.jpg" alt="A torch lights the painted arches in the Godot monastery"><figcaption><b>Painted monastery · Godot 2.5D</b><p>Meet the original toad and light the storm bridge with a thrown torch.</p><span class="play">Godot start guide</span></figcaption></figure></a>
+<a class="demo" href="../native/README.md"><figure><img src="screenshots/gate-knives.png" alt="The C++ test courier throws knives past a ladder"><figcaption><b>Gate practice room · C++20</b><p>Pick up the knives above the ladder. Compare the same room in a desktop executable and a WebAssembly build.</p><span class="play">Native start guide</span></figcaption></figure></a>
 </div>
 <h2>Earlier art experiments</h2>
 <div class="grid">
