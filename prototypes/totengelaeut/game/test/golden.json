@@ -1,0 +1,8 @@
+{
+  "bot1": {"ticks":5220,"deaths":0,"hash":"8e01ff3888ad75b1","marks":["54ef13437167bf1e","6cc24d1a8dc813ca","c015f292462ac702","4bd7963ec8622779","fcd80798ee53c5f3","ede5079b75965c62","cc5e80167d009628","ec8e2dc93103d37a"]},
+  "bot2": {"ticks":5624,"deaths":0,"hash":"b3eaa982b0eb54be","marks":["74657519e73af7ab","c58a83983e1a73fe","5b23449ca2f7de9b","a7f7eb64be4e97af","f34040a71fee6c13","e748544aa96369b4","1f19d93b8fce00fd","3ef439c17e8297a9","9826c7eb14b4c528"]},
+  "bot3": {"ticks":5288,"deaths":0,"hash":"32e6220364af0e4e","marks":["b0fb704ce9bcc865","2a52f4c8a69f24c6","1cfcd6d2a0ba0562","8a706025b6730214","1309a3b78907b995","67a42a9c4452b0a8","a5f132cebe31e8f1","9403f6c7f7e66f94"]},
+  "bot4": {"ticks":5696,"deaths":0,"hash":"3c11c5e4f8b67cde","marks":["f5c2ae16281f0433","a15b53ea26e8e2bf","179df3643491f7f0","0e81e3794bb18c7d","32a4beb970fc96e9","76b3838167d494ca","4ea4b8a4be1f091d","77d82e0ba0ff3aaa","7fc426787e0f5e94"]},
+  "bot5": {"ticks":5628,"deaths":0,"hash":"d98ab55d79283add","marks":["f1ab1df19c2b2cf1","b446311421579d39","45a822ec24e27710","150f7222608e613f","1d8eeeba9f755297","9964fc45bad5fd87","464b3706dec33ed5","bcad0c8b5915ac77","ce6aaea131f3207e"]},
+  "deaths": {"ticks":1600,"deaths":3,"hash":"0f6399a68d54cf76","marks":["2f89d9436b6197f1","2cc883c810b8289a"]}
+}

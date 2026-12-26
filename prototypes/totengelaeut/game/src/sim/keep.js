@@ -1,0 +1,39 @@
+// What outlives a death and an area, and the form in which it is saved. Pure: main.js owns the storage.
+import { LEVELS } from './levels/index.js';
+
+export const newKeep = () => ({ v: 1, area: 'cemetery', check: 0, deaths: 0, t: 0, teeth: [], coins: [], goods: [], given: [], perks: [], chain: false, eggs: [], spent: 0 });
+
+// The keep of a direct start (?area=). In an area that is all chain he has it, and he got there by striking the vault's bell;
+// the test level is about the chain too. Elsewhere undefined: the run starts with a new keep.
+export const trialKeep = L => (L.chain || L.trial ? { ...newKeep(), area: L.id, chain: true, eggs: L.chain ? ['toll'] : [] } : undefined);
+
+export const pack = keep => JSON.stringify(keep);
+
+// null for no save, a broken one, one of another version or one that names a place this game has not got
+// or only has for trying things out.
+export function unpack(text) {
+  let k; try { k = JSON.parse(text); } catch { return null; }
+  if (!k || typeof k !== 'object') return null;
+  const keep = newKeep();
+  for (const [name, fresh] of Object.entries(keep)) {
+    const v = k[name];
+    if (Array.isArray(fresh) ? !Array.isArray(v) : typeof v !== typeof fresh || (typeof v === 'number' && !(v >= 0 && v < Infinity))) return null;
+    keep[name] = v;
+  }
+  if (keep.v !== 1 || !Object.hasOwn(LEVELS, keep.area) || LEVELS[keep.area].trial || ![keep.check, keep.deaths, keep.spent].every(Number.isInteger) || keep.check >= LEVELS[keep.area].CHECK.length) return null;
+  return keep;
+}
+
+// The seconds of the real run: what the test mode took does not count (G.god.t: the second it was switched on, G.untimed:
+// what it has taken before).
+export const played = G => (G.god ? G.god.t : G.t) - (G.untimed || 0);
+
+// Writes where the run stands into its keep, before it is saved; in god mode that is still the real one (spot.js). What the
+// test mode did never counts: G.held is where the real run stood when it was switched on (until a real run stands somewhere
+// again).
+export const stamp = G => Object.assign(G.own || G.keep, { area: G.held?.area ?? G.L.id, check: G.held?.check ?? G.check, deaths: G.deaths, t: played(G) });
+
+// The events of a tick that are worth saving after, and the text to save then; null if nothing is due. A god mode run
+// saves nothing at all.
+const SAVES = ['check', 'tooth', 'coin', 'good', 'thanks', 'safe', 'offer', 'sale', 'egg', 'bill', 'post'];
+export const toSave = G => !G.god && G.ev.some(e => SAVES.includes(e.type) || e.type === 'armour' && e.gold) ? pack(stamp(G)) : null; // a blow that takes gold changes the keep

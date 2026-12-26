@@ -1,0 +1,34 @@
+// Wild keys from every lantern of both areas, as long as he stays above ground, hashed state for state. golden-wild.json was
+// recorded with the rules as they were before the dark below was dug: whoever never falls plays the same cemetery.
+// Record again only when a rule above ground is meant to change: node test/wild.mjs --record [folder of the rules to record from]
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+// The pit that is open now: with spikes he dies under -2.1, so there a run ends for the old rules and the new ones alike.
+const PIT = { x0: 40, x1: 42.6, y: -2.1 };
+const pure = G => JSON.stringify({ p: { ...G.p, on: 0 }, s: G.s, en: G.en, r: G.r, t: G.t, keep: G.keep, check: G.check, deaths: G.deaths, form: G.form });
+
+export function wild({ create, step }, area) {
+  const out = {};
+  for (let c = 0; c < create({ area }).L.CHECK.length; c++) for (let seed = 1; seed <= 6; seed++) {
+    const G = create({ area, check: c, seed }), h = createHash('sha256'); let r = seed * 7919 + c, k = {}, left = 0, n = 0;
+    const rand = () => (r = (r * 1103515245 + 12345) % 2147483648) / 2147483648;
+    while (n < 2400) {
+      if (left-- <= 0) { left = rand() * 30; const d = rand(); k = { l: d > .75, r: d < .55, u: rand() < .3, d: rand() < .2, jump: rand() < .4, throw: rand() < .5 }; }
+      step(G, k); n++;
+      if (area === 'cemetery' && G.p.x > PIT.x0 && G.p.x < PIT.x1 && G.p.y < PIT.y) break;
+      h.update(pure(G));
+    }
+    out[`${area} ${c} ${seed}`] = [h.digest('hex').slice(0, 16), n];
+  }
+  return out;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv.includes('--record')) {
+  const from = process.argv[3] ? pathToFileURL(resolve(process.argv[3], 'sim.js')) : new URL('../src/sim/sim.js', import.meta.url), rules = await import(from);
+  const all = { ...wild(rules, 'cemetery'), ...wild(rules, 'quarter') };
+  writeFileSync(new URL('golden-wild.json', import.meta.url), '{\n' + Object.entries(all).map(([k, v]) => `  "${k}": ${JSON.stringify(v)}`).join(',\n') + '\n}\n');
+  console.log(Object.keys(all).length, 'runs', Object.values(all).reduce((a, v) => a + v[1], 0), 'ticks, from', String(from));
+}

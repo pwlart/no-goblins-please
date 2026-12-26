@@ -1,0 +1,59 @@
+Totengeläut: material by others
+
+Chant (assets/audio/music/choir.mp3)
+  "Gregorian Chant" Kevin MacLeod (incompetech.com), ISRC USUAN1600052
+  Licensed under Creative Commons: By Attribution 4.0 License
+  https://creativecommons.org/licenses/by/4.0/
+  Changes: cut to a loop of 63.9 s, pitched down two semitones, church reverb and filter added.
+
+Final bell (assets/audio/bell/huggingface.mp3) and vault effects (assets/audio/sfx)
+  Stable Audio output, Stability AI Community License.
+
+Quarter effects (assets/audio/sfx: nail-*, hooves-*, horn, floor-knock, lid-creak, coffin-slide, brake, driver-slump,
+plate-clank, cloth-whip, awning, till-bell, hearse-grave, snort, door-flap, hatch)
+  Stable Audio output, Stability AI Community License.
+
+Quarter music (assets/audio/music/daecher.mp3, splint.mp3)
+  Generated with ACE-Step 1.5 (MIT).
+
+hm.mp3 (assets/audio/sfx)
+  Own work (synthesised).
+
+Quarter models (assets/models: tacker, hearse, horse, splint, nib, stall, rulerangel, nightcap, horseshoe, peg, awning,
+laundrypole, workbench)
+  Made with TRELLIS.2 (Microsoft, MIT, via Hugging Face) from pictures made with OpenAI Codex image generation.
+
+Quarter pictures (assets/planes/quarter-*.webp)
+  OpenAI Codex image generation.
+
+Ossuary Works models (assets/models: beltroller, bonewheel, chicken, chute, ghost, hatch2d, hook, plinth, polisher, press,
+shelf, stamp, windkey)
+  Made with TRELLIS.2 (Microsoft, MIT licence, via Hugging Face) from pictures made with OpenAI Codex image generation.
+
+Ossuary Works pictures (assets/planes/works-*.webp)
+  OpenAI Codex image generation.
+
+Works effects (assets/audio/sfx: belt-roller, brush-*, key-wind, wheel-*, squeak-*, press-*, gulp, gate-*, hooks-lower,
+polisher-break)
+  Stable Audio output, Stability AI Community License.
+
+ghost-wail, ghost-laugh, nib-giggle, nib-snigger (assets/audio/sfx)
+  Own work (synthesised).
+
+Works music (assets/audio/music/werke.mp3, jagd.mp3)
+  Generated with ACE-Step 1.5 (MIT).
+
+Rain and distant thunder (assets/audio/sfx: rain, thunder-far)
+  Stable Audio output, Stability AI Community License.
+
+Cemetery and vault music (assets/audio/music: cemetery.mp3, formation.mp3, vault.mp3)
+  Generated with ACE-Step 1.5 (MIT).
+
+All other models (assets/models)
+  Made with TRELLIS.2 (Microsoft, MIT licence, via Hugging Face) from pictures made with OpenAI Codex image generation.
+
+All other pictures and textures (assets/planes, assets/textures)
+  OpenAI Codex image generation.
+
+Not in this copy: the recordings named under elevenlabs/ in src/audio.js and sfx/laugh.mp3. Their licence does not allow
+passing the files on. The game synthesises a stand-in for each.
