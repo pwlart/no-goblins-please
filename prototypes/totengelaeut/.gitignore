@@ -1,0 +1,4 @@
+node_modules/
+notizen/
+*.map
+.env*
