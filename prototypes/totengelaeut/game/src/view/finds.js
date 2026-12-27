@@ -194,7 +194,7 @@ export function createFinds(A) {
     }
 
     // Low masonry (the iron boot breaks it): a patched wall of small bricks, then a heap.
-    for (const w of G.solids) if (w.low && near(w.x0, w.y0)) {
+    for (const w of G.solids) if (w.low && !w.hid && near(w.x0, w.y0)) {
       const wd = w.x1 - w.x0, mx = (w.x0 + w.x1) / 2;
       if (!w.off) {
         box(w.x0 + .06, w.x1 - .06, w.y0, w.y1 - .04, -1.5, .7, [.05, .035, .03], 1, .03);

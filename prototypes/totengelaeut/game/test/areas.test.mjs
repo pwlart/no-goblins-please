@@ -98,7 +98,7 @@ test('?at takes the whole area, down to where the fall kills', () => {
   assert.deepEqual(parseAt('362,30'), { x: 362, y: 30 });
   assert.deepEqual(parseAt('361,-26.8'), { x: 361, y: -26.8 });
   assert.equal(parseAt('10,-41'), null);
-  assert.equal(parseAt('546,0'), null); // the vault reaches to 545
+  assert.equal(parseAt('575,0'), null); // the office behind the turning door reaches to 574
   // A wider and deeper area is accepted as far as it reaches.
   const L = create({ area: { ...BARE, SOLIDS: [{ x0: 500, x1: 545, y0: -28, y1: -24, kind: 'earth' }] } }).L;
   assert.deepEqual(parseAt('540,-24', L), { x: 540, y: -24 });

@@ -172,6 +172,21 @@ export const TX = {
   sign_water: [['Die Anlage', 'ist wasserdicht.'], ['This device', 'is watertight.']],
   sign_still: [['Seine Haltung', 'war vorbildlich.'], ['His posture', 'was exemplary.']],
   bound: ['Bindung auf Lebenszeit.', 'Bound for life.'], nothing: ['', ''],
+  // Their second batch: the boards (the roofs', the office's and the cabin's views carry them, view/signs.js letters them)
+  // and the lines (view/hints.js).
+  sign_basket: [['Dachdecker gesucht.', 'Kopf mitbringen.'], ['Roofer wanted.', 'Bring your head.']],
+  sign_tiles: [['Ziegel tragen bis 9 Kilo.', 'Kopf wiegt extra.'], ['Tiles bear 20 pounds.', 'Heads are extra.']],
+  sign_door: [['Personaleingang.', 'Kopf einziehen.'], ['Staff entrance.', 'Mind your head.']],
+  sign_cabin: [['Dienstkleidung.', 'Träger verstorben.'], ['Uniform.', 'Wearer deceased.']],
+  sign_file: [['Akte K. 206 Teile,', 'davon 205 anwesend.'], ['File K. 206 parts,', '205 present.']],
+  sign_blinds: [['Auch Sie werden einmal', 'Ruhe wünschen.'], ['You too will want', 'some quiet one day.']],
+  basketDown: ['Runter halten: Korb.', 'Hold down: basket.'],
+  noEars: ['Schwindelfrei. Mangels Ohren.', 'No vertigo. No ears.'],
+  ferry1: ['Zu leicht. Bitte aussteigen.', 'Too light. Please get off.'],
+  ferry2: ['Schon wieder Sie.', 'You again.'],
+  ferry3: ['Na gut. Einfache Fahrt.', 'Very well. One way.'],
+  staffOnly: ['Nur für Personal.', 'Staff only.'],
+  cloakMine: ['Steht mir besser.', 'Looks better on me.'],
   // Carved into the masonry.
   blank: [['DIESE WAND', 'WURDE ABSICHTLICH', 'LEER GELASSEN'], ['THIS WALL', 'INTENTIONALLY', 'LEFT BLANK']],
   graveK: [['HIER LIEGT', 'KLAPPER', 'meistens'], ['HERE LIES', 'KLAPPER', 'mostly']],

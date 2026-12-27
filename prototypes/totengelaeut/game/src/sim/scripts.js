@@ -42,7 +42,8 @@ function shoot(G, x, face, aimed) {
 }
 
 const has = (list, id) => list.includes(id);
-const left = (G, name) => G.L.COINS.find(c => c.id.startsWith(`coin-${name}-`) && !G.keep.coins.includes(c.id));
+// What still lies of a row where the row is: the coins that have moved into the staff's rooms keep their ids.
+const left = (G, name) => G.L.COINS.find(c => c.id.startsWith(`coin-${name}-`) && !c.moved && !G.keep.coins.includes(c.id));
 // The coins that lie above the roofs of beat 5: on the two bell ledges.
 const bells = G => G.L.COINS.filter(c => c.x > 565 && c.x < 580 && c.y > 14 && !G.keep.coins.includes(c.id));
 

@@ -132,7 +132,7 @@ const RINGS = [
 const row = (name, n, x, y, dx = 1.2) => Array.from({ length: n }, (_, i) => ({ id: `coin-${name}-${i + 1}`, x: Math.round((x + i * dx) * 100) / 100, y }));
 // Five of the vault's lie under the coffin in the big tomb, to be had once it is up (deep.js). Their ids stay as they were.
 const under = coins => coins.map(c => ({ ...c, under: 'tenant' }));
-const COINS = [
+const LAID = [
   // Down in the vault, 50: the waiting room, the hall, over the step, the pit, the rings and up the way out.
   ...row('wait', 11, 372, -23.3, 2), ...row('safe', 5, 416, -23.3, 2), ...row('hall', 4, 429, -23.3, 2), ...row('step', 3, 445.5, -18.3, 1.6), ...under([{ id: 'coin-step-4', x: 82.65, y: .35 }]),
   ...under(row('pit', 4, 81.65, .35, .25)), ...row('far', 4, 479.5, -23.3, 2), ...row('last', 3, 490, -23.3, 2), ...row('foot', 6, 505.5, -23.3, 2.4),
@@ -144,6 +144,15 @@ const COINS = [
   ...row('owngrave', 2, -5.6, 6.9), ...row('eye', 1, 37.5, 10.7), ...row('cock', 1, 87.9, 13.9), ...row('roof', 2, 119.2, 14.5), ...row('crypt', 1, 148.5, 1.9),
   ...row('purse', 10, 253.8, 14.7, .22), ...row('alcove', 8, 532, -23.3, 1),
 ];
+// Fifteen of them have gone out of sight since: ten into the office behind the turning door, five into the lift attendant's
+// cabin (levels/secrets.js). Ids and order are as they were, so that a save keeps what it has.
+const office = x => ({ x, y: 50.7 }), cabin = x => ({ x, y: 4.9 });
+const HIDDEN = {
+  'coin-beetle-1': office(562), 'coin-beetle-3': office(562.6), 'coin-step-1': office(563.2), 'coin-first-1': office(563.8), 'coin-second-1': office(566.3),
+  'coin-second-3': office(566.9), 'coin-third-1': office(567.5), 'coin-third-3': office(569.8), 'coin-purse-9': office(570.5), 'coin-purse-10': office(571.2),
+  'coin-purse-5': cabin(212.8), 'coin-purse-6': cabin(213.35), 'coin-purse-7': cabin(213.9), 'coin-purse-8': cabin(214.45), 'coin-roof-2': cabin(215),
+};
+const COINS = LAID.map(c => (HIDDEN[c.id] ? { ...c, ...HIDDEN[c.id], moved: true } : c));
 // What the dead miss, and where they lie who want it.
 const GOODS = [{ id: 'dentures', x: 150, y: 1.9 }, { id: 'eye', x: 36.6, y: 10.7 }, { id: 'shoe', x: 468, y: -26.1 }];
 const GRAVES = [{ x: 202.5, y: -6, wants: 'dentures', perk: 'bell' }, { x: 90, y: 0, wants: 'eye', perk: 'mourn' }, { x: 508, y: -24, wants: 'shoe', perk: 'boot' }];
