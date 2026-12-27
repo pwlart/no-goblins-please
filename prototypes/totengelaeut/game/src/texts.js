@@ -165,6 +165,13 @@ export const TX = {
   drill_all_1: [['Alles zusammen', 'Klettern, schwingen,', 'ziehen, zwei Ringe.'], ['All together', 'Climb, swing,', 'pull, two rings.']],
   drill_all_2: [['Alles zusammen', 'Klettern, schwingen,', 'ziehen, zwei Ringe.'], ['All together', 'Climb, swing,', 'pull, two rings.']],
   drill_all_3: [['Alles zusammen', 'Klettern, schwingen,', 'ziehen, zwei Ringe.'], ['All together', 'Climb, swing,', 'pull, two rings.']],
+  // The cemetery's secrets: their boards (view/signs.js hangs them), the line that names the chain as it snaps to him, and
+  // the empty line that clears what was being said as that moment begins (view/hints.js).
+  sign_tomb: [['Bitte von innen', 'abschließen.'], ['Please lock', 'from inside.']],
+  sign_bell: [['Läuten nur', 'im Todesfall.'], ['Ring only in', 'case of death.']],
+  sign_water: [['Die Anlage', 'ist wasserdicht.'], ['This device', 'is watertight.']],
+  sign_still: [['Seine Haltung', 'war vorbildlich.'], ['His posture', 'was exemplary.']],
+  bound: ['Bindung auf Lebenszeit.', 'Bound for life.'], nothing: ['', ''],
   // Carved into the masonry.
   blank: [['DIESE WAND', 'WURDE ABSICHTLICH', 'LEER GELASSEN'], ['THIS WALL', 'INTENTIONALLY', 'LEFT BLANK']],
   graveK: [['HIER LIEGT', 'KLAPPER', 'meistens'], ['HERE LIES', 'KLAPPER', 'mostly']],

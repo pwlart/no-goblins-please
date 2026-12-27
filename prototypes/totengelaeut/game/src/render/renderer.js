@@ -112,7 +112,7 @@ export function createRenderer(canvas, tierName = 'high') {
       return swap(); // the tier may have changed meanwhile
     }
     if (!simple || want === lite) return; lite = want; P.lean ||= finish(start('lean', src.main.map(S.lean)));
-    simple.forEach((s, i) => { simple[i] = meshes[i]; meshes[i] = s; gl.deleteVertexArray(dyn[i].v); dyn[i].v = vao(i, dyn[i].b); for (const { sets } of groups) if (sets[i]) { gl.deleteVertexArray(sets[i].v); sets[i].v = vao(i, sets[i].b); } });
+    simple.forEach((s, i) => { simple[i] = meshes[i]; meshes[i] = s; gl.deleteVertexArray(dyn[i].v); dyn[i].v = vao(i, dyn[i].b); if (wall[i]) { gl.deleteVertexArray(wall[i].v); wall[i].v = vao(i, wall[i].b); } for (const { sets } of groups) if (sets[i]) { gl.deleteVertexArray(sets[i].v); sets[i].v = vao(i, sets[i].b); } });
   }
   // A sheet of nu x nv cells whose corners the caller moves every picture (scarf). setCloth takes 8 floats per corner: position, normal, uv.
   function addCloth(nu, nv) {
@@ -127,6 +127,11 @@ export function createRenderer(canvas, tierName = 'high') {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.e); gl.bindVertexArray(null); return a;
   }
   const room = i => { const b = gl.createBuffer(); return { b, v: vao(i, b), n: 0, cap: 0 }; }, dyn = meshes.map((_, i) => room(i));
+
+  // Walls: instances that move with the state and fill the picture (a room that opens for him). Unlike the others they are
+  // also drawn in the depth pass, so that what they hide is not shaded for nothing. Like the others they throw moon shadows;
+  // the skull's light (cast) does not ask them.
+  const wall = [];
 
   // ---- static world: groups of neighbours with a bounding box, so every pass draws only what it can see
   let groups = [];
@@ -144,7 +149,7 @@ export function createRenderer(canvas, tierName = 'high') {
 
   const count = { draws: 0, tris: 0 }; let heavy = []; // with R.profile(true): triangles per mesh
   // cast: how many dynamic instances of each mesh throw shadows (undefined: draw them all); low: use the shadow index
-  function draw(Pg, list, low, cast, still) { // still: only the fixed scenery
+  function draw(Pg, list, low, cast, still, walls) { // still: only the fixed scenery; walls: and the walls
     for (let i = 0; i < meshes.length; i++) {
       const m = meshes[i], d = dyn[i], dn = still ? 0 : cast ? Math.min(d.n, cast[i] ?? d.n) : d.n; let ready = false;
       const one = (v, n, far) => {
@@ -154,7 +159,7 @@ export function createRenderer(canvas, tierName = 'high') {
         }
         gl.bindVertexArray(v); const s = (low || far) && m.se, c = s ? m.sn : m.n; gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s ? m.se : m.e); gl.drawElementsInstanced(gl.TRIANGLES, c, m.type, 0, n); count.draws++; count.tris += c / 3 * n; if (profile) heavy[i] = (heavy[i] || 0) + c / 3 * n;
       };
-      if (dn) one(d.v, dn); for (const g of list) if (g.sets[i]) one(g.sets[i].v, g.sets[i].n, lite && g.layer === 'b');
+      if (dn) one(d.v, dn); if (walls && wall[i]?.n) one(wall[i].v, wall[i].n); for (const g of list) if (g.sets[i]) one(g.sets[i].v, g.sets[i].n, lite && g.layer === 'b');
     }
   }
 
@@ -211,7 +216,7 @@ export function createRenderer(canvas, tierName = 'high') {
   // ---- one picture
   // f: eye, at, fov, t; lists (instances per mesh id, 16 floats each), cast (how many of each throw skull shadows), parts (8 floats);
   // sk, skC, skD (skull light: place, colour, direction), moon (colour), lp, lc (point lights), flash, dawn, rain, ring, dark, and
-  // optional: toll, focus [z back, z front], lightning {x, y, k}, moonAt (direction to the painted moon), moonD (direction of its light), fogY, wet, skR (reach of the skull light), skS (its side light), night
+  // optional: walls (like lists: also drawn in the depth pass; nothing in them may discard), toll, focus [z back, z front], lightning {x, y, k}, moonAt (direction to the painted moon), moonD (direction of its light), fogY, wet, skR (reach of the skull light), skS (its side light), night
   function frame(f) {
     const t0 = performance.now(); collect(); count.draws = count.tris = 0; heavy = [];
     const as = W / H, fov = f.fov || .56, VP = M.mul(M.persp(fov, as, NEAR, FAR), M.look(f.eye, f.at, [0, 1, 0])), IVP = M.inv(VP), hw = Math.tan(fov / 2) * f.eye[2] * as;
@@ -228,20 +233,21 @@ export function createRenderer(canvas, tierName = 'high') {
       uRoof: ru, uRoofN: rf.length, uFogY: f.fogY ?? f.at[1] - 2, uAO: tier.ao, uTM: tileMean, uTS: tileScale, uDof: tier.dof, uFoc: [f.eye[2] - foc[1], f.eye[2] - foc[0], 1], uRad: H * .5 * .017, uFr: (pictures++ * .6180339887) % 1,
     };
     dyn.forEach((d, i) => { const a = f.lists && f.lists[i]; d.n = a ? a.length / 16 : 0; if (!d.n) return; gl.bindBuffer(gl.ARRAY_BUFFER, d.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.DYNAMIC_DRAW); });
+    for (let i = 0; i < meshes.length; i++) { const a = f.walls && f.walls[i]; if (wall[i]) wall[i].n = 0; if (!a?.length) continue; const w = wall[i] ||= room(i); w.n = a.length / 16; gl.bindBuffer(gl.ARRAY_BUFFER, w.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.DYNAMIC_DRAW); }
     const seen = m => { const p = M.planes(m); return g => M.sees(p, g.box); }, solidGroups = groups.filter(g => g.layer !== 'f');
     bind(cm, 1, gl.TEXTURE_CUBE_MAP); bind(sm.t, 0); bind(tileTex[0], UNIT.uTA, gl.TEXTURE_2D_ARRAY); bind(tileTex[1], UNIT.uTN, gl.TEXTURE_2D_ARRAY);
     for (const u of [UNIT.uPC, UNIT.uPD, UNIT.uF, 2, 4, 5]) bind(null, u); bind(blueTex, UNIT.uBN);
 
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
-    mark('moon shadow'); gl.bindFramebuffer(gl.FRAMEBUFFER, sm.f); gl.viewport(0, 0, SMN, SMN); if (turn !== 1) { gl.clear(gl.DEPTH_BUFFER_BIT); use(P.dep, { uVP: SVP, uT: f.t }); if (!(f.night >= 1)) draw(P.dep, solidGroups.filter(g => !g.u).filter(seen(SVP)), true); } // no moon to shadow in the full dark below, and nothing down there shadows what it lights
+    mark('moon shadow'); gl.bindFramebuffer(gl.FRAMEBUFFER, sm.f); gl.viewport(0, 0, SMN, SMN); if (turn !== 1) { gl.clear(gl.DEPTH_BUFFER_BIT); use(P.dep, { uVP: SVP, uT: f.t }); if (!(f.night >= 1)) draw(P.dep, solidGroups.filter(g => !g.u).filter(seen(SVP)), true, undefined, false, true); } // no moon to shadow in the full dark below, and nothing down there shadows what it lights
     mark('skull shadow'); gl.viewport(0, 0, CMN, CMN); const pr = M.persp(Math.PI / 2, 1, .06, S.RANGE), close = solidGroups.filter(g => (!g.u || sk[1] < -6) && near2(g.box, sk, Math.min(S.RANGE, f.skR ?? S.RANGE))); // what the light does not reach shadows nothing it does; from the surface nobody sees below
     if (turn) FACE.forEach(([d, u], i) => { const vp = M.mul(pr, M.look(sk, V.add(sk, d), u)); gl.bindFramebuffer(gl.FRAMEBUFFER, cf[i]); gl.clear(gl.DEPTH_BUFFER_BIT); use(P.dep, { uVP: vp, uT: f.t }); draw(P.dep, close.filter(seen(vp)), true, f.cast || []); });
 
     mark('world'); bind(T.c.t, UNIT.uPC); bind(T.z.t, UNIT.uPD);
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
     const vis = groups.filter(seen(VP)), order = { f: 0, n: 1, b: 2 }; vis.sort((a, b) => order[a.layer] - order[b.layer]);
-    gl.colorMask(false, false, false, false); use(P.dep, { uVP: VP, uT: f.t }); draw(P.dep, vis.filter(g => !g.u || g.box[1] < -6), false, null, true); gl.colorMask(true, true, true, true); // depth first: the costly shader then runs once per pixel; u up here is a back wall (works' shelves): not worth its triangles twice
-    const Pm = lite && !tier.dof ? P.lean : P.main; use(Pm, U); draw(Pm, vis, false);
+    gl.colorMask(false, false, false, false); use(P.dep, { uVP: VP, uT: f.t }); draw(P.dep, vis.filter(g => !g.u || g.box[1] < -6), false, null, true, true); gl.colorMask(true, true, true, true); // depth first: the costly shader then runs once per pixel; u up here is a back wall (works' shelves): not worth its triangles twice
+    const Pm = lite && !tier.dof ? P.lean : P.main; use(Pm, U); draw(Pm, vis, false, undefined, false, true);
     mark('sky and planes'); use(P.sky, { ...U, uRes: [W, H] }); gl.depthMask(false); gl.bindVertexArray(ev); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     let cur = null; for (const p of planes.filter(p => p.on && (p.mist || p.tex)).sort((a, b) => a.z - b.z)) {

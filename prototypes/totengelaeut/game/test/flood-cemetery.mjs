@@ -8,6 +8,9 @@ const { MARKS, CHECK, SAFES: [safe] } = LEVELS.cemetery;
 const KEYS = { l: false, r: false, u: false, d: false, jump: false, throw: false };
 const G = create();
 Object.assign(G.gate, { lever: true, open: 1 }); Object.assign(G.wall, { hits: 3, open: 1 }); G.form.st = 'done';
+// The big tomb counts as solved, like the lever: what its door does is flood-deep.mjs's to search, and a door left shut
+// by one place would otherwise stand shut for the next.
+G.keep.eggs.push('tenant');
 // Moving floors count as always coming back, but for the coffin in the shaft, which only sinks. Down there the safe's floor is the goal:
 // the chain in it opens every way out.
 // Of the others, both ends of every lift and every step are solid ledges here.

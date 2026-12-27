@@ -20,7 +20,7 @@ function buildCemetery(k, A, L, fg) {
   const world = buildWorld(k, A, L); k.put(A.ids.blank, 115.75, 9.85, -1.38, 2.6, 2.6, 2.6, [1.25, 1.22, 1.15], 10, undefined, 0, .18); if (fg) buildForeground(k, L);
   if (L.MARKS.vault) { const v = buildVault(k, A, L); world.flames.push(...v.flames); world.lamps.push(...v.lamps); }
   // The vault has a roof like the sunken graves, but it is dressed for candles and a cold blue, not for their moss.
-  return { flames: world.flames, lamps: world.lamps, roofs: [...L.BELOW.map(b => ({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 })), ...L.ROOFS.filter(r => (r.x1 < 34 || r.x0 > 38) && r.y1 > -10)] }; // a stretch below keeps sky and rain out
+  return { flames: world.flames, lamps: world.lamps, hollow: world.hollow, roofs: [...L.BELOW.map(b => ({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 })), ...L.ROOFS.filter(r => (r.x1 < 34 || r.x0 > 38) && r.y1 > -10)] }; // a stretch below keeps sky and rain out
 }
 
 export const AREA_KIT = {
@@ -43,10 +43,10 @@ export function createAreas(R, A, { fg = true } = {}) {
   return {
     load: id => A.more(kitOf(id).models, kitOf(id).planes),
     dress(id, live) {
-      const kit = kitOf(id), k = createKit(5, A.ids), { flames, lamps, roofs, glows = [] } = kit.build(k, A, LEVELS[id], fg, live);
+      const kit = kitOf(id), k = createKit(5, A.ids), { flames, lamps, roofs, glows = [], hollow = null } = kit.build(k, A, LEVELS[id], fg, live);
       R.setStatic(k.list); R.setRoofs(roofs);
       back ||= createBackdrop(R, A); back.dress(kit.backdrop);
-      return { flames, lamps, glows, roofs, back };
+      return { flames, lamps, glows, roofs, back, hollow };
     },
   };
 }

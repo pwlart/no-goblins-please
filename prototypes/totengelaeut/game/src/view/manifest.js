@@ -11,13 +11,16 @@ export const TILES = ['stone', 'slab', 'earth', 'wood'];
 // What only the vault needs waits until the vault comes near: A.vault() fetches it once, in the background. Everything
 // else is loaded before the title shows.
 export const VAULT = { models: ['safe'], planes: ['vault-far', 'vault-fore'] };
+// What the secrets of the cemetery show: fetched once, in the background, after the title shows (view.js asks).
+export const SECRETS = ['knight', 'knightarm', 'visor', 'goldframe', 'curtain', 'belfry', 'tenant', 'bucket', 'gutter'];
+const FULL = ['visor']; // its slits close up in the light file
 
 // The light files are for a picture below the high tier, whether it began so or the tuner has lowered it since.
 export const lightly = (level, names, light) => LEVELS[level].tier !== 'high' && names.every(n => light.includes(n + '.glb'));
 
 // size[name] = [w, 1, d]; has(name) is false for stand-ins, so every use can draw something plain instead.
 export async function loadAssets(R) {
-  const have = __ASSETS__, gone = [...[...MODELS, ...VAULT.models].filter(n => !have.models.includes(n)), ...[...PLANES, ...VAULT.planes].filter(n => !have.planes.includes(n + '.webp')), ...TILES.filter(n => !have.textures.includes(n + '.webp'))];
+  const have = __ASSETS__, gone = [...[...MODELS, ...VAULT.models, ...SECRETS].filter(n => !have.models.includes(n)), ...[...PLANES, ...VAULT.planes].filter(n => !have.planes.includes(n + '.webp')), ...TILES.filter(n => !have.textures.includes(n + '.webp'))];
   const [models, planes, tiles] = await Promise.all([
     loadModels(MODELS.filter(n => have.models.includes(n))),
     Promise.all(PLANES.map(async n => have.planes.includes(n + '.webp') ? loadImage(`assets/planes/${n}.webp`) : null)),
@@ -25,7 +28,7 @@ export async function loadAssets(R) {
   ]);
   if (gone.length) console.warn(`Not made yet, drawn plainly: ${gone.join(', ')}`);
   const ids = {}, size = {}; const add = (n, m) => {
-    if (!m || m.missing) return; ids[n] = R.addModel(n, m); cutPolisher(n, m, ids, R);
+    if (!m || m.missing) return; ids[n] = R.addModel(n, m); cutPolisher(n, m, ids, R); cutTenant(n, m, ids, R);
     const e = [0, 0, 0]; for (let i = 0; i < m.position.length; i++) e[i % 3] = Math.max(e[i % 3], Math.abs(m.position[i])); size[n] = [e[0] * 2, e[1], e[2] * 2];
   };
   for (const n of MODELS) add(n, models[n]);
@@ -40,6 +43,11 @@ export async function loadAssets(R) {
     VAULT.planes.forEach((n, i) => { plane[n] = pics[i]; });
     for (const n of names) { await new Promise(requestAnimationFrame); add(n, late[n]); }
   })().catch(e => console.warn(`Vault assets: ${e.message}`));
+  let hidden = null; const secrets = () => hidden ||= (async () => {
+    const names = SECRETS.filter(n => have.models.includes(n)), low = names.filter(n => !FULL.includes(n) && lightly(R.at, [n], have.light));
+    const late = { ...await loadModels(names.filter(n => !low.includes(n))), ...(low.length ? await loadModels(low, 'assets/models/light') : {}) };
+    for (const n of names) { await new Promise(requestAnimationFrame); add(n, late[n]); }
+  })().catch(e => console.warn(`Secret assets: ${e.message}`));
   // What an area asks for on top of that (areas.js), on entry: each file once; one that fails is asked for again next time.
   // The loaders never reject (a grey box, null), so what did not come is thrown here.
   const asked = new Map(), once = (file, get) => asked.get(file) || asked.set(file, get().catch(e => { asked.delete(file); console.warn(`${file}: ${e.message}`); })).get(file);
@@ -47,7 +55,17 @@ export async function loadAssets(R) {
     ...models.filter(n => ids[n] === undefined && have.models.includes(n)).map(n => once(n, async () => { const m = (await loadModels([n], lightly(R.at, [n], have.light) ? 'assets/models/light' : 'assets/models'))[n]; if (m.missing) throw Error('not loaded'); add(n, m); })),
     ...planes.filter(n => !plane[n] && have.planes.includes(n + '.webp')).map(n => once(`${n}.webp`, async () => { const pic = await loadImage(`assets/planes/${n}.webp`); if (!pic) throw Error('not loaded'); plane[n] = pic; })),
   ]);
-  return { ids, size, has: n => ids[n] !== undefined, plane, vault, more };
+  return { ids, size, has: n => ids[n] !== undefined, plane, vault, secrets, more };
+}
+
+// The lodger's cap gets a mesh of its own, so that it can be tinted (manifest.js, when the file has come).
+export function cutTenant(n, m, ids, R) {
+  if (n !== 'tenant' || !R.addPart) return; const p = m.position, ix = m.index, body = [], cap = [], trim = []; // trim: the cap's brim and tassel, which take white
+  for (let t = 0; t < ix.length; t += 3) {
+    let x = 0, y = 0; for (let i = 0; i < 3; i++) { x += p[ix[t + i] * 3] / 3; y += p[ix[t + i] * 3 + 1] / 3; }
+    (x < -.19 && y > .46 ? y < .56 ? trim : cap : y > .755 ? y < .79 ? trim : cap : body).push(ix[t], ix[t + 1], ix[t + 2]);
+  }
+  if (cap.length && body.length) { ids['tenant-body'] = R.addPart('tenant-body', ids[n], body); ids['tenant-cap'] = R.addPart('tenant-cap', ids[n], cap); if (trim.length) ids['tenant-trim'] = R.addPart('tenant-trim', ids[n], trim); }
 }
 
 // A flat board with drawn lettering, used like a model: front to +z, w wide, 1 high, standing on y = 0.

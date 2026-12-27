@@ -32,9 +32,16 @@ function at(x, y, { check = 0, god = true, keep = false } = {}) {
 // Once more for the second bat alone, now at x 491.5, out of earshot of the coffin post (again only x and hx before x 440).
 // Recorded again for the trial pit below the cemetery: G.solids lists its masonry. With G.solids left out, every run is state for
 // state what it was. The record is of way 1's chain: these runs are flown with that grip.
+// Recorded again for the high places of the cemetery: G.pulls is new there and G.solids lists what hangs and the two new
+// ledges. With G.solids and G.pulls left out, every run is state for state what it was.
+// Recorded again for the deep secrets: G.solids lists the hollow tomb, its door and lid and the board; a flat throw over the
+// sunken steps knocks on the gutter (one event, clumsy 7 from 2); and the safe now holds the bot for the 4.8 s of the chain
+// moment. With G.solids, G.half, G.gift, the solid he stands on and that event left out, the clumsy runs are state for state
+// what they were; the bot runs too up to the safe, and after it differ only in the events of that tick and in three clocks
+// that skip it (giant, form, gargoyle).
 const clumsy = (G, n) => ({ l: false, r: n % 400 < 340, u: false, d: false, jump: n % 97 < 20, throw: n % 131 < 3 });
-const BEFORE = [['bot', 1, 0, 'e9d65931cadf3d07'], ['bot', 4, 4, 'b1a501295e1f7e1f'], ['clumsy', 7, 0, 'e9d0067656e472eb'], ['clumsy', 7, 1, '6680ea4f17bcbd58'],
-  ['clumsy', 7, 2, 'e188f828074d12a9'], ['clumsy', 7, 3, '7b13200c836a9d2e'], ['clumsy', 7, 4, '3b49d7de7a27a3f1']];
+const BEFORE = [['bot', 1, 0, 'dbf91da6cf7c25f9'], ['bot', 4, 4, '00c0ad27a91fe035'], ['clumsy', 7, 0, '03bd0904fc535154'], ['clumsy', 7, 1, 'd8b447b2dafae606'],
+  ['clumsy', 7, 2, '31068e4d88535a8a'], ['clumsy', 7, 3, '4aab1e9a6a2df54b'], ['clumsy', 7, 4, '77a4bc096ed41c6e']];
 test('with the mode off every run is the same as before, state for state', () => {
   for (const [who, seed, check, want] of BEFORE) {
     const h = createHash('sha256'), G = create({ seed, check, grip: grip(1) }), max = who === 'bot' ? 60 * 420 : 3600;

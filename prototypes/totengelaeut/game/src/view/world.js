@@ -4,6 +4,7 @@ import { BOX, SPH, CYL, TOR } from '../render/renderer.js';
 import { COL } from '../render/kit.js';
 import { works } from '../sim/levels/works.js'; // indoors: it neither rains nor splashes there
 import { buildBelow, belongs } from './below.js';
+import { carve } from './deep.js';
 
 const PI = Math.PI, FRONT = 2.9, ROT = a => Q.axis(0, 0, 1, a);
 export const LIT = [.29, .28, .255]; // walkable top edges are the palest stone
@@ -30,7 +31,7 @@ const pitsOf = level => (level.BELOW || []).flatMap(b => b.pit ? [b.pit] : []);
 
 export function buildWorld(k, A, level) {
   const { SOLIDS, SPIKES, MARKS, CRUMBLES, LIFTS } = level;
-  const { put, rr, R, tint, tilt } = k, flames = [], lamps = [], ST = COL.stone, DK = V.mul(ST, .55);
+  const { put, rr, R, tint, tilt } = k, flames = [], lamps = []; let hollow = null; const ST = COL.stone, DK = V.mul(ST, .55);
   const box = (x0, x1, y0, y1, z0, z1, c, mat = 1, bev = .06, q, em) => put(BOX, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, c, mat, q, bev, em);
   const candles = (x, y, z, n = 3, lamp = true) => { const f = k.candles(x, y, z, n); flames.push(...f); if (lamp) lamps.push({ x: x + .1, y: y + .45, z: z + .45, r: 5.5, c: WARM }); };
   const glow = (x0, x1, y0, y1, z, e = 1.6) => box(x0, x1, y0, y1, z - .05, z, [1, .41, .09], 5, .01, undefined, e * .55);
@@ -73,11 +74,12 @@ export function buildWorld(k, A, level) {
     put(CYL, x, y + h, z - .095, w * .98, .1, w * .98, [1, .41, .09], 5, Q.axis(1, 0, 0, PI / 2), 1, lit * .55); box(x - .025, x + .025, y, y + h + w * .45, z - .04, z + .03, COL.iron, 4, .01); box(x - w / 2, x + w / 2, y + h * .5, y + h * .5 + .05, z - .04, z + .03, COL.iron, 4, .01);
     k.arch(x, w, y + h, w * .85, z + .02, .15, .22, LIT, 4); for (const s of [-1, 1]) box(x + s * (w / 2 + .075) - .075, x + s * (w / 2 + .075) + .075, y, y + h, z - .1, z + .13, tint(LIT, .1), 1, .03); box(x - w / 2 - .2, x + w / 2 + .2, y - .14, y, z - .1, z + .2, LIT, 1, .03);
   }
-  function crypt(x0, x1, y0, y1) { // a mausoleum with a flat roof one can stand on
+  function crypt(x0, x1, y0, y1, big) { // a mausoleum with a flat roof one can stand on; big: the one that is hollow
+    const windows = draw => { const a = k.list.length; draw(); if (big) for (const p of k.list.slice(a)) p.front = true; }; // these go with its front, whole
     const w = x1 - x0, n = Math.max(1, Math.round(w / 2.4)), z = .75; box(x0 + .1, x1 - .1, y0, y1 - .5, -4.2, z, COL.warm, 12, .06); box(x0 - .02, x1 + .02, y0, y0 + .5, -4.2, z + .3, tint(ST, .1), 12, .08);
     lid(x0, x1, y1, -4.3, z + .55, .30); box(x0 + .06, x1 - .06, y1 - .62, y1 - .28, -4.2, z + .34, tint(COL.warm, .1), 1, .05); for (let x = x0 + .35; x < x1 - .2; x += .42) box(x - .1, x + .1, y1 - .82, y1 - .6, z, z + .26, LIT, 1, .03); // cornice with little teeth
     for (let i = 0; i <= n; i++) { const x = x0 + .32 + i * (w - .64) / n; box(x - .22, x + .22, y0 + .5, y1 - .8, z - .1, z + .20, tint(ST, .12), 12, .05); box(x - .30, x + .30, y0 + .5, y0 + .85, z - .1, z + .28, ST); box(x - .30, x + .30, y1 - 1.05, y1 - .8, z - .1, z + .28, LIT); }
-    for (let i = 0; i < n; i++) { const x = x0 + .32 + (i + .5) * (w - .64) / n; if (n > 1 && i === 1) { box(x - .62, x + .62, y0 + .5, y0 + 3.1, z - .2, z + .02, [.02, .018, .016], 0, .02); k.arch(x, 1.24, y0 + 3.1, 1.1, z + .06, .24, .34, LIT, 5); for (let b = -2; b < 3; b++) box(x + b * .24 - .03, x + b * .24 + .03, y0 + .5, y0 + 3.7, z - .02, z + .04, COL.iron, 4, .01); lancet(x, y0 + 5.4, z, .7, 1.1); } else lancet(x, y0 + (y1 - y0) * .36, z, n > 1 ? .8 : 1, (y1 - y0) * (n > 1 ? .28 : .24)); }
+    for (let i = 0; i < n; i++) { const x = x0 + .32 + (i + .5) * (w - .64) / n; if (n > 1 && i === 1) { windows(() => { box(x - .62, x + .62, y0 + .5, y0 + 3.1, z - .2, z + .02, [.02, .018, .016], 0, .02); k.arch(x, 1.24, y0 + 3.1, 1.1, z + .06, .24, .34, LIT, 5); for (let b = -2; b < 3; b++) box(x + b * .24 - .03, x + b * .24 + .03, y0 + .5, y0 + 3.7, z - .02, z + .04, COL.iron, 4, .01); }); lancet(x, y0 + 5.4, z, .7, 1.1); } else windows(() => lancet(x, y0 + (y1 - y0) * .36, z, n > 1 ? .8 : 1, (y1 - y0) * (n > 1 ? .28 : .24))); }
     k.ivy(x1 - .3, y0 + .3, z + .3, .8, (y1 - y0) * .75, 14); k.ivy(x0 + .4, y1 - 1.7, z + .25, .7, 1.2, 6); lamps.push({ x: (x0 + x1) / 2, y: y0 + 1.7, z: 2.3, r: 6.5, c: V.mul(WARM, .9) });
     if (w > 5) { for (const s of [.16, .84]) k.model('celtic', x0 + w * s, y1, -3.5, 2.1, s - .5, .05 - s * .1); return; }
     // Behind the walkable edge: a gable, so it still looks like a house of the dead.
@@ -89,8 +91,8 @@ export function buildWorld(k, A, level) {
     box(x - w / 2, x + w / 2, foot, y - .45, -2.05, -1.25, V.mul(ST, .8), 12, .06); box(x - w * .75, x + w * .75, y - .85, y - .45, -2.1, -.9, tint(ST, .1)); box(x - w * .7, x + w * .7, foot, foot + .4, -2.2, -1.1, ST); k.ivy(x + w * .3, foot + .4, -1.15, .7, (y - foot) * .55, 8); k.ivy(x0 + .3, y - .7, .8, .5, .3, 3);
   }
   for (const s of SOLIDS) {
-    if (s.low || belongs(level, s)) continue; // breakable: finds.js draws it from the state; a stretch below is below.js
-    const { x0, x1, y0, y1 } = s; if (s.kind === 'tomb') tomb(x0, x1, y0, y1); else if (s.kind === 'crypt' && !s.secret) crypt(x0, x1, y0, y1);
+    if (s.low || s.hid || belongs(level, s)) continue; // breakable: finds.js draws it from the state; a stretch below is below.js; hid: the secrets'
+    const { x0, x1, y0, y1 } = s; if (s.kind === 'tomb') tomb(x0, x1, y0, y1); else if (s.kind === 'crypt' && !s.secret) { const from = k.list.length; crypt(x0, x1, y0, y1, s.hollow); if (s.hollow) hollow = carve(k.list, from, level.DEEP.tomb); } // its front: view/deep.js draws it
     else if (s.kind === 'ledge') { if (!(x0 > MARKS.vault?.x)) shelf(x0, x1, y1, x0 > 230 ? 3 : 0); } else if (s.kind === 'stone' && y0 > -5) pier(x0, x1, y0, y1);
     else if (s.kind === 'stone') { if (x0 < 136) { ground(x0, x1, y1, { front: false, deep: 8 }); box(x0, x1, y1 - 6, y1 - .5, FRONT - .1, 4.4, DK, 12); } else ground(x0, x1, y1, { front: x0 > 219, deep: 7 }); }
   }
@@ -190,7 +192,7 @@ export function buildWorld(k, A, level) {
     const px = 121.8, py = 13.8; box(px - 1.15, px + 1.15, py, py + .16, -1.75, -1.25, tint(ST, .1), 1, .05); box(px - 1.05, px + 1.05, py + .12, py + .86, -1.6, -1.45, ST, 1, .08); put(A.ids.plate, px, py + .17, -1.4, .64, .64, .64, [1.25, 1.2, 1.1], 10, undefined, 0, .2); candles(px - 1.4, py, -1.3, 2, false); candles(px + 1.4, py, -1.3, 2, false);
   }
   buildBelow(k, A, level); // the stretches below the cemetery, if it has any
-  return { flames, lamps };
+  return { flames, lamps, hollow };
 }
 
 // In front of the lens. Low pieces stay below the hero's feet on the picture; tall ones are narrow enough to pass in under 0.4 s.

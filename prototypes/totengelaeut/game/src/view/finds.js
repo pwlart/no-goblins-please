@@ -92,7 +92,7 @@ export function createFinds(A) {
       case 'knocksafe': shake = 1; count = { n: e.n, t: QUIET + HOLD }; for (const f of G.L.SAFES) if (Math.abs((f.x0 + f.x1) / 2 - x) < 3) fx.puff((f.x0 + f.x1) / 2, f.y0 + (f.y1 - f.y0) * .45, .9, 6 + e.n * 2, COUGH, { v: 2.4, up: .6, size: .24, life: .9, a: .45 }); break;
       case 'safe':
         shake = e.open ? .5 : .8;
-        for (const f of G.L.SAFES) { fx.puff((f.x0 + f.x1) / 2, f.y0 + (f.y1 - f.y0) * .7, .9, e.open ? 26 : 16, COUGH, { v: e.open ? 2.6 : 1.8, size: .45, life: 1.4, dir: e.open ? 0 : -.3, a: .6 }); if (e.open) fx.sparks((f.x0 + f.x1) / 2, f.y0 + 1, 20, 3, [1.8, 1.4, .7]); }
+        for (const f of G.L.SAFES) { fx.puff((f.x0 + f.x1) / 2, f.y0 + (f.y1 - f.y0) * .7, .9, e.open ? G.gift ? 9 : 26 : 16, COUGH, { v: e.open ? 2.6 : 1.8, size: G.gift ? .26 : .45, life: G.gift ? .8 : 1.4, dir: e.open ? 0 : -.3, a: G.gift ? .35 : .6 }); /* little for the gift: nothing may stand before it */ if (e.open) fx.sparks((f.x0 + f.x1) / 2, f.y0 + 1, 20, 3, [1.8, 1.4, .7]); }
         if (e.open) { door = 0; opened = true; }
         break;
       case 'offer': if (!e.ok) { rattle = 1; fx.puff(x, y + 1.3, .2, 7, DUST, { v: 1.2, size: .24 }); } break; // a paid one: offering.js

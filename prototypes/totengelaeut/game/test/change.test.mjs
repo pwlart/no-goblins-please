@@ -96,7 +96,7 @@ test('a save with a checkpoint beyond the list of the quarter gives null', () =>
 test('the tally of each area ignores the finds of the other', () => {
   const keep = { ...newKeep(), teeth: ['cemetery-1', 'cemetery-3', 'quarter-2'], coins: [cemetery.COINS[0].id, 'coin-riser', quarter.COINS[0].id, quarter.COINS.at(-1).id, 'coin-q-descent-1'], given: ['shoe', 'eye', 'peg'], goods: ['horseshoe'] };
   const text = pack(keep), held = L => L.EGGS.filter(e => e.gives?.k === 'coin').length;
-  assert.deepEqual(tally(keep, cemetery), { teeth: 2, coins: 2, dead: 2, of: { teeth: 3, coins: cemetery.COINS.length + held(cemetery), dead: 3 } });
+  assert.deepEqual(tally(keep, cemetery), { teeth: 2, coins: 2, dead: 2, of: { teeth: 4, coins: cemetery.COINS.length + held(cemetery), dead: 3 } });
   assert.deepEqual(tally(keep, quarter), { teeth: 1, coins: 3, dead: 1, of: { teeth: 3, coins: quarter.COINS.length + held(quarter), dead: quarter.GRAVES.length } });
   assert.deepEqual(tally(newKeep(), quarter), { teeth: 0, coins: 0, dead: 0, of: tally(keep, quarter).of });
   assert.equal(pack(keep), text, 'counting changes nothing');

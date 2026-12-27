@@ -130,10 +130,12 @@ const RINGS = [
 
 // What lies about: 100 coins, one of them in the early riser's hand. `row` lays them out evenly.
 const row = (name, n, x, y, dx = 1.2) => Array.from({ length: n }, (_, i) => ({ id: `coin-${name}-${i + 1}`, x: Math.round((x + i * dx) * 100) / 100, y }));
+// Five of the vault's lie under the coffin in the big tomb, to be had once it is up (deep.js). Their ids stay as they were.
+const under = coins => coins.map(c => ({ ...c, under: 'tenant' }));
 const COINS = [
   // Down in the vault, 50: the waiting room, the hall, over the step, the pit, the rings and up the way out.
-  ...row('wait', 11, 372, -23.3, 2), ...row('safe', 5, 416, -23.3, 2), ...row('hall', 4, 429, -23.3, 2), ...row('step', 4, 445.5, -18.3, 1.6),
-  ...row('pit', 4, 455, -23.3, 3), ...row('far', 4, 479.5, -23.3, 2), ...row('last', 3, 490, -23.3, 2), ...row('foot', 6, 505.5, -23.3, 2.4),
+  ...row('wait', 11, 372, -23.3, 2), ...row('safe', 5, 416, -23.3, 2), ...row('hall', 4, 429, -23.3, 2), ...row('step', 3, 445.5, -18.3, 1.6), ...under([{ id: 'coin-step-4', x: 82.65, y: .35 }]),
+  ...under(row('pit', 4, 81.65, .35, .25)), ...row('far', 4, 479.5, -23.3, 2), ...row('last', 3, 490, -23.3, 2), ...row('foot', 6, 505.5, -23.3, 2.4),
   ...row('first', 3, 516.8, -17.9, .9), ...row('second', 3, 510, -12.5, .9), ...row('third', 3, 516.8, -7.1, 1),
   // On the way through the cemetery, 24.
   ...row('start', 3, 6, .7), ...row('lych', 3, 32.5, .7), ...row('row', 3, 46.5, .7), ...row('beetle', 3, 97, .7), ...row('steps', 3, 137, -5.3),

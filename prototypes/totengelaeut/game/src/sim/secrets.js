@@ -1,0 +1,18 @@
+// The secrets of the cemetery: where the rules of its parts hang into the game. Same law as sim.js. What is half done is in
+// G.half, there only while it lasts, and never saved; what is found is an egg in the keep. No rule here draws from rnd():
+// whoever finds nothing plays the same cemetery.
+import { emit } from './core.js';
+import { high, forgetHigh } from './high.js';
+import { deep, forgetDeep } from './deep.js';
+import { forgetGift } from './gift.js';
+
+export const has = (G, id) => G.keep.eggs.includes(id);
+export function find(G, id, x, y, gives) { if (!has(G, id)) { G.keep.eggs.push(id); emit(G, 'egg', x, y, { id, ...(gives && { gives }) }); } }
+
+// One tick, after what lies about has been picked up.
+export function secrets(G, inp) {
+  if (G.L.HIGH) high(G, inp);
+  if (G.L.DEEP) deep(G, inp);
+}
+// A new life, or the test mode comes or goes: nothing is half done.
+export function forgetHalf(G) { forgetHigh(G); forgetDeep(G); forgetGift(G); delete G.half; }

@@ -102,7 +102,7 @@ test('under a roof the carrying chains end at it', () => {
 });
 
 test('a level without stations or hung things is left alone', () => {
-  const { v, painted } = view(), G = create({ area: 'cemetery' });
+  const { v, painted } = view(), G = create({ area: 'quarter' });
   const s = shoot(v, G);
   assert.equal(s.all.length + s.P.length + s.lights.length + painted.length, 0);
   assert.deepEqual(v.frame(G, 1.88, 7.1, 4, 16 / 9), { x: 4, y: 1.88, z: 7.1 });

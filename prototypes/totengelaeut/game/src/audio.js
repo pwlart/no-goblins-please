@@ -6,6 +6,7 @@ import { PRICE } from './sim/collect.js';
 import { PAY } from './cues.js';
 import { SPLINT } from './sim/splint.js';
 import { quarter } from './sim/levels/quarter.js';
+import { high, deep } from './sim/levels/secrets.js';
 
 const EL = 'elevenlabs/';
 const FILES = {
@@ -54,6 +55,15 @@ export const KNELL = { rate: 1.25, skip: .12, f: 140.6, far: 4.6, near: .55, sof
 export const knellGap = k => KNELL.far * (KNELL.near / KNELL.far) ** clamp(k, 0, 1);
 export const SILENCE = 1; // seconds of nothing before the great bell is struck
 
+// The cemetery's secrets. ROOM: the tomb, which sounds closed while he is shut in. These of their events go to a bus of their
+// own, which a new life and leaving cut off. SMALL: the little bell's rate and, after it, the seconds and gains of its echoes.
+const ROOM = deep.DEEP.tomb.room, FILL = deep.DEEP.fill, FRAME = high.HIGH.frame;
+const HIDDEN = new Set(['clink', 'knell', 'curtain', 'flash', 'shut', 'tip', 'mercy', 'latch', 'free', 'gutter', 'board', 'niche', 'egg']);
+export const SMALL = { rate: 2.4, strokes: [[0, .5], [.34, .2], [.68, .09]] };
+// The chain moment, the loudest thing in the vault: gain over all of it, then a soft knee it can never pass (ceiling), so that
+// loud steps stay clear of the master's limit; duck: what is left of the music; fade: how an early end takes it away.
+export const MOMENT = { gain: 1.9, ceiling: .74, duck: .15, fade: .15 };
+
 const hz = m => 440 * 2 ** ((m - 69) / 12);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Kopflos' eight bars of 6/8: root, third, fifth per bar, plus a bone-xylophone line (0 = rest)
@@ -66,6 +76,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
   let A = null, muted = false, ready = Promise.resolve();
   let master, duck, sfx, street, mus, lp, mainG, dangerG, fallG, rev, revSend, rainG, rainLp, synthRainG, bellBus, noise;
   let vaultG, vaultAsked = false, roofG, splintG, roofAsked = false, splint = null, boss = false, werkeG, jagdG, beltG, spinG, worksAsked = false, jagd = null, chasing = false, inWorks = false, winding = new Set(), spun = new Set(), wheelSt = null, gatesWas = new Map(), coinRun = 0, coinAt = -9, rattleAt = -9, rattled = 0, listenerY = null;
+  let hidden = null, giftBus = null, moment = false, shutIn = false, clothAsked = false;
   let next = 0, stp = 0, listener = 0, danger = 0, rainAmount = 0, tollAt = -1, nextThunder = 0, bellNodes = [], choirG, choirLp, choirSend, knellG, knellLp, strokes = [], nextStroke = 0, laughG = null, hallG;
   let stones = null, rolling = null, snoreG = null, heartG = null, nextDrip = 0, nextSnore = 0, nextBeat = 0, nextBubble = 0, waded = false, down = false;
   const buf = {}, missing = new Set(), warned = new Set();
@@ -282,7 +293,119 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     gatesWas = gates;
   }
 
+  // ---- the cemetery's secrets and the chain moment: recorded files of sfx/ and bell/ and synthesis, nothing of elevenlabs/
+  // Noise that swells and dies, through one filter.
+  function breath(to, t, dur, v, f, q = 1, type = 'lowpass', f2 = 0) {
+    const n = A.createBufferSource(), b = filter(type, f, q), g = A.createGain(); n.buffer = noise; n.loop = true;
+    if (f2) { b.frequency.setValueAtTime(f, t); b.frequency.linearRampToValueAtTime(f2, t + dur); }
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + Math.min(.25, dur * .3)); g.gain.setValueAtTime(v, t + dur * .7); g.gain.linearRampToValueAtTime(0, t + dur);
+    n.connect(b).connect(g).connect(to); n.start(t); n.stop(t + dur + .02);
+  }
+  // A file, or a piece of it: from offset on, for dur seconds, with a short fade at its end.
+  function slice(key, to, v, t, rate, offset, dur, fallback) {
+    if (!buf[key]) { fallback?.(t, to); return; }
+    const n = A.createBufferSource(), g = gain(v, to); n.buffer = buf[key]; n.playbackRate.value = rate;
+    g.gain.setValueAtTime(v, t + dur * .7); g.gain.linearRampToValueAtTime(0, t + dur); n.connect(g); n.start(t, offset); n.stop(t + dur + .02);
+  }
+  const boom = (to, t, v, f = 62, dur = .9) => tone(t, f, dur, v, 'sine', to, f * .45);
+  const knockWood = (to, t, v, rate) => sample('floorKnock', to, v, { t, rate }, at => { tone(at, 210 * rate, .12, v * .35, 'triangle', to, 110 * rate); hiss(at, .05, v * .25, 900, 2, 'bandpass', to); });
+  const creak = (to, t, v, rate) => sample('lidCreak', to, v, { t, rate }, at => { tone(at, 190 * rate, .6 / rate, v * .14, 'sawtooth', to, 330 * rate, .1); hiss(at, .5 / rate, v * .1, 1400 * rate, 6, 'bandpass', to); });
+  const stoneSlide = (to, t, v, rate, dur) => { slice('coffinSlide', to, v, t, rate, 0, dur, at => breath(to, at, dur, v * .5, 700 * rate, 1, 'bandpass')); breath(to, t, dur, v * .4, 240, 1.4); };
+  const metal = (to, t, v, dur, fs) => { for (const f of fs) tone(t, f, dur, v, 'square', to, f * .97); };
+  // A voice without words: a buzz through a mouth, each syllable [seconds in, seconds long, pitch from, pitch to].
+  function grumble(to, t, v, syllables) {
+    const mouth = filter('bandpass', 520, 2.2, to);
+    for (const [at, dur, f, f2] of syllables) { tone(t + at, f, dur, v, 'sawtooth', mouth, f2, .03); tone(t + at, f / 2, dur, v * .4, 'triangle', to, f2 / 2, .03); }
+  }
+  function waterworks(to, t) { // the gutter turns: the screech, the water for as long as the bucket fills, the chain over the pulley
+    sample('brake', to, .55, { t, rate: 1.4 }, at => tone(at, 900, .7, .09, 'sawtooth', to, 1700, .08));
+    creak(to, t, .5, .75);
+    breath(to, t + .35, FILL - .25, .16, 950, .8, 'bandpass', 620); breath(to, t + .35, FILL - .25, .05, 3200, .7, 'highpass');
+    for (let at = .6; at < FILL; at += .42) bubbles(to, t + at, .05, 2);
+    for (let i = 0, at = .5; at < FILL; at += .3, i++) slice('rattle2', to, .5, t + at, .95 + (i % 3) * .06, .47, .08, when => clack(to, when, 1, .05));
+  }
+  // The knight's arm is heavier than the other things that hang: it grinds, deeper and for longer.
+  const ARM = {
+    taut: (to, t) => { creak(to, t, .9, .45); breath(to, t, .9, .18, 180, 2); },
+    pull: (to, t) => { slice('rattle3', to, VOL.rattle, t, .5, 0, 1.6, at => clack(to, at, 9, .08, .09)); stoneSlide(to, t + .05, .8, .5, 1.8); tone(t, 48, 1.8, .16, 'sawtooth', filter('lowpass', 180, 1, to), 38, .3); },
+    settle: (to, t) => { knockWood(to, t, .9, .4); boom(to, t, .55, 58, 1.1); breath(to, t, 1.4, .3, 240, .8, 'lowpass', 90); sample('rattle2', to, VOL.rattle * .6, { t: t + .2, rate: .55 }, at => clack(to, at, 4, .06, .1)); },
+  };
+  // One `gift` event each (sim/gift.js): klonk 0 s, pile .6, whirl 1.5, snap 2.6, drag 3.4, home 4.2, done 4.8.
+  const GIFTS = {
+    klonk: (to, t) => { // the deepest clank in the vault
+      sample('plate', to, .8, { t, rate: .4 }, at => metal(to, at, .05, .9, [92, 139, 213]));
+      sample('safeKnock', to, .8, { t, rate: .42 }, at => hiss(at, .1, .3, 500, 1, 'bandpass', to));
+      boom(to, t, .34, 58, 1.3); metal(to, t, .02, 1.1, [73, 110.5, 181]);
+    },
+    pile: (to, t) => { // a long rattle that grows
+      [['rattle1', 0, .3, .95], ['rattle2', .2, .45, .9], ['rattle3', .38, .6, .85], ['rattle2', .55, .65, 1.05], ['rattle3', .68, .75, .95]].forEach(([k, at, v, rate]) => sample(k, to, v, { t: t + at, rate }, when => clack(to, when, 6, v * .2, .03)));
+      breath(to, t, .95, .1, 2600, 1, 'bandpass');
+    },
+    whirl: (to, t) => { // whirring links, quicker and higher, and a shimmer that rises
+      for (let i = 0, at = 0; at < 1.1; i++, at += .11 - .065 * at) slice('rattle1', to, .4 + at * .2, t + at, 1.2 + at * .7, .1 + (i % 4) * .12, .07, when => clack(to, when, 1, .1));
+      breath(to, t, 1.15, .11, 500, 3, 'bandpass', 2600);
+      for (const [f, at] of [[587, 0], [880, .15], [1175, .3], [1760, .45]]) tone(t + at, f, 1.25 - at, .05, 'sine', to, f * 2, .5);
+    },
+    snap: (to, t) => { // two clicks and a short chord
+      for (const at of [0, .16]) { sample('bite', to, .75, { t: t + at, rate: at ? 1.25 : 1.05 }, when => clack(to, when, 1, .2)); hiss(t + at, .025, .3, 3500, 1, 'highpass', to); tone(t + at, at ? 2400 : 1900, .05, .14, 'square', to); }
+      for (const m of [50, 62, 66, 69, 74]) { tone(t + .3, hz(m), .85, .075, 'triangle', to, 0, .02); tone(t + .3, hz(m) * 1.004, .85, .03, 'sawtooth', filter('lowpass', 1800, .7, to), 0, .03); }
+    },
+    drag: (to, t) => { // the weight of the rest pulls his head off: a rattle downwards, a dull thud
+      for (let i = 0; i < 4; i++) slice('rattle3', to, .55, t + i * .12, 1.2 - i * .2, .2, .16, at => clack(to, at, 3, .11, .03));
+      tone(t, 700, .5, .07, 'sawtooth', filter('lowpass', 900, 1, to), 90);
+      knockWood(to, t + .52, .9, .55); boom(to, t + .52, .4, 72, .45);
+    },
+    home: (to, t) => { // a pop as the skull comes back, and two light taps as he sets it straight
+      tone(t, 190, .12, .4, 'sine', to, 720); hiss(t, .06, .25, 1400, 1.5, 'bandpass', to);
+      for (const at of [.24, .42]) { tone(t + at, 620, .07, .16, 'triangle', to, 430); hiss(t + at, .02, .08, 2200, 2, 'bandpass', to); }
+    },
+    done: (to, t) => { // the last links settle
+      sample('rattle1', to, .3, { t, rate: .8 }, at => clack(to, at, 3, .06, .08));
+      [[.05, 2900], [.19, 2350], [.4, 2050]].forEach(([at, f], i) => tone(t + at, f, .09, .045 - i * .01, 'triangle', to));
+    },
+  };
+  const duckFor = (on, now) => { mus.gain.setTargetAtTime(on ? .85 * MOMENT.duck : .85, now, on ? .06 : .4); moment = on; };
+  // What sounds of a bus is gone in MOMENT.fade seconds, also what was only about to start in it.
+  const cut = (n, now) => { if (!n) return; n.gain.setValueAtTime(n.gain.value, now); n.gain.linearRampToValueAtTime(0, now + MOMENT.fade); };
+  function giftNode() {
+    const c = new Float32Array(2049), top = MOMENT.ceiling, s = A.createWaveShaper();
+    for (let i = 0; i < c.length; i++) c[i] = top * Math.tanh((i / 1024 - 1) * 4 / top);
+    s.curve = c; s.connect(street); return gain(MOMENT.gain, gain(.25, s));
+  }
+  function gift(k, now) {
+    if (k === 'klonk') { cut(giftBus, now); giftBus = giftNode(); duckFor(true, now); }
+    else if (k === 'done') { cut(giftBus, now); giftBus = null; duckFor(false, now); }
+    if (!muted && tollAt < 0) GIFTS[k]?.(giftBus || giftNode(), now);
+  }
+
   const SOUNDS = {
+    clink: (to, t) => { // a small high chain clink
+      for (const [at, f] of [[0, 3150], [.075, 3900]]) { tone(t + at, f, .13, .1, 'triangle', to); tone(t + at, f * 1.51, .07, .05, 'sine', to); }
+      slice('rattle1', to, .3, t, 1.9, .3, .09, at => hiss(at, .04, .1, 5000, 2, 'bandpass', to));
+    },
+    // The little bell over the gallery, with its echo; then bones stir somewhere below, quieter.
+    knell: (to, t) => {
+      for (const [at, v] of SMALL.strokes) slice('bell', to, v, t + at, SMALL.rate, BELL.skip, 1.7, when => chime(when, BELL.f * SMALL.rate, v * .18, 1.6, to));
+      const low = filter('lowpass', 1100, .7, to); clack(low, t + 1, 12, .07, .06); sample('rattle1', low, .16, { t: t + 1.05, rate: .7 });
+    },
+    curtain: (to, t) => { sample('cloth', to, .8, { t, rate: .62 }, at => breath(to, at, .5, .3, 1700, .8, 'bandpass', 450)); breath(to, t + .1, .55, .1, 900, .8, 'lowpass', 250); },
+    flash: (to, t) => { // a muffled pop of flash powder, and the fizz of it
+      hiss(t, .16, .55, 900, .6, 'lowpass', to); tone(t, 150, .18, .35, 'sine', to, 55);
+      breath(to, t + .04, .9, .09, 5200, .8, 'highpass'); for (let i = 0; i < 14; i++) hiss(t + .08 + i * .05 + Math.random() * .03, .015, .1 * (1 - i / 16), 4000 + Math.random() * 3000, 3, 'bandpass', to);
+    },
+    shut: (to, t) => { stoneSlide(to, t, .5, 1.3, .3); knockWood(to, t + .24, 1, .42); boom(to, t + .24, .6, 64, 1.2); breath(to, t + .24, .8, .25, 200, .7); },
+    tip: (to, t) => { creak(to, t + .25, .5, 1.35); for (const [at, v, r] of [[.45, .55, 1.35], [.68, .4, 1.6], [.8, .25, 1.5]]) knockWood(to, t + at, v, r); },
+    mercy: (to, t) => { creak(to, t, .8, .8); creak(to, t + .9, .55, .62); },
+    latch: (to, t) => { hiss(t, .02, .3, 4000, 1, 'highpass', to); tone(t, 2250, .05, .14, 'square', to, 1800); tone(t + .045, 3350, .18, .08, 'triangle', to); sample('plate', to, .25, { t: t + .04, rate: 2.3 }); },
+    free: (to, t) => { stoneSlide(to, t + .15, 1.1, .65, 1.6); boom(to, t + 1.65, .3, 70, .4); },
+    gutter: (to, t, e) => {
+      if (e.n > 1) return waterworks(to, t);
+      creak(to, t, .8, .6); for (const [at, v] of [[.45, .5], [.85, .3], [1.15, .16]]) { knockWood(to, t + at, v, 1.5); creak(to, t + at + .05, v * .6, 1.1); }
+    },
+    board: (to, t) => { knockWood(to, t, .95, .7); boom(to, t, .45, 90, .4); sample('plate', to, .25, { t: t + .02, rate: .7 }); },
+    niche: (to, t) => { // armour closes round him: the stand-in of the armour elsewhere, and a plate
+      metal(to, t, .09, .45, [310, 517, 843, 1290]); hiss(t, .2, .3, 3000, .6, 'bandpass', to); sample('plate', to, VOL.plate * .8, { t: t + .09, rate: .95 });
+    },
     rev: (to) => work('brushSign', 'rattle2', to),
     brush: (to, t, e) => e.spin ? work('brushBack', 'knock', to) : knock(to, .35, 1.2, t),
     polhit: (to) => sample('bonk', to, VOL.bonk * .8, { rate: 1.2 }, at => tone(at, 240, .15, .3, 'triangle', to, 120)),
@@ -377,6 +500,11 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     ghosts: (to, t, e) => { if (e.on) for (let i = 0; i < 3; i++) knock(to, .4, .55 - .04 * i, t + .1 + .24 * i); },
     egg: (to, t, e) => {
       if (e.id === 'hen') squeak(to, t + .1);
+      else if (e.id === 'visor') { // the hinge squeaks open, and something inside is tired
+        creak(to, t, .6, 1.7); tone(t, 760, .35, .09, 'sawtooth', to, 1180, .08); tone(t + .42, 1100, .3, .07, 'sawtooth', to, 700, .08);
+        breath(to, t + .95, 1.3, .16, 800, 1.2, 'bandpass', 300); grumble(to, t + 1, .06, [[0, 1, 165, 95]]);
+      }
+      else if (e.id === 'tenant') grumble(to, t + 1.1, .25, [[0, .2, 115, 128], [.27, .2, 105, 112], [.56, .55, 165, 82]]); // who lies there is indignant
       else if (e.id === 'porter') { hiss(t, 1.4, .24, 240, 2, 'bandpass', to, 130); coffin(to, t + .05, .4, .55); coffin(to, t + 1.05, .5, .5); } // stone grinds up
       else if (e.id?.startsWith('ladder-')) for (let i = 0; i < 8; i++) { coffin(to, t + i * .13, .5, 1.25 - .05 * i + Math.random() * .1); if (i % 3 === 0) sample('rattle2', to, VOL.rattle * .5, { t: t + i * .13 }); }
       else if (e.id === 'cock') sample('cock', to, VOL.cock, {}, at => tone(at, 900, .6, .1, 'sawtooth', to, 1400));
@@ -406,9 +534,9 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     // with a rattle of chain and lands with its weight.
     drill: (to, t, e) => { if (e?.what === 'done') sample('knell', to, .3, { t: t + .05, rate: 2.2, offset: KNELL.skip }, at => chime(at, 620, .07, 1.3, to)); },
     // The chain is tight and what it holds groans. It may go tight again within a second: one creak is enough.
-    taut: (to, t) => { if (t - tautAt < .9) return; tautAt = t; sample('lidCreak', to, .9, { rate: .72 + Math.random() * .08 }, at => knock(to, .5, .6, at)); },
-    pull: (to, t) => { sample('rattle3', to, VOL.rattle, { rate: .78 }, at => clack(to, at, 6, .09, .03)); sample('crumble', to, .3, { t: t + .1, rate: 1.35 }, at => hiss(at, .35, .2, 500, 1, 'bandpass', to)); },
-    settle: (to, t) => { sample('crumble', to, .7, { rate: .72 }, at => hiss(at, .5, .4, 300, .5, 'lowpass', to)); sample('rattle2', to, VOL.rattle * .7, { t: t + .04, rate: .7 }, at => clack(to, at, 4, .07)); tone(t, 78, .35, .4, 'sine', to, 34); },
+    taut: (to, t, e) => { if (t - tautAt < .9) return; tautAt = t; if (e.id === 'arm') return ARM.taut(to, t); sample('lidCreak', to, .9, { rate: .72 + Math.random() * .08 }, at => knock(to, .5, .6, at)); },
+    pull: (to, t, e) => { if (e.id === 'arm') return ARM.pull(to, t); sample('rattle3', to, VOL.rattle, { rate: .78 }, at => clack(to, at, 6, .09, .03)); sample('crumble', to, .3, { t: t + .1, rate: 1.35 }, at => hiss(at, .35, .2, 500, 1, 'bandpass', to)); },
+    settle: (to, t, e) => { if (e.id === 'arm') return ARM.settle(to, t); sample('crumble', to, .7, { rate: .72 }, at => hiss(at, .5, .4, 300, .5, 'lowpass', to)); sample('rattle2', to, VOL.rattle * .7, { t: t + .04, rate: .7 }, at => clack(to, at, 4, .07)); tone(t, 78, .35, .4, 'sine', to, 34); },
     buried: (to, t, e) => { const n = near(e); sample('graveFall', n, VOL.graveFall, {}, at => { knock(n, .9, .4, at); hiss(at, 1.4, .5, 300, .6, 'lowpass', n); knock(n, .8, .45, at + 1.9); }); },
   };
 
@@ -462,6 +590,11 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       if ((want === 'daecher' || want === 'splint') && !roofAsked) { roofAsked = true; QUARTER.forEach(load); }
       inWorks = want === 'werke' || want === 'jagd'; if (inWorks && !worksAsked) { worksAsked = true; WORKS.forEach(load); }
       if (tollAt >= 0 && state.phase === 'play') release();
+      // The moment and the shut tomb can also end without an event: left, loaded, or he is somewhere else all at once.
+      if (moment && state.phase && state.phase !== 'gift') { cut(giftBus, now); giftBus = null; duckFor(false, now); }
+      if (shutIn && (listener < ROOM.x0 - .7 || listener > ROOM.x1 + .7 || listenerY > ROOM.y1 + 1 || listenerY < -1)) shutIn = false;
+      // the curtain's file is the quarter's: it is fetched when he comes near the empty frame
+      if (!clothAsked && (state.track || 'music') === 'music' && Math.abs(listener - FRAME.x) < 20 && Math.abs(listenerY - FRAME.y) < 12) { clothAsked = true; load('cloth'); }
       danger = clamp(Number(state.danger) || 0, 0, 1); rainAmount = clamp(Number(state.rain) || 0, 0, 1);
       // equal-power crossfade; if the danger file is missing the main track stays and the synth drums join it
       // the boss has his own track, from its first bar; without the file the danger layer stands in for it
@@ -480,11 +613,11 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       if (c && !strokes.length) hallG.gain.setTargetAtTime(.5, now, .1);
       choirG.gain.setTargetAtTime(c * .9, now, c ? .5 : .12); choirLp.frequency.setTargetAtTime(700 * 8 ** c, now, .4); choirSend.gain.setTargetAtTime(.9 - .55 * c, now, .4); if (tollAt < 0) knell(k, now);
       if (state.laugh && !laughG) { laughG = gain(1, sfx); sample(state.laugh === 2 ? 'laugh2' : 'laugh', laughG, state.laugh === 2 ? .62 : .75, {}, at => LAUGHS[state.laugh === 2 ? 1 : 0].beats.forEach((b, i) => clack(laughG, at + b, 2, .14 - i * .006, .02))); } else if (!state.laugh && laughG) { laughG.gain.setTargetAtTime(0, now, .02); laughG = null; }
-      lp.frequency.setTargetAtTime(state.away ? 420 : state.below ? 900 : 16000, now, state.away ? .12 : .05);
-      revSend.gain.setTargetAtTime(state.roof || state.below ? .5 : .06, now, .25);
-      const r = rainAmount * (state.roof ? .3 : 1);
+      lp.frequency.setTargetAtTime(state.away ? 420 : shutIn ? 650 : state.below ? 900 : 16000, now, state.away ? .12 : .05);
+      revSend.gain.setTargetAtTime(state.roof || state.below || shutIn ? .5 : .06, now, .25);
+      const r = rainAmount * (state.roof ? .3 : 1) * (shutIn ? .5 : 1) * (moment ? .3 : 1);
       rainG.gain.setTargetAtTime(r * .7, now, .4); synthRainG.gain.setTargetAtTime(r * .075, now, .4);
-      rainLp.frequency.setTargetAtTime(state.roof ? 900 : 12000, now, .25);
+      rainLp.frequency.setTargetAtTime(shutIn ? 500 : state.roof ? 900 : 12000, now, .25);
       if (rainAmount > .5 && tollAt < 0) { if (!nextThunder) nextThunder = now + 8 + Math.random() * 10; else if (now > nextThunder) { thunder(sfx, now, true); nextThunder = now + 18 + Math.random() * 18; } } else nextThunder = 0;
       if (tollAt < 0) sequence(now);
     }),
@@ -492,13 +625,16 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       if (!A) return;
       if (type === 'toll') return toll();
       if (type === 'end') { if (tollAt >= 0) { const to = gain(1, bellBus); bellNodes.push(to); jingle(to, A.currentTime + SILENCE + 6, [62, 69, 74, 77, 81], .4, 3.5, .035); } return; }
-      if (type === 'respawn') release();
+      if (type === 'respawn') { release(); cut(hidden, A.currentTime); hidden = null; }
+      if (type === 'shut') shutIn = true; else if (type === 'free' || type === 'respawn') shutIn = false;
+      if (type === 'gift') return gift(ev.k, A.currentTime); // at him, wherever that is
       if (muted || tollAt >= 0 || !SOUNDS[type] || type === 'lightning' && down) return; // no storm under the ground
       // A coffin post ride is told where he arrives, before the ears have moved there: it is heard where he is.
-      SOUNDS[type](type === 'post' && ev.ok ? sfx : place(ev.x, ev.y), A.currentTime, ev);
+      const into = HIDDEN.has(type) && !(type === 'egg' && ev.id !== 'visor' && ev.id !== 'tenant') ? hidden ||= gain(1, street) : sfx;
+      SOUNDS[type](type === 'post' && ev.ok ? sfx : place(ev.x, ev.y, into), A.currentTime, ev);
     }),
     /** Leaves the ending: bell, hum and jingle fade at once, also those still to come. */
-    leave: safe(() => { if (!A) return; release(true); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
+    leave: safe(() => { if (!A) return; release(true); shutIn = false; hidden = giftBus = null; if (moment) duckFor(false, A.currentTime); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
     /** Hidden tab: no sound and no work. */
     sleep: safe(on => { if (A) (on ? A.suspend?.() : A.resume?.())?.catch?.(() => {}); }),
     mute: safe(() => { muted = !muted; if (A) master.gain.setTargetAtTime(muted ? 0 : 1, A.currentTime, .05); return muted; }),

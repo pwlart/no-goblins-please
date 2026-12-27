@@ -1,5 +1,5 @@
 // The easter eggs of a level. step: land on the spot n times. visit: be within w of it n times. hit: the thrown head within w
-// of it n times. Then the egg is noted in the keep for good, and what it gives lies at its place (collect.js).
+// of it n times. own: found by a rule of its own (secrets.js), here only to be counted. Then the egg is noted in the keep for good, and what it gives lies at its place (collect.js).
 // Same law as sim.js. The counting is in G.tally, there only once something counts.
 import { emit } from './core.js';
 
