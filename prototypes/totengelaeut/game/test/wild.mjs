@@ -1,10 +1,12 @@
 // Wild keys from every lantern of both areas, as long as he stays above ground, hashed state for state. golden-wild.json was
-// recorded with the rules as they were before the dark below was dug: whoever never falls plays the same cemetery.
+// recorded with the rules as they were before the dark below was dug: whoever never falls plays the same cemetery. The
+// record is of way 1's chain, so that is the grip these runs are flown with.
 // Record again only when a rule above ground is meant to change: node test/wild.mjs --record [folder of the rules to record from]
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { grip } from '../src/sim/grip.js';
 
 // The pit that is open now: with spikes he dies under -2.1, so there a run ends for the old rules and the new ones alike.
 const PIT = { x0: 40, x1: 42.6, y: -2.1 };
@@ -13,7 +15,7 @@ const pure = G => JSON.stringify({ p: { ...G.p, on: 0 }, s: G.s, en: G.en, r: G.
 export function wild({ create, step }, area) {
   const out = {};
   for (let c = 0; c < create({ area }).L.CHECK.length; c++) for (let seed = 1; seed <= 6; seed++) {
-    const G = create({ area, check: c, seed }), h = createHash('sha256'); let r = seed * 7919 + c, k = {}, left = 0, n = 0;
+    const G = create({ area, check: c, seed, grip: grip(1) }), h = createHash('sha256'); let r = seed * 7919 + c, k = {}, left = 0, n = 0;
     const rand = () => (r = (r * 1103515245 + 12345) % 2147483648) / 2147483648;
     while (n < 2400) {
       if (left-- <= 0) { left = rand() * 30; const d = rand(); k = { l: d > .75, r: d < .55, u: rand() < .3, d: rand() < .2, jump: rand() < .4, throw: rand() < .5 }; }

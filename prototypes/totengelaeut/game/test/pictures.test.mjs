@@ -92,6 +92,8 @@ for (const area of Object.keys(LEVELS)) test(`${area}: every checkpoint walked f
     for (let n = 0; n < long && TG.G.phase === 'play'; n++) await frame();
     // A fall out of the world there, seen through to the return.
     TG.reset(check); TG.G.p.y = L.deathY - 1;
+    // Where there is a drill there is no death (drill.js): the fall puts him back at the start of the station instead.
+    if (L.DRILLS.length) { await frame(); assert.ok(!TG.G.p.dead && !TG.G.deaths && TG.G.p.y > -1, `no way back at checkpoint ${check}`); continue; }
     let died = false;
     for (let n = 0; n < 60 && !(died && !TG.G.p.dead); n++) { await frame(); died ||= TG.G.p.dead > 0; }
     assert.ok(died && !TG.G.p.dead, `no death and return at checkpoint ${check}`);

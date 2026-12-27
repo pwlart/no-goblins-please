@@ -193,6 +193,14 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     sample(far ? 'thunderFar' : 'thunder', to, far ? .8 : .9, { t, rate: .9 + Math.random() * .2 }, () => { hiss(t, 3.4, .7, 260, .4, 'lowpass', to, 50); hiss(t + .2, 2, .4, 120, .5, 'lowpass', to); });
   }
 
+  // One link going over the ring: a slice out of the loud part of a rattle, faded at once. left: the units still loose; the
+  // less of them, the quicker the next.
+  let ratchetAt = 0, tautAt = -9;
+  function ratchet(now, left) {
+    if (now < ratchetAt) return; ratchetAt = now + .05 + .07 * clamp(left / .9, 0, 1);
+    if (!buf.rattle2) { clack(sfx, now, 1, .06); return; }
+    const n = A.createBufferSource(), g = gain(.8, sfx); n.buffer = buf.rattle2; n.playbackRate.value = 1.3 + Math.random() * .25; g.gain.setValueAtTime(.8, now); g.gain.exponentialRampToValueAtTime(.01, now + .075); n.connect(g); n.start(now, .47); n.stop(now + .08);
+  }
   const step = (to, v) => sample('step' + (1 + Math.random() * 3 | 0), to, v, { rate: .92 + Math.random() * .16 }, t => clack(to, t, 1, .035));
   const knock = (to, v, rate, t) => sample('knock', to, v, { t, rate }, (at) => { tone(at, 330 + v * 300, .09, .3 * v, 'triangle', to); hiss(at, .04, .25 * v, 1300, 2, 'bandpass', to); });
   const coffin = (to, t, v, rate) => sample('coffin', to, v, { t, rate }, at => { tone(at, 140, .14, .45 * v, 'triangle', to, 90); hiss(at, .05, .25 * v, 600, 2, 'bandpass', to); });
@@ -391,6 +399,13 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     slump: (to, t) => { sample('brake', to, VOL.brake, { rate: .8 }, at => hiss(at, .8, .35, 1800, 3, 'bandpass', to, 500)); sample('slumped', to, VOL.slumped, { t: t + .15 }, at => { knock(to, .7, .5, at); clack(to, at + .05, 4, .1); }); },
     bosshit: (to) => sample('bonk', to, VOL.bonk, { rate: .72 }, at => { tone(at, 150, .25, .45, 'triangle', to, 70); clack(to, at, 3, .1); }),
     phase: (to, t, e) => { if (!(e.n > 1)) return; const n = near(e); sample('snort', n, VOL.snort, { rate: .85 }, at => hiss(at, .5, .35, 600, 1, 'bandpass', n, 250)); sample('crumble', n, .6, { t: t + .15 }, at => coffin(n, at, .8, .8)); },
+    // The chain trainer: a station done rings a small bell (the countdown's, higher); what hangs at a ring tears loose
+    // with a rattle of chain and lands with its weight.
+    drill: (to, t, e) => { if (e?.what === 'done') sample('knell', to, .3, { t: t + .05, rate: 2.2, offset: KNELL.skip }, at => chime(at, 620, .07, 1.3, to)); },
+    // The chain is tight and what it holds groans. It may go tight again within a second: one creak is enough.
+    taut: (to, t) => { if (t - tautAt < .9) return; tautAt = t; sample('lidCreak', to, .9, { rate: .72 + Math.random() * .08 }, at => knock(to, .5, .6, at)); },
+    pull: (to, t) => { sample('rattle3', to, VOL.rattle, { rate: .78 }, at => clack(to, at, 6, .09, .03)); sample('crumble', to, .3, { t: t + .1, rate: 1.35 }, at => hiss(at, .35, .2, 500, 1, 'bandpass', to)); },
+    settle: (to, t) => { sample('crumble', to, .7, { rate: .72 }, at => hiss(at, .5, .4, 300, .5, 'lowpass', to)); sample('rattle2', to, VOL.rattle * .7, { t: t + .04, rate: .7 }, at => clack(to, at, 4, .07)); tone(t, 78, .35, .4, 'sine', to, 34); },
     buried: (to, t, e) => { const n = near(e); sample('graveFall', n, VOL.graveFall, {}, at => { knock(n, .9, .4, at); hiss(at, 1.4, .5, 300, .6, 'lowpass', n); knock(n, .8, .45, at + 1.9); }); },
   };
 
@@ -456,6 +471,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       const d = missing.has('danger') || on || chase ? 0 : fight && missing.has('splint') || want === 'jagd' && missing.has('jagd') ? 1 : danger;
       const c = clamp(Number(state.choir) || 0, 0, 1), k = clamp(Number(state.knell) || 0, 0, 1), room = (1 - .35 * c) * (1 - .5 * k) * (state.hush ? 0 : 1) * (state.below ? .35 : 1); // the music makes way
       under(state, now); workshop(state, now);
+      if (typeof state.reel === 'number' && state.phase === 'play' && tollAt < 0) ratchet(now, state.reel);
       const deep = state.vault && buf.vault ? 1 : 0, calm = Math.cos(d * Math.PI / 2) * room; // down below the waltz takes over
       mainG.gain.setTargetAtTime(calm * (1 - deep) * (1 - roof) * (1 - on) * (1 - shop) * (1 - chase), now, .6); werkeG.gain.setTargetAtTime(calm * shop, now, .6); jagdG.gain.setTargetAtTime(calm * chase, now, .6); roofG.gain.setTargetAtTime(calm * roof, now, .6); splintG.gain.setTargetAtTime(on * room, now, .6); vaultG.gain.setTargetAtTime(calm * deep, now, .6); dangerG.gain.setTargetAtTime(Math.sin(d * Math.PI / 2) * room, now, .6);
       if (c && !strokes.length) hallG.gain.setTargetAtTime(.5, now, .1);

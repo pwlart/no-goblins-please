@@ -6,6 +6,7 @@ import { LEVELS } from '../src/sim/levels/index.js';
 import { create, step, hurt, DT } from '../src/sim/sim.js';
 import { newKeep, toSave, unpack } from '../src/sim/keep.js';
 import { bot } from '../src/sim/bot.js';
+import { grip, GAME } from '../src/sim/grip.js';
 import { setGod, startAt } from '../src/sim/spot.js';
 import { SPLINT, bossWay } from '../src/sim/splint.js';
 import { tick, put, dice, blows, arena, begins, play, steady } from './splint-hand.mjs';
@@ -100,25 +101,30 @@ test('a last hit during a charge counts, but she drives on to the end first', ()
 // ---- the windows, as measured for the plan, two ticks of tolerance
 
 // A throw at the ring n ticks after the horn began, up on the skull with Up held anew. Is he hit?
-function ring(x, boss, n) {
-  const G = arena(x, boss); G.p.f = x < 696 ? 1 : -1; let bit = 0;
+function ring(x, boss, n, way) {
+  const G = arena(x, boss); G.grip = grip(way); G.p.f = x < 696 ? 1 : -1; let bit = 0;
   for (let i = 0; i < 480 && G.boss.act !== 'stand' && G.boss.act !== 'swing'; i++) { if (G.s.st === 'bite') bit++; if (blows(tick(G, i < n ? {} : { throw: true, u: bit !== 1 && bit !== 2 }))) return true; }
   return false;
 }
 test('how late the throw at the ring may come', () => {
   const at = [691, 692, 693, 699, 700, 701];
-  for (const [phase, x, d, last] of [[1, 714, -1, [116, 132, 144, 148, 134, 118]], [1, 706, -1, [78, 94, 108, 110, 98, 82]], [3, 706, -1, [78, 94, 108, 110, 98, 82]], [1, 686, 1, [82, 98, 110, 108, 94, 78]]]) at.forEach((from, i) => {
-    const o = { ...begins(phase), x, d, act: 'horn' };
-    for (const n of [0, last[i] / 2 | 0, last[i] - 2]) assert.ok(!ring(from, o, n), `phase ${phase} from ${x}, at ${from}, ${n} ticks after the horn`);
-    assert.ok(ring(from, o, last[i] + 4), `phase ${phase} from ${x}, at ${from}: later is too late`);
+  // Way 1's windows as measured for the plan; the game's way reaches further to a ring (grip.js) and leaves .1 to .2 s more.
+  for (const [way, phase, x, d, last] of [
+    [1, 1, 714, -1, [116, 132, 144, 148, 134, 118]], [1, 1, 706, -1, [78, 94, 108, 110, 98, 82]], [1, 3, 706, -1, [78, 94, 108, 110, 98, 82]], [1, 1, 686, 1, [82, 98, 110, 108, 94, 78]],
+    [GAME, 1, 714, -1, [128, 140, 150, 152, 144, 132]], [GAME, 1, 706, -1, [92, 104, 112, 116, 106, 94]], [GAME, 3, 706, -1, [92, 104, 112, 116, 106, 94]], [GAME, 1, 686, 1, [94, 106, 116, 112, 104, 92]],
+  ]) at.forEach((from, i) => {
+    const o = { ...begins(phase), x, d, act: 'horn' }, what = `way ${way}, phase ${phase} from ${x}, at ${from}`;
+    for (const n of [0, last[i] / 2 | 0, last[i] - 2]) assert.ok(!ring(from, o, n, way), `${what}, ${n} ticks after the horn`);
+    assert.ok(ring(from, o, last[i] + 4, way), `${what}: later is too late`);
   });
 });
 
-test('two worn lines beside the ring: from 3 units a throw up bites, from 2 it does not', () => {
+test('two worn lines beside the ring: from 3 units a throw up bites with either grip; from 2 it does not with way 1', () => {
   const ring = quarter.RINGS.find(r => r.id === M.ring);
-  for (const [off, bites] of [[3, true], [2, false], [1.5, false]]) for (const side of [-1, 1]) {
-    const G = arena(ring.x + side * off, { ...begins(1), act: 'horn' }); G.p.f = -side; let bit = false;
-    run(G, 40, () => ({ throw: true, u: true }), () => { bit ||= G.s.st === 'bite'; }); assert.equal(bit, bites, `${off} beside it, side ${side}`);
+  // The game's way is aimed at the ring and reaches further (grip.js): there the lines mark a place that works, not the only one.
+  for (const [way, off, bites] of [[1, 3, true], [1, 2, false], [1, 1.5, false], [GAME, 3, true], [GAME, 2, true], [GAME, 1.5, true]]) for (const side of [-1, 1]) {
+    const G = arena(ring.x + side * off, { ...begins(1), act: 'horn' }); G.grip = grip(way); G.p.f = -side; let bit = false;
+    run(G, 40, () => ({ throw: true, u: true }), () => { bit ||= G.s.st === 'bite'; }); assert.equal(bit, bites, `way ${way}, ${off} beside it, side ${side}`);
   }
 });
 

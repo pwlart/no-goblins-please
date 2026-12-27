@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { flood, traps } from './flood.mjs';
+import { hand } from './flood-hand.mjs';
 import { LEVELS } from '../src/sim/levels/index.js';
 import { create, step } from '../src/sim/sim.js';
 import { newKeep } from '../src/sim/keep.js';
@@ -293,11 +294,11 @@ test('the hint at the hoops comes after two failed tries, not before, and goes f
   const G = create({ area: 'quarter', check: 1, keep: chained({ eggs: ['toll'] }) }), lesson = lessons();
   G.en = [];
   let key = null;
-  const play = (k, secs) => { for (let i = 0; i < secs * 60; i++) { tick(G, k); key = lesson(G); } };
+  const as = hand(G), play = (k, secs) => { for (let i = 0; i < secs * 60; i++) { tick(G, as({ l: false, r: false, u: false, d: false, jump: false, throw: false, ...k })); key = lesson(G); } };
   const fail = () => {
     for (let i = 0; i < 600 && !(G.p.ground && Math.abs(G.p.x - 137) < .2 && G.s.st === 'home'); i++) { tick(G, { ...side(Math.abs(137 - G.p.x) < .2 ? 0 : sgn(137 - G.p.x)) }); key = lesson(G); }
     if (G.p.f < 0) play({ r: true }, 1 / 60);
-    for (let i = 0; i < 90 && G.s.st !== 'bite'; i++) { tick(G, { u: true, throw: true }); key = lesson(G); }
+    for (let i = 0; i < 90 && G.s.st !== 'bite'; i++) play({ u: true, throw: true }, 1 / 60);
     assert.equal(G.s.ring?.id, 'try1');
     play({}, 1.5);
   };
@@ -306,7 +307,7 @@ test('the hint at the hoops comes after two failed tries, not before, and goes f
   for (let i = 0; i < 60 * 30 && G.s.ring?.id !== 'try2'; i++) { step(G, bot(G)); key = lesson(G); }
   assert.equal(G.s.ring?.id, 'try2'); assert.equal(key, null);
   play({}, 3); assert.equal(key, null);
-  for (const de of [true, false]) { setLang(de); assert.match(forTouch(T('hoopHint')), /☠/, de ? 'de' : 'en'); assert.match(forTouch(T('hoopHint')), /▼/, de ? 'de' : 'en'); }
+  for (const de of [true, false]) { setLang(de); assert.match(forTouch(T('hoopHint')), /☠/, de ? 'de' : 'en'); assert.doesNotMatch(forTouch(T('hoopHint')), /▼/, de ? 'de' : 'en'); }
   setLang(true);
 });
 

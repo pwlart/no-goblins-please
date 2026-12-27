@@ -36,6 +36,12 @@ export function stallBoards(R, A) {
 
 // One link of the chain: how long it is, and how far apart the centres of two stand.
 export const LINK = .22, PITCHED = .15;
+// The link at c that runs along u, the i-th of its chain: every other one stands across. sink(mesh, data).
+export function drawLink(sink, A, c, u, i) {
+  const q = Q.mul(Q.fromY(u), Q.axis(0, 1, 0, i % 2 ? Math.PI / 2 + .25 : .25)), o = V.sub(c, V.mul(u, LINK / 2));
+  if (A.has('link')) sink(A.ids.link, [...o, 10, ...q, LINK, LINK, LINK, 0, 1.75, 1.62, 1.45, .06]);
+  else sink(TOR, [...c, 4, ...Q.mul(q, Q.axis(1, 0, 0, Math.PI / 2)), .13, .5, .2, .15, .5, .48, .44, 0]);
+}
 
 // Points along the chain from a to b, one every PITCHED units. It hangs len long: straight when stretched, else it bellies
 // out: downwards where it runs level, to the side `side` (-1 or 1) where it runs steeply, never under floor. bend: [x, y, z]
@@ -125,7 +131,8 @@ export function createFinds(A) {
     // Rings. With the chain in hand they catch the light now and then, so that old ground shows new ways.
     for (const r of L.RINGS) if (near(r.x, r.y)) {
       const mine = k.chain && !(G.s.st === 'bite' && G.s.ring === r), a = mine ? flash(r.x, r.y, 1.7, 14) : 0, em = mine ? .05 + .035 * Math.sin(t * 2.2 + r.x) + a * .12 : 0;
-      if (!model('ring', r.x, r.y - .34, -.12, 1, ID, IRONY, em)) { add(TOR, [r.x, r.y, -.1, 4, ...PITCH(PI / 2), .62, .8, .62, .15, .62, .56, .40, 0]); box(r.x - .05, r.x + .05, r.y + .28, r.y + .7, -.15, -.05, COL.iron, 4, .02); }
+      const off = c.jolt?.ring === r ? c.jolt : null, x = r.x + (off?.dx ?? 0), y = r.y + (off?.dy ?? 0); // jerking with what it holds
+      if (!model('ring', x, y - .34, -.12, 1, ID, IRONY, em)) { add(TOR, [x, y, -.1, 4, ...PITCH(PI / 2), .62, .8, .62, .15, .62, .56, .40, 0]); box(r.x - .05, r.x + .05, r.y + .28, r.y + .7, -.15, -.05, COL.iron, 4, .02); }
       if (mine && a > .05) { const an = .8 + Math.floor((t * 1.7 + r.x * 3.7 + r.y) / (PI * 2)) * 2.4; star(r.x + Math.cos(an) * .27, r.y + Math.sin(an) * .27, .08, .34, a); } // one point of the rim catches the light, each time another
     }
 

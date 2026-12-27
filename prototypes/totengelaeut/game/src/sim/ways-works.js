@@ -2,7 +2,7 @@
 import { floorAt } from './core.js';
 import { turned } from './wheel.js';
 import { POL } from './polisher.js';
-import { keys, dir, approach } from './ways.js';
+import { keys, dir, approach, keeps, off, flying } from './ways.js';
 const sgn = v => (v < 0 ? -1 : 1), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), OPEN = ['ledge', 'crumble', 'lift', 'void', 'ceil'];
 const step = (G, d) => { const p = G.p, x = p.x + d * .9; return p.ground && G.solids.some(s => !s.off && !OPEN.includes(s.kind) && x > s.x0 && x < s.x1 && s.y1 > p.y + .2 && s.y1 < p.y + 2.4 && s.y0 < p.y + 1); };
 // Walks; jumps before a drop deeper than he could climb and before a step; in the air he keeps going.
@@ -54,33 +54,34 @@ function chaseWay(G) {
 // From a floor to the ring of a wheel: walk to at, throw up when the wheel w will stand long enough. x: where the ring hangs.
 const SITES = [{ w: 'w1', x0: 148, x1: 152.6, y: 10, at: 151.8, x: 156 }, { w: 'w2', x0: 177.5, x1: 188, y: 14, at: 187.5, x: 192 }];
 function onRing(G) {
-  const p = G.p, s = G.s, w = s.ring.wheel, up = keys({ throw: true, u: s.fresh || p.tHeld && G.t % .5 > .05 });
+  const p = G.p, s = G.s, w = s.ring.wheel, stay = keeps(G), up = keys({ throw: stay, u: s.fresh || p.tHeld && G.t % .5 > .05 });
   if (w) {
     const { left } = turned(w, G.t), there = Math.abs(s.x - w.x - w.r) < .3 && Math.abs(s.y - w.y) < .3 && left > .05;
-    if (there && p.onSkull) return keys({ throw: true, r: true, jump: !p.jHeld });
-    if (s.free && !p.onSkull && !p.hang) return keys({ r: true, jump: p.vy > 0 });
+    if (there && p.onSkull) return keys({ throw: stay, r: true, jump: !p.jHeld });
+    if (s.free && !p.onSkull && !p.hang) return { ...off(G), r: true, jump: p.vy > 0 };
     // The first wheel's teeth: over the ones on the way up, under the ones on the way down.
-    if (w.id === 'w1' && s.x > w.x - 2 && !there) return p.onSkull ? keys({ throw: true, d: true }) : keys({ throw: true, u: s.len > 1.05 });
-    return p.onSkull ? keys({ throw: true }) : up;
+    if (w.id === 'w1' && s.x > w.x - 2 && !there) return p.onSkull ? keys({ throw: stay, d: true }) : keys({ throw: stay, u: s.len > 1.05 });
+    return p.onSkull ? keys({ throw: stay }) : up;
   }
-  return keys();
+  return off(G);
 }
 export function worksWay(G) {
   if (G.L.id !== 'works') return null;
-  const p = G.p, s = G.s; if (G.chase) return chaseWay(G);
+  const p = G.p, s = G.s; if (G.chase) return s.st === 'bite' ? off(G) : chaseWay(G);
   if (G.form.st === 'enter' || G.form.st === 'fight') return lineWay(G);
   if (s.st === 'bite') return onRing(G);
   const b = BACK.find(b => p.x > b.x0 && p.x < b.x1 && p.base < b.top);
   if (b && !p.onSkull) return back(G, b);
-  // In the air he keeps going; also one who jumped from a standstill against something that he is now above.
-  if (!p.ground) return keys({ ...dir(p.fling || p.vx > 1 ? 1 : p.vx < -1 ? -1 : floorAt(G, p.x + p.f * .9, p.y) > p.base + .5 ? p.f : 0), jump: p.vy > 0 });
+  // In the air he keeps going; also one who jumped from a standstill against something that he is now above, and one off a
+  // wheel: with the game's way the head came home with that jump, and s.last (sim.js) says what he left.
+  if (!p.ground) return keys({ ...dir(s.last && G.rings?.some(r => r.wheel && r.id === s.last) || p.fling || p.vx > 1 ? 1 : p.vx < -1 ? -1 : floorAt(G, p.x + p.f * .9, p.y) > p.base + .5 ? p.f : 0), jump: p.vy > 0 });
   // Past the chicken without having taken it (over it): back, or the gate behind the plinth's chase never opens.
   const C = G.L.CHASE; if (!G.keep.eggs.includes('hen') && !G.keep.eggs.includes('chase') && p.x > C.hen.x && p.x < C.pipe.x) return go(G, -1);
   if (p.x > G.L.MARKS.exit.x) return go(G, -1);
   const e = G.en.find(e => e.live && e.k === 'polisher' && e.x > p.x - 3 && e.x - p.x < POL.sight - .5 && Math.abs(e.y - p.y) < 2); if (e) return polisherWay(G, e);
   const k = SITES.find(k => Math.abs(p.y - k.y) < .1 && p.x > k.x0 - .3 && p.x < k.x1 + .3);
   if (k) {
-    if (s.st === 'fly') return keys({ throw: s.idle < 1 || !p.tHeld }); if (s.st !== 'home') return keys();
+    if (s.st === 'fly') return flying(G); if (s.st !== 'home') return keys();
     const walk = approach(G, k.at, sgn(k.x - k.at)); if (walk) return Math.abs(p.x - k.at) > 1 ? go(G, sgn(k.at - p.x)) : walk;
     if (!p.tHeld && turned(G.L.WHEELS.find(w => w.id === k.w), G.t).left < .8) return keys();
     return keys({ u: true, throw: !p.tHeld });

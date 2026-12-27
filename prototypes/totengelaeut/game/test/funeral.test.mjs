@@ -139,6 +139,7 @@ test('a hearse knocks him off the chain once, hanging or standing on his skull',
     caught(G, 9, y);
     Object.assign(G.p, { ground: onSkull, hang: !onSkull, onSkull });
     Object.assign(G.s, { st: 'bite', ring, x: 9, y: ring.y, vx: 0, vy: 0, len: 4, free: onSkull, rise: 0, top: 0, fresh: true, held: true });
+    G.p.tHeld = true; // the button stays down from the throw: no new press, so the head stays with either grip
     const ev = run(G, 175, () => ({ throw: true }));
     assert.deepEqual([of(ev, 'armour').length, of(ev, 'die').length, G.p.armour, G.p.hang, G.p.onSkull, G.s.st !== 'bite'], [1, 0, 0, false, false, true], onSkull ? 'on the skull' : `hanging at ${y}`);
   }

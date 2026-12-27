@@ -17,7 +17,9 @@ import { worksCamera, thiefMark } from './works-cam.js';
 import { drawPolisher, drawHooks, fallPolisher } from './polisher.js';
 import { carveSign, paintBoard, paintBill, paintPointer } from './signs.js';
 import * as D from './actors.js';
-import { createFinds, stallBoards, chainPoints, LINK } from './finds.js';
+import { createFinds, stallBoards, chainPoints, drawLink } from './finds.js';
+import { createDrillView, yank, hauling, shiver, belly } from './trainer.js';
+import { pulling } from '../sim/pull.js';
 import { createSplint } from './splint.js';
 import { createExtras, loadExtras } from './extras.js';
 import { quiet, lessons, riddles, chaseLines } from './hints.js';
@@ -28,8 +30,8 @@ const KICKING = .3, GIVING = 1.1; // seconds the leg takes through a low throw; 
 const FIRE = [1.5, .55, .10], DUST = [.020, .021, .023], SPARK = [2.4, 1.2, .35], DROP = [.16, .20, .28];
 
 // level: the area dressed at the start; from then on the one of the game on screen (areas.js). What stands at a place of the
-// cemetery's is asked for only there.
-export async function createView(R, { fg = true, laugh: which = 0, level = LEVELS.cemetery } = {}) { const roll = which ? () => which === 2 ? 0 : 1 : Math.random; // ?laugh=1 or 2 fixes the laugh for a test
+// cemetery's is asked for only there. trainer: the chain trainer's shell side (its words, its ghost), for view/trainer.js.
+export async function createView(R, { fg = true, laugh: which = 0, level = LEVELS.cemetery, trainer = null } = {}) { const roll = which ? () => which === 2 ? 0 : 1 : Math.random; // ?laugh=1 or 2 fixes the laugh for a test
  
   const A = await loadAssets(R), areas = createAreas(R, A, { fg }); D.useAssets(A); let world, back, dressed = null, words = '';
   // Lettering is drawn again when the language changes; the meshes keep their numbers.
@@ -55,7 +57,7 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
   const dress = (id, again) => { if (id === dressed && !again) return; letters(dead < 0 ? 0 : dead); dressed = id; const d = areas.dress(id, true); world = d; back = d.back; };
   await areas.load(level.id); dress(level.id);
   const scarf = new D.Scarf(R), finds = createFinds(A); let lesson = lessons(), riddle = riddles(), chased = chaseLines();
-  const splint = createSplint(A), extras = createExtras(A), below = createBelow(A);
+  const splint = createSplint(A), extras = createExtras(A), below = createBelow(A), drill = createDrillView(R, A, { trainer });
   // On the chain: how far the hanging has taken hold of the picture, the hand over hand, the handing over, the laugh after.
   let hk = 0, lenWas = 0, climbPh = 0, climbT = 9, giveT = 0, thankT = 0;
 
@@ -69,10 +71,12 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
   const flash = (x, y = 26) => { bolt = { x, y }; boltT = 0; };
   const fx = { puff, sparks, say: (key, sec, wait, vars) => say(T(key, vars), sec, wait), toss: (name, x, y, n) => { for (let i = 0; i < n; i++) toss(name, [x + rr(-.5, .5), y + rr(-.3, .7), rr(-.4, .9)], [rr(-4, 4), rr(1, 6), rr(0, 3)], rr(.1, .24)); } };
 
-  function events(G) {
+  // inp: the keys of the rule step just taken, for the glow at the ring they would reach.
+  function events(G, inp) {
+    drill.aim(G, inp);
     const p = G.p, cem = G.L.id === 'cemetery', wet = () => (!cem || p.x < 136 || p.x > 199) && openSky(G.L.MARKS, p) > .5; for (const e of G.ev) {
       finds.event(G, e, fx); if (e.type === 'thanks') { giveT = GIVING; thankT = 3.2; }
-      shake = Math.max(shake, splint.event(G, e, fx));
+      shake = Math.max(shake, splint.event(G, e, fx), drill.event(G, e, fx));
       const { x, y } = e; switch (e.type) {
         case 'bite': sparks(x, y, 14, 3.5, [2.3, 1.7, .8]); puff(x, y, .3, 4, DUST, { v: .9, size: .2 }); shake = Math.max(shake, .05); break;
         case 'rattle': if (e.v >= 8) { sparks(x, y, 7, 2.5, [1.8, 1.5, 1]); shake = Math.max(shake, .04); } break;
@@ -128,7 +132,7 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
   }
 
   // Remember where things were before a rule step, so that pictures between two steps can be drawn.
-  function remember(G) { prev = new Map(); for (const o of [G.p, G.s, G.boot, ...G.en, ...G.lifts, ...G.crumbles]) prev.set(o, [o.x, o.y, o.y1, o.fallen, o.a, o.run]); }
+  function remember(G) { drill.remember(G); prev = new Map(); for (const o of [G.p, G.s, G.boot, ...G.en, ...G.lifts, ...G.crumbles]) prev.set(o, [o.x, o.y, o.y1, o.fallen, o.a, o.run]); }
   const at = (o, i, now, a) => { const q = prev.get(o); return q && Math.abs(now - q[i]) < 2 ? mix(q[i], now, a) : now; };
 
   function update(G, dt, title = false) {
@@ -141,14 +145,17 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
     // A thanks makes him laugh, once he has handed over and stands still.
     if (thankT > 0 && !title) { thankT -= dt; if (thankT < 2 && laugh.t < 0 && p.ground && !dead && Math.abs(p.vx) < .3) { Object.assign(laugh, { t: 0, kind: roll() < .25 ? 1 : 0, home: s.st === 'home' }); thankT = 0; } }
     away = s.st === 'home' ? 0 : away + dt; idle = Math.abs(p.vx) < .3 && p.ground ? idle + dt : 0; if (!title) laughing(laugh, G, idle, dt, roll); ha = jawAt(laugh.t, laugh.kind);
-    const want = p.f > 0 ? -.5 : -PI + .5; turn += (want - turn) * Math.min(1, dt * 16);
+    const want = (hauling(G)?.face ?? p.f) > 0 ? -.5 : -PI + .5; turn += (want - turn) * Math.min(1, dt * 16); // hauling he faces the ring
     if (G.phase === 'play' && !title) { const c = Math.floor(t / 19); if (Math.floor((t - dt) / 19) !== c && (!cem || p.y > -10 && (p.x < 134 || p.x > 200))) flash(p.x + (c % 3 - 1) * 45 + 14, 30); }
     for (const q of parts) { q.t += dt; q.vy -= q.g * dt; const d = 1 - Math.min(1, dt * (q.g > 8 ? .6 : 2.6)); q.vx *= d; q.vz *= d; if (q.g < 8) q.vy *= d; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; } parts = parts.filter(q => q.t < q.life).slice(-420);
     for (const b of bits) { b.t += dt; b.v[1] -= 26 * dt; const o = b.p[1]; for (let i = 0; i < 3; i++) b.p[i] += b.v[i] * dt; b.p[2] = clamp(b.p[2], -1.9, 2.4); const f = floorAt(G, b.p[0], Math.max(o, b.p[1]) + .1), r = b.head ? .27 : .1; if (b.p[1] < f + r && f > -50) { b.p[1] = f + r; if (Math.abs(b.v[1]) > 2) { b.v[1] *= -.38; b.spin *= .7; } else { b.v[1] = 0; b.spin *= 1 - Math.min(1, dt * (b.head ? 1.5 : 7)); } b.v[0] *= 1 - Math.min(1, dt * 3); b.v[2] *= 1 - Math.min(1, dt * 3); } const w = V.norm(b.w); b.q = Q.mul(Q.axis(w[0], w[1], w[2], b.spin * dt), b.q); } bits = bits.filter(b => b.t < b.life);
-    relief(G, dt);
+    relief(G, dt); drill.update(G, dt);
+    const under = cem && !G.below && p.y < -4 && p.x > 137 && p.x < 199;
     // ---- camera
+    const eye = drill.eye(G, dt), pace = drill.pace(), turning = pace !== 1; // the trainer's ghost while it is watched, else G
+    { const p = eye.p, s = eye.s; // the camera is on these
     asp = R.size()[0] / Math.max(1, R.size()[1]) || 1.78; const slim = asp < 1.2 ? Math.min(2.1, 1.2 / asp) : 1; // narrow and upright windows see from further away and look less far ahead
-    const L = G.L.MARKS, ar = G.form.st === 'enter' || G.form.st === 'fight', ride = p.on && (p.on.ride || p.on.sink && p.y > -23.5) || (cem && p.x > 321 && p.x < 328.5 && p.y > 9 && p.y < 22), vault = !!L.vault && p.x > 345 && p.y < -4, pit = vault ? ease(clamp(Math.min((p.x - 456) / 8, (488 - p.x) / 6), 0, 1)) : 0, top = cem && p.x > 330 && p.y > 20, under = cem && !G.below && p.y < -4 && p.x > 137 && p.x < 199, tea = cem && p.x > 111 && p.x < 125 && p.y > 8, frieze = under && L.relief && p.x > L.relief.x0 - 1 && p.x < L.relief.x1, foe = ar && G.en.find(e => e.k === 'pall' && e.live && e.form);
+    const L = G.L.MARKS, ar = G.form.st === 'enter' || G.form.st === 'fight', ride = p.on && (p.on.ride || p.on.sink && p.y > -23.5) || (cem && p.x > 321 && p.x < 328.5 && p.y > 9 && p.y < 22), vault = !!L.vault && p.x > 345 && p.y < -4, pit = vault ? ease(clamp(Math.min((p.x - 456) / 8, (488 - p.x) / 6), 0, 1)) : 0, top = cem && p.x > 330 && p.y > 20, tea = cem && p.x > 111 && p.x < 125 && p.y > 8, frieze = under && L.relief && p.x > L.relief.x0 - 1 && p.x < L.relief.x1, foe = ar && G.en.find(e => e.k === 'pall' && e.live && e.form);
     let zoom = title ? 5.1 : ar ? (foe ? clamp((Math.abs(foe.x - p.x) * .55 + 2.9) * 2 / Math.max(asp, 1.2), 6.5, 10.6) : 10.6) : tollT > 1 ? 16 : G.below ? 6.2 : top ? mix(8.6, 13.5, ease(clamp((p.x - 336) / 12, 0, 1))) : ride ? 9.6 : vault ? mix(p.x > 403 ? 8.8 : 8, 11, pit) : frieze ? 7.5 : under ? 6.4 : tea ? 6.6 : cem && p.x > 206 && p.x < 222 ? 8.6 : cem ? 5.75 : p.y < -1 && p.x > 80 && p.x < 101 || p.y < 0 && p.x > 595 && p.x < 607 ? 6.6 : G.L.SOLIDS.some(c => c.kind === 'ceil' && p.x > c.x0 - 2 && p.x < c.x1 + 2) ? 7.6 : 7.1;
     // In the quarter it also stands back where hoops hang over a street (quarter.js shot).
     const room = !cem && world.roofs.some(r => r.y0 < -2 && p.y < -1 && p.x > r.x0 - 1 && p.x < r.x1 + 1); // a cellar is looked at from close
@@ -157,22 +164,24 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
     let tx = p.x + (p.f * 1.35 + clamp(p.vx, -6.2, 6.2) * .20) * lead, ty = p.base + (p.y - p.base) * (p.y < p.base ? .9 : .34) + zoom * .265; if (dead) tx = p.x; else if (G.below) ty += G.below.look * .9; if (frieze && copy.on) tx += clamp(copy.x - p.x, -5, 5) * .28;
     if (s.st !== 'home' && !dead) { const dx = s.x - p.x, dy = s.y - p.y - 1; tx += clamp(dx * .34, -3.4, 3.4); ty += clamp(dy * .22, -1.5, 1.8); zoom += clamp((Math.abs(dx) - 5) * .35, 0, 2.2); }
     if (s.st === 'bite' && !dead) { tx = mix(p.x, s.x, .5) + p.f * .6; ty = mix(p.y + .8, s.y, .45); zoom = Math.max(zoom, (6 + s.len * .6) * slim); } // both ends of the chain stay in the picture
+    if (!title && !dead) { const d = drill.frame(eye, ty, zoom, tx, asp); tx = d.x; ty = d.y; zoom = d.z; } // the trainer: its ring stays in the picture
     if (pit && !dead) ty = mix(ty, Math.min(ty, -23.3), pit); // the thorns below stay in the picture, chain or no chain
     if (ar) { const m = zoom * asp * .36; tx = clamp(foe ? mix(p.x, foe.x, .45) : p.x, L.arena.x0 + m, L.arena.x1 - m); } if (far) { tx = far.x ?? tx + p.f * 1.3 * lead; ty = far.y; } if (title) { tx = p.x + 1.15 / slim; ty = cem ? 1.5 : p.y + 1.7; }
     if (top) { const e = ease(clamp((p.x - 338) / 12, 0, 1)) ; tx = mix(tx, Math.max(p.x, 351), e * .8); ty = mix(ty, 27.3, e); } if (cem && tollT >= 0) { tx = mix(tx, 351, ease(clamp(tollT / 2, 0, 1))); ty = mix(ty, 28.2, ease(clamp(tollT / 2, 0, 1))); }
     // What her coach and the Detail need in the picture (view/splint.js), instead of the usual view.
     const fr = !title && !dead ? splint.frame(G, asp, zoom, cam?.z) : null; if (fr) { ty += (fr.z - zoom) * .265; zoom = fr.z; tx = fr.x ?? tx; if (fr.y) ty = clamp(ty, fr.y[0], fr.y[1]); }
-    const fresh = !cam, works = G.L.id === 'works' && !title; if (works) cam = worksCamera(cam, G, asp, dt); else if (!cam) cam = { x: tx, y: ty, z: zoom, vx: 0 }; else { const kx = 1 - Math.exp(-dt * 4.2), ky = 1 - Math.exp(-dt * (p.on && p.on.kind === 'lift' ? 9 : 4)), kz = 1 - Math.exp(-dt * (fr && zoom > cam.z ? 4 : 1.8)); cam.x += (tx - cam.x) * kx; cam.y += (ty - cam.y) * ky; cam.z = fr?.glide ? splint.glide(cam.z, zoom, dt) : cam.z + (zoom - cam.z) * kz; }
-    if (!dead && tollT < 0 && !title && !works) { const w = Math.max(.6, cam.z * asp * .5 - 1.1); cam.x = clamp(cam.x, p.x - w, p.x + w); }
+    const fresh = !cam, works = G.L.id === 'works' && !title; if (works) cam = worksCamera(cam, G, asp, dt); else if (!cam) cam = { x: tx, y: ty, z: zoom, vx: 0 }; else { const kx = 1 - Math.exp(-dt * 4.2 * pace), ky = 1 - Math.exp(-dt * (p.on && p.on.kind === 'lift' ? 9 : 4) * pace), kz = 1 - Math.exp(-dt * (fr && zoom > cam.z ? 4 : 1.8) * pace); cam.x += (tx - cam.x) * kx; cam.y += (ty - cam.y) * ky; cam.z = fr?.glide ? splint.glide(cam.z, zoom, dt) : cam.z + (zoom - cam.z) * kz; }
+    if (!dead && tollT < 0 && !title && !works && !turning) { const w = Math.max(.6, cam.z * asp * .5 - 1.1); cam.x = clamp(cam.x, p.x - w, p.x + w); }
     // Head and feet never leave the picture. Where the quarter's shot draws it down to the thorns (far), air stays over his head,
     // and a thrown skull stays in too, as long as his feet do.
-    if (!dead && tollT < 0 && !works) { const hi = p.y + cam.z * (p.ground ? .40 : .46), head = !far ? p.y + 1.75 : s.st === 'home' ? p.y + 3.2 : Math.max(p.y + 3.2, s.y + .5); cam.y = clamp(cam.y, Math.min(hi, head - cam.z * .5), hi); }
+    if (!dead && tollT < 0 && !works && !turning) { const hi = p.y + cam.z * (p.ground ? .40 : .46), head = !far ? p.y + 1.75 : s.st === 'home' ? p.y + 3.2 : Math.max(p.y + 3.2, s.y + .5); cam.y = clamp(cam.y, Math.min(hi, head - cam.z * .5), hi); }
     if (fr?.must) splint.keep(cam, fr.must, asp);
     deep = L.vault ? clamp((2 - cam.y) / 5, 0, 1) * clamp((cam.x - 320) / 10, 0, 1) : 0;
     // In a stretch below only his eyes are left: the sky's part of the light goes out as he falls in, and comes back.
     const night = G.below ? G.L.BELOW.find(b => b.id === G.below.id)?.dark ?? 0 : 0; dark = fresh ? night : dark + clamp(night - dark, -2.2 * dt, 2.2 * dt);
     // in the quarter's cellar and break room the moon stays outside
     shade = G.L.id === 'quarter' && world.roofs.some(r => r.y0 < -2 && p.y < -1 && p.x > r.x0 - 1 && p.x < r.x1 + 1) ? Math.min(1, shade + dt * 2.5) : Math.max(0, shade - dt * 2.5);
+    }
     pose = heroPose(G); if (!dead) scarf.step(rigFor(G, p.x, p.y, s.x, s.y).at([pose.neck[0] - .06, pose.neck[1] - .06, 0]), p.f, dt, t, .8 + (under || G.below || cem && p.y < -4 && p.x > 300 ? -.7 : 0) + .5 * Math.sin(t * .7));
   }
   // The copying relief. The rules give the hero's pose of a second ago; here it keeps a little behind him, dances when he
@@ -190,11 +199,11 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
   // Hanging, the whole of him swings about the hand that holds the chain, 1.3 above his feet.
   const rigFor = (G, x, y, sx, sy, sink = () => {}) => { if (hk < .01 || G.s.st !== 'bite') return rigOf(x, y, sink); const an = clamp(Math.atan2(sx - x, Math.max(.6, sy - y - 1.3)), -1.1, 1.1) * hk; return new Rig(sink, [x - Math.sin(an) * 1.3, y + 1.3 - Math.cos(an) * 1.3, 0], Q.mul(ROLL(-an), YAW(turn)), 1, .42); };
   const poseOf = (G, run) => { const p = G.p, s = G.s, paid = finds.offering; return { speed: Math.min(1, Math.abs(p.vx) / 5.5), phase: run * 2.75, ground: p.ground, vy: p.vy, thr: p.thr, armour: paid.worn(p.armour), gild: paid.gild(), t, away, idle, land, ha, kick: punt > 0 ? 1 - punt / KICKING : -1, bare: G.boot.st !== 'on', iron: G.keep.perks.includes('boot'),
-    hang: s.st === 'bite' && p.hang && !p.ground ? { trail: clamp(-p.vx * p.f / 8, -1, 1), climb: climbT < .14 ? climbPh : null, rise: s.rise > 0 } : null, fling: p.fling && !p.ground, stand: p.onSkull, give: giveT > 0 ? 1 - giveT / GIVING : 0 }; };
+    hang: s.st === 'bite' && p.hang && !p.ground ? { trail: clamp(-p.vx * p.f / 8, -1, 1), climb: climbT < .14 ? climbPh : null, rise: s.rise > 0 } : null, fling: p.fling && !p.ground, stand: p.onSkull, give: giveT > 0 ? 1 - giveT / GIVING : 0, haul: hauling(G) }; };
   const heroPose = G => D.drawHero(rigOf(G.p.x, G.p.y), poseOf(G, G.p.run));
 
   function draw(G, a = 1, { title = false, dpr } = {}) {
-    if (!cam) update(G, 0, title); letters(G.deaths); hangVault(); hangBoards(G);
+    if (!cam) update(G, 0, title); letters(G.deaths); drill.letters(G); hangVault(); hangBoards(G);
     const L = R.lists(), H = R.lists(), add = (m, d) => L[m].push(...d), late = (m, d) => H[m].push(...d), P = [], lights = [], p = G.p, s = G.s, dead = p.dead > 0, px = at(p, 0, p.x, a), py = at(p, 1, p.y, a), box = (x0, x1, y0, y1, z0, z1, c, mat = 1, bev = .06, q = [0, 0, 0, 1], em = 0) => add(BOX, [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, mat, ...q, x1 - x0, y1 - y0, z1 - z0, bev, ...c, em]);
     const seg = (sink, u, v, d0, d1, c, mat, em = 0) => { const d = V.sub(v, u), l = V.len(d) || .01; sink(CYL, [...V.mul(V.add(u, v), .5), mat, ...Q.fromY(V.mul(d, 1 / l)), d0, l, d0, d1 / d0, ...c, em]); };
     const model = (n, x, y, z, h, q, c = [1, 1, 1], em = 0, sink = add) => A.has(n) && (sink(A.ids[n], [x, y, z, 10, ...q, h, h, h, 0, ...c, em]), true);
@@ -206,10 +215,10 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
     ownLight = .42 + (G.chase?.r === 2 ? 1.5 * clamp((cam.z - 9) / 5, 0, 1) : 0);
     const asm = p.build > 0 && !dead ? (1 - p.build / .8) * 1.7 : 9; let part = 0; const N = 36;
     const gather = sink => (m, d) => { if (asm > 2) return sink(m, d); const i = part++ % N, e = ease(clamp(asm - i / N * .7, 0, 1)), g = 1 - e, o = d.slice(), r = i * 2.4; o[0] = mix(px + Math.cos(r) * (1.1 + i % 5 * .25), o[0], e); o[1] = mix(py + .08, o[1], e) + Math.sin(e * PI) * .5; o[2] = mix(Math.sin(r) * .8, o[2], e); const q = Q.mul(Q.axis(.6, .3, .74, g * 5), [o[4], o[5], o[6], o[7]]); o[4] = q[0]; o[5] = q[1]; o[6] = q[2]; o[7] = q[3]; sink(m, o); };
-    const run = at(p, 5, p.run, a), hide = (!p.armour || finds.offering.shed) && p.inv > 0 && Math.floor(t * 14) % 2 === 0 && !p.build; let skullAt, face = p.f, neckAt = null;
+    const run = at(p, 5, p.run, a), hide = (!p.armour || finds.offering.shed) && p.inv > 0 && Math.floor(t * 14) % 2 === 0 && !p.build, jolt = yank(G, t); let skullAt, face = p.f, neckAt = null, hands = null;
     if (!dead) {
-      const flat = flatten(G, px, py), lie = k => flat ? flat.sink(k) : k, rig = rigFor(G, px, py, at(s, 0, s.x, a), at(s, 1, s.y, a), gather(hide ? () => {} : lie(add))), o = D.drawHero(rig, poseOf(G, run)), hs = s.st === 'home'; neckAt = rig.at([o.neck[0], o.neck[1] + .02, 0]); if (!hide && asm > 1.2) { D.collar(rig, o.neck); splint.pin(G, rig, o.neck); if (!flat) scarf.draw(add, t); }
-      skullAt = hs ? rig.at([o.neck[0] + .055, o.neck[1] + .275 - land * .05, 0]) : headPic(G, [at(s, 0, s.x, a), at(s, 1, s.y, a), 0]); let q = Q.mul(YAW(turn), ROLL(hs ? -.04 + (p.ground ? Math.sin(run * 2.75 * 2) * .05 * Math.min(1, Math.abs(p.vx) / 6) : clamp(p.vy * .02, -.25, .22)) + Math.sin(t * 1.3) * .02 + (laugh.t >= 0 ? .16 + ha * .20 : 0) : p.onSkull ? .66 + Math.sin(t * 2.1) * .04 : (at(s, 4, s.a, a) + ha * .10) * (Math.cos(turn) < 0 ? -1 : 1)));
+      const flat = flatten(G, px, py), lie = k => flat ? flat.sink(k) : k, rig = rigFor(G, px, py, at(s, 0, s.x, a), at(s, 1, s.y, a), gather(hide ? () => {} : lie(add))), o = D.drawHero(rig, poseOf(G, run)), hs = s.st === 'home'; hands = o.hands && rig.at(o.hands); neckAt = rig.at([o.neck[0], o.neck[1] + .02, 0]); if (!hide && asm > 1.2) { D.collar(rig, o.neck); splint.pin(G, rig, o.neck); if (!flat) scarf.draw(add, t); }
+      skullAt = hs ? rig.at([o.neck[0] + .055, o.neck[1] + .275 - land * .05, 0]) : headPic(G, [at(s, 0, s.x, a) + (jolt?.dx ?? 0), at(s, 1, s.y, a) + (jolt?.dy ?? 0), 0]); let q = Q.mul(YAW(turn), ROLL(hs ? -.04 + (p.ground ? Math.sin(run * 2.75 * 2) * .05 * Math.min(1, Math.abs(p.vx) / 6) : clamp(p.vy * .02, -.25, .22)) + Math.sin(t * 1.3) * .02 + (laugh.t >= 0 ? .16 + ha * .20 : 0) : p.onSkull ? .66 + Math.sin(t * 2.1) * .04 : (at(s, 4, s.a, a) + ha * .10) * (Math.cos(turn) < 0 ? -1 : 1)));
       const blink = hs && (t % 4.3 < .11) ? 1 : 0, jaw = hs ? (dead ? 1 : kick * .5 + (p.ground ? 0 : .25) + ha * 1.1) : laugh.t >= 0 ? .1 + ha * 1.1 : p.onSkull ? .06 + .05 * Math.max(0, Math.sin(t * 9)) : s.st === 'bite' ? .5 : .75 + .25 * Math.sin(t * 22), hl = headLook(G, t, turn), hid = headHidden(G), sr = new Rig(s.st === 'stolen' ? (hid ? () => {} : late) : gather(lie(late)), skullAt, hl?.q ?? q, 1, .40); D.drawSkull(sr, 9, hl?.jaw ?? jaw, blink, p.onSkull ? 1 : 0); if (G.keep.perks.includes('cap')) D.nightcap(sr, t, hs ? clamp(p.vx * p.f * .025 - p.vy * .012, -.2, .35) : clamp(Math.abs(s.vx) * .02, 0, .35)); if (!hid) for (const z of [-1, 1]) { const w = sr.at([.24, .0, z * .117]), e = flat ? flat.at(w) : w; P.push(...e, .26, .34, .105, .012, 0); }
       if (!hs && s.st !== 'stolen') for (let i = 1; i < 7; i++) P.push(skullAt[0] - s.vx * i * .012, skullAt[1] - s.vy * i * .012, .1, .30 - i * .03, .22 / i, .08 / i, .012 / i, 0);
     } else { const h = bits.find(b => b.head); skullAt = h ? h.p.slice() : [s.x, s.y, 0]; face = 0; }
@@ -251,17 +260,20 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
 
     // ---- things that move
     // Rings, what lies about and whatever else the level has of part 2a.
-    finds.draw(G, { t, add, late, P, lights, box, seg, model, flame, near: (x, y) => near(x) && Math.abs(y - cam.y) < cam.z * 1.2 + 4 });
+    finds.draw(G, { jolt, t, add, late, P, lights, box, seg, model, flame, near: (x, y) => near(x) && Math.abs(y - cam.y) < cam.z * 1.2 + 4 });
     drawHooks(G, { A, add, late, P, t }); drawChase(G, { A, add, late, P, lights, t, a, near, px, py, hide: hide || dead });
     splint.draw(G, { add, late, P, lights, a, cam, asp });
     below.draw(G, { add, late, P, lights, t, cam });
+    drill.draw(G, { t, a, add, late, P, lights, box, seg, flame, near });
     // The chain: single links from the hand to the skull, and the short end from there to his neck.
     if (s.st === 'bite' && !dead) {
-      const grip = [px, py + 1.3, .03], end = [skullAt[0], skullAt[1] - .14, .03];
-      const links = [...chainPoints(grip, end, s.len, { bend: p.onSkull ? [-p.f * .62, -.2, -.25] : null, side: -p.f, floor: p.ground ? py + .06 : -Infinity, tip: skullAt }), ...(neckAt ? chainPoints(neckAt, grip, 0) : [])];
+      const grip = hands ?? [px, py + 1.3, .03], end = [skullAt[0], skullAt[1] - .14, .03];
+      // At a loaded ring it bellies as far as the rules say it hangs loose, wherever he holds it.
+      const lie = pulling(G), bend = p.onSkull ? [-p.f * .62, -.2, -.25] : lie && p.ground ? belly(grip, end, lie.slack) : null;
+      const run = chainPoints(grip, end, s.len, { bend, side: -p.f, floor: p.ground ? py + .06 : -Infinity, tip: skullAt });
+      const links = [...(jolt ? shiver(run, t) : run), ...(neckAt ? chainPoints(neckAt, grip, 0) : [])];
       links.forEach(({ p: c, t: u }, i) => {
-        const q = Q.mul(Q.fromY(u), YAW(i % 2 ? PI / 2 + .25 : .25)), o = V.sub(c, V.mul(u, LINK / 2));
-        if (!model('link', ...o, LINK, q, [1.75, 1.62, 1.45], .06)) add(TOR, [...c, 4, ...Q.mul(q, Q.axis(1, 0, 0, PI / 2)), .13, .5, .2, .15, .5, .48, .44, 0]);
+        drawLink(add, A, c, u, i);
         const d = Math.hypot(c[0] - skullAt[0], c[1] - skullAt[1]), g = Math.pow(Math.max(0, Math.sin(t * 3.4 - i * .9)), 24) * clamp(1.4 - d / 3.2, 0, 1); if (g > .02) P.push(c[0], c[1], c[2] + .16, .09, .9 * g, .65 * g, .28 * g, 0); // the skull's light catches them
       });
     }
@@ -310,7 +322,7 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
       const figure = (z, dx, dy, c, m) => { const sink = D.stoneSink(add, z, c, m), rig = new Rig(sink, [b.x + dx, b.y + .72 + hop + dy, 0], YAW(side), 1.12), o = D.drawHero(rig, { speed: Math.min(1, Math.abs(b.vx) / 5.5), phase: b.run * 2.75, ground: b.ground, vy: b.vy, thr: b.thr, armour: 1, t: 0, away: 0, idle: 0, land: 0 }), hd = new Rig(sink, rig.at([o.neck[0] + .05, o.neck[1] + .27, 0]), fz ? Q.mul(YAW(b.f > 0 ? -1.25 : -PI + 1.25), ROLL(.22)) : rig.q, 1.12); D.drawSkull(hd, 0, fz ? .5 : .1); for (let i = 0; i < 6; i++) rig.part(BOX, [o.neck[0] - .12 - i * .13, o.neck[1] - .05 - i * .02 + Math.sin(i + b.run * 3) * .03, 0], [.15, .2 - i * .015, .06], BONE, 1); };
       figure(-2.03, 0, 0, [.78, .79, .76], 1); figure(-2.36, .20, -.13, [.006, .007, .008], 0); lights.push({ x: b.x + b.side * .9, y: b.y + 3.1, z: -.7, r: 3.6, c: [1.5, 1.75, 1.7] });
     }
-    G.L.CHECK.forEach((c, i) => { if (!near(c.x) || !i) return; const x = c.x + .9, y = c.y, z = -1.75, lit = G.check >= i; seg(add, [x, y, z], [x, y + 2.35, z], .12, .09, IRON, 4); seg(add, [x, y + 2.3, z], [x + .5, y + 2.42, z], .06, .05, IRON, 4); box(x + .32, x + .68, y + 1.72, y + 1.78, z - .18, z + .18, IRON, 4, .01); add(CYL, [x + .5, y + 2.28, z, 4, 0, 0, 0, 1, .46, .18, .46, .1, ...IRON, 0]); for (const q of [-1, 1]) for (const r of [-1, 1]) box(x + .5 + q * .15 - .015, x + .5 + q * .15 + .015, y + 1.76, y + 2.2, z + r * .15 - .015, z + r * .15 + .015, IRON, 4, .003); if (lit) { const f = flame(x + .5, y + 1.84, z, .26, 1.2); lights.push({ x: x + .5, y: y + 2, z: z + .7, r: 6.5, c: [2.2 * f, .95 * f, .26 * f] }); } });
+    if (!G.drill) G.L.CHECK.forEach((c, i) => { if (!near(c.x) || !i) return; const x = c.x + .9, y = c.y, z = -1.75, lit = G.check >= i; seg(add, [x, y, z], [x, y + 2.35, z], .12, .09, IRON, 4); seg(add, [x, y + 2.3, z], [x + .5, y + 2.42, z], .06, .05, IRON, 4); box(x + .32, x + .68, y + 1.72, y + 1.78, z - .18, z + .18, IRON, 4, .01); add(CYL, [x + .5, y + 2.28, z, 4, 0, 0, 0, 1, .46, .18, .46, .1, ...IRON, 0]); for (const q of [-1, 1]) for (const r of [-1, 1]) box(x + .5 + q * .15 - .015, x + .5 + q * .15 + .015, y + 1.76, y + 2.2, z + r * .15 - .015, z + r * .15 + .015, IRON, 4, .003); if (lit) { const f = flame(x + .5, y + 1.84, z, .26, 1.2); lights.push({ x: x + .5, y: y + 2, z: z + .7, r: 6.5, c: [2.2 * f, .95 * f, .26 * f] }); } });
     { // the great bell
       const b = G.L.MARKS.bell; if (b && near(b.x)) { const st = bellT >= 0, hot = st ? clamp((13 - bellT) / 4, 0, 1) : 0, sw = st ? Math.sin(bellT * 2.6) * .30 * Math.exp(-bellT * .16) + Math.sin(t * .7) * .012 : Math.sin(t * .7) * .012, h = 4.15, top = [b.x, 31.75, 0], q = ROLL(sw), o = V.add(top, Q.rot(q, [0, -h * .93, 0])), c = [mix(1.7, 2.6, hot), mix(1.5, 2.1, hot), mix(1.35, 1.4, hot)]; if (!model('bell', ...o, h, q, c, st ? .5 * Math.exp(-bellT * .3) : 0)) add(3, [...V.add(top, Q.rot(q, [0, -2, 0])), 4, ...q, 2.8, 3, 2.8, 0, .5, .34, .16, 0]); lights.push({ x: b.x - 1.5, y: b.y - 2.4, z: 3, r: 9, c: [mix(1.3, 6, hot), mix(.7, 3, hot), mix(.3, .9, hot)] }); P.push(b.x, b.y, -1.2, 3.4, .05, .025, .008, 0); }
     }
@@ -369,7 +381,7 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
   let yard0 = 0, yard1 = 0; const gates = (G, dt) => { const v = G.yard[0]?.off ?? true ? -1.6 : 5; yard0 = clamp(yard0 + v * dt, 0, 1); yard1 = clamp(yard1 + v * dt, 0, 1); };
   return {
     A, events, remember, draw, say, flash, load: areas.load, dress, get area() { return dressed; }, update(G, dt, title) { update(G, dt, title); gates(G, dt); }, get text() { return said.t > 0 ? said.s : ''; }, get toll() { return tollT; },
-    clear() { hint = new Set(); said = { s: '', t: 0 }; next = null; }, forget() { lesson = lessons(); riddle = riddles(); chased = chaseLines(); }, snap() { cam = null; }, get cam() { return cam; }, thief: G => thiefMark(cam, G, asp),
-    ears(G) { const p = G.p, cem = G.L.id === 'cemetery'; let danger = 0; for (const e of G.en) if (e.live && e.k !== 'rock') danger = Math.max(danger, 1 - Math.hypot(e.x - p.x, Math.max(0, Math.abs(e.y - p.y) - 2.5)) / 9); return { x: p.x, away: G.s.st !== 'home', danger: G.form.st === 'fight' ? 1 : clamp(danger, 0, 1), roof: !!G.below || (G.L.id === 'quarter' ? world.roofs : G.L.ROOFS).some(r => p.x > r.x0 && p.x < r.x1 && p.y >= r.y0 - .5 && p.y < r.y1), rain: tollT >= 1 || inVault(G.L, p) ? 0 : openSky(G.L.MARKS, p), phase: G.phase, laugh: laugh.t >= 0 ? laugh.kind + 1 : 0, ...kitOf(G.L.id).cues(G), track: G.boss?.st === 'fight' ? 'splint' : G.chase ? 'jagd' : kitOf(G.L.id).music, y: p.y, vaultNear: cem && (p.x > 300 || inVault(G.L, p)), vault: inVault(G.L, p) }; },
+    clear() { hint = new Set(); said = { s: '', t: 0 }; next = null; drill.clear(); }, forget() { lesson = lessons(); riddle = riddles(); chased = chaseLines(); }, snap() { cam = null; }, get cam() { return cam; }, thief: G => thiefMark(cam, G, asp),
+    ears(G) { const p = G.p, cem = G.L.id === 'cemetery'; let danger = 0; for (const e of G.en) if (e.live && e.k !== 'rock') danger = Math.max(danger, 1 - Math.hypot(e.x - p.x, Math.max(0, Math.abs(e.y - p.y) - 2.5)) / 9); const lie = pulling(G); return { reel: lie?.phase === 'reel' ? lie.slack : null, x: p.x, away: G.s.st !== 'home', danger: G.form.st === 'fight' ? 1 : clamp(danger, 0, 1), roof: !!G.below || (G.L.id === 'quarter' ? world.roofs : G.L.ROOFS).some(r => p.x > r.x0 && p.x < r.x1 && p.y >= r.y0 - .5 && p.y < r.y1), rain: tollT >= 1 || inVault(G.L, p) ? 0 : openSky(G.L.MARKS, p), phase: G.phase, laugh: laugh.t >= 0 ? laugh.kind + 1 : 0, ...kitOf(G.L.id).cues(G), track: G.boss?.st === 'fight' ? 'splint' : G.chase ? 'jagd' : kitOf(G.L.id).music, y: p.y, vaultNear: cem && (p.x > 300 || inVault(G.L, p)), vault: inVault(G.L, p) }; },
   };
 }

@@ -20,12 +20,14 @@ function visit(G, m) {
   }
 }
 
+// What hangs where a head at s is. What is sold out is not there any more: its empty hook stops nothing and uses up no throw.
+export const wareAt = (G, s) => G.L.WARES?.find(w => !(w.id === 'cap' && G.keep.perks.includes('cap')) && Math.abs(s.x - w.x) < w.w + s.r && s.y > w.hit[0] - s.r && s.y < w.hit[1] + s.r);
+
 // The armour is mended as often as it is broken; the nightcap is the perk `cap`, sold once, and changes only the picture.
 function sell(G) {
   const p = G.p, s = G.s, k = G.keep;
   if (s.st !== 'fly' || s.paid) return;
-  // What is sold out is not there any more: its empty hook stops nothing and uses up no throw.
-  const w = G.L.WARES.find(w => !(w.id === 'cap' && k.perks.includes('cap')) && Math.abs(s.x - w.x) < w.w + s.r && s.y > w.hit[0] - s.r && s.y < w.hit[1] + s.r);
+  const w = wareAt(G, s);
   if (!w) return;
   const why = w.id === 'repair' && p.armour ? 'whole' : purse(k) < w.price ? 'poor' : null;
   if (!why) { k.spent += w.price; if (w.id === 'repair') p.armour = 1; else k.perks.push(w.id); }

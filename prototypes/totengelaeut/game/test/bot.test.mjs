@@ -5,7 +5,7 @@ import { create, step, DT } from '../src/sim/sim.js';
 import { bot } from '../src/sim/bot.js';
 import { startAt } from '../src/sim/spot.js';
 import { newKeep, trialKeep } from '../src/sim/keep.js';
-import { onward, moveOn } from '../src/areas.js';
+import { runAll } from './through.mjs';
 
 const { CHECK } = LEVELS.cemetery;
 
@@ -193,15 +193,14 @@ test('the bot takes over in the middle of every round of the chase', () => {
   }
 });
 
-test('the bot plays from the first grave to the end card of the works', t => {
-  for (const seed of [1, 2, 3]) {
-    let G = create({ seed }), n = 0;
-    const areas = [G.L.id];
-    for (; n < 60 * 900; n++) {
-      if (G.phase === 'end') { const to = onward(G); if (!to) break; G = moveOn(G, to); areas.push(to); }
-      step(G, bot(G));
-    }
-    t.diagnostic(`seed ${seed}: ${(n * DT).toFixed(0)} s, ${G.deaths} deaths`);
-    assert.deepEqual([areas, G.phase, G.deaths], [['cemetery', 'quarter', 'works'], 'end', 0], `seed ${seed}: ${G.L.id} ${G.p.x.toFixed(1)},${G.p.y.toFixed(1)}`);
+// Five seeds side by side (through.mjs), with the game's grip: every area, the exits taken, not one death.
+test('the bot plays from the first grave to the end card of the works, five seeds', async t => {
+  for (const r of await runAll([1, 2, 3, 4, 5])) {
+    t.diagnostic(`seed ${r.seed}: ${r.total} s (${r.secs.join(' + ')}), ${r.deaths} deaths`);
+    assert.deepEqual([r.areas, r.phase, r.deaths], [['cemetery', 'quarter', 'works'], 'end', 0], `seed ${r.seed}: ${r.at}; died ${r.died.join(' | ')}`);
+    // By single presses, and over the rings of the way out of the vault, in Splint's arena and on both wheels.
+    assert.ok(r.held < .15, `seed ${r.seed}: throw held ${r.held.toFixed(2)} s on a biting head`);
+    for (const id of ['exit1', 'exit2', 'exit3', 'try1', 'try2', 'arena']) assert.ok(r.bites.includes(id), `seed ${r.seed}: never bit ${id}`);
+    for (const w of ['w1-', 'w2-']) assert.ok(r.bites.some(id => id.startsWith(w)), `seed ${r.seed}: no ring of ${w}`);
   }
 });

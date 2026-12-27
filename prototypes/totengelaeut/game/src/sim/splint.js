@@ -9,7 +9,7 @@
 // Same law as sim.js; no solid of its own but the two doors (DOORS.splint), and everything goes with a death.
 import { DT, sgn, clamp, emit, hitBox } from './core.js';
 import { hurt } from './sim.js';
-import { approach, keys, dir } from './ways.js';
+import { approach, keys, dir, keeps, off } from './ways.js';
 
 // Everything along the road is measured from the middle of the coach, everything upwards from the road.
 export const SPLINT = {
@@ -113,6 +113,22 @@ function cargo(G, b, m) {
   });
 }
 
+// Is a head at s on what counts of her as she stands: the driver, or in phase 2 her back when she has slumped?
+function inBox(b, m, s) {
+  const y = m.y, k = S.slumped;
+  if (b.phase === 2) return b.act === 'slump' && s.vx > 0 && meets(s, b.x + k.x0, b.x + k.x1, y + k.y0, y + k.y1);
+  return meets(s, seat(b) - S.reach, seat(b) + S.reach, y + S.box[0], y + S.box[1]);
+}
+// Can she be hit at all this moment?
+const reachable = (b, m) => b.hp > 0 && b.act !== 'turn' && b.x <= m.stops[1];
+// Before her first drive of phase 3 nothing counts: he stands right under her then, and need only hammer.
+const deaf = b => b.phase === 3 && b.act === 'horn' && !b.n;
+// For sim.js's list of what takes a throw.
+export function onHer(G, s) {
+  const b = G.boss, m = G.L.MARKS.splint;
+  return b?.st === 'fight' && reachable(b, m) && !deaf(b) && inBox(b, m, s);
+}
+
 // What his head does to her: one hit for every time it leaves home.
 function struck(G, b, m) {
   const s = G.s, at = b.x, y = m.y;
@@ -121,19 +137,16 @@ function struck(G, b, m) {
   if (b.act === 'open' && s.st === 'fly' && s.low && s.vx > 0 && meets(s, at + S.brake.x0, at + S.brake.x1, y, y + S.brake.top)) {
     s.vx *= -.4; to(b, 'slump'); emit(G, 'slump', at + S.brake.x0, y);
   }
-  if (!(fly || back) || b.spent || b.hp <= 0 || b.act === 'turn' || at > m.stops[1]) return;
-  const mid = seat(b), k = S.slumped;
-  if (b.phase === 2) { if (b.act !== 'slump' || s.vx <= 0 || !meets(s, at + k.x0, at + k.x1, y + k.y0, y + k.y1)) return; }
-  else if (!meets(s, mid - S.reach, mid + S.reach, y + S.box[0], y + S.box[1])) return;
-  else if (b.phase === 3 && fly) {
+  if (!(fly || back) || b.spent || !reachable(b, m) || !inBox(b, m, s)) return;
+  const mid = seat(b);
+  if (b.phase === 3 && fly) {
     // The plate at her hat takes what comes in level, whether she looks ahead or back, as seen by her; what drops in from
     // above flies on past her and may be called back.
     const was = s.x - mid - (s.vx - (b.act === 'charge' ? b.d * S.speed : 0)) * DT;
     if (was * s.vx < 0 && Math.abs(was) >= S.reach + s.r) { bounce(s); emit(G, 'block', s.x, s.y, { by: 'hat' }); }
     return;
   }
-  // Before her first drive of phase 3 nothing counts: he stands right under her then, and need only hammer.
-  if (b.phase === 3 && b.act === 'horn' && !b.n) return;
+  if (deaf(b)) return;
   b.hp--; b.spent = true; emit(G, 'bosshit', s.x, s.y, { phase: b.phase, hp: b.hp });
   if (fly) bounce(s);
   // In the middle of a charge she drives on to the end first.
@@ -170,7 +183,8 @@ export function bossWay(G) {
   if (b.act === 'turn') return keys();
   if (b.phase !== 2 || b.act === 'horn' || b.act === 'charge') {
     if (b.act === 'stand' && b.t <= S.stand - .3) {
-      if (p.onSkull || p.hang) return keys({ ...dir(sgn(seat(b) - p.x)), jump: p.onSkull });
+      // Off the skull by a jump; off the chain by the button.
+      if (p.onSkull || p.hang) return { ...(p.onSkull ? keys({ jump: true }) : off(G)), ...dir(sgn(seat(b) - p.x)) };
       let d = sgn(seat(b) - p.x);
       const want = b.phase === 3 ? OVER : FROM;
       // No room on this side of her: past her to the other one.
@@ -181,14 +195,15 @@ export function bossWay(G) {
       return approach(G, seat(b) - d * want, d, .5) ?? keys({ u: true, throw: tap });
     }
     // Up and out of the way.
-    const ring = G.L.RINGS.find(r => r.id === m.ring), side = p.x < ring.x ? -1 : 1, off = Math.abs(p.x - ring.x), spot = ring.x + side * CLIMB;
-    if (s.st === 'bite') return keys({ throw: true, u: !p.onSkull && s.fresh });
+    const ring = G.L.RINGS.find(r => r.id === m.ring), side = p.x < ring.x ? -1 : 1, beside = Math.abs(p.x - ring.x), spot = ring.x + side * CLIMB;
+    if (s.st === 'bite') return keys({ throw: keeps(G), u: !p.onSkull && s.fresh });
     if (s.st === 'back') return approach(G, spot, -side) ?? keys();
-    if (s.st === 'fly') return keys({ throw: tap ? s.idle > .9 || s.vy < -6 : s.vy > -6 && s.idle < .9 });
-    if (off < CLIMB - .4 || off > CLIMB + 1) return approach(G, spot, -side, .3) ?? keys();
+    if (s.st === 'fly') return keys({ throw: tap ? s.idle > .9 || s.vy < -6 : !G.grip.sticky && s.vy > -6 && s.idle < .9 });
+    if (beside < CLIMB - .4 || beside > CLIMB + 1) return approach(G, spot, -side, .3) ?? keys();
     if (Math.abs(p.vx) > 1.5) return keys();
     return p.f === -side ? keys({ u: true, throw: tap }) : keys(dir(-side));
   }
+  if (s.st === 'bite') return off(G);
   const c = b.cargo.filter(c => c.x > p.x - 1.2).sort((a, c) => a.x - c.x)[0], gap = c ? c.x - S.half - p.w - p.x : 99;
   // At a raised one only a jump towards it gets over.
   if (!p.ground) return keys({ jump: p.vy > 0, r: !!c?.raised });

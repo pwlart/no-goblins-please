@@ -17,7 +17,7 @@ Slow computer: add `?q=mid` or `?q=low` to the address.
 | Jump | Space or K | Bottom button |
 | Throw the head, press again to recall it | X, J or C | Left or right button |
 | Aim the throw | Up or Down | Stick or D-pad |
-| With the chain: bite a ring | hold the throw key | hold the button |
+| With the chain: bite the next ring, press again to reel in and pull | the throw key | the throw button |
 | Sound, language, full screen, title | M, L, F11, Esc | |
 
 Start in a later area: `?area=quarter` or `?area=works`. Your saved game stays untouched.
@@ -29,7 +29,7 @@ Press **G** for the test mode (nothing kills you), then **N** where something st
 ## Known
 
 - Sixteen sounds, such as steps, throw and laugh, are synthesised in the browser for now. Generated files are to replace them.
-- The chain is hard to handle. A practice area with several ways to operate it comes next.
+- The chain works in a new way since 27 December: it finds the nearest ring by itself, and a pull tightens it first. How it feels has not been judged yet.
 - Not checked yet: macOS, Linux, gamepads and phones.
 
 Rules, levels and the bot are in `game/src/sim`, the picture in `game/src/view` and `game/src/render`. `cd game && npm ci && npm test` runs the checks. Sources of sound, models and pictures: [`game/CREDITS.txt`](game/CREDITS.txt).
