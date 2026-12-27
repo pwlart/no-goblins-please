@@ -20,7 +20,7 @@ export const STEP = 1.5, RECESS = -.5;
 export const NICHES = { bath: { x0: 351.9, x1: 355.2, y0: 12.4, y1: 15.3 }, brush: { x0: 362.8, x1: 366, y0: 3, y1: 5.9 }, mason: { x0: 351.9, x1: 355.2, y0: -8.6, y1: -5.7 } };
 // How much of the sky reaches him: the shaft and the vault under the tower are closed, so the rain (seen and heard) goes as
 // he sinks below the tower's top and comes back as he rides up. 1 everywhere else. marks: the level's MARKS.
-export const openSky = (marks, p) => marks === works.MARKS ? 0 : !marks.vault ? 1 : p.y < -12 ? 0 : p.x > 345 ? Math.max(0, Math.min(1, (p.y - 19) / 3)) : 1; // and none of it in a stretch below
+export const openSky = (marks, p) => marks === works.MARKS ? 0 : !marks.vault ? 1 : p.y < -12 || p.y > 40 ? 0 : p.x > 345 ? Math.max(0, Math.min(1, (p.y - 19) / 3)) : 1; // and none of it in a stretch below
 // A face of masonry with holes in it: full width between them, two pieces beside each. The holes must not share a height.
 export function holed(box, x0, x1, y0, y1, z0, z1, holes, c, mat = 12) {
   let at = y0; for (const h of [...holes].sort((a, b) => a.y0 - b.y0)) { if (h.y0 > at) box(x0, x1, at, h.y0, z0, z1, c, mat, .05); if (h.x0 > x0) box(x0, h.x0, h.y0, h.y1, z0, z1, c, mat, .05); if (x1 > h.x1) box(h.x1, x1, h.y0, h.y1, z0, z1, c, mat, .05); at = h.y1; }
@@ -158,9 +158,9 @@ export function buildWorld(k, A, level) {
   for (const [a, b] of beside) box(a, b, -4, TY - .35, -7, RECESS, V.mul(COL.warm, .82), 12, .05);
   for (const [a, b] of [[TX0, SHAFT.x0], [SHAFT.x1, 362]]) { k.paving(a, b, TY, -3, FRONT); lid(a, b, TY + .005, FRONT - .42, FRONT + .04, .34); }
   for (const [a, b] of sides) box(a, b, TY - .75, TY - .33, -7.1, FRONT - .1, ST, 12, .06); box(SHAFT.x0, SHAFT.x1, TY - .75, TY - .05, -4.4, -2.1, ST, 12, .06); // a stone beam carries the column over the shaft
-  for (let y = 7; y < 19; y += 4.6) { for (const [a, b] of out) box(a, b, y, y + .32, -7.1, 2.62, ST, 1, .06); for (const [a, b] of beside) box(a, b, y, y + .32, -7.1, RECESS + .22, ST, 1, .06); for (let x = TX0 + 2.6; x < 346; x += 4) lancet(x, y + 1.2, 2.45, .95, 1.7, 1.5); } for (const x of [TX0 + .5, TX0 + 4.6, TX0 + 8.6, TX0 + 12.6, TX0 + 16.6]) box(x - .45, x + .45, 2, TY - .7, 2.3, 2.75, ST, 12, .06);
+  for (let y = 7; y < 19; y += 4.6) { for (const [a, b] of out) box(a, b, y, y + .32, -7.1, 2.62, ST, 1, .06); for (const [a, b] of beside) box(a, b, y, y + .32, -7.1, RECESS + .22, ST, 1, .06); for (let x = TX0 + 2.6; x < 346; x += 4) lancet(x, y + 1.2, 2.45, .95, 1.7, 1.5); } for (const x of [TX0 + .5, TX0 + 4.6, TX0 + 8.6, TX0 + 12.6, TX0 + 16.6]) box(x - .45, x + .45, x === TX0 + .5 ? 6.05 : 2, TY - .7, 2.3, 2.75, ST, 12, .06);
   for (let y = 4.6; y < 21; y += 4.6) lamps.push({ x: TX0 + 1.2, y: y + 2.5, z: 4.2, r: 7, c: V.mul(WARM, .8) });
-  k.ivy(TX0 + .5, 3.2, 2.7, 1.2, 9, 40);
+  k.ivy(TX0 + .5, 6.2, 2.7, 1.2, 6, 40); // under it the door (view/office.js); 40 leaves as before, or all that is strewn after it moves
   for (let x = TX0 + .4; x < 346; x += 1.7) { box(x, x + 1.04, TY, TY + 1.15, -3.2, -2.6, tint(ST, .12), 12, .07); box(x, x + 1.72, TY, TY + .55, -3.2, -2.7, ST, 12, .05); }
   const B = MARKS.bell; if (B) { const column = (x, w) => { box(x - w / 2, x + w / 2, TY, 34, -4.2, -2.4, COL.warm, 12, .09); box(x - w * .7, x + w * .7, TY, TY + 1, -4.4, -2.1, ST, 12); box(x - w * .66, x + w * .66, 32.2, 32.8, -4.4, -2.1, LIT, 1, .07); box(x - w * .3, x + w * .3, TY + 1, 32, -2.5, -2.2, ST, 12, .06); };
   column(B.x - 6.6, 1.7); column(B.x + 6.2, 1.7); k.arch(B.x - .2, 11.1, 33, 6.6, -3.2, .95, 1.6, ST, 11); k.arch(B.x - .2, 10.36, 33, 6.26, -2.7, .4, .5, LIT, 11); for (const s of [-1, 1]) box(B.x - .2 + s * 5.42 - .3, B.x - .2 + s * 5.42 + .3, 32.62, 33.02, -3.05, -2.35, LIT, 1, .05); box(B.x - 8, 362, 40.6, 41.4, -4.6, -1.8, ST, 12); box(361.95, 366, TY - 1, 46, -4.4, 2.6, COL.warm, 12, .08); for (let y = 25; y < 40; y += 5) lancet(363.6, y, 2.65, 1, 2.2, 1.5); for (let y = 24.4; y < 40; y += 5) box(361.9, 366, y, y + .3, -4.4, 2.8, ST);

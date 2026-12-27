@@ -57,7 +57,7 @@ export function drawHero(rig, o) {
   const bob = haul ? -.07 : hop + (air || hang || one ? 0 : Math.abs(Math.sin(ph)) * .085 * s) + Math.sin(o.t * 2.4) * .010 * calm - (hang ? 0 : o.land * .15) + (o.ha || 0) * .05 - give * .03, lean = haul ? -(haul.taut ? .27 : .15 + .09 * haul.k) : s * .20 - (o.ha || 0) * .14 + (o.reach ? o.reach.lean * o.reach.k : 0) + (air ? .08 : 0) + (away && !hang ? .05 : 0) - (punt >= 0 ? Math.sin(punt * PI) * .22 : 0) + give * .34 - (o.fling ? .14 : 0), sway = one ? Math.sin(o.t * 5) * .06 : Math.sin(ph) * .10 * s;
   const pel = [haul ? -.09 : -.03, .50 + bob, 0], chest = [pel[0] + lean * .75, .78 + bob, 0], neck = [pel[0] + lean * 1.35, .99 + bob, 0];
   for (const z of [-1, 1]) {
-    const a = ph + (z > 0 ? 0 : PI), c = Math.cos(a), h = Math.max(0, Math.sin(a)); let f = [c * .42 * s + z * .075 * calm + .01, h * .30 * s + .13 + hop, z * .125], pitch = s * (c < 0 ? c * .55 - h * .5 : c * .30);
+    const a = ph + (z > 0 ? 0 : PI), c = Math.cos(a), h = Math.max(0, Math.sin(a)); let f = [c * .42 * s + z * .075 * calm + .01, h * (o.high || .30) * s + .13 + hop, z * .125], pitch = s * (c < 0 ? c * .55 - h * .5 : c * .30);
     if (!air && !hang && !o.stand && !o.bare && o.idle > 3 && z > 0) { const k = Math.max(0, Math.sin(o.t * 9)) * .5; pitch += k * .5; } // waiting makes him tap his foot
     if (hang) { // legs dangle, trail behind the swing, or tread while he climbs
       if (hang.climb !== null) { const u = Math.sin(hang.climb + (z > 0 ? 0 : PI)); f = [.05 + u * .08, .28 + u * .13, z * .12]; pitch = -.2 + u * .3; }
@@ -111,15 +111,18 @@ export function drawHero(rig, o) {
 export class Scarf {
   constructor(R) { this.R = R; this.n = 15; this.m = 4; this.tails = [{ len: 1.32, w: .30, f: 0, g: .035 }, { len: .98, w: .23, f: 2.1, g: .030 }].map(t => ({ ...t, id: R.addCloth(this.n, this.m), p: null })); }
   drop() { for (const t of this.tails) t.p = null; }
-  step(neck, face, dt, t, wind, lift = 0) {
+  step(neck, face, dt, t, wind, lift = 0, floor = -1e9) { // floor: nothing of it sinks below (the frieze, view/figure.js)
     for (const T of this.tails) {
       const n = this.n, l = T.len / n; if (!T.p || Math.hypot(T.p[0][0] - neck[0], T.p[0][1] - neck[1]) > 2.5) { T.p = Array.from({ length: n + 1 }, (_, i) => [neck[0] - face * i * l * .8, neck[1] - i * l * .5, neck[2]]); T.o = T.p.map(q => q.slice()); }
       const h = Math.min(dt, 1 / 40), P = T.p, O = T.o; P[0] = O[0] = [neck[0] - face * .03, neck[1] + (T.f ? -.05 : 0), neck[2] + (T.f ? -.09 : .05)];
       for (let i = 1; i <= n; i++) { const q = P[i], o = O[i], gust = 1 + .5 * Math.sin(t * 2.3 + T.f) * Math.sin(t * 1.1 + i * .2), a = [-wind * 7.5 * gust - face * 1.2, lift - 5.2 + Math.sin(t * 8.5 - i * .75 + T.f) * 5.5 * (.25 + i / n), Math.cos(t * 6.1 - i * .6 + T.f) * 2.6 + .4]; for (let c = 0; c < 3; c++) { const v = (q[c] - o[c]) * .965; o[c] = q[c]; q[c] += v + a[c] * h * h; } }
       for (let k = 0; k < 5; k++) for (let i = 1; i <= n; i++) { const a = P[i - 1], b = P[i], d = V.sub(b, a), L = V.len(d) || 1e-4, e = (L - l) / L; if (i > 1) for (let c = 0; c < 3; c++) { a[c] += d[c] * e * .45; b[c] -= d[c] * e * .55; } else for (let c = 0; c < 3; c++) b[c] -= d[c] * e; }
+      for (let i = 1; i <= n; i++) if (P[i][1] < floor) P[i][1] = floor;
     }
   }
-  draw(add, t) {
+  // shape(u, v, tail), k: k of the way from the hanging cloth to another form of the same cloth (in folds on the floor).
+  // shape.whole(tail): how far that form keeps a tail clear of the frayed end and the holes the material has towards it.
+  draw(add, t, shape = null, k = 0) {
     for (const T of this.tails) {
       if (!T.p) continue; const { n, m } = this, d = new Float32Array((n + 1) * (m + 1) * 8), at = [];
       for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
@@ -127,7 +130,8 @@ export class Scarf {
         const v = j / m - .5, k = i / n, twist = Math.sin(t * 3.1 - k * 4 + T.f) * .5 * k, W = T.w * (.42 + .58 * Math.min(1, k * 2.6)) * (1 - .18 * k), rip = Math.sin(t * 9 - i * .85 + v * 3.4 + T.f) * .055 * Math.min(1, k * 2.5);
         at.push([T.p[i][0] + w[0] * v * W + u[1] * rip * .4, T.p[i][1] + w[1] * v * W * Math.cos(twist) - u[0] * rip * .4, T.p[i][2] + v * W * Math.sin(twist) + rip]);
       }
-      for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const g = (a, b) => at[clamp(b, 0, m) * (n + 1) + clamp(a, 0, n)], N = V.norm(V.cross(V.sub(g(i, j + 1), g(i, j - 1)), V.sub(g(i + 1, j), g(i - 1, j)))), s = N[2] < 0 ? -1 : 1; d.set([...g(i, j), N[0] * s, N[1] * s, N[2] * s, i / n, j / m], (j * (n + 1) + i) * 8); }
+      if (k > 0) for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const o = j * (n + 1) + i; at[o] = V.mix(at[o], shape(i / n, j / m - .5, T.f ? 1 : 0), k); }
+      for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const g = (a, b) => at[clamp(b, 0, m) * (n + 1) + clamp(a, 0, n)], N = V.norm(V.cross(V.sub(g(i, j + 1), g(i, j - 1)), V.sub(g(i + 1, j), g(i - 1, j)))), s = N[2] + N[1] * k < 0 ? -1 : 1; const along = shape ? i / n * (1 - k * (shape.whole?.(T.f ? 1 : 0) ?? 0)) : i / n; d.set([...g(i, j), N[0] * s, N[1] * s, N[2] * s, along, j / m], (j * (n + 1) + i) * 8); }
       this.R.setCloth(T.id, d); add(T.id, [0, 0, 0, 13, 0, 0, 0, 1, 1, 1, 1, 0, .46, T.g * .62, .017, .015]);
     }
   }

@@ -37,10 +37,14 @@ export const SECRET_SIGNS = [
   ['sign_bell', 'sign_bell', 2.7, 91.75, 14.46, .62, .48, null],
   ['sign_water', 'sign_water', 3.2, 127.4, 1.45, -.75, .62, 0],
   ['sign_still', 'sign_still', 3.8, 127.6, 12.96, .62, .46, null, 'still'],
+  ['sign_blinds', 'sign_blinds', 3.2, 330.1, 16.62, 2.66, .6, null, 'blinds'],
 ];
+// The boards that the views of the roofs, the office and the cabin draw themselves (board and posts, at their own places):
+// only their lettering is made here, [name and text, width to height as those views size them].
+export const LETTERS = [['sign_basket', 2.5 / .62], ['sign_tiles', 2.6 / .62], ['sign_door', 2.35 / .62], ['sign_cabin', 1.7 / .42], ['sign_file', 2.5 / .44]];
 // Once, and again when the language changes.
 export function secretLetters(R, A) {
-  for (const [n, key, aspect] of SECRET_SIGNS) A.ids[n] = lettering(R, n, aspect, (g, W, H) => paintBoard(g, W, H, T(key), '#2a170b', '#ffe3a8'), 768);
+  for (const [n, key, aspect] of [...SECRET_SIGNS, ...LETTERS.map(([n, aspect]) => [n, n, aspect])]) A.ids[n] = lettering(R, n, aspect, (g, W, H) => paintBoard(g, W, H, T(key), '#2a170b', '#ffe3a8'), 768);
 }
 // Every picture: o has view.js' box(x0, x1, y0, y1, z0, z1, colour, mat, bevel), late() and near(x). Nothing outside the cemetery.
 export function drawSecretSigns(G, { box, late, near }, A) {

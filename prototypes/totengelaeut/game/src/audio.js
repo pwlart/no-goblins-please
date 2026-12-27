@@ -6,18 +6,18 @@ import { PRICE } from './sim/collect.js';
 import { PAY } from './cues.js';
 import { SPLINT } from './sim/splint.js';
 import { quarter } from './sim/levels/quarter.js';
-import { high, deep } from './sim/levels/secrets.js';
+import { high, deep, others } from './sim/levels/secrets.js';
 
 const EL = 'elevenlabs/';
 const FILES = {
   music: 'music/cemetery.mp3', danger: 'music/formation.mp3', rain: 'sfx/rain.mp3', thunderFar: 'sfx/thunder-far.mp3',
   throw: EL + 'throw.mp3', knock: EL + 'knock.mp3', catch: EL + 'catch.mp3', step1: EL + 'step1.mp3', step2: EL + 'step2.mp3', step3: EL + 'step3.mp3',
   sneeze: EL + 'sneeze.mp3', crumble: EL + 'crumble.mp3', gate: EL + 'gate.mp3', coffin: EL + 'coffin.mp3', thunder: EL + 'thunder.mp3',
-  armour: EL + 'armour.mp3', tooth: EL + 'tooth.mp3',
+  armour: EL + 'armour.mp3', tooth: 'sfx/tooth.mp3',
   // The hearse at its crossings and Madame Splint: the team, her horn, the two signs before a coffin, the brake and the rest.
   hoovesFar: 'sfx/hooves-far.mp3', hoovesNear: 'sfx/hooves-near.mp3', hoovesPass: 'sfx/hooves-pass.mp3', horn: 'sfx/horn.mp3', floorKnock: 'sfx/floor-knock.mp3', lidCreak: 'sfx/lid-creak.mp3',
   coffinSlide: 'sfx/coffin-slide.mp3', brake: 'sfx/brake.mp3', slumped: 'sfx/driver-slump.mp3', plate: 'sfx/plate-clank.mp3', graveFall: 'sfx/hearse-grave.mp3', snort: 'sfx/snort.mp3',
-  laugh: 'sfx/laugh.mp3', laugh2: EL + 'laugh.mp3', choir: 'music/choir.mp3', knell: EL + 'bell.mp3', bell: 'bell/huggingface.mp3',
+  laugh: 'sfx/laugh.mp3', laugh2: 'sfx/laugh-voice.mp3', choir: 'music/choir.mp3', knell: EL + 'bell.mp3', bell: 'bell/huggingface.mp3',
   vault: 'music/vault.mp3', bite: 'sfx/chain-bite.mp3', rattle1: 'sfx/rattle-soft.mp3', rattle2: 'sfx/rattle-mid.mp3', rattle3: 'sfx/rattle-hard.mp3', coin: 'sfx/coin.mp3', thanks: 'sfx/thanks.mp3',
   safeKnock: 'sfx/safe-knock.mp3', safeOpen: 'sfx/safe-open.mp3', cock: 'sfx/weathercock.mp3', bonk: 'sfx/boot-bonk.mp3',
   // The quarter: the Tacker's gun, Nib and his till, washing, awnings, the delivery flap and the hatch.
@@ -57,8 +57,20 @@ export const SILENCE = 1; // seconds of nothing before the great bell is struck
 
 // The cemetery's secrets. ROOM: the tomb, which sounds closed while he is shut in. These of their events go to a bus of their
 // own, which a new life and leaving cut off. SMALL: the little bell's rate and, after it, the seconds and gains of its echoes.
-const ROOM = deep.DEEP.tomb.room, FILL = deep.DEEP.fill, FRAME = high.HIGH.frame;
-const HIDDEN = new Set(['clink', 'knell', 'curtain', 'flash', 'shut', 'tip', 'mercy', 'latch', 'free', 'gutter', 'board', 'niche', 'egg']);
+const ROOM = deep.DEEP.tomb.room, FILL = deep.DEEP.fill, FRAME = high.HIGH.frame, FRIEZE = (others.FIGURE.x0 + others.FIGURE.x1) / 2;
+const HIDDEN = new Set(['clink', 'knell', 'curtain', 'flash', 'shut', 'tip', 'mercy', 'latch', 'free', 'gutter', 'board', 'niche', 'egg',
+  'turn', 'inside', 'basket', 'shroud', 'tile', 'crunch', 'wage', 'gilded', 'cloak', 'boarded', 'landed', 'peep']);
+// The eggs that have a sound on that bus, and the events that tell where he has just been put, before the ears are there:
+// they are heard where he is.
+const HUSHED = new Set(['visor', 'tenant', 'boards', 'blinds']), ARRIVES = new Set(['inside', 'basket', 'shroud']);
+// What has no sound of its own, and why.
+export const SILENT = {
+  'egg office': 'the door and its stamp far off are heard as he comes in', 'egg roofer': 'the wage sounds in the same tick',
+  'egg rowed': 'the landing is heard', 'egg rowed2': 'the landing is heard', 'egg ticket': 'the landing is heard',
+};
+// Above the clouds: the melody of the score turned into the major (F, B flat, C and E flat raised), one thin voice.
+const UP = { 0: 1, 3: 4, 5: 6, 8: 9, 10: 11 };
+export const major = m => m - m % 12 + (UP[m % 12] ?? m % 12);
 export const SMALL = { rate: 2.4, strokes: [[0, .5], [.34, .2], [.68, .09]] };
 // The chain moment, the loudest thing in the vault: gain over all of it, then a soft knee it can never pass (ceiling), so that
 // loud steps stay clear of the master's limit; duck: what is left of the music; fade: how an early end takes it away.
@@ -77,6 +89,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
   let master, duck, sfx, street, mus, lp, mainG, dangerG, fallG, rev, revSend, rainG, rainLp, synthRainG, bellBus, noise;
   let vaultG, vaultAsked = false, roofG, splintG, roofAsked = false, splint = null, boss = false, werkeG, jagdG, beltG, spinG, worksAsked = false, jagd = null, chasing = false, inWorks = false, winding = new Set(), spun = new Set(), wheelSt = null, gatesWas = new Map(), coinRun = 0, coinAt = -9, rattleAt = -9, rattled = 0, listenerY = null;
   let hidden = null, giftBus = null, moment = false, shutIn = false, clothAsked = false;
+  let sky = null, skyAt = 0, skyStep = 0, boatG = null, oar = -1, snorted = false, stride = null, shut = null;
   let next = 0, stp = 0, listener = 0, danger = 0, rainAmount = 0, tollAt = -1, nextThunder = 0, bellNodes = [], choirG, choirLp, choirSend, knellG, knellLp, strokes = [], nextStroke = 0, laughG = null, hallG;
   let stones = null, rolling = null, snoreG = null, heartG = null, nextDrip = 0, nextSnore = 0, nextBeat = 0, nextBubble = 0, waded = false, down = false;
   const buf = {}, missing = new Set(), warned = new Set();
@@ -169,7 +182,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
 
   // The synthesised score: all of it if the music file is missing, only the drums if just the danger layer is.
   function sequence(now) {
-    const full = missing.has('music'), b = danger > .5;
+    const full = missing.has('music') && !sky, b = danger > .5 && !sky; // above the clouds only their own tune
     if (!full && !(missing.has('danger') && b)) return;
     if (next < now - .5) next = now + .05;
     while (next < now + .15) {
@@ -323,6 +336,50 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     breath(to, t + .35, FILL - .25, .16, 950, .8, 'bandpass', 620); breath(to, t + .35, FILL - .25, .05, 3200, .7, 'highpass');
     for (let at = .6; at < FILL; at += .42) bubbles(to, t + at, .05, 2);
     for (let i = 0, at = .5; at < FILL; at += .3, i++) slice('rattle2', to, .5, t + at, .95 + (i % 3) * .06, .47, .08, when => clack(to, when, 1, .05));
+  }
+  // ---- what lasts in the secrets of N2 (cues.js): wind and tune above the clouds, the oar, the strut, the blinds
+  function aloftOff(now) {
+    if (!sky) return;
+    cut(sky.g, now); sky.wind.stop(now + MOMENT.fade + .02); sky = null;
+  }
+  function lasting(st, now) {
+    const on = tollAt < 0 && !st.title && !muted;
+    if (on && st.aloft) {
+      if (!sky) {
+        const g = gain(1, mus), w = gain(0, g), wind = A.createBufferSource(); wind.buffer = noise; wind.loop = true;
+        wind.connect(filter('bandpass', 420, .6, w)); w.gain.setTargetAtTime(.11, now, .8); wind.start(now);
+        sky = { g, w, wind }; skyAt = now + .6; skyStep = 0;
+      }
+      sky.w.gain.setTargetAtTime(.09 + .05 * Math.sin(now * .7) * Math.sin(now * .23), now, .5); // the morning wind breathes
+      if (skyAt < now - .5) skyAt = now + .05;
+      while (skyAt < now + .15) {
+        const m = ME[skyStep % 48];
+        if (m) { tone(skyAt, hz(major(m)), .5, .15, 'triangle', sky.g); tone(skyAt, hz(major(m) + 12), .18, .04, 'sine', sky.g); }
+        if (skyStep % 12 === 0) tone(skyAt, hz(major(CH[(skyStep / 6) % 8][0]) + 12), 1.8, .085, 'sine', sky.g, 0, .1);
+        skyStep++; skyAt += .27;
+      }
+    } else aloftOff(now);
+    // the ferry: a stroke of the oar in its lock and the splash of it, and once a snort
+    if (on && st.row !== undefined) {
+      boatG ||= gain(1, street);
+      const k = st.row < .5 || st.row > 3.6 ? -1 : Math.floor((st.row - .5) / .85);
+      if (k > oar) { oar = k; creak(boatG, now, .35, 1.25 - .05 * k); plunge(boatG, now + .22, .16); bubbles(boatG, now + .4, .04, 3); }
+      if (!snorted && st.row > 2.5) { snorted = true; sample('snort', boatG, VOL.snort * .8, { rate: .9 }, at => hiss(at, .4, .3, 600, 1, 'bandpass', boatG, 250)); }
+    } else { cut(boatG, now); boatG = null; oar = -1; snorted = false; }
+    // the stone figure in his cloak: a heavy step for each of its own
+    if (on && st.strut !== undefined) {
+      if (stride !== null && st.strut !== stride) { const to = place(st.strutX, undefined); knockWood(to, now, .3, .55); hiss(now, .05, .09, 700, 1, 'bandpass', to); }
+      stride = st.strut;
+    } else stride = null;
+    // the blinds along the lift, each one higher than the last; what is shut already when first heard of makes no noise
+    if (st.shut === undefined) shut = null;
+    else {
+      if (on && shut !== null) for (let n = shut; n < st.shut; n++) {
+        const at = now + (n - shut) * .07, r = 1 + n * .09, to = place(334, undefined);
+        knockWood(to, at, .6, r); for (let i = 1; i < 4; i++) hiss(at - .02 * i + .08, .02, .12, 1500 * r, 3, 'bandpass', to);
+      }
+      shut = st.shut;
+    }
   }
   // The knight's arm is heavier than the other things that hang: it grinds, deeper and for longer.
   const ARM = {
@@ -498,8 +555,53 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     splash: (to, t) => { plunge(to, t, .35); bubbles(to, t + .3, .09, 6); },
     rinse: (to, t) => { plunge(to, t, .4); hiss(t + .1, 1.1, .35, 2400, .6, 'lowpass', to, 180); bubbles(to, t + .5, .06); },
     ghosts: (to, t, e) => { if (e.on) for (let i = 0; i < 3; i++) knock(to, .4, .55 - .04 * i, t + .1 + .24 * i); },
+    // ---- N2. The door: the first low throw only rocks it (it swings, creaks to rest, nothing shuts), the second turns it
+    // (a latch, the door rolling on its brass rail, and it stands open).
+    turn: (to, t, e) => {
+      if (e.n === 1) { for (const [at, v, r] of [[.04, .75, .8], [.6, .45, .95], [1.15, .26, .82], [1.75, .15, .6]]) creak(to, t + at, v, r); breath(to, t, 1.2, .09, 320, 1.2, 'bandpass', 180); return; }
+      SOUNDS.latch(to, t);
+      breath(to, t + .05, 1.75, .3, 260, .9, 'lowpass', 900); creak(to, t + .1, .6, 1.1);
+      for (let i = 0; i < 12; i++) slice('rattle1', to, .2, t + .1 + i * .13, .75 + i * .03, .1 + (i % 4) * .12, .08, at => clack(to, at, 1, .06));
+      for (const [m, at] of [[74, 1.35], [81, 1.55]]) tone(t + at, hz(m), .9, .08, 'sine', to, 0, .03);
+    },
+    // Through: the door comes round behind him, and far off somebody stamps a paper. Out: a creak and the door.
+    inside: (to, t, e) => {
+      if (!e.in) { creak(to, t, .55, 1.2); return knockWood(to, t + .4, .4, .75); }
+      knockWood(to, t, .55, .65);
+      const far = filter('lowpass', 750, .7, to); knockWood(far, t + 1, .75, .55); boom(far, t + 1, .3, 110, .25);
+    },
+    basket: (to, t) => { creak(to, t, .5, 1.5); breath(to, t + .1, .8, .14, 500, 1.5, 'bandpass', 1400); for (const [at, v] of [[.05, .45], [.75, .3]]) knockWood(to, t + at, v, 1.7); },
+    crunch: (to, t) => { for (const [at, v] of [[0, .6], [.05, .4], [.12, .5], [.21, .3]]) { hiss(t + at, .03, v, 2400, 2, 'bandpass', to); tone(t + at, 340, .04, v * .4, 'triangle', to, 190); } },
+    tile: (to, t) => {
+      hiss(t, .14, .45, 3200, .8, 'highpass', to); knockWood(to, t, .8, 1.6); clack(to, t + .03, 7, .11, .03);
+      for (let i = 0; i < 5; i++) hiss(t + .2 + i * .09, .04, .14 * (1 - i / 6), 1800 - i * 220, 3, 'bandpass', to);
+    },
+    shroud: (to, t) => { sample('cloth', to, .9, { t, rate: .55 }, at => breath(to, at, .45, .3, 1400, .8, 'bandpass', 400)); boom(to, t + .05, .3, 85, .35); breath(to, t + .1, .6, .12, 700, .8, 'lowpass', 220); },
+    wage: (to, t) => {
+      for (let i = 0; i < 3; i++) sample('coin', to, VOL.coin, { t: t + i * .09, rate: 1 + i * .12 }, at => tone(at, 1500 + 200 * i, .14, .09, 'sine', to));
+      jingle(to, t + .3, [74, 78, 81, 86], .12, .9, .13);
+    },
+    gilded: (to, t) => { jingle(to, t + .12, [81, 85, 88, 93, 97], .07, .9, .12); sample('plate', to, .3, { t, rate: 1.6 }, at => metal(to, at, .03, .4, [988, 1480, 2217])); },
+    // The stone figure and his cloak: its arm and the cloth pulled, the duck, cloth on the floor, flung, back on his neck.
+    cloak: (to, t, e) => {
+      const cloth = (v, rate, at = t) => sample('cloth', to, v, { t: at, rate }, u => breath(to, u, .3 / rate, v * .35, 1600 * rate, .8, 'bandpass', 500));
+      if (e.st === 'taken') { stoneSlide(to, t, .5, .9, .45); cloth(.8, 1.05, t + .2); }
+      else if (e.st === 'duck') { stoneSlide(to, t, .45, 1.5, .25); boom(to, t + .2, .3, 90, .25); }
+      else if (e.st === 'slipped') { cloth(.45, .6); breath(to, t + .1, .35, .1, 600, .8, 'lowpass', 200); }
+      else if (e.st === 'flung') { breath(to, t, .55, .2, 500, 1.5, 'bandpass', 2400); cloth(.6, 1.3, t + .1); }
+      else cloth(.55, .85);
+    },
+    boarded: (to, t) => { knockWood(to, t, .8, .7); plunge(to, t + .05, .3); creak(to, t + .25, .4, .9); },
+    landed: (to, t) => { breath(to, t, .4, .2, 600, 1.2, 'bandpass', 1900); knockWood(to, t, .5, 1.1); plunge(to, t + .45, .22); },
+    peep: (to, t) => { creak(to, t, .5, 1.9); grumble(to, t + .25, .09, [[0, .14, 190, 210], [.2, .32, 220, 330]]); }, // hm?
     egg: (to, t, e) => {
       if (e.id === 'hen') squeak(to, t + .1);
+      else if (e.id === 'boards') { // the boards splinter
+        for (const [at, v, r] of [[0, .9, 1.2], [.08, .6, 1.55], [.2, .4, .9], [.42, .25, 1.35]]) { knockWood(to, t + at, v, r); hiss(t + at, .05, v * .25, 2600, 1, 'bandpass', to); }
+      }
+      else if (e.id === 'blinds') { // over the sill with him, and his frame stays on one hinge
+        grumble(to, t, .1, [[0, .8, 320, 120]]); for (const [at, v, r] of [[.1, .6, 1.4], [.26, .4, 1.7]]) knockWood(to, t + at, v, r); creak(to, t + .35, .45, 1.45);
+      }
       else if (e.id === 'visor') { // the hinge squeaks open, and something inside is tired
         creak(to, t, .6, 1.7); tone(t, 760, .35, .09, 'sawtooth', to, 1180, .08); tone(t + .42, 1100, .3, .07, 'sawtooth', to, 700, .08);
         breath(to, t + .95, 1.3, .16, 800, 1.2, 'bandpass', 300); grumble(to, t + 1, .06, [[0, 1, 165, 95]]);
@@ -590,11 +692,12 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       if ((want === 'daecher' || want === 'splint') && !roofAsked) { roofAsked = true; QUARTER.forEach(load); }
       inWorks = want === 'werke' || want === 'jagd'; if (inWorks && !worksAsked) { worksAsked = true; WORKS.forEach(load); }
       if (tollAt >= 0 && state.phase === 'play') release();
+      lasting(state, now);
       // The moment and the shut tomb can also end without an event: left, loaded, or he is somewhere else all at once.
       if (moment && state.phase && state.phase !== 'gift') { cut(giftBus, now); giftBus = null; duckFor(false, now); }
       if (shutIn && (listener < ROOM.x0 - .7 || listener > ROOM.x1 + .7 || listenerY > ROOM.y1 + 1 || listenerY < -1)) shutIn = false;
-      // the curtain's file is the quarter's: it is fetched when he comes near the empty frame
-      if (!clothAsked && (state.track || 'music') === 'music' && Math.abs(listener - FRAME.x) < 20 && Math.abs(listenerY - FRAME.y) < 12) { clothAsked = true; load('cloth'); }
+      // the curtain's file is the quarter's: it is fetched when he comes near the empty frame, the frieze or the roofs
+      if (!clothAsked && (state.track || 'music') === 'music' && (state.aloft || Math.abs(listener - FRAME.x) < 20 && Math.abs(listenerY - FRAME.y) < 12 || Math.abs(listener - FRIEZE) < 24 && Math.abs(listenerY) < 8)) { clothAsked = true; load('cloth'); }
       danger = clamp(Number(state.danger) || 0, 0, 1); rainAmount = clamp(Number(state.rain) || 0, 0, 1);
       // equal-power crossfade; if the danger file is missing the main track stays and the synth drums join it
       // the boss has his own track, from its first bar; without the file the danger layer stands in for it
@@ -605,7 +708,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       if (on && !boss) { splint?.stop(); splint = looped('splint'); }
       boss = !!on;
       const d = missing.has('danger') || on || chase ? 0 : fight && missing.has('splint') || want === 'jagd' && missing.has('jagd') ? 1 : danger;
-      const c = clamp(Number(state.choir) || 0, 0, 1), k = clamp(Number(state.knell) || 0, 0, 1), room = (1 - .35 * c) * (1 - .5 * k) * (state.hush ? 0 : 1) * (state.below ? .35 : 1); // the music makes way
+      const c = clamp(Number(state.choir) || 0, 0, 1), k = clamp(Number(state.knell) || 0, 0, 1), room = (1 - .35 * c) * (1 - .5 * k) * (state.hush || state.aloft ? 0 : 1) * (state.below ? .35 : 1); // the music makes way
       under(state, now); workshop(state, now);
       if (typeof state.reel === 'number' && state.phase === 'play' && tollAt < 0) ratchet(now, state.reel);
       const deep = state.vault && buf.vault ? 1 : 0, calm = Math.cos(d * Math.PI / 2) * room; // down below the waltz takes over
@@ -615,10 +718,10 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       if (state.laugh && !laughG) { laughG = gain(1, sfx); sample(state.laugh === 2 ? 'laugh2' : 'laugh', laughG, state.laugh === 2 ? .62 : .75, {}, at => LAUGHS[state.laugh === 2 ? 1 : 0].beats.forEach((b, i) => clack(laughG, at + b, 2, .14 - i * .006, .02))); } else if (!state.laugh && laughG) { laughG.gain.setTargetAtTime(0, now, .02); laughG = null; }
       lp.frequency.setTargetAtTime(state.away ? 420 : shutIn ? 650 : state.below ? 900 : 16000, now, state.away ? .12 : .05);
       revSend.gain.setTargetAtTime(state.roof || state.below || shutIn ? .5 : .06, now, .25);
-      const r = rainAmount * (state.roof ? .3 : 1) * (shutIn ? .5 : 1) * (moment ? .3 : 1);
+      const r = rainAmount * (state.roof ? .3 : 1) * (shutIn ? .5 : 1) * (moment ? .3 : 1) * (state.aloft ? 0 : 1);
       rainG.gain.setTargetAtTime(r * .7, now, .4); synthRainG.gain.setTargetAtTime(r * .075, now, .4);
       rainLp.frequency.setTargetAtTime(shutIn ? 500 : state.roof ? 900 : 12000, now, .25);
-      if (rainAmount > .5 && tollAt < 0) { if (!nextThunder) nextThunder = now + 8 + Math.random() * 10; else if (now > nextThunder) { thunder(sfx, now, true); nextThunder = now + 18 + Math.random() * 18; } } else nextThunder = 0;
+      if (rainAmount > .5 && !state.aloft && tollAt < 0) { if (!nextThunder) nextThunder = now + 8 + Math.random() * 10; else if (now > nextThunder) { thunder(sfx, now, true); nextThunder = now + 18 + Math.random() * 18; } } else nextThunder = 0;
       if (tollAt < 0) sequence(now);
     }),
     play: safe((type, ev = {}) => {
@@ -630,11 +733,11 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       if (type === 'gift') return gift(ev.k, A.currentTime); // at him, wherever that is
       if (muted || tollAt >= 0 || !SOUNDS[type] || type === 'lightning' && down) return; // no storm under the ground
       // A coffin post ride is told where he arrives, before the ears have moved there: it is heard where he is.
-      const into = HIDDEN.has(type) && !(type === 'egg' && ev.id !== 'visor' && ev.id !== 'tenant') ? hidden ||= gain(1, street) : sfx;
-      SOUNDS[type](type === 'post' && ev.ok ? sfx : place(ev.x, ev.y, into), A.currentTime, ev);
+      const into = HIDDEN.has(type) && !(type === 'egg' && !HUSHED.has(ev.id)) ? hidden ||= gain(1, street) : sfx;
+      SOUNDS[type](type === 'post' && ev.ok ? sfx : ARRIVES.has(type) ? into : place(ev.x, ev.y, into), A.currentTime, ev);
     }),
     /** Leaves the ending: bell, hum and jingle fade at once, also those still to come. */
-    leave: safe(() => { if (!A) return; release(true); shutIn = false; hidden = giftBus = null; if (moment) duckFor(false, A.currentTime); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
+    leave: safe(() => { if (!A) return; release(true); shutIn = false; hidden = giftBus = null; aloftOff(A.currentTime); boatG = null; oar = -1; stride = shut = null; if (moment) duckFor(false, A.currentTime); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
     /** Hidden tab: no sound and no work. */
     sleep: safe(on => { if (A) (on ? A.suspend?.() : A.resume?.())?.catch?.(() => {}); }),
     mute: safe(() => { muted = !muted; if (A) master.gain.setTargetAtTime(muted ? 0 : 1, A.currentTime, .05); return muted; }),

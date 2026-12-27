@@ -261,7 +261,9 @@ void main(){vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1);float i=float(gl_InstanceI
 
 export const fsPlane = HEAD + NOISE + AIR + `
 in vec2 u;in vec3 vP;out vec4 o;uniform sampler2D uA;uniform vec4 uPk;uniform float uT,uFlash,uDawn;uniform vec3 uMoonC,uPz; // uPk glow, haze, gain, rim
-void main(){vec2 px=vec2(abs(dFdx(u.x)),-abs(dFdy(u.y)));vec4 t=texture(uA,u);if(uPz.y<1.5)t*=smoothstep(0.,.10,u.x)*smoothstep(1.,.90,u.x);if(t.a<.004)discard;vec3 a=pow(t.rgb/t.a,vec3(2.2));a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.72)*vec3(1.,1.,.94);vec3 d=normalize(vP-uEye);
+void main(){vec2 px=vec2(abs(dFdx(u.x)),-abs(dFdy(u.y)));vec4 t=texture(uA,u);if(uPz.y<1.5&&uPk.y>=0.)t*=smoothstep(0.,.10,u.x)*smoothstep(1.,.90,u.x);if(t.a<.004)discard;
+ if(uPk.y<0.){o=vec4(pow(t.rgb/t.a,vec3(2.2))*uPk.z*t.a,t.a);return;} // haze < 0: a picture with a light of its own (morning sky, a room)
+ vec3 a=pow(t.rgb/t.a,vec3(2.2));a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.72)*vec3(1.,1.,.94);vec3 d=normalize(vP-uEye);
  float warm=smoothstep(.02,.25,a.r-a.b*1.25);
  vec3 c=a*uPk.z*(1.+1.2*uFlash)+a*warm*uPk.x*(.88+.12*sin(uT*7.+floor(vP.x*.7)*2.1));
  // Bright edge where the painting ends towards the light: moon always, lightning behind the hills strongly.

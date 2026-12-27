@@ -14,6 +14,7 @@ import { eggs, eggAt } from './eggs.js';
 import { secrets, forgetHalf } from './secrets.js';
 import { gutterAt } from './deep.js';
 import { gifted } from './gift.js';
+import { doorHolds } from './office.js';
 import { belts, slide } from './belt.js';
 import { wheels, teeth, hang } from './wheel.js';
 import { polish, hitPolisher, line, polisher } from './polisher.js';
@@ -232,7 +233,7 @@ function crumbles(G) {
 // skull, a little in from the edges.
 export function standing(G) {
   const p = G.p, s = p.on;
-  if (!p.ground || p.dead || !s || s.off || s.st === 'fall' || s.kind === 'lift' || s.kind === 'crumble' || s.kind === 'shutgate' || s.kind === 'skull') return null;
+  if (!p.ground || p.dead || !s || s.off || s.st === 'fall' || s.kind === 'lift' || s.kind === 'crumble' || s.kind === 'shutgate' || s.kind === 'skull' || s.tile) return null;
   return { x: clamp(p.x, s.x0 + .35, s.x1 - .35), y: s.y1 };
 }
 
@@ -475,7 +476,7 @@ function skull(G, inp, press, raw) {
     if (!(G.grip.sticky && press) && bite(G, inp)) return;
     if (Math.hypot(s.vx, s.vy) > 2) skullHits(G);
     ringBell(G);
-    const stays = soak(G);
+    const stays = soak(G) || doorHolds(G);
     if (press || !stays && (s.idle > 3 || s.y < p.y - 9 || (Math.abs(s.vx) < .6 && s.idle > 1))) { s.st = 'back'; s.idle = 0; emit(G, 'recall', s.x, s.y); }
     else if (s.idle > .35 && Math.hypot(s.x - p.x, s.y - p.y - .8) < .8) home(G);
   } else if (s.st === 'back') {

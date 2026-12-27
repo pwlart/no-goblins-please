@@ -3,7 +3,7 @@
 export const BEATS = [0, .17, .33, .48, .62, .76, 1.02, 1.17, 1.32, 1.50], LENGTH = 1.75;
 // The dry rattle is his usual laugh; now and then he has the other one, with a voice. beats: the moment each "ha" starts, measured
 // in the sound files; fade: how much less the jaw opens at the end.
-export const LAUGHS = [{ beats: BEATS, length: LENGTH, fade: .25 }, { beats: [.04, .135, .265, .385, .515, .64, .785, .92, 1.035, 1.18], length: 1.6, fade: .6 }], RARE = .25;
+export const LAUGHS = [{ beats: BEATS, length: LENGTH, fade: .25 }, { beats: [.04, .22, .45, .63, .91, 1.22, 1.53, 1.84], length: 2, fade: .5 }], RARE = .25;
 const SPOT = { x0: 113.4, x1: 118, y: 8.2 }, WAIT = .5;
 
 // How wide the jaw is open (0 to 1) t seconds into the laugh.

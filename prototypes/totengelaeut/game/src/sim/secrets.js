@@ -5,6 +5,11 @@ import { emit } from './core.js';
 import { high, forgetHigh } from './high.js';
 import { deep, forgetDeep } from './deep.js';
 import { forgetGift } from './gift.js';
+import { roofs, forgetRoofs } from './roofs.js';
+import { office, forgetOffice } from './office.js';
+import { cabin } from './cabin.js';
+import { figure, forgetFigure } from './figure.js';
+import { blinds, forgetBlinds } from './blinds.js';
 
 export const has = (G, id) => G.keep.eggs.includes(id);
 export function find(G, id, x, y, gives) { if (!has(G, id)) { G.keep.eggs.push(id); emit(G, 'egg', x, y, { id, ...(gives && { gives }) }); } }
@@ -13,6 +18,11 @@ export function find(G, id, x, y, gives) { if (!has(G, id)) { G.keep.eggs.push(i
 export function secrets(G, inp) {
   if (G.L.HIGH) high(G, inp);
   if (G.L.DEEP) deep(G, inp);
+  if (G.L.FIGURE) figure(G, inp);
+  if (G.L.CABIN) cabin(G);
+  if (G.L.OFFICE) office(G, inp);
+  if (G.L.BLINDS) blinds(G, inp);
+  if (G.L.ROOFTOPS) roofs(G, inp);
 }
 // A new life, or the test mode comes or goes: nothing is half done.
-export function forgetHalf(G) { forgetHigh(G); forgetDeep(G); forgetGift(G); delete G.half; }
+export function forgetHalf(G) { forgetHigh(G); forgetDeep(G); forgetGift(G); forgetFigure(G); forgetOffice(G); forgetBlinds(G); forgetRoofs(G); delete G.half; }

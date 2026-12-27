@@ -52,7 +52,7 @@ export function secrets(keep, L) {
 }
 
 // Broken low masonry is whole again after loading, unless all it hid (hides: coin ids) has been taken.
-export function rubble(G) { for (const w of G.solids) if (w.low === true && w.hides?.length && w.hides.every(id => G.keep.coins.includes(id))) w.off = true; }
+export function rubble(G) { for (const w of G.solids) if (w.low === true && (w.egg && G.keep.eggs.includes(w.egg) || w.hides?.length && w.hides.every(id => G.keep.coins.includes(id)))) w.off = true; }
 
 // Whether nothing solid lies between two points. Planks count too: no coin is seen to pass through anything.
 const clear = (G, a, b) => !G.solids.some(o => {

@@ -45,6 +45,54 @@ export const deep = {
   },
 };
 
+// The stone figure and the last window: rules only, no solids (sim/figure.js, sim/blinds.js).
+export const others = {
+  // own: their rules find them, eggs.js only counts them for the card.
+  EGGS: [egg('rowed', 'own', 183, 0, 0), egg('blinds', 'own', 330, 18.6, 0)],
+  // still: seconds of standing until the ferry; ride: how long it takes; x0, x1: its field. steps: his step at which it takes
+  // the cloak; ahead: how far it struts in front; duck, fling: seconds; up: how high above the floor he is out of the field;
+  // away: how far off ends a visit; speed: the fastest it changes place.
+  FIGURE: { still: 3.6, ride: 4.2, x0: 171, x1: 195, steps: 3, ahead: 2.4, duck: .3, fling: .6, up: 2.7, away: 8, speed: 9 },
+  // The window stands from x to x + 5 at height y and counts from lift height `from` on; quiet: seconds of the head at home.
+  BLINDS: { x: 323, y: 18.6, from: 13, quiet: 1.5 },
+};
+// The staff's rooms: the lift attendant's cabin over the upper landing, boarded up on its right, and the office behind the
+// turning door at the foot of the tower, far from everything with its own floor, roof and walls (sim/cabin.js, sim/office.js).
+export const staff = {
+  SOLIDS: [
+    box(212, 215.8, 4, 4.2), box(212, 212.4, 4.2, 6.8), box(212, 215.8, 6.8, 7.2), box(215.5, 215.8, 4.2, 6.8, 'boards', { low: true, egg: 'boards' }),
+    box(558, 574, 48, 50, 'office'), box(558, 560, 50, 55, 'office'), box(572, 574, 50, 55, 'office'), box(558, 574, 54, 55, 'office'),
+  ],
+  EGGS: [egg('boards', 'visit', 213.6, 4.2, 1.1), egg('office', 'visit', 568.5, 50, 1)],
+  CABIN: { room: { x0: 212.4, x1: 215.5, y0: 4.1, y1: 6.8 } },
+  // x, y: the foot of the door. again: seconds for the second knock. t: the seconds it goes round.
+  OFFICE: { x: 327.5, y: 3, again: 6, t: 1.8, inside: { x: 561, y: 50 }, outside: { x: 326.4, y: 3 } },
+};
+
+// A run of roof tiles from a to b, each about 1.7 wide: they carry him only without his head (sim/roofs.js).
+const tiles = (a, b, top) => { const n = Math.max(1, Math.round((b - a) / 1.7)), w = (b - a) / n; return Array.from({ length: n }, (_, i) => ledge(a + i * w, a + (i + 1) * w, top, { tile: true })); };
+const stack = (x0, x1, top) => box(x0, x1, top - 7, top, 'chimney');
+// Above the clouds, and the basket that goes there (sim/roofs.js): chimneys that carry anyone, and tiles.
+export const rooftops = {
+  SOLIDS: [
+    // Out to the right: a short run, a long one that ends at a wall (the head comes rolling back), two stones over nothing, two steps, and the longest.
+    stack(104, 111, 60), ...tiles(111, 118, 60), stack(118, 120.5, 60), ...tiles(120.5, 132.5, 60), stack(132.5, 135, 61.3),
+    ...tiles(137, 139.2, 61.3), ...tiles(141, 143.2, 61.3), stack(145, 147.5, 61.3),
+    ...tiles(149, 151, 62.9), ...tiles(152.5, 154.5, 64.5), stack(156, 158.5, 66), ...tiles(158.5, 192, 66), stack(192, 200, 66), box(200, 200.6, 66, 84, 'void'), box(103.4, 104, 60, 68, 'void'),
+    // Up, and back to the left over gaps that swallow the head.
+    ledge(197.4, 200, 68.1, { chimney: true }), ledge(193.6, 195.8, 70.1, { chimney: true }), box(189.5, 192.4, 70.8, 72, 'chimney'),
+    ...tiles(184.4, 187.4, 72), ...tiles(179.3, 182.3, 72), ...tiles(174.2, 177.2, 72), box(169.4, 172.2, 70.8, 72, 'chimney'),
+    ...tiles(165.6, 167.4, 73.6), ...tiles(161.8, 163.6, 75.2), ...tiles(158, 159.8, 76.8), box(153.6, 156.4, 76.8, 78, 'chimney'),
+    ...[148.4, 143, 137.6, 132.2, 126.8].flatMap(x => tiles(x, x + 3, 78)), box(113, 124.6, 76.8, 78, 'chimney'), box(112.4, 113, 78, 86, 'void'),
+  ],
+  EGGS: [egg('roofer', 'visit', 119, 78, 1)],
+  ROOFTOPS: {
+    // The first stands on the roof over the sunken graves, the others on the first and on the last chimney.
+    baskets: [{ x: 158, y: 1.2, to: 1 }, { x: 105.4, y: 60, to: 0 }, { x: 114.6, y: 78, to: 0 }],
+    zone: { x0: 103, x1: 201, y0: 50, y1: 95 }, wage: { x: 119, y: 78 },
+  },
+};
+
 // hid: true marks what came in this way, so that the picture leaves these solids to view/secrets.js. Lists of the level grow,
 // anything else a part names (HIGH, DEEP) is new.
 export function hide(base, ...parts) {

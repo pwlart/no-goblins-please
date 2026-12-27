@@ -1,5 +1,6 @@
 // For testing the game: which area a place is in, safe ground near it, a run that starts there. Pure, like the rules.
 import { forgetHalf } from './secrets.js';
+import { reboard } from './cabin.js';
 import { LEVELS, levelOf } from './levels/index.js';
 import { create, past, reset, standing, sync } from './sim.js';
 import { inVault, stretchAt } from './below.js';
@@ -20,7 +21,7 @@ export function parseAt(text, L = LEVELS.cemetery) {
 // such floor to the side. Lifts and crumbling steps do not count, nor the top of a gate of the chase, which would leave him
 // on the wrong side of it.
 export function safeGround(G, x, y) {
-  const on = G.solids.filter(s => !s.off), walls = on.filter(s => !['ledge', 'crumble', 'lift'].includes(s.kind)), floors = on.filter(s => !['void', 'ceil', 'lift', 'crumble', 'shutter', 'shutgate'].includes(s.kind));
+  const on = G.solids.filter(s => !s.off), walls = on.filter(s => !['ledge', 'crumble', 'lift'].includes(s.kind)), floors = on.filter(s => !s.tile && !['void', 'ceil', 'lift', 'crumble', 'shutter', 'shutgate'].includes(s.kind));
   const inside = (x, y) => walls.some(s => x + .3 > s.x0 && x - .3 < s.x1 && y + 1.5 > s.y0 && y < s.y1 - .001), buried = inside(x, y), dark = !!stretchAt(G.L, { x, y });
   for (let i = 0; i <= 400; i++) {
     const X = Math.round((x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .1) * 1000) / 1000;
@@ -54,14 +55,14 @@ export function startAt({ x, y }, area = 'cemetery', keep) {
 }
 
 // Where one cannot do without the chain: behind the safe that holds it, and in an area that is nothing but chain.
-export const needsChain = (L, x) => L.chain || !!L.MARKS.vault && L.SAFES.some(f => f.holds === 'chain' && x > f.x1);
+export const needsChain = (L, x, y = 0) => L.chain || y < 40 && !!L.MARKS.vault && L.SAFES.some(f => f.holds === 'chain' && x > f.x1);
 
 // The test mode ends here, by the switch or because the way is left (main.js). Where he, or the checkpoint a death leads back
 // to, needs the chain, the real keep gets it and nothing else of the trial. True if it just did.
 export function bequeath(G) {
   const k = G.own;
   const back = G.held?.area === G.L.id ? G.held.check : G.check; // with the mode on, the checkpoint is the real one
-  if (!k || k.chain || !needsChain(G.L, G.p.x) && !needsChain(G.L, (G.away || G.L.CHECK[back]).x)) return false;
+  if (!k || k.chain || !needsChain(G.L, G.p.x, G.p.y) && !needsChain(G.L, (G.away || G.L.CHECK[back]).x)) return false;
   return k.chain = true;
 }
 
@@ -114,7 +115,7 @@ export function setGod(G, on, spot) {
     if (G.god) { G.p.armour = G.god.armour; worn(G); }
     // What only the tester's chain has torn down hangs again, or it would be a way up for one without the chain.
     if (tried && G.pulls && !G.keep.chain && !G.drill) { if (G.pulls.includes(G.p.on)) G.p.on = null; rewind(G); }
-    delete G.god; if (tried) unwon(G); sync(G); const w = safeGround(G, G.p.x, G.p.y); if (w && G.solids.some(s => !s.off && !['ledge', 'crumble', 'lift', 'shutter'].includes(s.kind) && G.p.x + .3 > s.x0 && G.p.x - .3 < s.x1 && G.p.y + 1.5 > s.y0 && G.p.y < s.y1 - .05)) Object.assign(G.p, w, { base: w.y, vx: 0, vy: 0 }); return got;
+    delete G.god; if (tried) unwon(G); reboard(G); sync(G); const w = safeGround(G, G.p.x, G.p.y); if (w && G.solids.some(s => !s.off && !['ledge', 'crumble', 'lift', 'shutter'].includes(s.kind) && G.p.x + .3 > s.x0 && G.p.x - .3 < s.x1 && G.p.y + 1.5 > s.y0 && G.p.y < s.y1 - .05)) Object.assign(G.p, w, { base: w.y, vx: 0, vy: 0 }); return got;
   }
   if (!G.own) { G.own = G.keep; G.keep = structuredClone(G.own); G.teeth = G.keep.teeth; G.held ||= { area: G.L.id, check: G.check }; }
   const { x, y } = spot || standing(G) || safeGround(G, G.p.x, G.p.base) || G.L.CHECK[G.check];

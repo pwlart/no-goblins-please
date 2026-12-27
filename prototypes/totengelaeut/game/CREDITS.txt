@@ -9,6 +9,12 @@ Chant (assets/audio/music/choir.mp3)
 Final bell (assets/audio/bell/huggingface.mp3) and vault effects (assets/audio/sfx)
   Stable Audio output, Stability AI Community License.
 
+Tooth (assets/audio/sfx/tooth.mp3)
+  MOSS-SoundEffect 2.0 output (OpenMOSS, model under Apache License 2.0).
+
+Laugh with a voice (assets/audio/sfx/laugh-voice.mp3)
+  Stable Audio output, Stability AI Community License.
+
 Quarter effects (assets/audio/sfx: nail-*, hooves-*, horn, floor-knock, lid-creak, coffin-slide, brake, driver-slump,
 plate-clank, cloth-whip, awning, till-bell, hearse-grave, snort, door-flap, hatch)
   Stable Audio output, Stability AI Community License.

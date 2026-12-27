@@ -12,7 +12,8 @@ export const TILES = ['stone', 'slab', 'earth', 'wood'];
 // else is loaded before the title shows.
 export const VAULT = { models: ['safe'], planes: ['vault-far', 'vault-fore'] };
 // What the secrets of the cemetery show: fetched once, in the background, after the title shows (view.js asks).
-export const SECRETS = ['knight', 'knightarm', 'visor', 'goldframe', 'curtain', 'belfry', 'tenant', 'bucket', 'gutter'];
+export const SECRETS = ['knight', 'knightarm', 'visor', 'goldframe', 'curtain', 'belfry', 'tenant', 'bucket', 'gutter', 'chimney_stout', 'chimney_pots', 'chimney_crooked', 'basket', 'ferry'];
+export const SECRET_PLANES = ['clouds-far', 'clouds-near', 'officewall', 'file', 'cabin']; // they land in plane[name], null if missing
 const FULL = ['visor']; // its slits close up in the light file
 
 // The light files are for a picture below the high tier, whether it began so or the tuner has lowered it since.
@@ -20,7 +21,7 @@ export const lightly = (level, names, light) => LEVELS[level].tier !== 'high' &&
 
 // size[name] = [w, 1, d]; has(name) is false for stand-ins, so every use can draw something plain instead.
 export async function loadAssets(R) {
-  const have = __ASSETS__, gone = [...[...MODELS, ...VAULT.models, ...SECRETS].filter(n => !have.models.includes(n)), ...[...PLANES, ...VAULT.planes].filter(n => !have.planes.includes(n + '.webp')), ...TILES.filter(n => !have.textures.includes(n + '.webp'))];
+  const have = __ASSETS__, gone = [...[...MODELS, ...VAULT.models, ...SECRETS].filter(n => !have.models.includes(n)), ...[...PLANES, ...VAULT.planes, ...SECRET_PLANES].filter(n => !have.planes.includes(n + '.webp')), ...TILES.filter(n => !have.textures.includes(n + '.webp'))];
   const [models, planes, tiles] = await Promise.all([
     loadModels(MODELS.filter(n => have.models.includes(n))),
     Promise.all(PLANES.map(async n => have.planes.includes(n + '.webp') ? loadImage(`assets/planes/${n}.webp`) : null)),
@@ -47,6 +48,7 @@ export async function loadAssets(R) {
     const names = SECRETS.filter(n => have.models.includes(n)), low = names.filter(n => !FULL.includes(n) && lightly(R.at, [n], have.light));
     const late = { ...await loadModels(names.filter(n => !low.includes(n))), ...(low.length ? await loadModels(low, 'assets/models/light') : {}) };
     for (const n of names) { await new Promise(requestAnimationFrame); add(n, late[n]); }
+    for (const n of SECRET_PLANES) if (have.planes.includes(n + '.webp')) plane[n] = await loadImage(`assets/planes/${n}.webp`);
   })().catch(e => console.warn(`Secret assets: ${e.message}`));
   // What an area asks for on top of that (areas.js), on entry: each file once; one that fails is asked for again next time.
   // The loaders never reject (a grey box, null), so what did not come is thrown here.

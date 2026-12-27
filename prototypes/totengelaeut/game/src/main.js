@@ -89,7 +89,7 @@ const tell = s => { note = s; noteT = 1.6; };
 // The title shows the area the run would go on in.
 function title() {
   // Deaths and time of the run that is left are kept too.
-  leftTest(); if (mode === 'play' && !sealed() && !G.god && G.phase === 'play' && saved !== null) store.set(SAVE, saved = pack(stamp(G)));
+  leftTest(); if (mode === 'play' && !sealed() && !G.god && (G.phase === 'play' || G.phase === 'ferry') && saved !== null) store.set(SAVE, saved = pack(stamp(G)));
   trainer.leave(); quit.forget(); snd('leave'); stop = 0; armedAt = null; move = null; const area = unpack(saved)?.area || AREA; G = create({ area, keep: trial(area) }); god.apply(G); view.clear(); view.snap(); board.reset(G); setMode('title'); $('end').classList.remove('on'); words(); }
 // Into the chain trainer at the start of station `check`: a game of its own, with a trial keep and the grip chosen there. From
 // a run (the test mode) the way is first left as for the title, so that the save says what it would say then.
@@ -173,7 +173,7 @@ function tick(inp) {
   view.remember(G); if (stop > 0) { stop--; return false; } step(G, inp); save(); if (G.drill) trainer.tick(G, inp); god.track(G); if (G.ev.some(e => e.type === 'rescue')) view.snap(); view.events(G, inp); board.look(G); for (const e of G.ev) { snd('play', e.type, e.type === 'formation' ? { ...e, who: G.L.FORM.who } : e); if (!cap) stop = Math.max(stop, STOP[e.type] || 0); } travel(); return true;
 }
 const put = (id, s, empty) => { const el = $(id); if ((s || empty) && el.textContent !== (s || '')) el.textContent = s || ''; }; // only touches the page when the words change
-function hud() { god.hud(G); board.draw(G, mode === 'play'); trainer.draw(G, mode === 'play'); const s = noteT > 0 ? note : (G.phase === 'play' || G.phase === 'gift') && !G.drill ? view.text : '', /* the game's hints name its own keys */ el = $('say'), far = mode === 'play' && view.thief?.(G), mark = $('thief'); mark.classList.toggle('on', !!far); if (far) { mark.classList.toggle('r', far.side > 0); mark.style.top = markTop(far.y, touch); } el.classList.toggle('band', G.L.id === 'works'); put('say', s && (touch ? forTouch(s) : s)); put('demo', demo && mode === 'play' ? T('demo') : null, true); el.classList.toggle('on', !!s); if (mode === 'play') $('end').classList.toggle('on', G.phase === 'end' && !onward(G)); $('move').classList.toggle('on', !!move); if (move) { put('moveT', T('move')); put('moveArea', T(`area_${move.to}`)); } if (G.phase === 'end' && !hud.end) words(); hud.end = G.phase === 'end'; }
+function hud() { god.hud(G); board.draw(G, mode === 'play'); trainer.draw(G, mode === 'play'); const s = noteT > 0 ? note : (G.phase === 'play' || G.phase === 'gift') && !G.drill ? view.text : '', /* the game's hints name its own keys */ el = $('say'), far = mode === 'play' && view.thief?.(G), mark = $('thief'); mark.classList.toggle('on', !!far); if (far) { mark.classList.toggle('r', far.side > 0); mark.style.top = markTop(far.y, touch); } el.classList.toggle('band', G.L.id === 'works' || G.p.y > 55); put('say', s && (touch ? forTouch(s) : s)); put('demo', demo && mode === 'play' ? T('demo') : null, true); el.classList.toggle('on', !!s); if (mode === 'play') $('end').classList.toggle('on', G.phase === 'end' && !onward(G)); $('move').classList.toggle('on', !!move); if (move) { put('moveT', T('move')); put('moveArea', T(`area_${move.to}`)); } if (G.phase === 'end' && !hud.end) words(); hud.end = G.phase === 'end'; }
 function warn() { // the last level of quality is still too slow: say so, on the title and once in the game
   if (warn.told) return; const g = R.stats().gpu, s = T(SOFT.test(g) ? 'soft' : WEAK.test(g) ? 'weak' : 'slow'); put('warn', s); if (mode === 'play') { warn.told = true; tell(s); noteT = 9; }
 }
@@ -197,7 +197,7 @@ async function main() {
     const was = session('tg-lost'), now = Date.now(); if (was && now - was.at < 60000) { move = null; $('move').classList.remove('on'); setMode('load'); $('go').textContent = T('lost'); return; } // no black change over the message
     if (mode === 'play' && move && !G.god) arrive(); // mid-change he is there at once, and the save says so
     const inside = mode === 'play' && G.drill ? G.drill.at : undefined; // the trainer has no keep to go on from: only its station
-    session('tg-lost', { at: now, resume: mode === 'play' && G.phase === 'play' && inside === undefined ? pack(stamp(G)) : null, trainer: inside }); location.reload();
+    session('tg-lost', { at: now, resume: mode === 'play' && (G.phase === 'play' || G.phase === 'ferry') && inside === undefined ? pack(stamp(G)) : null, trainer: inside }); location.reload();
   });
   // The areas the run can begin in have their files before the title: the save's, and the one a lost context was in.
   const t0 = performance.now(), was = session('tg-lost'); view = await createView(R, { fg: !qs.has('nofg'), laugh: +qs.get('laugh'), level: WORLDS[unpack(saved)?.area || AREA], trainer }); const lost = unpack(was?.resume); if (lost) await view.load(lost.area); if (qs.has('mute')) snd('mute'); const ready = Math.round(performance.now() - t0);

@@ -2,6 +2,7 @@
 // has come. Pure, so that the tests can walk through the whole game without a sound system.
 
 import { GHOST } from './sim/below.js';
+import { CLOSE_AT, WINDOWS } from './view/blinds.js';
 import { turned } from './sim/wheel.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), FROM = 300;
@@ -64,16 +65,31 @@ function under(G) {
 // The cemetery's. choir: 0 silent to 1 right there. The far hill at the beginning is barely heard; the second one swells until the
 // bearers stand before him, and breaks off the moment they do.
 // knell: 0 silent, else how far the countdown is, 1 at the end of the ride. hush: the tower top waits without music.
+// What lasts in the secrets of N2: aloft above the clouds; row, the seconds of the ferry; strut and strutX, the step of the
+// stone figure in his cloak; shut, the blinds closed along the lift while it moves. Nothing of it is there from a save.
+function lasting(G) {
+  const out = {}, h = G.half, c = h?.cloak, l = G.lifts.find(l => l.ride);
+  if (h?.roof) out.aloft = 1;
+  if (G.phase === 'ferry' && h?.ferry) out.row = h.ferry.t;
+  if (c?.st === 'taken' && c.ground && Math.abs(c.vx) > .5) { out.strut = Math.floor(c.run * 2.75 / Math.PI); out.strutX = c.x; }
+  if (G.L.BLINDS && l && l.y1 > l.low + .05 && l.y1 < l.high - .05) {
+    const last = G.keep.eggs.includes('blinds'); // that one hangs open
+    out.shut = WINDOWS.x.reduce((n, x, i) => n + CLOSE_AT.filter((y, j) => !(last && !i && j === 2) && l.y1 >= y + i * .35).length, 0);
+  }
+  return out;
+}
+
 export function cues(G) {
   const p = G.p, play = G.phase === 'play', l = G.lifts.find(l => l.ride), after = G.form.st === 'done';
   // Once the great bell is struck, and anywhere under the ground, there is nothing left to sing or to count.
-  if (p.y < -10 || G.bell.st !== 'wait') return { choir: 0, knell: 0, hush: 0, ...under(G) };
+  if (p.y < -10 || G.bell.st !== 'wait') return { choir: 0, knell: 0, hush: 0, ...under(G), ...lasting(G) };
   // The procession and the countdown belong to a level that has them.
   let choir = 0, knell = 0, hush = 0;
   if (play && G.L.FORM && !G.L.FORM.who && G.form.st === 'wait') choir = p.x < 60 ? .16 * clamp((60 - p.x) / 25, 0, 1) : clamp((p.x - 205) / 53, 0, 1) ** 1.4;
-  if (play && after && l && p.y > (G.L.MARKS.vault?.y ?? -Infinity) && p.x > FROM) {
+  // (Not in the places above y 40: they lie beside the tower only in numbers.)
+  if (play && after && l && p.y < 40 && p.y > (G.L.MARKS.vault?.y ?? -Infinity) && p.x > FROM) {
     if (p.x > l.x1 + .5 && p.y > l.high - 2 || l.st === 'top') hush = 1;
     else knell = l.y1 > l.low + .05 && p.on === l ? .4 + .6 * (l.y1 - l.low) / (l.high - l.low) : .04 + .36 * clamp((p.x - FROM) / (l.x0 - FROM), 0, 1);
   }
-  return { choir, knell, hush, ...under(G) };
+  return { choir, knell, hush, ...under(G), ...lasting(G) };
 }

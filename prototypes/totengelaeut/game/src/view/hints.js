@@ -10,7 +10,7 @@ export function quiet(G, once) {
   if (G.phase !== 'play' || p.dead || G.L.id !== 'cemetery') return;
   if (G.t > 5 && p.x > 3 && p.x < 12) once('throw', 'throwHint', 4.2); if (p.x > 139 && p.x < 150 && p.y < -5) once('dark', 'dark', 3); if (G.L.DOORS.gate && !G.gate.lever && p.x > 162 && p.x < 166.2 && p.y < -5) once('gate', 'gate', 5); if (p.on && p.on.ride && G.s.st !== 'home') once('lift', 'lift', 3);
   for (const e of G.ev) if (e.type === 'egg' && e.id?.startsWith('ladder-')) once(e.id, 'ladderDown', 3.4); // the boards come down
-  if (G.bell.st === 'wait' && p.x > 343 && p.y > 20) once('ring', 'ring', 4); // the bell's, and only while it has something to ask for
+  if (G.bell.st === 'wait' && p.x > 343 && p.y > 20 && p.y < 40) once('ring', 'ring', 4); // the bell's, and only while it has something to ask for
 }
 
 // What the chain and the coffin post want and nothing else teaches. Each is due after a short wait while he is where it
@@ -90,10 +90,31 @@ export function chaseLines() {
     }
     return null;
   };
+  // The lines of N2's secrets, from their events. Falls into the shroud are counted by chimney, for as long as the game
+  // runs: the hint about down comes at the third from the same one (and every third after), never before. A head that was
+  // not rolled low against the turning door is answered; the low ones never are.
+  const FERRY = { rowed: 'ferry1', rowed2: 'ferry2', ticket: 'ferry3' };
+  let falls = {};
+  const secret = G => {
+    for (const e of G.ev) {
+      if (e.type === 'shroud') {
+        const c = G.solids.find(s => !s.tile && e.x >= s.x0 && e.x <= s.x1 && Math.abs(s.y1 - e.y) < .01), id = c ? `${c.x0},${c.y1}` : '';
+        if ((falls[id] = (falls[id] ?? 0) + 1) % 3 === 0) return { key: 'basketDown', sec: 4 };
+      } else if (e.type === 'egg' && e.id === 'roofer') return { key: 'noEars', sec: 4 };
+      else if (e.type === 'landed' && FERRY[e.n]) return { key: FERRY[e.n], sec: 3.6 };
+      else if (e.type === 'cloak' && e.st === 'taken') return { key: 'cloakMine', sec: 2.2 };
+      else if (e.type === 'knock' && G.L.OFFICE && !G.s.low && !G.half?.turn) {
+        const F = G.L.OFFICE;
+        if (Math.abs(e.x + G.s.r - F.x) < .01 && e.y > F.y && e.y < F.y + 2.5) return { key: 'staffOnly', sec: 2.4 };
+      }
+    }
+    return null;
+  };
   return G => {
-    if (G !== game) { game = G; first = -Infinity; }
+    if (G !== game) { game = G; first = -Infinity; falls = {}; }
     const named = moment(G); if (named) return named;
     if (G.phase !== 'play' || G.p.dead) return null;
+    const said = secret(G); if (said) return said;
     const c = G.chase, began = c && c !== round; round = c ?? null;
     if (began) { const line = c.r === 1 ? nib(G) : once(`nib${c.r}`, 4.5); if (line) return line; }
     let line = null;

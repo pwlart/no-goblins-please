@@ -39,9 +39,12 @@ function at(x, y, { check = 0, god = true, keep = false } = {}) {
 // moment. With G.solids, G.half, G.gift, the solid he stands on and that event left out, the clumsy runs are state for state
 // what they were; the bot runs too up to the safe, and after it differ only in the events of that tick and in three clocks
 // that skip it (giant, form, gargoyle).
+// Recorded again for the office, the cabin, the roofs, the figure and the window. With the 77 new solids and what the figure and
+// the window note in G.half left out, all seven sums are the ones recorded before, those of the high places too (plan/n2/proof-hashes.mjs). What is in the keep,
+// the fifteen moved coins too, is not part of these sums.
 const clumsy = (G, n) => ({ l: false, r: n % 400 < 340, u: false, d: false, jump: n % 97 < 20, throw: n % 131 < 3 });
-const BEFORE = [['bot', 1, 0, 'dbf91da6cf7c25f9'], ['bot', 4, 4, '00c0ad27a91fe035'], ['clumsy', 7, 0, '03bd0904fc535154'], ['clumsy', 7, 1, 'd8b447b2dafae606'],
-  ['clumsy', 7, 2, '31068e4d88535a8a'], ['clumsy', 7, 3, '4aab1e9a6a2df54b'], ['clumsy', 7, 4, '77a4bc096ed41c6e']];
+const BEFORE = [['bot', 1, 0, '2c399c95a289b0b6'], ['bot', 4, 4, '90570057246ca756'], ['clumsy', 7, 0, '1dff58f0843c0471'], ['clumsy', 7, 1, '9b6d36f6ef734f2e'],
+  ['clumsy', 7, 2, 'd57673633c95a231'], ['clumsy', 7, 3, '492de7155983cd24'], ['clumsy', 7, 4, 'b8af3508bf66ff43']];
 test('with the mode off every run is the same as before, state for state', () => {
   for (const [who, seed, check, want] of BEFORE) {
     const h = createHash('sha256'), G = create({ seed, check, grip: grip(1) }), max = who === 'bot' ? 60 * 420 : 3600;
