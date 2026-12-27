@@ -7,6 +7,8 @@ import { PAY } from './cues.js';
 import { SPLINT } from './sim/splint.js';
 import { quarter } from './sim/levels/quarter.js';
 import { high, deep, others } from './sim/levels/secrets.js';
+import { DUE } from './sim/bailiff.js';
+import { TOLL } from './sim/bill.js';
 
 const EL = 'elevenlabs/';
 const FILES = {
@@ -62,12 +64,19 @@ const HIDDEN = new Set(['clink', 'knell', 'curtain', 'flash', 'shut', 'tip', 'me
   'turn', 'inside', 'basket', 'shroud', 'tile', 'crunch', 'wage', 'gilded', 'cloak', 'boarded', 'landed', 'peep']);
 // The eggs that have a sound on that bus, and the events that tell where he has just been put, before the ears are there:
 // they are heard where he is.
+const BAILIFF = new Set(['bailiff', 'seal', 'billhit', 'spoilt', 'block', 'coinkick', 'dun']);
 const HUSHED = new Set(['visor', 'tenant', 'boards', 'blinds']), ARRIVES = new Set(['inside', 'basket', 'shroud']);
 // What has no sound of its own, and why.
 export const SILENT = {
   'egg office': 'the door and its stamp far off are heard as he comes in', 'egg roofer': 'the wage sounds in the same tick',
   'egg rowed': 'the landing is heard', 'egg rowed2': 'the landing is heard', 'egg ticket': 'the landing is heard',
+  'egg clapper': 'the golden chord sounds with the encore', 'egg settled': 'the stamp and the grille are heard', 'egg bailiff': 'his late cuckoo is heard',
+  'bailiff gone': 'the bars were heard as the fight ended', 'bailiff back': 'the bars were heard as the fight ended',
 };
+// The bell and the bailiff (package N3). ENCORE: the great bell short, each a third higher (D minor, in semitones), and back after
+// the fifth. MARCH: the procession while he fights, one half faster.
+export const ENCORE = { steps: [0, 3, 7, 10, 14], dur: 2.2, v: .34 };
+export const MARCH = 1.5;
 // Above the clouds: the melody of the score turned into the major (F, B flat, C and E flat raised), one thin voice.
 const UP = { 0: 1, 3: 4, 5: 6, 8: 9, 10: 11 };
 export const major = m => m - m % 12 + (UP[m % 12] ?? m % 12);
@@ -89,6 +98,8 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
   let master, duck, sfx, street, mus, lp, mainG, dangerG, fallG, rev, revSend, rainG, rainLp, synthRainG, bellBus, noise;
   let vaultG, vaultAsked = false, roofG, splintG, roofAsked = false, splint = null, boss = false, werkeG, jagdG, beltG, spinG, worksAsked = false, jagd = null, chasing = false, inWorks = false, winding = new Set(), spun = new Set(), wheelSt = null, gatesWas = new Map(), coinRun = 0, coinAt = -9, rattleAt = -9, rattled = 0, listenerY = null;
   let hidden = null, giftBus = null, moment = false, shutIn = false, clothAsked = false;
+  // the bailiff: his sounds and those of the act he is in, the fight as the events and the state tell it, his music and the seals
+  let dueG = null, marchG = null, march = null, dueBus = null, actBus = null, actK = null, fighting = false, heard = false, encores = 0, sealed = 0;
   let sky = null, skyAt = 0, skyStep = 0, boatG = null, oar = -1, snorted = false, stride = null, shut = null;
   let next = 0, stp = 0, listener = 0, danger = 0, rainAmount = 0, tollAt = -1, nextThunder = 0, bellNodes = [], choirG, choirLp, choirSend, knellG, knellLp, strokes = [], nextStroke = 0, laughG = null, hallG;
   let stones = null, rolling = null, snoreG = null, heartG = null, nextDrip = 0, nextSnore = 0, nextBeat = 0, nextBubble = 0, waded = false, down = false;
@@ -123,7 +134,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     rev = A.createConvolver(); rev.buffer = impulse(2.6, .55, .5); rev.connect(gain(.6, duck)); // crypt
     revSend = gain(.06, rev); sfx.connect(revSend);
     lp = filter('lowpass', 16000, .7, duck); lp.connect(revSend);
-    mus = gain(.85, lp); mainG = gain(1, mus); dangerG = gain(0, mus); vaultG = gain(0, mus); roofG = gain(0, mus); splintG = gain(0, mus); werkeG = gain(0, mus); jagdG = gain(0, mus); beltG = gain(0, sfx); spinG = gain(0, sfx); fallG = gain(.6, mus);
+    mus = gain(.85, lp); mainG = gain(1, mus); dangerG = gain(0, mus); vaultG = gain(0, mus); roofG = gain(0, mus); splintG = gain(0, mus); werkeG = gain(0, mus); jagdG = gain(0, mus); marchG = gain(0, mus); beltG = gain(0, sfx); spinG = gain(0, sfx); fallG = gain(.6, mus);
     rainLp = filter('lowpass', 12000, .5, duck); rainG = gain(0, rainLp); synthRainG = gain(0, rainLp);
     noise = A.createBuffer(1, A.sampleRate * 2, A.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -182,7 +193,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
 
   // The synthesised score: all of it if the music file is missing, only the drums if just the danger layer is.
   function sequence(now) {
-    const full = missing.has('music') && !sky, b = danger > .5 && !sky; // above the clouds only their own tune
+    const full = missing.has('music') && !sky && !fighting, b = (danger > .5 || fighting) && !sky; // above the clouds only their own tune
     if (!full && !(missing.has('danger') && b)) return;
     if (next < now - .5) next = now + .05;
     while (next < now + .15) {
@@ -195,7 +206,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
         if (!b && i === 0 && bar % 4 === 0) chime(t, hz(50), .05, 4, fallG);
       }
       if (b) { if (i === 0 || i === 4) tone(t, 110, .22, .5, 'sine', fallG, 38); if (i === 3) hiss(t, .16, .22, 1700, .7, 'bandpass', fallG); hiss(t, .03, .06, 8000, 1, 'highpass', fallG); if (i === 0 && bar % 2 === 0) for (const n of c) tone(t, hz(n), 2.1, .05, 'square', fallG, 0, .2); }
-      stp++; next += b ? .148 : .19;
+      stp++; next += fighting ? .19 / MARCH : b ? .148 : .19;
     }
   }
 
@@ -435,7 +446,83 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     if (!muted && tollAt < 0) GIFTS[k]?.(giftBus || giftNode(), now);
   }
 
+  // ---- the bell's price, the counter and the bailiff (N3): the instruments above and the files already here
+  // A held sound: up in `up` seconds, level, gone at dur. For what tone() and hiss() cannot, since they only die away.
+  function held(src, to, t, dur, v, up = .1, down = .08) {
+    const g = A.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + up); g.gain.setValueAtTime(v, t + dur - down); g.gain.linearRampToValueAtTime(0, t + dur);
+    src.connect(g); g.connect(to); src.start(t); src.stop(t + dur + .02);
+  }
+  const buzz = (type, f, f2, t, dur) => { const o = A.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.linearRampToValueAtTime(f2, t + dur); return o; };
+  // The clock's bird: two pipes with a puff of the bellows each, a major third down. late: slow, flat and sagging.
+  function cuckoo(to, t, late) {
+    for (const [at, f, f2, dur] of late ? [[0, 740, 700, .3], [.46, 554, 392, .6]] : [[0, 784, 0, .2], [.3, 622, 0, .34]]) {
+      held(buzz('triangle', f, f2, t + at, dur), to, t + at, dur, .2, .02); held(buzz('sine', f * 2, f2 * 2, t + at, dur), to, t + at, dur, .05, .02); hiss(t + at, .07, .08, f * 2, 4, 'bandpass', to);
+    }
+  }
+  const coins = (to, t) => { for (let i = 0; i < TOLL.price; i++) sample('coin', to, VOL.coin * .7, { t: t + i * .09, rate: .9 + .07 * i }, at => tone(at, 1500 + 130 * i, .1, .09, 'sine', to)); };
+  const iron = (to, t, v) => { metal(to, t, v * .09, .5, [233, 377, 612]); sample('plate', to, v, { t, rate: .9 }, at => chime(at, 392, v * .1, .7, to)); hiss(t, .03, v * .3, 2500, 1, 'bandpass', to); };
+  const bars = (to, t, shut) => { for (const at of [0, .11]) { iron(to, t + at, shut ? .55 : .4); if (shut) boom(to, t + at, .2, 90, .3); } };
+  const tear = (to, t) => { for (let i = 0; i < 9; i++) hiss(t + i * .022, .03, .24 - i * .015, 2600 + i * 420, 1.5, 'highpass', to); };
+  const spring = (to, t, v) => { for (let i = 0; i < 6; i++) tone(t + i * .06, i % 2 ? 420 - i * 20 : 250 + i * 14, .08, v * (1 - i / 8), 'triangle', to, i % 2 ? 300 : 360); };
+  // One thing at a time from him: what the last act still had to say is cut.
+  const act = now => { cut(actBus, now); return actBus = gain(1, dueBus ||= gain(1, street)); };
+  const ACTS = {
+    stamp: (to, t) => { // the clock winds up, then he is in the air, whistling down onto the cross
+      const fly = DUE.stamp.mark * .45; for (let i = 0; i < 7; i++) { const at = t + fly * (i / 7) ** .8; tone(at, 900 + 90 * i, .03, .24, 'square', to); hiss(at, .02, .24, 3000, 2, 'bandpass', to); }
+      held(buzz('triangle', 1250, 320, t + fly, DUE.stamp.mark - fly), to, t + fly, DUE.stamp.mark - fly, .28);
+    },
+    magnet: (to, t) => { // the crank, and the hum that grows while he winds and stays while it pulls
+      const { warm, pull } = DUE.magnet;
+      for (let i = 0; i < 6; i++) { const at = t + i * warm / 6; knockWood(to, at, .3, 1.5 + (i % 2) * .2); tone(at, 500 + 70 * i, .06, .07, 'sawtooth', to, 700 + 70 * i); }
+      const low = filter('lowpass', 520, 3, to); for (const [f, v] of [[55, .16], [110.6, .11], [221, .05]]) held(buzz('sawtooth', f, f * 1.12, t, warm + pull), low, t, warm + pull, v, warm);
+    },
+    call: (to, t) => { // he draws breath for as long as it takes: rising, so that the end can be heard coming
+      const dur = DUE.call.breath, n = A.createBufferSource(), b = filter('bandpass', 260, 3); n.buffer = noise; n.loop = true; b.frequency.setValueAtTime(260, t); b.frequency.linearRampToValueAtTime(1900, t + dur);
+      n.connect(b); held({ connect: g => b.connect(g), start: at => n.start(at), stop: at => n.stop(at) }, to, t, dur, .42, dur * .92, .1);
+      held(buzz('triangle', 130, 390, t, dur), to, t, dur, .06, dur * .92);
+    },
+  };
+
   const SOUNDS = {
+    // N3. The price board turns on its nail.
+    price: (to, t) => { creak(to, t, .45, 1.7); knockWood(to, t + .02, .55, 1.3); knockWood(to, t + .3, .75, 1); },
+    // A blow that is paid for, free or golden: the great bell, short, higher each time.
+    encore: (to, t, e) => {
+      const rate = 2 ** (ENCORE.steps[encores++ % ENCORE.steps.length] / 12);
+      slice('bell', to, ENCORE.v, t, rate, BELL.skip, ENCORE.dur, at => chime(at, BELL.f * rate, .08, 1.8, to));
+      if (e.paid) coins(to, t + .15);
+      if (e.gold) { jingle(to, t + .25, [62, 66, 69, 74], 0, 1.8, .07); jingle(to, t + .55, [86, 90, 93], .1, 1.1, .08); }
+    },
+    settled: (to, t) => { boom(to, t + .05, .45, 75, .35); knockWood(to, t + .05, .9, .7); for (let i = 0; i < 5; i++) { const at = t + .45 + i * .055; tone(at, 1150 - i * 60, .05, .06, 'square', to); } iron(to, t + .75, .5); },
+    short: (to, t) => { for (let i = 0; i < 6; i++) tone(t + i * .045, 980 - i * 55, .05, .08, 'square', to); iron(to, t + .3, .6); },
+    bailiff: (to, t, e) => {
+      if (e.st === 'come') sealed = 0;
+      if (e.st === 'come') { bars(to, t, true); cuckoo(to, t + .75); }
+      else if (e.st === 'won') { bars(to, t, false); cuckoo(to, t + .8, true); }
+      else if (e.st === 'lost') { bars(to, t + .2, false); }
+    },
+    tool: (to, t, e) => { actK = e.k; ACTS[e.k]?.(to, t); },
+    // The stamp hits the ground, sticks, and he tugs at it.
+    slam: (to, t) => {
+      boom(to, t, .4, 55, .6); knockWood(to, t, .75, .45); hiss(t, .25, .28, 600, .7, 'lowpass', to); iron(to, t + .02, .22);
+      for (const at of [.45, .85, 1.25]) { creak(to, t + at, .5, .8); grumble(to, t + at, .08, [[0, .18, 120, 165]]); }
+    },
+    dun: (to, t) => { // the shout, and the wave of it along the floor
+      grumble(to, t, .2, [[0, .22, 260, 330], [.24, .5, 340, 180]]); boom(to, t, .3, 100, .5);
+      breath(to, t, 2.4, .2, 1500, .9, 'bandpass', 250);
+    },
+    coinkick: (to, t) => { // along the stones
+      sample('coin', to, VOL.coin, { t, rate: 1.25 }, at => tone(at, 2300, .1, .09, 'sine', to));
+      for (let i = 0, at = .08; i < 7; i++, at += .06 + i * .008) { tone(t + at, 2500 - i * 90, .04, .07 - i * .006, 'triangle', to); hiss(t + at, .03, .09 - i * .01, 4000, 2, 'bandpass', to); }
+    },
+    // What spoils a tool: the visor springs open; the coin sticks to the magnet and the hum dies; the breath goes down the wrong way.
+    spoilt: (to, t, e) => {
+      if (e.why === 'magnet') { sample('coin', to, VOL.coin * 1.3, { t, rate: .8 }, at => tone(at, 1300, .3, .13, 'square', to)); iron(to, t, .7); tone(t + .06, 220, .9, .14, 'sawtooth', to, 40); }
+      else if (e.why === 'call') { for (const [at, f] of [[0, 300], [.2, 240], [.46, 200]]) { grumble(to, t + at, .45, [[0, .13, f, f * .6]]); hiss(t + at, .1, .6, 900, 1.5, 'bandpass', to); } }
+      else { knockWood(to, t, .7, 1.2); creak(to, t + .1, .6, 1.5); spring(to, t + .15, .16); }
+    },
+    seal: (to, t) => { boom(to, t, .3, 80, .3); hiss(t, .09, .35, 700, 1, 'lowpass', to); knockWood(to, t + .02, .55, .8); hiss(t + .14, .12, .15, 2200, 2, 'bandpass', to); },
+    billhit: (to, t) => { knockWood(to, t, .75, .9); clack(to, t, 2, .1); spring(to, t + .06, .2); if (sealed > 0) { sealed--; tear(to, t + .25); } },
     clink: (to, t) => { // a small high chain clink
       for (const [at, f] of [[0, 3150], [.075, 3900]]) { tone(t + at, f, .13, .1, 'triangle', to); tone(t + at, f * 1.51, .07, .05, 'sine', to); }
       slice('rattle1', to, .3, t, 1.9, .3, .09, at => hiss(at, .04, .1, 5000, 2, 'bandpass', to));
@@ -616,7 +703,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       else if (e.id === 'ruler') for (let i = 0; i < 3; i++) sample('nailWood', to, VOL.nailWood, { t: t + i * .11, rate: .7 + i * .08 }, at => clack(to, at, 1, .1)); // the angel's ruler unfolds
     },
     post: (to, t, e) => { if (e.ok) return coffin(to, t, .7, .9); coffin(to, t, .4, 1.3); coffin(to, t + .18, .35, 1.2); },
-    block: (to, t, e) => e.by === 'hat' ? sample('plate', to, VOL.plate, {}, at => chime(at, 620, .12, .8, to)) : coffin(to, t, .9, 1),
+    block: (to, t, e) => fighting && !e.by ? iron(to, t, .6) : e.by === 'hat' ? sample('plate', to, VOL.plate, {}, at => chime(at, 620, .12, .8, to)) : coffin(to, t, .9, 1),
     pallhit: (to, t) => { coffin(to, t, .8, 1.35); clack(to, t + .03, 4, .08); },
     // A crossing: the hooves come nearer for as long as the warning lasts, the last of them loudest as it bursts out.
     hooves: (to, t, e) => { const n = near(e, street), { warn } = quarter.CROSSINGS[e.i ?? 0]; for (const [k, at, f] of [['hoovesFar', 0, .25], ['hoovesNear', warn * 7 / 24, .5], ['hoovesPass', warn * 7 / 16, 1]]) sample(k, n, VOL.hooves, { t: t + at }, when => { for (let i = 0; i < 8; i++) knock(n, .35 * f, .55 + i % 2 * .1, when + i * .17); }); },
@@ -693,6 +780,12 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       inWorks = want === 'werke' || want === 'jagd'; if (inWorks && !worksAsked) { worksAsked = true; WORKS.forEach(load); }
       if (tollAt >= 0 && state.phase === 'play') release();
       lasting(state, now);
+      // He can also be gone without a word: loaded, the test mode, a new life. Then what he still had to say goes with him.
+      if (state.bailiff) heard = true; else if (heard) { heard = false; cut(dueBus, now); dueBus = actBus = null; }
+      fighting = state.bailiff === 'fight' && !state.title && tollAt < 0;
+      if (fighting && !march && buf.danger) { march = A.createBufferSource(); march.buffer = buf.danger; march.loop = true; march.playbackRate.value = MARCH; march.loopStart = PAD; march.loopEnd = PAD + LOOP.danger; march.connect(marchG); march.start(now, PAD); }
+      else if (!fighting && march) { march.stop(now + 2); march = null; }
+      marchG.gain.setTargetAtTime(fighting ? 1 : 0, now, fighting ? .1 : .35);
       // The moment and the shut tomb can also end without an event: left, loaded, or he is somewhere else all at once.
       if (moment && state.phase && state.phase !== 'gift') { cut(giftBus, now); giftBus = null; duckFor(false, now); }
       if (shutIn && (listener < ROOM.x0 - .7 || listener > ROOM.x1 + .7 || listenerY > ROOM.y1 + 1 || listenerY < -1)) shutIn = false;
@@ -708,7 +801,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       if (on && !boss) { splint?.stop(); splint = looped('splint'); }
       boss = !!on;
       const d = missing.has('danger') || on || chase ? 0 : fight && missing.has('splint') || want === 'jagd' && missing.has('jagd') ? 1 : danger;
-      const c = clamp(Number(state.choir) || 0, 0, 1), k = clamp(Number(state.knell) || 0, 0, 1), room = (1 - .35 * c) * (1 - .5 * k) * (state.hush || state.aloft ? 0 : 1) * (state.below ? .35 : 1); // the music makes way
+      const c = clamp(Number(state.choir) || 0, 0, 1), k = clamp(Number(state.knell) || 0, 0, 1), room = (1 - .35 * c) * (1 - .5 * k) * (state.hush || state.aloft || fighting ? 0 : 1) * (state.below ? .35 : 1); // the music makes way
       under(state, now); workshop(state, now);
       if (typeof state.reel === 'number' && state.phase === 'play' && tollAt < 0) ratchet(now, state.reel);
       const deep = state.vault && buf.vault ? 1 : 0, calm = Math.cos(d * Math.PI / 2) * room; // down below the waltz takes over
@@ -731,13 +824,18 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       if (type === 'respawn') { release(); cut(hidden, A.currentTime); hidden = null; }
       if (type === 'shut') shutIn = true; else if (type === 'free' || type === 'respawn') shutIn = false;
       if (type === 'gift') return gift(ev.k, A.currentTime); // at him, wherever that is
+      if (type === 'bailiff') { fighting = ev.st === 'come'; if (fighting) release(true); } // the great bell must not ring into his music
+      if (type === 'seal') sealed = ev.n;
+      // Whatever ends an act takes its sound along; a new one begins on a clean bus.
+      if (actBus && (type === 'spoilt' || type === 'billhit' || type === 'bailiff' || type === 'seal' && actK === 'magnet')) { cut(actBus, A.currentTime); actBus = null; }
       if (muted || tollAt >= 0 || !SOUNDS[type] || type === 'lightning' && down) return; // no storm under the ground
       // A coffin post ride is told where he arrives, before the ears have moved there: it is heard where he is.
       const into = HIDDEN.has(type) && !(type === 'egg' && !HUSHED.has(ev.id)) ? hidden ||= gain(1, street) : sfx;
-      SOUNDS[type](type === 'post' && ev.ok ? sfx : ARRIVES.has(type) ? into : place(ev.x, ev.y, into), A.currentTime, ev);
+      const bus = type === 'tool' || type === 'slam' ? act(A.currentTime) : BAILIFF.has(type) && (fighting || type !== 'block') ? dueBus ||= gain(1, street) : into;
+      SOUNDS[type](type === 'post' && ev.ok ? sfx : ARRIVES.has(type) ? into : place(ev.x, ev.y, bus), A.currentTime, ev);
     }),
     /** Leaves the ending: bell, hum and jingle fade at once, also those still to come. */
-    leave: safe(() => { if (!A) return; release(true); shutIn = false; hidden = giftBus = null; aloftOff(A.currentTime); boatG = null; oar = -1; stride = shut = null; if (moment) duckFor(false, A.currentTime); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
+    leave: safe(() => { if (!A) return; release(true); shutIn = false; hidden = giftBus = null; aloftOff(A.currentTime); dueBus = actBus = null; fighting = heard = false; encores = sealed = 0; march?.stop(); march = null; marchG.gain.setTargetAtTime(0, A.currentTime, .05); boatG = null; oar = -1; stride = shut = null; if (moment) duckFor(false, A.currentTime); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
     /** Hidden tab: no sound and no work. */
     sleep: safe(on => { if (A) (on ? A.suspend?.() : A.resume?.())?.catch?.(() => {}); }),
     mute: safe(() => { muted = !muted; if (A) master.gain.setTargetAtTime(muted ? 0 : 1, A.currentTime, .05); return muted; }),

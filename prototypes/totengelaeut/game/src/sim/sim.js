@@ -14,6 +14,7 @@ import { eggs, eggAt } from './eggs.js';
 import { secrets, forgetHalf } from './secrets.js';
 import { gutterAt } from './deep.js';
 import { gifted } from './gift.js';
+import { struck } from './bill.js';
 import { doorHolds } from './office.js';
 import { belts, slide } from './belt.js';
 import { wheels, teeth, hang } from './wheel.js';
@@ -136,6 +137,7 @@ export function sync(G) {
   for (const s of G.solids) if (s.door || s.grows) s.off = s.door ? G.keep.eggs.includes(s.door) || !!(s.sluice && (G.below?.open || G.below && s.off && hitBox(G.p, s.x0 - .1, s.x1 + .1, s.y0, s.y1))) : !G.keep.eggs.includes(s.grows);
     else if (s.ghost) s.off = !(G.below?.glow > 0);
     else if (s.lock) s.off = G.boss?.st !== 'fight';
+    else if (s.due) s.off = G.due?.st !== 'fight';
 }
 
 // Where a circling coffin is at time t: rest below, rise, rest above, sink. A pure function of the clock.
@@ -293,6 +295,7 @@ function skullHits(G) {
 const atBell = (G, s) => { const b = G.L.MARKS.bell; return !!b && G.bell.st === 'wait' && Math.hypot(s.x - b.x, s.y - b.y) <= G.L.BELL_R + s.r && !(s.vy < 0 && s.y > b.y + .4); };
 function ringBell(G) {
   const s = G.s, b = G.L.MARKS.bell;
+  if (b && G.bell.st === 'struck' && G.L.DUE) return struck(G, b);
   if (!atBell(G, s)) return;
   if (!G.keep.eggs.includes('toll')) G.keep.eggs.push('toll');
   G.bell.st = 'struck'; G.bell.t = 0; G.phase = 'toll'; s.vx *= -.4; s.vy = -2; emit(G, 'toll', b.x, b.y);
@@ -725,7 +728,7 @@ export function step(G, inp) {
   if (p.dead) for (const l of G.lifts) if (!l.ride && !l.sink) { l.y1 = liftHeight(l, G.t, G.L.LIFT); l.y0 = l.y1 - .5; }
   crumbles(G);
   if (!p.dead) boot(G);
-  collect(G, press); eggs(G); secrets(G, inp); chase(G);
+  collect(G, press); eggs(G); secrets(G, inp, press); chase(G);
   stall(G);
   if (G.phase === 'play' && !p.dead) posts(G, inp);
   // Back down in the vault, by whatever coffin: no longer away.

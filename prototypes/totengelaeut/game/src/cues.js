@@ -65,11 +65,12 @@ function under(G) {
 // The cemetery's. choir: 0 silent to 1 right there. The far hill at the beginning is barely heard; the second one swells until the
 // bearers stand before him, and breaks off the moment they do.
 // knell: 0 silent, else how far the countdown is, 1 at the end of the ride. hush: the tower top waits without music.
-// What lasts in the secrets of N2: aloft above the clouds; row, the seconds of the ferry; strut and strutX, the step of the
+// What lasts in the secrets of N2 and with the bailiff: bailiff while he is there; aloft above the clouds; row, the seconds of the ferry; strut and strutX, the step of the
 // stone figure in his cloak; shut, the blinds closed along the lift while it moves. Nothing of it is there from a save.
 function lasting(G) {
   const out = {}, h = G.half, c = h?.cloak, l = G.lifts.find(l => l.ride);
   if (h?.roof) out.aloft = 1;
+  if (G.due) out.bailiff = G.due.st === 'fight' ? 'fight' : 'over'; // his music while he fights, his sounds until he is gone
   if (G.phase === 'ferry' && h?.ferry) out.row = h.ferry.t;
   if (c?.st === 'taken' && c.ground && Math.abs(c.vx) > .5) { out.strut = Math.floor(c.run * 2.75 / Math.PI); out.strutX = c.x; }
   if (G.L.BLINDS && l && l.y1 > l.low + .05 && l.y1 < l.high - .05) {

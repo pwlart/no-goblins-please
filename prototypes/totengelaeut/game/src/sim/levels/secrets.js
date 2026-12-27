@@ -93,6 +93,16 @@ export const rooftops = {
   },
 };
 
+// The bell once it has been struck, the counter in the office, and the top of the tower while the bailiff is up there (sim/bill.js,
+// sim/bailiff.js). The bars stand only during the fight.
+export const billing = {
+  SOLIDS: [box(327.5, 328.1, 22.4, 32, 'bars', { due: true }), box(356.4, 357, 22.4, 32, 'bars', { due: true })],
+  // own: their rules find them, eggs.js only counts them for the card. The receipt (settled) is not counted.
+  EGGS: [egg('clapper', 'own', 354, 28.2, 0), egg('bailiff', 'own', 342, 22.4, 0)],
+  // call: where he shouts. back: where he puts down whom he has seized. coins: the three under seal.
+  DUE: { arena: { x0: 328.1, x1: 356.4, y: 22.4, call: 341 }, back: 346, coins: [334, 341, 348], counter: { x: 565, y: 50 } },
+};
+
 // hid: true marks what came in this way, so that the picture leaves these solids to view/secrets.js. Lists of the level grow,
 // anything else a part names (HIGH, DEEP) is new.
 export function hide(base, ...parts) {
