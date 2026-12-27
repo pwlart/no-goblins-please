@@ -1,4 +1,5 @@
-// Sound: recorded files from assets/audio, each with a synthesised stand-in (ported from Kopflos) if it is missing.
+// Sound: files from assets/audio, each with a synthesised stand-in (ported from Kopflos) if it is missing. Steps, throw, knock,
+// catch, sneeze, crumble, gate, coffin, near thunder, armour, tooth, both laughs and the countdown bell have no file: always synthesised.
 // Nothing is created before start(), which the game calls from a user gesture. No call here ever throws.
 
 import { LAUGHS } from './laugh.js';
@@ -7,16 +8,12 @@ import { PAY } from './cues.js';
 import { SPLINT } from './sim/splint.js';
 import { quarter } from './sim/levels/quarter.js';
 
-const EL = 'elevenlabs/';
 const FILES = {
   music: 'music/cemetery.mp3', danger: 'music/formation.mp3', rain: 'sfx/rain.mp3', thunderFar: 'sfx/thunder-far.mp3',
-  throw: EL + 'throw.mp3', knock: EL + 'knock.mp3', catch: EL + 'catch.mp3', step1: EL + 'step1.mp3', step2: EL + 'step2.mp3', step3: EL + 'step3.mp3',
-  sneeze: EL + 'sneeze.mp3', crumble: EL + 'crumble.mp3', gate: EL + 'gate.mp3', coffin: EL + 'coffin.mp3', thunder: EL + 'thunder.mp3',
-  armour: EL + 'armour.mp3', tooth: EL + 'tooth.mp3',
   // The hearse at its crossings and Madame Splint: the team, her horn, the two signs before a coffin, the brake and the rest.
   hoovesFar: 'sfx/hooves-far.mp3', hoovesNear: 'sfx/hooves-near.mp3', hoovesPass: 'sfx/hooves-pass.mp3', horn: 'sfx/horn.mp3', floorKnock: 'sfx/floor-knock.mp3', lidCreak: 'sfx/lid-creak.mp3',
   coffinSlide: 'sfx/coffin-slide.mp3', brake: 'sfx/brake.mp3', slumped: 'sfx/driver-slump.mp3', plate: 'sfx/plate-clank.mp3', graveFall: 'sfx/hearse-grave.mp3', snort: 'sfx/snort.mp3',
-  laugh: 'sfx/laugh.mp3', laugh2: EL + 'laugh.mp3', choir: 'music/choir.mp3', knell: EL + 'bell.mp3', bell: 'bell/huggingface.mp3',
+  choir: 'music/choir.mp3', bell: 'bell/huggingface.mp3',
   vault: 'music/vault.mp3', bite: 'sfx/chain-bite.mp3', rattle1: 'sfx/rattle-soft.mp3', rattle2: 'sfx/rattle-mid.mp3', rattle3: 'sfx/rattle-hard.mp3', coin: 'sfx/coin.mp3', thanks: 'sfx/thanks.mp3',
   safeKnock: 'sfx/safe-knock.mp3', safeOpen: 'sfx/safe-open.mp3', cock: 'sfx/weathercock.mp3', bonk: 'sfx/boot-bonk.mp3',
   // The quarter: the Tacker's gun, Nib and his till, washing, awnings, the delivery flap and the hatch.

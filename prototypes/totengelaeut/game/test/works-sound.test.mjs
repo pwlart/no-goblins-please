@@ -107,8 +107,10 @@ test('what the rules report in the works has its sound; the line comes down on h
   const made = (type, ev) => { const n = c.sources.length; a.play(type, { x: 0, y: 0, ...ev }); return c.sources.slice(n).map(s => s.buffer?.name?.replace(/.*\/|\.mp3$/g, '')).filter(Boolean); };
   assert.deepEqual(made('formation', { st: 'enter', who: 'buffing' }), ['hooks-lower']);
   assert.deepEqual(made('formation', { st: 'fight', who: 'buffing' }), []);
-  assert.deepEqual(made('formation', { st: 'enter' }).filter(n => n === 'coffin').length, 2);
-  for (const [type, ev, want] of [['rev', {}, 'brush-sign'], ['brush', { spin: true }, 'brush-back'], ['press', {}, 'press-hiss'], ['stamp', {}, 'press-stamp'], ['gulp', {}, 'gulp'], ['spook', {}, 'ghost-wail'], ['steal', { r: 1 }, 'nib-giggle'], ['steal', { r: 3 }, 'ghost-laugh'], ['snigger', {}, 'nib-snigger'], ['gate', { open: false }, 'gate-fall'], ['gate', { open: true }, 'gate-rise'], ['kill', { k: 'polisher' }, 'polisher-break'], ['laugh', {}, 'laugh']])
+  // Coffin and laugh have no file: they are synthesised, so new noise sources without a file name have to start.
+  const synth = (type, ev) => { const n = c.sources.length; a.play(type, { x: 0, y: 0, ...ev }); const now = c.sources.slice(n); assert.deepEqual(now.filter(s => s.buffer?.name), [], `${type}: no file`); return now.length; };
+  assert.ok(synth('formation', { st: 'enter' }) >= 2, 'two coffins'); assert.ok(synth('laugh', {}) > 0, 'laugh');
+  for (const [type, ev, want] of [['rev', {}, 'brush-sign'], ['brush', { spin: true }, 'brush-back'], ['press', {}, 'press-hiss'], ['stamp', {}, 'press-stamp'], ['gulp', {}, 'gulp'], ['spook', {}, 'ghost-wail'], ['steal', { r: 1 }, 'nib-giggle'], ['steal', { r: 3 }, 'ghost-laugh'], ['snigger', {}, 'nib-snigger'], ['gate', { open: false }, 'gate-fall'], ['gate', { open: true }, 'gate-rise'], ['kill', { k: 'polisher' }, 'polisher-break']])
     assert.deepEqual(made(type, ev), [want], type);
   for (const type of ['hen', 'squeak']) assert.match(made(type, {})[0], /^squeak-[1-5]$/);
 }));

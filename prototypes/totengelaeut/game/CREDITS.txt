@@ -55,5 +55,5 @@ All other models (assets/models)
 All other pictures and textures (assets/planes, assets/textures)
   OpenAI Codex image generation.
 
-Not in this copy: the recordings named under elevenlabs/ in src/audio.js and sfx/laugh.mp3. Their licence does not allow
-passing the files on. The game synthesises a stand-in for each.
+Steps, throw, knock, catch, sneeze, crumble, gate, coffin, near thunder, armour, tooth, both laughs and the countdown bell
+  Own work (synthesised by src/audio.js while playing).

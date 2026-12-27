@@ -28,7 +28,7 @@ Press **G** for the test mode (nothing kills you), then **N** where something st
 
 ## Known
 
-- Sixteen sounds, such as steps, throw and laugh, are synthesised stand-ins in this copy. Their recordings may not be passed on. The browser console lists them as missing; that is expected.
+- Sixteen sounds, such as steps, throw and laugh, are synthesised in the browser for now. Generated files are to replace them.
 - The chain is hard to handle. A practice area with several ways to operate it comes next.
 - Not checked yet: macOS, Linux, gamepads and phones.
 
