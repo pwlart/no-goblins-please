@@ -78,8 +78,21 @@ export function chaseLines() {
   const told = new Set(); let round = null, first = -Infinity, game = null;
   const once = (key, sec, wait) => told.has(key) ? null : (told.add(key), { key, sec, wait });
   const nib = G => (first = G.t, { key: 'nib1', sec: 4 });
+  // The chain moment names the chain as it snaps to him, until shortly after its end (2.2 s later, or sooner by a key; ended
+  // before the snap, the line still comes). Play stands still meanwhile, so this comes before every look at the phase.
+  let snapped = false;
+  const moment = G => {
+    for (const e of G.ev) {
+      if (e.type !== 'gift') continue;
+      if (e.k === 'klonk') { snapped = false; return { key: 'nothing', sec: 0 }; }
+      if (e.k === 'snap') { snapped = true; return { key: 'bound', sec: 3.2 }; }
+      if (e.k === 'done') return { key: 'bound', sec: snapped ? 1 : 2.2 };
+    }
+    return null;
+  };
   return G => {
     if (G !== game) { game = G; first = -Infinity; }
+    const named = moment(G); if (named) return named;
     if (G.phase !== 'play' || G.p.dead) return null;
     const c = G.chase, began = c && c !== round; round = c ?? null;
     if (began) { const line = c.r === 1 ? nib(G) : once(`nib${c.r}`, 4.5); if (line) return line; }

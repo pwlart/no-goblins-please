@@ -11,6 +11,9 @@ import { newDrill, restart, drill } from './drill.js';
 import { kick, boot, bootOn, dazed } from './boot.js';
 import { collect, safeSolids, safeAt, boxAt, rubble, iron, smash, broke, shoved, layers, ungild, mend } from './collect.js';
 import { eggs, eggAt } from './eggs.js';
+import { secrets, forgetHalf } from './secrets.js';
+import { gutterAt } from './deep.js';
+import { gifted } from './gift.js';
 import { belts, slide } from './belt.js';
 import { wheels, teeth, hang } from './wheel.js';
 import { polish, hitPolisher, line, polisher } from './polisher.js';
@@ -44,7 +47,7 @@ export function create({ seed = 7, check = 0, area = 'cemetery', keep = newKeep(
   G.lifts = L.LIFTS.map(l => ({ ...l, kind: 'lift', y0: l.low - .5, y1: l.low }));
   hang(G);
   G.crumbles = L.CRUMBLES.map(c => ({ ...c }));
-  G.solids = [...L.SOLIDS.map(s => ({ ...s })), ...[G.gate, G.wall].filter(d => d.x0 !== undefined), ...G.yard, ...G.lifts, ...G.crumbles, ...G.shutters, ...safeSolids(L), ...locks.map(d => ({ ...d, lock: true }))];
+  G.solids = [...L.SOLIDS.filter(s => !s.hollow).map(s => ({ ...s })), ...[G.gate, G.wall].filter(d => d.x0 !== undefined), ...G.yard, ...G.lifts, ...G.crumbles, ...G.shutters, ...safeSolids(L), ...locks.map(d => ({ ...d, lock: true }))];
   // Only a level with things hung at its rings has them.
   if (L.PULLS.length) { G.pulls = rig(L); G.solids.push(...G.pulls); }
   // Only a level with stations to practise has a drill.
@@ -107,7 +110,7 @@ export function reset(G) {
   // Once struck the bell stays struck, over a death and in the save.
   G.bell = G.keep.eggs.includes('toll') ? { st: 'struck', t: TOLL } : { st: 'wait', t: 0 };
   G.relief = { hist: [], pose: null };
-  G.phase = 'play';
+  G.phase = 'play'; forgetHalf(G);
   if (G.gate.lever) G.gate.open = 1;
   if (G.wall.hits >= 3) G.wall.open = 1;
   // The big coffin waits at the bottom again and every step is back.
@@ -394,6 +397,7 @@ const TAKERS = [
   (G, s) => !!eggAt(G, s),               // an egg not yet found that wants the head, eggs.js
   (G, s, hit) => !!hit && safeAt(G, hit, s.r),
   (G, s, hit) => hit?.side > 0 && onWall(G, s),
+  gutterAt,
 ];
 // Would the ordinary throw by q with these keys reach one of them? Its flight says so.
 function taken(G, q, inp) {
@@ -699,7 +703,10 @@ function leave(G) {
 }
 
 export function step(G, inp) {
-  G.ev.length = 0; G.t += DT; const p = G.p;
+  G.ev.length = 0;
+  // The chain moment stands outside play time.
+  if (G.phase === 'gift') { gifted(G, inp); return G; }
+  G.t += DT; const p = G.p;
   // In the trainer's split the biting button is one of its own: it counts as pressed while a throwing one is still down.
   const split = G.grip.split, press = inp.throw && (!p.tHeld || split && !!p.plain && !inp.plain); p.tHeld = inp.throw; if (split) p.plain = !!inp.plain;
   // What has come loose from a ring falls, also while he lies in pieces.
@@ -717,7 +724,7 @@ export function step(G, inp) {
   if (p.dead) for (const l of G.lifts) if (!l.ride && !l.sink) { l.y1 = liftHeight(l, G.t, G.L.LIFT); l.y0 = l.y1 - .5; }
   crumbles(G);
   if (!p.dead) boot(G);
-  collect(G, press); eggs(G); chase(G);
+  collect(G, press); eggs(G); secrets(G, inp); chase(G);
   stall(G);
   if (G.phase === 'play' && !p.dead) posts(G, inp);
   // Back down in the vault, by whatever coffin: no longer away.

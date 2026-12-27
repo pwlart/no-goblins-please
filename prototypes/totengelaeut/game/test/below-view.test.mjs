@@ -18,7 +18,7 @@ const built = L => { const k = createKit(5, {}), out = buildWorld(k, assets(), L
 const shaft = x => x > pit.x0 - 1.5 && x < pit.x1 + 1.5;
 
 test('every solid a stretch adds is the stretch\'s, and none of the cemetery\'s own', () => {
-  const added = dug.SOLIDS.filter(s => !cemetery.SOLIDS.includes(s));
+  const added = dug.SOLIDS.filter(s => !cemetery.SOLIDS.includes(s) && !s.hid && !s.hollow); // those are the secrets'
   assert.ok(added.length > 20);
   assert.deepEqual(added.filter(s => !belongs(dug, s)), []);
   assert.deepEqual(cemetery.SOLIDS.filter(s => belongs(dug, s)), []);
@@ -26,8 +26,12 @@ test('every solid a stretch adds is the stretch\'s, and none of the cemetery\'s 
 
 test('above ground the cemetery is built as before the pit was dug', () => {
   // a stray solid of the stretch dressed by world.js would shift every random number after it
-  const above = w => w.list.filter(({ d }) => d[1] > -9 && !(shaft(d[0]) && d[1] < .5));
-  const a = built(dug), b = built(plain), x = above(a).map(e => JSON.stringify(e)), y = above(b).map(e => JSON.stringify(e));
+  // The big mausoleum's own pieces are lifted out of the static world, to be drawn with its front gone (view/deep.js).
+  const { room, door } = dug.DEEP.tomb, tomb = d => d[0] > door.x0 - .5 && d[0] < room.x1 + .5 && d[1] < 9 && d[2] > -2;
+  const above = w => w.list.filter(({ d }) => d[1] > -9 && !(shaft(d[0]) && d[1] < .5) && !tomb(d));
+  const a = built(dug), b = built(plain);
+  assert.ok(a.hollow.whole.length > 0 && b.hollow === null);
+  const x = above(a).map(e => JSON.stringify(e)), y = above(b).map(e => JSON.stringify(e));
   // compared piece by piece: assert.deepEqual on two whole worlds takes minutes to print its difference
   const odd = x.findIndex((e, i) => e !== y[i]); assert.equal(odd, -1, `piece ${odd}: ${x[odd]} instead of ${y[odd]}`); assert.equal(x.length, y.length);
   assert.deepEqual(a.flames, b.flames);

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { loadAssets, PLANES, MODELS, VAULT } from '../src/view/manifest.js';
+import { loadAssets, PLANES, MODELS, VAULT, SECRETS } from '../src/view/manifest.js';
 import { AREA_KIT } from '../src/areas.js';
 
 test('a failed area file is asked for again, one that came is not', async () => {
@@ -35,7 +35,7 @@ test('every model and picture an area lists is on disk', () => {
   }
 });
 test('every model the views ask for by name is in a list that loads it', () => {
-  const listed = new Set([...MODELS, ...VAULT.models, ...Object.values(AREA_KIT).flatMap(k => k.models)]);
+  const listed = new Set([...MODELS, ...VAULT.models, ...SECRETS, ...Object.values(AREA_KIT).flatMap(k => k.models)]);
   const code = readdirSync(at('src/view')).map(f => readFileSync(at(`src/view/${f}`), 'utf8')).join('\n');
   const lettered = new Set([...code.matchAll(/(?:lettering\(R, |carveSign\(R, |board\()'(\w+)'/g)].map(m => m[1]));
   const asked = [...code.matchAll(/(?:\bmodel\(|\bA\.has\()'(\w+)'[),]/g)].map(m => m[1]).filter(n => !lettered.has(n));

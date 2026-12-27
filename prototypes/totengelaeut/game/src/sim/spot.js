@@ -1,9 +1,11 @@
 // For testing the game: which area a place is in, safe ground near it, a run that starts there. Pure, like the rules.
+import { forgetHalf } from './secrets.js';
 import { LEVELS, levelOf } from './levels/index.js';
 import { create, past, reset, standing, sync } from './sim.js';
 import { inVault, stretchAt } from './below.js';
 import { layers } from './collect.js';
 import { gates } from './chase.js';
+import { rewind } from './pull.js';
 
 export const areaOf = (x, L = LEVELS.cemetery) => 'ABCDEFG'[L.AREAS.filter(a => x >= a).length - 1] ?? '';
 
@@ -102,7 +104,7 @@ function unwon(G) {
 // (G.own) is back, with the chain where bequeath() says so, which is also what is returned; what was half counted (knocks on
 // the safe, an egg) starts over, or its end would be written into that keep.
 export function setGod(G, on, spot) {
-  delete G.ask; // a question of the box does not cross over, either way
+  forgetHalf(G); delete G.ask; // a question of the box does not cross over, either way
   if (!on) {
     const tried = !!G.god; if (tried) forget(G);
     if (G.below) G.below.gaze = 0; // a look half counted, like the knocks below
@@ -110,6 +112,8 @@ export function setGod(G, on, spot) {
     if (G.own) { G.keep = G.own; G.teeth = G.keep.teeth; G.own = null; delete G.knocking; delete G.tally; }
     if (got) Object.assign(G.p, { hang: false, onSkull: false, fling: false });
     if (G.god) { G.p.armour = G.god.armour; worn(G); }
+    // What only the tester's chain has torn down hangs again, or it would be a way up for one without the chain.
+    if (tried && G.pulls && !G.keep.chain && !G.drill) { if (G.pulls.includes(G.p.on)) G.p.on = null; rewind(G); }
     delete G.god; if (tried) unwon(G); sync(G); const w = safeGround(G, G.p.x, G.p.y); if (w && G.solids.some(s => !s.off && !['ledge', 'crumble', 'lift', 'shutter'].includes(s.kind) && G.p.x + .3 > s.x0 && G.p.x - .3 < s.x1 && G.p.y + 1.5 > s.y0 && G.p.y < s.y1 - .05)) Object.assign(G.p, w, { base: w.y, vx: 0, vy: 0 }); return got;
   }
   if (!G.own) { G.own = G.keep; G.keep = structuredClone(G.own); G.teeth = G.keep.teeth; G.held ||= { area: G.L.id, check: G.check }; }

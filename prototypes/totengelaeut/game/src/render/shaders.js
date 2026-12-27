@@ -133,6 +133,8 @@ void lit(vec3 L,vec3 C){
  c+=((al*(1.-me*.4))*di+mix(vec3(1),al*3.,me)*min(sp,2.5)*nl)*C;}
 
 void main(){
+ // An own light below -4: the piece is fading away, grain by grain (the front of the big tomb, view/deep.js).
+ float em=vM.y;if(em<-4.){if(texelFetch(uBN,ivec2(gl_FragCoord.xy)&63,0).r< -5.-em)discard;em=0.;}
  int m=int(vM.x+.5);vec3 dx=dFdx(vP),dy=dFdy(vP),lx=dFdx(vL),ly=dFdy(vL);vec2 tx=dFdx(vUV),ty=dFdy(vUV);
  N=normalize(vN);E=normalize(uEye-vP);al=vC;me=0.;thin=0.;float ro=.75,hh=0.,H=.5,pud=0.,cav=1.;vec3 G=N;
  float in_=roof(vP.xy),wet=uWet*(1.-in_),deep_=in_*step(vP.y,0.)*(1.-uNight);
@@ -216,7 +218,7 @@ void main(){
   vec3 V=reflect(-E,N);V.y=abs(V.y)+.01;float F=.03+.97*pow(1.-max(dot(N,E),0.),5.);
   vec3 r=mirror(vP+G*.02,normalize(V+vec3(vn(vP*13.)-.5,0,vn(vP*11.+3.)-.5)*.06*(1.-pud)),.5);
   c=mix(c,r,clamp(F*mix(.35,1.55,pud),0.,.8)*wet);}
- if(m==5)c=vC*vM.y;else if(vM.y<0.)c-=al*vec3(1.25,1.,.7)*vM.y*smoothstep(.02,.16,al.r-al.b*1.5);else c+=(m==10||m==3||m==8||m==4?al*(.22+1.05*max(0.,dot(N,vec3(-.42,.62,.66))))*vec3(.94,.98,1.06):vC)*vM.y; // own light comes from the upper left, so forms stay round
+ if(m==5)c=vC*em;else if(em<0.)c-=al*vec3(1.25,1.,.7)*em*smoothstep(.02,.16,al.r-al.b*1.5);else c+=(m==10||m==3||m==8||m==4?al*(.22+1.05*max(0.,dot(N,vec3(-.42,.62,.66))))*vec3(.94,.98,1.06):vC)*em; // own light comes from the upper left, so forms stay round
  // In front of the lens: dark shapes with a cold edge from the moon behind them.
  float fg=smoothstep(2.9,4.2,vP.z);if(fg>0.&&m!=5){c*=1.-.45*fg;c+=(m==7||m==2||m==9?.22:1.)*fg*vec3(.055,.085,.15)*fr*fr*(.25+.75*max(N.y*.6+N.x*sign(uMoonV.x)*.5+.2,0.))*(.6+2.*uFlash+1.2*uBolt.z);}
  c+=wave(vP)*(al*.8+.015)*vec3(1.6,.9,.3);

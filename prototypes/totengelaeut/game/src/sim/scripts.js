@@ -4,6 +4,7 @@
 // a `grave-` script its good. The last six are the second area's, all from its start post.
 import { bot, aim, press, toward, climbSecret } from './bot.js';
 import { approach, viaLink, onChain, across, hoopWay, keys, dir, off } from './ways.js';
+import { loaded } from './pull.js';
 
 const sgn = v => (v < 0 ? -1 : 1);
 const way = (ring, y, at, x0, x1, top, o) => ({ ring, y, at, to: { x0, x1, y: top }, ...o });
@@ -167,6 +168,7 @@ export const GOALS = {
 export function script(G, name) {
   const goal = GOALS[name], p = G.p, s = G.s;
   if (p.dead || G.phase !== 'play' || goal.done(G)) return keys();
-  if (s.st === 'bite') { const k = goal.ways.map(n => WAYS[n]).find(k => k.ring === s.ring.id); return k ? onChain(G, k) : (goal.hoops && hoopWay(G, goal.hoops)) || (G.L.HOOPS?.length ? bot(G) : off(G)); }
+  // At a loaded ring the thing is pulled down first, by the press that would call the head back (pull.js).
+  if (s.st === 'bite') { const k = goal.ways.map(n => WAYS[n]).find(k => k.ring === s.ring.id); return k ? (loaded(G, s.ring) ? off(G) : onChain(G, k)) : (goal.hoops && hoopWay(G, goal.hoops)) || (G.L.HOOPS?.length ? bot(G) : off(G)); }
   return across(G, goal.ways.map(n => WAYS[n])) ?? goal.play(G);
 }

@@ -30,6 +30,7 @@ Press **G** for the test mode (nothing kills you), then **N** where something st
 
 - Sixteen sounds, such as steps, throw and laugh, are synthesised stand-ins in this copy. Their recordings may not be passed on. The browser console lists them as missing; that is expected.
 - The chain works in a new way since 27 December: it finds the nearest ring by itself, and a pull tightens it first. How it feels has not been judged yet.
+- The cemetery hides more than before. If you know where something is, please keep it to yourself: it is meant to be found. Nobody has heard the new sounds yet.
 - Not checked yet: macOS, Linux, gamepads and phones.
 
 Rules, levels and the bot are in `game/src/sim`, the picture in `game/src/view` and `game/src/render`. `cd game && npm ci && npm test` runs the checks. Sources of sound, models and pictures: [`game/CREDITS.txt`](game/CREDITS.txt).

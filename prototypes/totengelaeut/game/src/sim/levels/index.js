@@ -2,6 +2,7 @@
 // MARKS or DOORS, or a missing FORM or SECRET, switches its rule off. chain: whoever is in the area has the chain.
 import { cemetery } from './cemetery.js';
 import { dig, trial } from './below.js';
+import { hide, high, deep } from './secrets.js';
 import { quarter } from './quarter.js';
 import { works } from './works.js';
 import { test } from './test.js';
@@ -13,10 +14,10 @@ const LISTS = ['SOLIDS', 'SPIKES', 'SPAWN', 'CHECK', 'LIFTS', 'CRUMBLES', 'HOPS'
 
 // deathY: who falls below it is dead.
 export const level = data => ({
-  id: 'unnamed', ...Object.fromEntries(LISTS.map(n => [n, []])), MARKS: {}, DOORS: {}, SECRET: null, FORM: null, chain: false, LIFT, CRUMBLE, BELL_R, deathY: -40, ...data,
+  id: 'unnamed', ...Object.fromEntries(LISTS.map(n => [n, []])), MARKS: {}, DOORS: {}, SECRET: null, FORM: null, HIGH: null, DEEP: null, chain: false, LIFT, CRUMBLE, BELL_R, deathY: -40, ...data,
 });
 
-export const LEVELS = { cemetery: level(dig(cemetery, [trial])), quarter: level(quarter), works: level(works), test: level(test), trainer: level(trainer) };
+export const LEVELS = { cemetery: level(hide(dig(cemetery, [trial]), high, deep)), quarter: level(quarter), works: level(works), test: level(test), trainer: level(trainer) };
 
 // An area is named by its id, or handed over as it is.
 export function levelOf(area) {

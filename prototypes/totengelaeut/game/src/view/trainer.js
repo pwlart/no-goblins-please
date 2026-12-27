@@ -11,6 +11,7 @@ import { lettering } from './manifest.js';
 import { LIT } from './world.js';
 import { chainPoints, drawLink, PITCHED } from './finds.js';
 import * as D from './actors.js';
+import { HUNG } from './high.js';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k;
 const YAW = a => Q.axis(0, 1, 0, a), ROLL = a => Q.axis(0, 0, 1, a), ID = [0, 0, 0, 1], FACING = Q.axis(1, 0, 0, PI / 2); // FACING: a ring turned to the camera
@@ -252,7 +253,8 @@ export function createDrillView(R, A, { trainer = null, letter = lettering } = {
   function pulls(G, c) {
     const rings = of(G.L).rings, jolt = yank(G, c.t);
     for (let i = 0; i < G.pulls.length; i++) {
-      const o = G.pulls[i], hung = G.rings?.find(r => r.id === o.ring) ?? rings.get(o.ring); if (!hung || !c.near((o.x0 + o.x1) / 2) && !c.near(hung.x)) continue;
+      const o = G.pulls[i], hung = G.rings?.find(r => r.id === o.ring) ?? rings.get(o.ring); if (!hung || G.L.id === 'cemetery' && HUNG.includes(o.id) || // those are things of their own: view/high.js
+         !c.near((o.x0 + o.x1) / 2) && !c.near(hung.x)) continue;
       const held = jolt && o.st === 'up' && jolt.ring.id === o.ring, dx = held ? jolt.dx : 0, dy = held ? jolt.dy : 0;
       const r = held ? { x: hung.x + dx, y: hung.y + dy } : hung, q = held ? { x0: o.x0 + dx, x1: o.x1 + dx } : o;
       const y1 = between(falls[i], o.y1, c.a) + dy, y0 = y1 - (o.y1 - o.y0), y = clamp(r.y, y0, y1);

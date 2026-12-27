@@ -292,6 +292,8 @@ test('the end card counts teeth, coins and the dead served, and the first tooth 
 // A hand reaches from .3 under his feet to .3 over his head; every find lies so over some floor, clear of spikes.
 test('every coin, good and tooth lies within reach over a floor', () => {
   const G = create(), floors = [...G.solids.filter(s => !['void', 'lift', 'safe'].includes(s.kind))];
+  // What hangs at a ring is a floor where it comes down to (pull.js): the knight's tooth lies over his arm once that is down.
+  for (const o of L.PULLS.flatMap(o => o.parts ?? [o])) floors.push({ ...o, kind: o.kind ?? 'ledge' });
   const gifts = L.EGGS.filter(e => e.gives).map(e => e.gives);
   for (const c of [...L.COINS, ...L.GOODS, ...gifts]) {
     const on = floors.some(s => c.x > s.x0 - .5 && c.x < s.x1 + .5 && c.y - s.y1 > -.3 && c.y - s.y1 < 1.8);

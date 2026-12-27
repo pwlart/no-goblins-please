@@ -54,7 +54,7 @@ function bareFoot(b) {
 export function drawHero(rig, o) {
   const haul = o.haul || null, hang = o.hang || null, s = hang || o.stand || haul ? 0 : o.speed, ph = o.phase, air = !o.ground && !hang, away = o.away > 0, calm = 1 - s, give = o.give > 0 ? Math.sin(Math.min(1, o.give) * PI) : 0;
   const punt = o.kick >= 0 && o.kick < 1 ? o.kick : -1, one = o.bare && !air && !hang && !o.stand, hop = one ? Math.abs(Math.sin(ph)) * .17 * s : 0; // without the boot he hops on the other leg
-  const bob = haul ? -.07 : hop + (air || hang || one ? 0 : Math.abs(Math.sin(ph)) * .085 * s) + Math.sin(o.t * 2.4) * .010 * calm - (hang ? 0 : o.land * .15) + (o.ha || 0) * .05 - give * .03, lean = haul ? -(haul.taut ? .27 : .15 + .09 * haul.k) : s * .20 - (o.ha || 0) * .14 + (air ? .08 : 0) + (away && !hang ? .05 : 0) - (punt >= 0 ? Math.sin(punt * PI) * .22 : 0) + give * .34 - (o.fling ? .14 : 0), sway = one ? Math.sin(o.t * 5) * .06 : Math.sin(ph) * .10 * s;
+  const bob = haul ? -.07 : hop + (air || hang || one ? 0 : Math.abs(Math.sin(ph)) * .085 * s) + Math.sin(o.t * 2.4) * .010 * calm - (hang ? 0 : o.land * .15) + (o.ha || 0) * .05 - give * .03, lean = haul ? -(haul.taut ? .27 : .15 + .09 * haul.k) : s * .20 - (o.ha || 0) * .14 + (o.reach ? o.reach.lean * o.reach.k : 0) + (air ? .08 : 0) + (away && !hang ? .05 : 0) - (punt >= 0 ? Math.sin(punt * PI) * .22 : 0) + give * .34 - (o.fling ? .14 : 0), sway = one ? Math.sin(o.t * 5) * .06 : Math.sin(ph) * .10 * s;
   const pel = [haul ? -.09 : -.03, .50 + bob, 0], chest = [pel[0] + lean * .75, .78 + bob, 0], neck = [pel[0] + lean * 1.35, .99 + bob, 0];
   for (const z of [-1, 1]) {
     const a = ph + (z > 0 ? 0 : PI), c = Math.cos(a), h = Math.max(0, Math.sin(a)); let f = [c * .42 * s + z * .075 * calm + .01, h * .30 * s + .13 + hop, z * .125], pitch = s * (c < 0 ? c * .55 - h * .5 : c * .30);
@@ -68,6 +68,7 @@ export function drawHero(rig, o) {
     else if (o.fling) { f = z > 0 ? [.31, .35, .12] : [-.31, .23, -.12]; pitch = z > 0 ? .4 : -.9; }
     else if (air) { const up = clamp(o.vy / 10, -1, 1); f = z > 0 ? [.26, .33 + up * .08, .125] : [-.24 - up * .06, .19 - up * .06, -.125]; pitch = z > 0 ? .25 : -.75; }
     else if (one) { if (z > 0) { f = [-.27 - s * .05, .37 + hop + Math.sin(o.t * 5) * .012, .15]; pitch = -1.05; } else { f = [Math.cos(ph) * .13 * s + .04, .13 + hop, -.05]; pitch = -Math.sin(ph) * .22 * s; } }
+    if (o.reach) f = V.mix(f, [z * .23 + .01, .13, z * .13], o.reach.wide);
     if (punt >= 0 && z > 0) { const q = kicked(punt); f = [q[1], q[2], .15]; pitch = q[3]; }
     const hip = [pel[0], pel[1], z * .095], n = joint(hip, f, .235, .215, 1); rig.bone(hip, n, .098); rig.bone(n, [f[0] - .02, f[1] + .02, f[2]], .088);
     const b = rig.sub(f, tilt(pitch)); if (o.bare && z > 0) bareFoot(b); else if (o.iron && A.has('ironboot')) b.model('ironboot', [.05, -.13, 0], [.29, .235, .28], null, [1.55, 1.45, 1.35]); else if (A.has('boot')) b.model('boot', [.05, -.13, 0], [.27, .225, .27], null, [1.5, 1.4, 1.35]); else { b.part(BOX, [.05, -.07, 0], [.28, .13, .16], [.24, .14, .08], 6, null, .05); b.part(CYL, [-.02, .03, 0], [.17, .18, .17], [.24, .14, .08], 6, null, 1.15); }
@@ -97,8 +98,10 @@ export function drawHero(rig, o) {
     if (o.push) h = [chest[0] + .33, chest[1] + .04, z * .16];
     // Both on the chain, hand over hand while it comes in, hard and still while it holds.
     if (haul) { const u = haul.taut ? Math.sin(o.t * 57) * .012 : Math.sin((o.t || 0) * 26 + z * PI / 2) * .08; h = [chest[0] + .33 + u, chest[1] + .02 + u * .3, z * .075]; }
+    if (o.reach) h = V.mix(h, V.add(chest, o.reach.at[z > 0 ? 0 : 1]), o.reach.k); // told where his hands go (gift.js)
     if (gold > .8) { rig.ball([sh[0] - .005, sh[1] + .022, sh[2] * 1.02], [.17, .1, .17], GILT, 4, .25); rig.ball([sh[0], sh[1] - .015, sh[2] * 1.08], [.15, .06, .14], GILT, 4, .15); } // gold has shoulders
-    const e = joint(sh, h, .195, .185, -1); rig.bone(sh, e, .080); rig.bone(e, h, .072); const u = V.norm(V.sub(h, e));
+    const long = o.reach ? Math.max(1, Math.hypot(h[0] - sh[0], h[1] - sh[1]) / .38) : 1, e = joint(sh, h, .195 * long, .185 * long, -1); // a pose may stretch him (gift.js)
+    rig.bone(sh, e, .080); rig.bone(e, h, .072); const u = V.norm(V.sub(h, e));
     if (A.has('fist')) rig.part(A.ids.fist, V.sub(h, V.mul(u, .03)), [.18, .19, .18], [1.75, 1.6, 1.4], 10, Q.mul(Q.fromY(u), Q.axis(0, 1, 0, z > 0 ? PI / 2 : -PI / 2)), 0); else rig.ball(h, .13, BONE, 3);
   }
   return { neck, chest, top, hands: haul ? [chest[0] + .34, chest[1] + .02, .05] : null };
@@ -108,11 +111,11 @@ export function drawHero(rig, o) {
 export class Scarf {
   constructor(R) { this.R = R; this.n = 15; this.m = 4; this.tails = [{ len: 1.32, w: .30, f: 0, g: .035 }, { len: .98, w: .23, f: 2.1, g: .030 }].map(t => ({ ...t, id: R.addCloth(this.n, this.m), p: null })); }
   drop() { for (const t of this.tails) t.p = null; }
-  step(neck, face, dt, t, wind) {
+  step(neck, face, dt, t, wind, lift = 0) {
     for (const T of this.tails) {
       const n = this.n, l = T.len / n; if (!T.p || Math.hypot(T.p[0][0] - neck[0], T.p[0][1] - neck[1]) > 2.5) { T.p = Array.from({ length: n + 1 }, (_, i) => [neck[0] - face * i * l * .8, neck[1] - i * l * .5, neck[2]]); T.o = T.p.map(q => q.slice()); }
       const h = Math.min(dt, 1 / 40), P = T.p, O = T.o; P[0] = O[0] = [neck[0] - face * .03, neck[1] + (T.f ? -.05 : 0), neck[2] + (T.f ? -.09 : .05)];
-      for (let i = 1; i <= n; i++) { const q = P[i], o = O[i], gust = 1 + .5 * Math.sin(t * 2.3 + T.f) * Math.sin(t * 1.1 + i * .2), a = [-wind * 7.5 * gust - face * 1.2, -5.2 + Math.sin(t * 8.5 - i * .75 + T.f) * 5.5 * (.25 + i / n), Math.cos(t * 6.1 - i * .6 + T.f) * 2.6 + .4]; for (let c = 0; c < 3; c++) { const v = (q[c] - o[c]) * .965; o[c] = q[c]; q[c] += v + a[c] * h * h; } }
+      for (let i = 1; i <= n; i++) { const q = P[i], o = O[i], gust = 1 + .5 * Math.sin(t * 2.3 + T.f) * Math.sin(t * 1.1 + i * .2), a = [-wind * 7.5 * gust - face * 1.2, lift - 5.2 + Math.sin(t * 8.5 - i * .75 + T.f) * 5.5 * (.25 + i / n), Math.cos(t * 6.1 - i * .6 + T.f) * 2.6 + .4]; for (let c = 0; c < 3; c++) { const v = (q[c] - o[c]) * .965; o[c] = q[c]; q[c] += v + a[c] * h * h; } }
       for (let k = 0; k < 5; k++) for (let i = 1; i <= n; i++) { const a = P[i - 1], b = P[i], d = V.sub(b, a), L = V.len(d) || 1e-4, e = (L - l) / L; if (i > 1) for (let c = 0; c < 3; c++) { a[c] += d[c] * e * .45; b[c] -= d[c] * e * .55; } else for (let c = 0; c < 3; c++) b[c] -= d[c] * e; }
     }
   }

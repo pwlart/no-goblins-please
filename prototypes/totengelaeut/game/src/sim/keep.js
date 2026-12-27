@@ -9,6 +9,10 @@ export const trialKeep = L => (L.chain || L.trial ? { ...newKeep(), area: L.id, 
 
 export const pack = keep => JSON.stringify(keep);
 
+// pose, the likeness in the golden frame (high.js), is the one optional field: not in newKeep(), taken over when it is sound,
+// else dropped without a word.
+const soundPose = a => Array.isArray(a) && a.length === 7 && a.every(v => Number.isFinite(v) && Math.abs(v) < 100) && Math.abs(a[0]) === 1 && [0, 1, 2].includes(a[1]) && [0, 1, 2].includes(a[2]) && [0, 1].includes(a[3]);
+
 // null for no save, a broken one, one of another version or one that names a place this game has not got
 // or only has for trying things out.
 export function unpack(text) {
@@ -21,6 +25,7 @@ export function unpack(text) {
     keep[name] = v;
   }
   if (keep.v !== 1 || !Object.hasOwn(LEVELS, keep.area) || LEVELS[keep.area].trial || ![keep.check, keep.deaths, keep.spent].every(Number.isInteger) || keep.check >= LEVELS[keep.area].CHECK.length) return null;
+  if (soundPose(k.pose)) keep.pose = k.pose;
   return keep;
 }
 

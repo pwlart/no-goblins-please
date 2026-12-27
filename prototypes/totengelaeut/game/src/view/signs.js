@@ -1,5 +1,6 @@
 // What the flat boards show: carved stone, painted signs and a sheet of paper. See lettering() in manifest.js.
 import { lettering, carve } from './manifest.js';
+import { T } from '../texts.js';
 
 export const carveSign = (R, name, w, lines, px) => lettering(R, name, w, (g, W, H) => carve(g, W, H, lines), px);
 const SERIF = '"Palatino Linotype", Palatino, Georgia, serif';
@@ -27,4 +28,28 @@ export function paintPointer(g, w, h, what) {
   const x = w * .26, y = h * .5, r = h * .24;
   if (what === 'skull') { g.beginPath(); g.arc(x, y - r * .2, r, 0, 7); g.fill(); g.fillRect(x - r * .55, y + r * .4, r * 1.1, r * .8); g.fillStyle = '#4a3320'; for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * r * .42, y - r * .15, r * .28, 0, 7); g.fill(); } }
   else { g.beginPath(); [[-1.6, -.35], [-.8, -1.15], [1.7, -.55], [1.7, .55], [-.8, 1.15], [-1.6, .35]].forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](x + a * r, y + b * r)); g.closePath(); g.fill(); g.fillStyle = '#4a3320'; g.fillRect(x - r * .7, y - r * .1, r * 1.5, r * .2); g.fillRect(x - r * .25, y - r * .55, r * .2, r * 1.1); }
+}
+
+// The boards at the cemetery's secrets: [name, text, width to height, middle x, foot y of the board, z, height, the floor its
+// legs stand on (null: it is fixed to what is behind it), the egg that has to be found before it hangs].
+export const SECRET_SIGNS = [
+  ['sign_tomb', 'sign_tomb', 3.2, 75.35, 1.45, -.75, .62, 0],
+  ['sign_bell', 'sign_bell', 2.7, 91.75, 14.46, .62, .48, null],
+  ['sign_water', 'sign_water', 3.2, 127.4, 1.45, -.75, .62, 0],
+  ['sign_still', 'sign_still', 3.8, 127.6, 12.96, .62, .46, null, 'still'],
+];
+// Once, and again when the language changes.
+export function secretLetters(R, A) {
+  for (const [n, key, aspect] of SECRET_SIGNS) A.ids[n] = lettering(R, n, aspect, (g, W, H) => paintBoard(g, W, H, T(key), '#2a170b', '#ffe3a8'), 768);
+}
+// Every picture: o has view.js' box(x0, x1, y0, y1, z0, z1, colour, mat, bevel), late() and near(x). Nothing outside the cemetery.
+export function drawSecretSigns(G, { box, late, near }, A) {
+  if (G.L.id !== 'cemetery') return;
+  for (const [n, , aspect, x, y, z, h, floor, egg] of SECRET_SIGNS) {
+    if (A.ids[n] === undefined || !near(x) || egg && !G.keep.eggs.includes(egg)) continue;
+    const w = aspect * h;
+    if (floor !== null) for (const s of [-.34, .34]) box(x + s * w - .035, x + s * w + .035, floor, y + .05, z - .13, z - .06, [.07, .07, .08], 4, .01);
+    box(x - w / 2 - .06, x + w / 2 + .06, y - .06, y + h + .06, z - .12, z - .02, [.16, .10, .05], 6, .02);
+    late(A.ids[n], [x, y, z, 10, 0, 0, 0, 1, h, h, h, 0, 1.15, 1.08, .95, .42]);
+  }
 }

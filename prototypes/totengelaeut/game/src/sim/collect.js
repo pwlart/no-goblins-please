@@ -2,6 +2,7 @@
 // and the three rewards. Same law as sim.js. Finds live in G.keep, never in the level, which every game shares; what a visit,
 // a row of knocks or a throw leaves in the state (G.grave, G.knocking, G.s.knocked, G.s.paid, an enemy's push) is there only then.
 import { DT, GRAV, clamp, sgn, emit, move, floorAt, oneWay, hitBox } from './core.js';
+import { giveGift } from './gift.js';
 
 // grab: how near a coin or good must be. near: how near a grave. knock: the speed that makes a blow on the safe one that
 // counts. quiet: the silence after which it answers. price: of a new armour at the box. iron: the low throw with the boot.
@@ -73,7 +74,7 @@ function pick(G) {
   // With the magnet the flying head need not get there: pull says that the coin still has a way to go, for the picture.
   const drawn = c => s.st === 'fly' && has(G, 'magnet') && Math.hypot(c.x - s.x, c.y - s.y) <= MAGNET && clear(G, c, s);
   const coin = c => {
-    if (k.coins.includes(c.id)) return;
+    if (k.coins.includes(c.id) || c.under && !k.eggs.includes(c.under)) return; // under: locked away until that egg is found
     const got = touched(c) || bitten(c);
     if (got || drawn(c)) { k.coins.push(c.id); emit(G, 'coin', c.x, c.y, got ? { id: c.id } : { id: c.id, pull: true }); }
   };
@@ -113,6 +114,7 @@ function safes(G) {
     delete G.knocking;
     if (open) { G.keep.chain = true; Object.assign(G.p, { hang: false, onSkull: false, fling: false }); }
     emit(G, 'safe', (f.x0 + f.x1) / 2, f.y1, { open });
+    if (open && !G.god) giveGift(G, (f.x0 + f.x1) / 2); // in test mode the safe just opens
   }
   G.L.SAFES.forEach((f, i) => {
     if (s.knocked || safeOpen(G.keep, f)) return;
