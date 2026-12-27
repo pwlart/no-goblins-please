@@ -17,6 +17,7 @@ import { worksCamera, thiefMark } from './works-cam.js';
 import { cloakOn } from '../sim/figure.js';
 import { drawPolisher, drawHooks, fallPolisher } from './polisher.js';
 import { carveSign, paintBoard, paintBill, paintPointer, secretLetters, drawSecretSigns } from './signs.js';
+import { liftSignLetters, drawLiftSign } from './liftsign.js';
 import * as D from './actors.js';
 import { createFinds, stallBoards, chainPoints, drawLink } from './finds.js';
 import { createSecrets } from './secrets.js';
@@ -52,7 +53,7 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
       A.ids.q_grave = carveSign(R, 'q_grave', 2.4, T('q_grave'), 768);
       A.ids.q_toStall = lettering(R, 'q_toStall', 2.1, (g, W, H) => paintPointer(g, W, H, 'skull'), 384); A.ids.q_toShop = lettering(R, 'q_toShop', 2.1, (g, W, H) => paintPointer(g, W, H, 'coffin'), 384);
     }
-    if (fresh) stallBoards(R, A), loadExtras(R, A), worksSigns(R, A), secretLetters(R, A);
+    if (fresh) stallBoards(R, A), loadExtras(R, A), worksSigns(R, A), secretLetters(R, A), liftSignLetters(R, A);
     if (fresh || deaths !== dead) { dead = deaths; A.ids.own = carveSign(R, 'own', .86, T('ownGrave').map(s => s.replace('{n}', deaths)), 512); }
   }
   // The lettering first: the scenery takes it along.
@@ -184,14 +185,14 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
     // Head and feet never leave the picture. Where the quarter's shot draws it down to the thorns (far), air stays over his head,
     // and a thrown skull stays in too, as long as his feet do.
     if (!dead && tollT < 0 && !works && !turning && !own?.flight) { const hi = p.y + cam.z * (p.ground ? .40 : .46), head = !far ? p.y + 1.75 : s.st === 'home' ? p.y + 3.2 : Math.max(p.y + 3.2, s.y + .5); cam.y = clamp(cam.y, Math.min(hi, head - cam.z * .5), hi); }
-    if (fr?.must) splint.keep(cam, fr.must, asp);
+    const held = fr?.must ?? own?.must; if (held) splint.keep(cam, held, asp);
     deep = L.vault ? clamp((2 - cam.y) / 5, 0, 1) * clamp((cam.x - 320) / 10, 0, 1) : 0;
     // In a stretch below only his eyes are left: the sky's part of the light goes out as he falls in, and comes back.
     const night = G.below ? G.L.BELOW.find(b => b.id === G.below.id)?.dark ?? 0 : 0; dark = fresh ? night : dark + clamp(night - dark, -2.2 * dt, 2.2 * dt);
     // in the quarter's cellar and break room the moon stays outside
     shade = G.L.id === 'quarter' && world.roofs.some(r => r.y0 < -2 && p.y < -1 && p.x > r.x0 - 1 && p.x < r.x1 + 1) ? Math.min(1, shade + dt * 2.5) : Math.max(0, shade - dt * 2.5);
     }
-    pose = heroPose(G); if (!dead) { const sprung = secrets.fly(p.x, p.y), neck = rigFor(G, sprung?.x ?? p.x, (sprung?.y ?? p.y) + secrets.lift(G), s.x, s.y).at([pose.neck[0] - .06, pose.neck[1] - .06, 0]), away = secrets.cloak(G, neck, p.f, dt); scarf.step(away?.at ?? neck, away?.face ?? p.f, dt, t, away?.wind ?? .8 + (under || G.below || cem && p.y < -4 && p.x > 300 ? -.7 : 0) + .5 * Math.sin(t * .7) + giftWind(G).wind, away?.lift ?? giftWind(G).lift, away?.floor); } // away: the frieze has it (figure.js)
+    pose = heroPose(G); if (!dead) { const sprung = secrets.fly(p.x, p.y), neck = rigFor(G, sprung?.x ?? p.x, (sprung?.y ?? p.y) + secrets.lift(G), s.x, s.y).at([pose.neck[0] - .06, pose.neck[1] - .06, 0]), away = secrets.cloak(G, neck, p.f, dt); scarf.step(away?.at ?? neck, away?.face ?? p.f, dt, t, away?.wind ?? secrets.tug(G) ?? .8 + (under || G.below || cem && p.y < -4 && p.x > 300 ? -.7 : 0) + .5 * Math.sin(t * .7) + giftWind(G).wind, away?.lift ?? giftWind(G).lift, away?.floor); } // away: the frieze has it (figure.js)
   }
   let ownLight = .42; // his own soft light on bone and armour
   const rigOf = (x, y, sink = () => {}) => new Rig(sink, [x, y, 0], YAW(turn), 1, ownLight);
@@ -262,11 +263,12 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
     // Rings, what lies about and whatever else the level has of part 2a.
     const ctx = { jolt, t, add, late, P, lights, box, seg, model, flame, cam, near: (x, y) => across(x) && Math.abs(y - cam.y) < cam.z * 1.2 + 4 }, touched = jolt || secrets.jolt(G, t);
     finds.draw(G, { ...ctx, jolt: touched });
-    secrets.draw(G, { ...ctx, a, wall, jolt: touched, hollow: world.hollow, roofs: world.roofs, R, scarf });
+    secrets.draw(G, { ...ctx, a, wall, jolt: touched, hollow: world.hollow, roofs: world.roofs, R, scarf, px, py });
     drawHooks(G, { A, add, late, P, t }); drawChase(G, { A, add, late, P, lights, t, a, near, px, py, hide: hide || dead });
     splint.draw(G, { add, late, P, lights, a, cam, asp });
     below.draw(G, { add, late, P, lights, t, cam });
     drawSecretSigns(G, { box, late, near }, A);
+    drawLiftSign(G, { add, late, P, lights, near, t }, A);
     drill.draw(G, { t, a, add, late, P, lights, box, seg, flame, near });
     // The chain: single links from the hand to the skull, and the short end from there to his neck.
     if (s.st === 'bite' && !dead) {
@@ -322,10 +324,10 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
     { const g = G.L.MARKS.gargoyle; if (g && near(g.x)) { const d = Math.hypot(s.x - g.x, s.y - g.y), nr = clamp((5.6 - d) / 2.4, 0, 1), side = s.x < g.x ? -1 : 1; D.drawGargoyle(new Rig(add, [g.x, g.y - 1.18, -.92], YAW(-PI / 2 + side * .55)), 2.05, t, nr, G.gargoyle.t); if (nr > .1 && G.gargoyle.t > 1.2) P.push(g.x + side * .3, g.y + .1, -.1, .3 * nr, .03, .03, .03, .1); } }
     if (!G.drill) G.L.CHECK.forEach((c, i) => { if (!near(c.x) || !i) return; const x = c.x + .9, y = c.y, z = -1.75, lit = G.check >= i; seg(add, [x, y, z], [x, y + 2.35, z], .12, .09, IRON, 4); seg(add, [x, y + 2.3, z], [x + .5, y + 2.42, z], .06, .05, IRON, 4); box(x + .32, x + .68, y + 1.72, y + 1.78, z - .18, z + .18, IRON, 4, .01); add(CYL, [x + .5, y + 2.28, z, 4, 0, 0, 0, 1, .46, .18, .46, .1, ...IRON, 0]); for (const q of [-1, 1]) for (const r of [-1, 1]) box(x + .5 + q * .15 - .015, x + .5 + q * .15 + .015, y + 1.76, y + 2.2, z + r * .15 - .015, z + r * .15 + .015, IRON, 4, .003); if (lit) { const f = flame(x + .5, y + 1.84, z, .26, 1.2); lights.push({ x: x + .5, y: y + 2, z: z + .7, r: 6.5, c: [2.2 * f, .95 * f, .26 * f] }); } });
     { // the great bell
-      const b = G.L.MARKS.bell; if (b && near(b.x)) { const st = bellT >= 0, hot = st ? clamp((13 - bellT) / 4, 0, 1) : 0, sw = st ? Math.sin(bellT * 2.6) * .30 * Math.exp(-bellT * .16) + Math.sin(t * .7) * .012 : Math.sin(t * .7) * .012, h = 4.15, top = [b.x, 31.75, 0], q = ROLL(sw), o = V.add(top, Q.rot(q, [0, -h * .93, 0])), c = [mix(1.7, 2.6, hot), mix(1.5, 2.1, hot), mix(1.35, 1.4, hot)]; if (!model('bell', ...o, h, q, c, st ? .5 * Math.exp(-bellT * .3) : 0)) add(3, [...V.add(top, Q.rot(q, [0, -2, 0])), 4, ...q, 2.8, 3, 2.8, 0, .5, .34, .16, 0]); lights.push({ x: b.x - 1.5, y: b.y - 2.4, z: 3, r: 9, c: [mix(1.3, 6, hot), mix(.7, 3, hot), mix(.3, .9, hot)] }); P.push(b.x, b.y, -1.2, 3.4, .05, .025, .008, 0); }
+      const b = G.L.MARKS.bell; if (b && near(b.x)) { const st = bellT >= 0, hot = st ? clamp((13 - bellT) / 4, 0, 1) : 0, sw = A.bellSway = secrets.tremble(G, t) + (st ? Math.sin(bellT * 2.6) * .30 * Math.exp(-bellT * .16) + Math.sin(t * .7) * .012 : Math.sin(t * .7) * .012), h = 4.15, top = [b.x, 31.75, 0], q = ROLL(sw), o = V.add(top, Q.rot(q, [0, -h * .93, 0])), c = [mix(1.7, 2.6, hot), mix(1.5, 2.1, hot), mix(1.35, 1.4, hot)]; if (!model('bell', ...o, h, q, c, st ? .5 * Math.exp(-bellT * .3) : 0)) add(3, [...V.add(top, Q.rot(q, [0, -2, 0])), 4, ...q, 2.8, 3, 2.8, 0, .5, .34, .16, 0]); lights.push({ x: b.x - 1.5, y: b.y - 2.4, z: 3, r: 9, c: [mix(1.3, 6, hot), mix(.7, 3, hot), mix(.3, .9, hot)] }); P.push(b.x, b.y, -1.2, 3.4, .05, .025, .008, 0); }
     }
 
-    if (billT >= 0 && billAt[2] > cam.y - cam.z) { // the bill: it rocks its way down and stays where it lands
+    if (billT >= 0 && billT < 5 && billAt[2] > cam.y - cam.z) { // the bill: it rocks its way down; then view/bill.js has it pinned to the rope
       const k = clamp(billT / 4.2, 0, 1), swing = (1 - k) * (1 - k * .4), x = billAt[0] + Math.sin(billT * 2.1) * .7 * swing, y = mix(billAt[1], billAt[2] + .04, k) + Math.abs(Math.cos(billT * 2.1)) * .2 * swing;
       add(A.ids.bill, [x, y, .75, 10, ...Q.mul(YAW(Math.sin(billT * 1.3) * .5 * swing - .12), ROLL(Math.sin(billT * 2.1 + .9) * .65 * swing + .05)), 1.7, 1.7, 1.7, 0, 1.2, 1.15, 1.05, .3]); lights.push({ x, y: y + 1, z: 1.8, r: 2.8, c: [.5, .42, .3] });
     }
@@ -351,7 +353,7 @@ export async function createView(R, { fg = true, laugh: which = 0, level = LEVEL
     const own = 1 - secrets.indoors(); // in a closed room its one lamp does for him too
     if (!dead && own > .01) lights.push({ x: px + face * .5, y: py + 1.5, z: mix(3.1, 1.5, shut), r: 4.2, c: V.mul([.52, .56, .60], (1 - .45 * shut) * own), keep: true });
     lights.push(...world.lamps, ...world.glows); const cy = cam.y; lights.forEach(l => { l.w = l.keep ? 0 : Math.hypot((l.x - cam.x) * .8, l.y - cy) + (l.z < -6 ? 3 : 0); }); lights.sort((u, v) => u.w - v.w); const lp = new Float32Array(LIGHTS * 4), lc = new Float32Array(LIGHTS * 3);
-    lights.filter(l => l.w < cam.z * 1.1 + 6).slice(0, LIGHTS).forEach((l, i) => { const f = (l.w > cam.z + 2 ? clamp((cam.z * 1.1 + 6 - l.w) / 4, 0, 1) : 1) * (.93 + .07 * Math.sin(t * 9 + l.x)); lp.set([l.x, l.y, l.z, l.r], i * 4); lc.set(V.mul(l.c, f), i * 3); });
+    lights.filter(l => l.w < cam.z * 1.1 + 6).slice(0, LIGHTS).forEach((l, i) => { const f = (l.w > cam.z + 2 ? clamp((cam.z * 1.1 + 6 - l.w) / 4, 0, 1) : 1) * (.93 + .07 * Math.sin(t * 9 + l.x)); lp.set([l.x, l.y, l.z, l.r], i * 4); lc.set(V.mul(l.c, l.keep ? f : f * secrets.hush()), i * 3); });
     const cast = L.map(l => l.length / 16); H.forEach((l, i) => { for (const v of l) L[i].push(v); });
 
     const air = G.L.id === 'cemetery' ? secrets.air(G, cam) : null; // the morning over the clouds, the office's own light

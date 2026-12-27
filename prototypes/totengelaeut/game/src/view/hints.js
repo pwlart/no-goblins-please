@@ -95,6 +95,26 @@ export function chaseLines() {
   // not rolled low against the turning door is answered; the low ones never are.
   const FERRY = { rowed: 'ferry1', rowed2: 'ferry2', ticket: 'ferry3' };
   let falls = {};
+  // The bell's price and the bailiff (N3). The question stands as long as G.tab, so it is renewed every step; the others are
+  // said once, at their event. Defeats are counted for this visit only: from the third on, once he has put Klapper down, one
+  // sentence about the tool of the round he was lost in (b.hp counts down: stamp, magnet, call).
+  const TOOL = ['hint_stamp', 'hint_magnet', 'hint_call'];
+  let lost = 0, owed = null;
+  const bill = G => {
+    for (const e of G.ev) {
+      if (e.type === 'encore' && e.gold) return { key: 'clapper', sec: 3.6 };
+      if (e.type === 'settled' || e.type === 'short') return { key: e.type, sec: 3.6 };
+      if (e.type !== 'bailiff') continue;
+      if (e.st === 'come') { owed = null; return { key: 'bailiff_come', sec: 3.6 }; }
+      if (e.st === 'won') return { key: 'bailiff_won', sec: 3.6 };
+      if (e.st === 'lost') {
+        if (++lost >= 3) owed = TOOL[3 - (G.due?.hp ?? 3)];
+        return { key: e.tired ? 'bailiff_tired' : 'bailiff_lost', sec: 3 };
+      }
+      if (e.st === 'back' && owed) { const key = owed; owed = null; return { key, sec: 4, wait: true }; }
+    }
+    return G.tab ? { key: G.tab.credit ? 'credit' : 'price', sec: .25 } : null;
+  };
   const secret = G => {
     for (const e of G.ev) {
       if (e.type === 'shroud') {
@@ -111,10 +131,10 @@ export function chaseLines() {
     return null;
   };
   return G => {
-    if (G !== game) { game = G; first = -Infinity; falls = {}; }
+    if (G !== game) { game = G; first = -Infinity; falls = {}; lost = 0; owed = null; }
     const named = moment(G); if (named) return named;
     if (G.phase !== 'play' || G.p.dead) return null;
-    const said = secret(G); if (said) return said;
+    const said = secret(G) ?? bill(G); if (said) return said;
     const c = G.chase, began = c && c !== round; round = c ?? null;
     if (began) { const line = c.r === 1 ? nib(G) : once(`nib${c.r}`, 4.5); if (line) return line; }
     let line = null;

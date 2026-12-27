@@ -12,8 +12,8 @@ export const TILES = ['stone', 'slab', 'earth', 'wood'];
 // else is loaded before the title shows.
 export const VAULT = { models: ['safe'], planes: ['vault-far', 'vault-fore'] };
 // What the secrets of the cemetery show: fetched once, in the background, after the title shows (view.js asks).
-export const SECRETS = ['knight', 'knightarm', 'visor', 'goldframe', 'curtain', 'belfry', 'tenant', 'bucket', 'gutter', 'chimney_stout', 'chimney_pots', 'chimney_crooked', 'basket', 'ferry'];
-export const SECRET_PLANES = ['clouds-far', 'clouds-near', 'officewall', 'file', 'cabin']; // they land in plane[name], null if missing
+export const SECRETS = ['knight', 'knightarm', 'visor', 'goldframe', 'curtain', 'belfry', 'tenant', 'bucket', 'gutter', 'chimney_stout', 'chimney_pots', 'chimney_crooked', 'basket', 'ferry', 'bailiff', 'bailiffhead', 'cuckoo', 'duestamp', 'magnet', 'clapper'];
+export const SECRET_PLANES = ['clouds-far', 'clouds-near', 'officewall', 'file', 'cabin', 'seal']; // they land in plane[name], null if missing
 const FULL = ['visor']; // its slits close up in the light file
 
 // The light files are for a picture below the high tier, whether it began so or the tuner has lowered it since.
