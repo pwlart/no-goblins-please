@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS } from '../src/sim/levels/index.js';
 import { create, step, DT } from '../src/sim/sim.js';
-import { newKeep } from '../src/sim/keep.js';
+import { newKeep, trialKeep } from '../src/sim/keep.js';
+import { grip } from '../src/sim/grip.js';
 import { quiet, lessons, riddles } from '../src/view/hints.js';
 import { at as atPlace } from './below-play.mjs';
 import { T, setLang, forTouch } from '../src/texts.js';
@@ -29,7 +30,7 @@ function hung(len = 2.5) {
   return G;
 }
 
-test('at the first ring with the chain he is told to hold X, after a moment, until he has bitten', () => {
+test('at the first ring with the chain he is told to send his head to it, after a moment, until he has bitten', () => {
   const lesson = lessons(), G = setup(HALL.x - 3);
   let r = watch(lesson, G, 6);
   assert.equal(r.first[1], 'biteHint'); assert.ok(r.first[0] > 1.5 && r.first[0] < 3, `${r.first[0]}`); assert.equal(r.key, 'biteHint', 'and it stays');
@@ -130,6 +131,38 @@ test('the ladder coming down is said, and the words are those of the design', ()
     assert.equal(T('below.stones').join(' '), de ? 'Hier ruht niemand, solange kein Licht brennt.' : 'No one rests here until there is light.');
     assert.equal(T('below.exit').join(' '), de ? 'Bestattungen nur von oben.' : 'Burials from above only.');
     assert.doesNotMatch(forTouch(T('look')), /\b(Hoch|Up|Runter|Down)\b/);
+  }
+  setLang(true);
+});
+
+// Before the loaded ring of the trainer's station 'pull' (any level with things hung up would do), way 3.
+function loaded(G = create({ area: 'trainer', check: 3, grip: grip(3), keep: trialKeep(LEVELS.trainer) })) {
+  const ring = G.L.RINGS.find(r => r.id === G.L.PULLS[0].ring);
+  G.p.build = 0; Object.assign(G.p, { x: ring.x - 2.5 }); Object.assign(G.s, { x: ring.x - 2.5, y: G.p.y + 1.3 });
+  return G;
+}
+
+test('bitten a loaded ring, he is told to tighten the chain while it hangs slack, until he has pulled once', () => {
+  const lesson = lessons(), G = loaded();
+  assert.notEqual(watch(lesson, G, 1.5).key, 'pullHint', 'not before the bite');
+  watch(lesson, G, DT, { throw: true }); const r = watch(lesson, G, 4);
+  assert.equal(G.s.st, 'bite'); assert.equal(r.key, 'pullHint'); assert.ok(r.first && r.first[0] < 2.5);
+  const after = watch(lesson, G, DT, { throw: true }); assert.equal(after.key, null, 'gone as it tightens');
+  watch(lesson, G, 2); assert.equal(G.pulls[0].st, 'down');
+  const H = loaded(); watch(lesson, H, DT, { throw: true }); assert.notEqual(watch(lesson, H, 4).key, 'pullHint', 'never again');
+});
+
+test('where nothing hangs there is no word of tightening', () => {
+  const lesson = lessons(), G = setup(HALL.x - 3);
+  watch(lesson, G, DT, { throw: true, u: true }); watch(lesson, G, 1, { throw: true });
+  for (let n = 0; n < 8; n++) assert.notEqual(watch(lesson, G, .5, { throw: true }).key, 'pullHint');
+});
+
+test('the words name the keys of the game, and no key that has to be held for biting', () => {
+  for (const [lang, bite, pull] of [[true, 'X: Kopf an den Ring', 'Noch einmal: Kette spannen'], [false, 'X: head to the ring', 'Again: tighten the chain']]) {
+    setLang(lang); assert.equal(T('biteHint'), bite); assert.equal(T('pullHint'), pull);
+    assert.match(forTouch(T('biteHint')), /^☠:/);
+    assert.doesNotMatch(T('hoopHint'), /halten|hold/i);
   }
   setLang(true);
 });

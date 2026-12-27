@@ -52,10 +52,10 @@ function bareFoot(b) {
   for (const z of [-1, 0, 1]) { b.seg([-.02, -.06, z * .025], [.09, -.10, z * .06], .05, .035, BONE, 3); b.seg([.10, -.105, z * .062], [.18, -.11, z * .08], .036, .026, BONE, 3); }
 }
 export function drawHero(rig, o) {
-  const hang = o.hang || null, s = hang || o.stand ? 0 : o.speed, ph = o.phase, air = !o.ground && !hang, away = o.away > 0, calm = 1 - s, give = o.give > 0 ? Math.sin(Math.min(1, o.give) * PI) : 0;
+  const haul = o.haul || null, hang = o.hang || null, s = hang || o.stand || haul ? 0 : o.speed, ph = o.phase, air = !o.ground && !hang, away = o.away > 0, calm = 1 - s, give = o.give > 0 ? Math.sin(Math.min(1, o.give) * PI) : 0;
   const punt = o.kick >= 0 && o.kick < 1 ? o.kick : -1, one = o.bare && !air && !hang && !o.stand, hop = one ? Math.abs(Math.sin(ph)) * .17 * s : 0; // without the boot he hops on the other leg
-  const bob = hop + (air || hang || one ? 0 : Math.abs(Math.sin(ph)) * .085 * s) + Math.sin(o.t * 2.4) * .010 * calm - (hang ? 0 : o.land * .15) + (o.ha || 0) * .05 - give * .03, lean = s * .20 - (o.ha || 0) * .14 + (air ? .08 : 0) + (away && !hang ? .05 : 0) - (punt >= 0 ? Math.sin(punt * PI) * .22 : 0) + give * .34 - (o.fling ? .14 : 0), sway = one ? Math.sin(o.t * 5) * .06 : Math.sin(ph) * .10 * s;
-  const pel = [-.03, .50 + bob, 0], chest = [pel[0] + lean * .75, .78 + bob, 0], neck = [pel[0] + lean * 1.35, .99 + bob, 0];
+  const bob = haul ? -.07 : hop + (air || hang || one ? 0 : Math.abs(Math.sin(ph)) * .085 * s) + Math.sin(o.t * 2.4) * .010 * calm - (hang ? 0 : o.land * .15) + (o.ha || 0) * .05 - give * .03, lean = haul ? -(haul.taut ? .27 : .15 + .09 * haul.k) : s * .20 - (o.ha || 0) * .14 + (air ? .08 : 0) + (away && !hang ? .05 : 0) - (punt >= 0 ? Math.sin(punt * PI) * .22 : 0) + give * .34 - (o.fling ? .14 : 0), sway = one ? Math.sin(o.t * 5) * .06 : Math.sin(ph) * .10 * s;
+  const pel = [haul ? -.09 : -.03, .50 + bob, 0], chest = [pel[0] + lean * .75, .78 + bob, 0], neck = [pel[0] + lean * 1.35, .99 + bob, 0];
   for (const z of [-1, 1]) {
     const a = ph + (z > 0 ? 0 : PI), c = Math.cos(a), h = Math.max(0, Math.sin(a)); let f = [c * .42 * s + z * .075 * calm + .01, h * .30 * s + .13 + hop, z * .125], pitch = s * (c < 0 ? c * .55 - h * .5 : c * .30);
     if (!air && !hang && !o.stand && !o.bare && o.idle > 3 && z > 0) { const k = Math.max(0, Math.sin(o.t * 9)) * .5; pitch += k * .5; } // waiting makes him tap his foot
@@ -63,7 +63,8 @@ export function drawHero(rig, o) {
       if (hang.climb !== null) { const u = Math.sin(hang.climb + (z > 0 ? 0 : PI)); f = [.05 + u * .08, .28 + u * .13, z * .12]; pitch = -.2 + u * .3; }
       else if (hang.rise) { f = [-.05 + z * .04, .10, z * .10]; pitch = -.6; }
       else { f = [hang.trail * .30 + z * .09 - .02, .17 + Math.abs(hang.trail) * .11 + (z < 0 ? .07 : 0), z * .12]; pitch = -.45 + hang.trail * (z > 0 ? .55 : .3); }
-    } else if (o.stand) { f = [z * .09 + .01, .13, z * .09]; pitch = 0; }
+    } else if (haul) { f = [z > 0 ? .33 : -.27, .13, z * .14]; pitch = z > 0 ? .12 : -.25; } // braced
+    else if (o.stand) { f = [z * .09 + .01, .13, z * .09]; pitch = 0; }
     else if (o.fling) { f = z > 0 ? [.31, .35, .12] : [-.31, .23, -.12]; pitch = z > 0 ? .4 : -.9; }
     else if (air) { const up = clamp(o.vy / 10, -1, 1); f = z > 0 ? [.26, .33 + up * .08, .125] : [-.24 - up * .06, .19 - up * .06, -.125]; pitch = z > 0 ? .25 : -.75; }
     else if (one) { if (z > 0) { f = [-.27 - s * .05, .37 + hop + Math.sin(o.t * 5) * .012, .15]; pitch = -1.05; } else { f = [Math.cos(ph) * .13 * s + .04, .13 + hop, -.05]; pitch = -Math.sin(ph) * .22 * s; } }
@@ -94,11 +95,13 @@ export function drawHero(rig, o) {
     else if (away && !hang && !o.fling && !o.stand) { const q = o.t * 7 + z * 1.3, feel = o.away > .5 && s < .3; h = feel ? (Math.sin(o.t * .8) > .1 ? [chest[0] + .30 + Math.sin(q) * .07, chest[1] + .10 + Math.cos(q * .7) * .10, z * .24] : [neck[0] + .03 + Math.sin(q) * .05, neck[1] + .07 + Math.cos(q) * .035, z * .12]) : [chest[0] + .36, chest[1] + .06 + Math.sin(q * 1.4) * .08, z * .22]; }
     if (o.thr > 0 && z > 0 && punt < 0 && !hang) { const k = 1 - o.thr / .28; h = k < .25 ? [chest[0] - .30, chest[1] + .30, .26] : [chest[0] - .30 + (k - .25) * 1.05, chest[1] + .30 + Math.sin((k - .25) * 4.2) * .16 - k * .16, .22]; }
     if (o.push) h = [chest[0] + .33, chest[1] + .04, z * .16];
+    // Both on the chain, hand over hand while it comes in, hard and still while it holds.
+    if (haul) { const u = haul.taut ? Math.sin(o.t * 57) * .012 : Math.sin((o.t || 0) * 26 + z * PI / 2) * .08; h = [chest[0] + .33 + u, chest[1] + .02 + u * .3, z * .075]; }
     if (gold > .8) { rig.ball([sh[0] - .005, sh[1] + .022, sh[2] * 1.02], [.17, .1, .17], GILT, 4, .25); rig.ball([sh[0], sh[1] - .015, sh[2] * 1.08], [.15, .06, .14], GILT, 4, .15); } // gold has shoulders
     const e = joint(sh, h, .195, .185, -1); rig.bone(sh, e, .080); rig.bone(e, h, .072); const u = V.norm(V.sub(h, e));
     if (A.has('fist')) rig.part(A.ids.fist, V.sub(h, V.mul(u, .03)), [.18, .19, .18], [1.75, 1.6, 1.4], 10, Q.mul(Q.fromY(u), Q.axis(0, 1, 0, z > 0 ? PI / 2 : -PI / 2)), 0); else rig.ball(h, .13, BONE, 3);
   }
-  return { neck, chest, top };
+  return { neck, chest, top, hands: haul ? [chest[0] + .34, chest[1] + .02, .05] : null };
 }
 
 // The scarf: two torn tails that hang from the neck and follow it. One rope each, widened to a strip that ripples.

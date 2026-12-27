@@ -1,9 +1,10 @@
 // A player that only reads the state and presses the same buttons. No memory of its own.
-import { DT, THROWS, SKULL_GRAV, floorAt, liftHeight } from './sim.js';
-import { vaultWay, hoopWay } from './ways.js';
+import { DT, THROWS, SKULL_GRAV, floorAt, liftHeight, path } from './sim.js';
+import { vaultWay, hoopWay, off } from './ways.js';
 import { bossWay } from './splint.js';
 import { belowWay } from './ways-below.js';
 import { worksWay } from './ways-works.js';
+import { coach } from './ways-trainer.js';
 import { TACKER } from './tacker.js';
 
 export { script } from './scripts.js';
@@ -36,6 +37,9 @@ function ahead(G, dir) {
   return G.solids.some(s => !s.off && !['ledge', 'crumble', 'lift', 'void', 'ceil'].includes(s.kind) && x > s.x0 && x < s.x1 && s.y1 > p.y + .2 && s.y1 < p.y + 2.5 && s.y0 < p.y + 1);
 }
 
+// Would a throw with these keys end on a ring? By smart aim, or drawn to one on its way.
+const toRing = (G, i) => G.grip.smart && G.keep.chain && !!path(G, i).ring;
+
 // Turns intentions (go, face, shoot, recall, jump) into buttons.
 export function press(G, { go = 0, shoot = null, face = 1, recall = false, jump = false, retreat = false }) {
   const p = G.p, s = G.s, i = idle(), pulse = Math.round(G.t / DT) % 4 < 2;
@@ -50,6 +54,8 @@ export function press(G, { go = 0, shoot = null, face = 1, recall = false, jump 
   if (!p.ground && floorAt(G, p.x, p.y) < p.y - 3.5 && !go) go = p.f;
   i.l = go < 0; i.r = go > 0;
   i.jump = (jump && !(p.ground && p.jHeld)) || (!p.ground && p.jHeld && p.vy > 0);
+  // No throw of his at an enemy is meant for a ring. Where it would end on one: flat, if that misses it, else not at all.
+  if (shoot && i.throw && toRing(G, i)) { i.u = false; if (toRing(G, i)) i.throw = false; }
   return i;
 }
 
@@ -157,6 +163,7 @@ function watch(G, i) {
 export function bot(G) {
   const p = G.p;
   if (G.phase !== 'play' || p.dead) return idle();
+  if (G.drill) return coach(G);
   if (!G.L.HOOPS.length) return walker(G);
   const i = walker(G);
   // Airborne with the jump just begun: hold it, or the nail is not cleared.
@@ -168,6 +175,8 @@ function walker(G) {
   const p = G.p, s = G.s;
   const way = belowWay(G) ?? worksWay(G) ?? vaultWay(G) ?? bossWay(G);
   if (way) return way;
+  // A head bitten in passing, on no way of his: back with it.
+  if (s.st === 'bite' && !G.L.HOOPS.some(w => w.rings.includes(s.ring.id))) return off(G);
   const pall = G.en.find(e => e.k === 'pall' && e.live && e.form);
   if (pall && (G.form.st === 'enter' || G.form.st === 'fight')) return fightCoffin(G, pall);
   const hoop = lonePall(G) ?? hoopWay(G);

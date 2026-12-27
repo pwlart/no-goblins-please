@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS } from '../src/sim/levels/index.js';
-import { create, step, standing, DT } from '../src/sim/sim.js';
+import { create as make, step, standing, DT } from '../src/sim/sim.js';
+import { grip } from '../src/sim/grip.js';
 import { newKeep, pack, unpack, stamp } from '../src/sim/keep.js';
 import { CHAIN, letGo } from '../src/sim/chain.js';
 import { setGod, startAt } from '../src/sim/spot.js';
 
+// The rules of way 1, throw held while the chain is to stay: every game here is flown with that grip.
+const create = o => make({ grip: grip(1), ...o });
 const KEYS = { l: false, r: false, u: false, d: false, jump: false, throw: false };
 const box = (x0, x1, y0, y1, kind = 'stone') => ({ x0, x1, y0, y1, kind });
 // A pit 8 wide, the ring 5 above its middle, a ceiling .8 above the ring: the one of the vault.

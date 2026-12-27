@@ -4,18 +4,21 @@
 import { DT, GRAV, RUN, JUMP, SKULL_GRAV, THROWS, clamp, sgn, emit, rnd, oneWay, hitBox, move, floorAt } from './core.js';
 import { levelOf, LIFT } from './levels/index.js';
 import { newKeep } from './keep.js';
-import { letGo, bite, foothold, hold, squeeze, again, pump, leap, chain } from './chain.js';
+import { letGo, bite, biting, draw, foothold, hold, squeeze, again, pump, leap, chain, CHAIN } from './chain.js';
+import { grip, GAME } from './grip.js';
+import { rig, drop } from './pull.js';
+import { newDrill, restart, drill } from './drill.js';
 import { kick, boot, bootOn, dazed } from './boot.js';
-import { collect, safeSolids, rubble, iron, smash, broke, shoved, layers, ungild, mend } from './collect.js';
-import { eggs } from './eggs.js';
+import { collect, safeSolids, safeAt, boxAt, rubble, iron, smash, broke, shoved, layers, ungild, mend } from './collect.js';
+import { eggs, eggAt } from './eggs.js';
 import { belts, slide } from './belt.js';
 import { wheels, teeth, hang } from './wheel.js';
 import { polish, hitPolisher, line, polisher } from './polisher.js';
 import { chase, chaseReset, toss } from './chase.js';
 import { tacker, nails, startle } from './tacker.js';
-import { stall } from './stall.js';
+import { stall, wareAt } from './stall.js';
 import { hearse, unhitch } from './hearse.js';
-import { splint, summon } from './splint.js';
+import { splint, summon, onHer } from './splint.js';
 import { below, duck, soak, think, met, inVault } from './below.js';
 
 export { DT, GRAV, RUN, JUMP, SKULL_GRAV, THROWS, floorAt };
@@ -28,11 +31,11 @@ const BOARD = .35;
 // What he loses a second of the speed a swing gave him.
 const COAST = 6;
 
-// area: an id in LEVELS or a level itself.
-export function create({ seed = 7, check = 0, area = 'cemetery', keep = newKeep() } = {}) {
+// area: an id in LEVELS or a level itself. grip: how the chain is held (grip.js); whoever likes may set G.grip anew at any time.
+export function create({ seed = 7, check = 0, area = 'cemetery', keep = newKeep(), grip: held = grip(GAME) } = {}) {
   const L = levelOf(area), G = { t: keep.t, deaths: keep.deaths, check, ev: [], phase: 'play', r: seed >>> 0, teeth: keep.teeth, giant: { seen: false, t: 0 }, kicks: 0 };
   // The level and the keep ride along unseen: a hash, a copy or a note of a game holds only its state. own: see spot.js.
-  Object.defineProperties(G, { L: { value: L }, keep: { value: keep, writable: true }, own: { value: null, writable: true }, shutters: { value: L.SHUTTERS.map(s => ({ ...s, kind: 'shutter' })) } });
+  Object.defineProperties(G, { L: { value: L }, keep: { value: keep, writable: true }, own: { value: null, writable: true }, grip: { value: held, writable: true }, shutters: { value: L.SHUTTERS.map(s => ({ ...s, kind: 'shutter' })) } });
   // What survives a death lives on these solids: the lever and the broken wall. A level without a door gets one that is never there.
   const { gate, wall, yard = [], splint: locks = [] } = L.DOORS, past = !!gate && L.CHECK[check].x > gate.x1;
   G.gate = gate ? { ...gate, lever: past, open: past ? 1 : 0 } : { off: true, lever: false, open: 0 };
@@ -42,6 +45,10 @@ export function create({ seed = 7, check = 0, area = 'cemetery', keep = newKeep(
   hang(G);
   G.crumbles = L.CRUMBLES.map(c => ({ ...c }));
   G.solids = [...L.SOLIDS.map(s => ({ ...s })), ...[G.gate, G.wall].filter(d => d.x0 !== undefined), ...G.yard, ...G.lifts, ...G.crumbles, ...G.shutters, ...safeSolids(L), ...locks.map(d => ({ ...d, lock: true }))];
+  // Only a level with things hung at its rings has them.
+  if (L.PULLS.length) { G.pulls = rig(L); G.solids.push(...G.pulls); }
+  // Only a level with stations to practise has a drill.
+  if (L.DRILLS.length) G.drill = newDrill(check);
   rubble(G);
   // Where a coffin post has set him down away from home: there he comes back to, until a coffin takes him back.
   if (L.POSTS.length) G.away = null;
@@ -222,7 +229,7 @@ function crumbles(G) {
 // skull, a little in from the edges.
 export function standing(G) {
   const p = G.p, s = p.on;
-  if (!p.ground || p.dead || !s || s.off || s.kind === 'lift' || s.kind === 'crumble' || s.kind === 'shutgate' || s.kind === 'skull') return null;
+  if (!p.ground || p.dead || !s || s.off || s.st === 'fall' || s.kind === 'lift' || s.kind === 'crumble' || s.kind === 'shutgate' || s.kind === 'skull') return null;
   return { x: clamp(p.x, s.x0 + .35, s.x1 - .35), y: s.y1 };
 }
 
@@ -245,7 +252,8 @@ export function hurt(G, dir) {
     if (!gold) broke(G);
   } else die(G, 'hit', dir);
 }
-function die(G, why, dir = 1) { const p = G.p; if (p.dead || G.phase !== 'play') return; letGo(G, true); bootOn(G); if (G.god) return rescue(G); p.dead = 2.4; G.deaths++; emit(G, 'die', p.x, p.y, { why, dir }); }
+// Where there is a drill there is no death: back to the start of the station (drill.js).
+function die(G, why, dir = 1) { const p = G.p; if (p.dead || G.phase !== 'play') return; letGo(G, true); bootOn(G); if (G.drill) return restart(G); if (G.god) return rescue(G); p.dead = 2.4; G.deaths++; emit(G, 'die', p.x, p.y, { why, dir }); }
 
 const kill = (G, e, dir) => { e.live = false; emit(G, 'kill', e.x, e.y + e.h * .6, { k: e.k, dir }); };
 
@@ -262,9 +270,12 @@ function hitPall(G, e) {
   }
 }
 
+// Is a head at s on enemy e? A falling stone is none, and a rider is out of reach.
+const onFoe = (e, s) => e.live && e.k !== 'rock' && !e.ride && Math.abs(e.x - s.x) < e.w + s.r + .1 && s.y > e.y - .35 && s.y < e.y + e.h + .35;
+
 function skullHits(G) {
   const s = G.s;
-  for (const e of G.en) if (e.live && e.k !== 'rock' && !e.ride && Math.abs(e.x - s.x) < e.w + s.r + .1 && s.y > e.y - .35 && s.y < e.y + e.h + .35) {
+  for (const e of G.en) if (onFoe(e, s)) {
     if (e.k === 'pall') { hitPall(G, e); continue; }
     if (e.k === 'polisher') { hitPolisher(G, e, kill); continue; }
     if (e.low && met(G, e)) continue;
@@ -274,17 +285,22 @@ function skullHits(G) {
   }
 }
 
+// Would a head at s move the clapper? Dropping onto the crown does not.
+const atBell = (G, s) => { const b = G.L.MARKS.bell; return !!b && G.bell.st === 'wait' && Math.hypot(s.x - b.x, s.y - b.y) <= G.L.BELL_R + s.r && !(s.vy < 0 && s.y > b.y + .4); };
 function ringBell(G) {
   const s = G.s, b = G.L.MARKS.bell;
-  if (!b || G.bell.st !== 'wait' || Math.hypot(s.x - b.x, s.y - b.y) > G.L.BELL_R + s.r) return;
-  if (s.vy < 0 && s.y > b.y + .4) return; // dropping onto the crown does not move the clapper
+  if (!atBell(G, s)) return;
   if (!G.keep.eggs.includes('toll')) G.keep.eggs.push('toll');
   G.bell.st = 'struck'; G.bell.t = 0; G.phase = 'toll'; s.vx *= -.4; s.vy = -2; emit(G, 'toll', b.x, b.y);
 }
 
+// Is a head at s, its right side against something, on the blank wall? Only one thrown from high enough counts.
+const onWall = (G, s) => { const w = G.wall; return !!w && !w.off && s.high && Math.abs(s.x + s.r - w.x0) <= .05 && s.y >= w.y0 - .2 && s.y <= w.y1; };
+// Only a throw from the top ledge (or a jump off it) can crack it.
+const highFor = (G, p) => !!G.L.SECRET && p.base >= G.L.SECRET.top - .05;
 function wallHit(G) {
   const s = G.s, w = G.wall;
-  if (w.off || s.struck || !s.high || Math.abs(s.x + s.r - w.x0) > .05 || s.y < w.y0 - .2 || s.y > w.y1) return;
+  if (s.struck || !onWall(G, s)) return;
   s.struck = true; w.hits++; emit(G, 'wallhit', w.x0, s.y, { n: w.hits });
   if (w.hits >= 3) { const m = G.L.MARKS.secret; sync(G); emit(G, 'crumble', w.x0, w.y0 + 2); if (m) emit(G, 'secret', m.x, m.y); }
 }
@@ -299,38 +315,160 @@ function drain(G) {
   }
 }
 
-function skull(G, inp, press) {
+// What the keys ask of his feet; it turns him that way.
+function face(p, inp, lock) { const want = lock ? 0 : (inp.r ? 1 : 0) - (inp.l ? 1 : 0); if (want) p.f = want; return want; }
+// His speed along the floor or through the air. Off the chain he keeps his swing: only steering against it brakes him.
+function walkOn(p, want) {
+  const most = (p.ground ? 60 : p.fling && want * p.vx >= 0 && (!want || Math.abs(p.vx) > RUN) ? COAST : 34) * DT;
+  p.vx += clamp(want * RUN - p.vx, -most, most);
+}
+
+// Where a throw by p starts and how fast: the one source for skull(), target() and path(). aim: smart aim's ring and velocity.
+// wide: thrown upwards or in the air with a reach above the usual, the magnet draws it (chain.js).
+function launch(G, p, inp, aim) {
+  const up = inp.u, dn = inp.d && !inp.u, x = p.x + p.f * .05, y = dn ? p.y + .5 : p.y + 1.3;
+  if (aim?.ring) return { x, y, vx: aim.vx, vy: aim.vy, low: false, wide: true };
+  const v = iron(G, THROWS[up ? 'up' : dn ? 'low' : 'flat'], dn), from = { x, y, vx: p.f * v[0] + p.vx * .35, vy: v[1], low: !!dn };
+  // bare (aim.bare): an enemy goes before a ring, and this throw is neither drawn to one nor bites one.
+  return aim?.bare ? { ...from, wide: false, bare: true } : { ...from, wide: !!(!inp.plain && G.keep.chain && G.grip.reach > CHAIN.reach && (up || !p.ground)) };
+}
+
+// The flying head as a body, ready for this tick's move: drawn to a ring, or falling. Way 1 is drawn only while throw is held.
+function flight(G, p, s, inp) {
+  const d = s.held && (G.grip.sticky || inp.throw) ? draw(G, p, s) : null;
+  return { x: s.x, y: s.y - s.r, vx: d ? d.vx : s.vx, vy: d ? d.vy : s.vy - SKULL_GRAV * DT, w: s.r, h: s.r * 2 };
+}
+// A head that was not thrown low catches on the lip of the drain: here the gate reaches the floor.
+function lipOf(G, s) {
+  const mouth = G.L.MARKS.drain, door = G.L.DOORS.gate;
+  return mouth && door && !s.low && !G.gate.off && G.gate.open === 0 ? { ...door, y0: mouth.y, y1: door.y0 } : null;
+}
+
+// The hero one tick on with these keys, the head at home, as hero() will move him. q is a copy of G.p; G stays as it is.
+function ahead(G, q, inp) {
+  if (q.build > 0) q.build -= DT;
+  if (q.freeze > 0) q.freeze = Math.max(0, q.freeze - DT);
+  const lock = q.freeze > 0 || q.build > 0 || G.phase !== 'play';
+  walkOn(q, face(q, inp, lock));
+  q.coyote = q.ground ? .09 : q.coyote - DT;
+  q.buf = inp.jump && !q.jHeld ? .12 : q.buf - DT; q.jHeld = inp.jump;
+  if (q.buf > 0 && q.coyote > 0 && !lock) { q.vy = JUMP; q.buf = q.coyote = 0; q.ground = false; }
+  if (!inp.jump && q.vy > 5 && !lock && !q.fling) q.vy = 5;
+  q.vy = Math.max(-20, q.vy - GRAV * DT);
+  move(G, q, DT);
+  if (q.ground) q.fling = false;
+  return q;
+}
+
+// The head from `from` (launch()) for up to `ticks`, the thrower starting at q and going on with the same keys: every second
+// place of it, and the ring it bites, if any. It ends at the bite, at the first masonry, on coming back to him or with the time,
+// or where meet(s, hit) says so: asked every tick, hit being the blow against masonry ({ x, y, v, side }) or null.
+function fly(G, q, from, inp, ticks = 54, meet) {
+  const p = { ...q }, s = { ...from, r: G.s.r, held: !from.bare && !inp.plain && !!G.keep.chain }, held = { ...inp, throw: true }, points = [[s.x, s.y]];
+  let ring = null;
+  for (let n = 1; n <= ticks && !ring; n++) {
+    ahead(G, p, inp);
+    const b = flight(G, p, s, held), vx = b.vx, vy = b.vy, wall = move(G, b, DT, lipOf(G, s));
+    Object.assign(s, { x: b.x, y: b.y + s.r, vx: b.vx, vy: b.vy });
+    ring = s.held && biting(G, p, s) || null;
+    if (ring) Object.assign(s, { x: ring.x, y: ring.y });
+    const hit = wall || b.vy !== vy ? { x: s.x, y: s.y, v: Math.abs(wall ? vx : vy), side: wall } : null;
+    const over = ring || meet?.(s, hit) || hit || s.y < p.y - 9 || n * DT > .35 && Math.hypot(s.x - p.x, s.y - p.y - .8) < .8;
+    if (n % 2 === 0 || over || n === ticks) points.push([s.x, s.y]);
+    if (over) break;
+  }
+  return { points, ring };
+}
+
+// What takes a throw. Smart aim leaves the rings be where the ordinary throw would reach one of these within SOON seconds
+// and before any masonry. This is the one list; each asks what the hit itself asks, of things where they stand this moment.
+// Not here: what a head only picks up in passing (coins), and what only a low throw reaches (the lever, the boot's masonry,
+// the coach's brake), for a low throw never goes to a ring.
+const SOON = .6;
+const TAKERS = [
+  (G, s) => G.en.some(e => onFoe(e, s)), // skullHits
+  onHer,                                 // Madame Splint, splint.js
+  atBell,
+  (G, s) => boxAt(G, s) >= 0,            // the offering boxes, collect.js
+  (G, s) => !!wareAt(G, s),              // what hangs at the stall, stall.js
+  (G, s) => !!eggAt(G, s),               // an egg not yet found that wants the head, eggs.js
+  (G, s, hit) => !!hit && safeAt(G, hit, s.r),
+  (G, s, hit) => hit?.side > 0 && onWall(G, s),
+];
+// Would the ordinary throw by q with these keys reach one of them? Its flight says so.
+function taken(G, q, inp) {
+  let got = false;
+  fly(G, q, { ...launch(G, q, inp, { bare: true }), high: highFor(G, q) }, inp, Math.round(SOON / DT), (s, hit) => got = TAKERS.some(on => on(G, s, hit)));
+  return got;
+}
+
+// Smart grip: the ring a throw by q goes to, with the velocity that hits it after a flight of .15 to .5 s. The nearest he faces,
+// of use to him and truly reached; in the air the one he left last only if there is no other. Null: the ordinary throw.
+// An enemy goes before a ring (TAKERS): { bare: true }, the ordinary throw past every ring. With Up held, always the ring.
+function aimed(G, q, inp) {
+  if (!G.grip.smart || !G.keep.chain || inp.plain || inp.d && !inp.u) return null;
+  const x = q.x + q.f * .05, y = q.y + 1.3, air = !q.ground, last = air ? G.s.last : undefined, away = o => Math.hypot(o.x - x, o.y - y);
+  const near = (G.rings ?? G.L.RINGS).filter(o => away(o) < G.grip.max + 12);
+  if (near.length && !inp.u && taken(G, q, inp)) return { bare: true };
+  const rings = near.filter(o => (o.x - q.x) * q.f > -.6 && (air || o.y > q.y + 1.3)).sort((a, b) => (a.id === last) - (b.id === last) || away(a) - away(b));
+  for (const o of rings) {
+    const n = Math.round(clamp(away(o) / 16, .15, .5) / DT), T = n * DT, aim = { ring: o, vx: (o.x - x) / T, vy: (o.y - y) / T + SKULL_GRAV * (T + DT) / 2 };
+    // His neck where he will be then, and no masonry on the way: the flight itself says so.
+    const then = { ...q }; for (let i = 0; i < n; i++) ahead(G, then, inp);
+    if (Math.hypot(then.x - o.x, then.y + 1.3 - o.y) <= G.grip.max && fly(G, q, launch(G, q, inp, aim), inp).ring === o) return aim;
+  }
+  return null;
+}
+
+// The hero as he will be when a press with these keys throws the head, or null if it would not.
+function thrower(G, inp) {
+  if (G.s.st !== 'home' || G.p.dead || G.phase !== 'play') return null;
+  const q = ahead(G, { ...G.p }, inp);
+  return q.build > 0 || q.freeze > 0 ? null : q;
+}
+
+// The ring a press of throw with these keys would now reach by smart aim, or null. Changes nothing.
+export function target(G, inp) {
+  const q = thrower(G, inp);
+  return q && aimed(G, q, inp)?.ring || null;
+}
+
+// Where a press of throw with these keys (held on, for way 1) would send the head within .9 s: { points: [[x, y], …], ring }.
+// Changes nothing. Empty while a press would throw nothing. Wheels, lifts, belts and water are taken as standing still or absent.
+export function path(G, inp) {
+  const q = thrower(G, inp);
+  return q ? fly(G, q, launch(G, q, inp, aimed(G, q, inp)), inp) : { points: [], ring: null };
+}
+
+function skull(G, inp, press, raw) {
   const p = G.p, s = G.s; s.idle += DT;
   if (s.st === 'home') {
     s.x = p.x + p.f * .05; s.y = p.y + 1.3; s.a = 0;
     if (press && !p.freeze) {
-      s.st = 'fly'; s.idle = 0; if (G.keep.chain) s.held = true; p.thr = .28;
-      const up = inp.u, dn = inp.d && !inp.u, v = iron(G, THROWS[up ? 'up' : dn ? 'low' : 'flat'], dn);
-      s.vx = p.f * v[0] + p.vx * .35; s.vy = v[1];
-      if (dn) s.y = p.y + .5;
+      const dn = inp.d && !inp.u, from = launch(G, p, inp, aimed(G, p, inp));
+      s.st = 'fly'; s.idle = 0; if (G.keep.chain) s.held = !inp.plain && !from.bare; p.thr = .28;
+      s.vx = from.vx; s.vy = from.vy;
+      if (dn) s.y = from.y;
+      if (from.wide) s.wide = true; else delete s.wide;
       if (G.below) { s.f = p.f; duck(G); }
-      s.low = !!dn; s.drain = s.struck = false;
-      // Only a throw from the top ledge (or a jump off it) can crack the blank wall.
-      s.high = !!G.L.SECRET && p.base >= G.L.SECRET.top - .05;
+      s.low = from.low; s.drain = s.struck = false;
+      s.high = highFor(G, p);
       if (s.turned) delete s.turned;
       emit(G, 'throw', s.x, s.y);
       if (dn) kick(G);
     }
   } else if (s.st === 'stolen') toss(G, press);
-  else if (s.st === 'bite') chain(G, inp);
+  else if (s.st === 'bite') chain(G, inp, raw);
   else if (s.st === 'fly') {
-    const ox = s.vx, b = { x: s.x, y: s.y - s.r, vx: s.vx, vy: s.vy - SKULL_GRAV * DT, w: s.r, h: s.r * 2 };
-    // A skull that was not thrown low catches on the lip of the drain: here the gate reaches the floor.
-    const mouth = G.L.MARKS.drain, door = G.L.DOORS.gate;
-    const lip = mouth && door && !s.low && !G.gate.off && G.gate.open === 0 ? { ...door, y0: mouth.y, y1: door.y0 } : null;
-    const vy = b.vy, wall = move(G, b, DT, lip);
+    const b = flight(G, p, s, inp), ox = b.vx, vy = b.vy, wall = move(G, b, DT, lipOf(G, s));
     s.x = b.x; s.y = b.y + s.r; s.vx = b.vx; s.vy = b.vy;
     if (wall && s.wet) s.vx = 0; else if (wall) { s.vx = -ox * .5; emit(G, 'knock', s.x, s.y, { v: Math.abs(ox) }); if (wall > 0) wallHit(G); smash(G, wall); }
     if (b.vy === 0 && Math.abs(vy) > 3) { s.vy = -vy * .42; emit(G, 'knock', s.x, s.y, { v: Math.abs(vy) }); }
     if (b.ground) { s.vx *= 1 - .9 * DT; if (b.on?.belt) { slide(G, b, b.on.belt); s.x = b.x; } }
     s.a -= s.vx * DT / s.r;
     drain(G);
-    if (bite(G, inp)) return;
+    // Sticky, a second press in flight recalls, also where the head would bite in this very tick.
+    if (!(G.grip.sticky && press) && bite(G, inp)) return;
     if (Math.hypot(s.vx, s.vy) > 2) skullHits(G);
     ringBell(G);
     const stays = soak(G);
@@ -486,21 +624,22 @@ function hero(G, inp, press) {
   if (p.build > 0) p.build -= DT;
   if (p.freeze > 0) p.freeze = Math.max(0, p.freeze - DT);
   p.inv -= DT; p.thr -= DT;
-  const lock = p.freeze > 0 || p.build > 0 || !play, want = lock ? 0 : (inp.r ? 1 : 0) - (inp.l ? 1 : 0);
-  if (want) p.f = want;
-  // Off the chain he keeps his swing: only steering against it brakes him.
-  const most = (p.ground ? 60 : p.fling && want * p.vx >= 0 && (!want || Math.abs(p.vx) > RUN) ? COAST : 34) * DT;
-  if (p.hang) pump(G, want); else p.vx += clamp(want * RUN - p.vx, -most, most);
+  const lock = p.freeze > 0 || p.build > 0 || !play, want = face(p, inp, lock);
+  if (p.hang) pump(G, want); else walkOn(p, want);
   p.coyote = p.ground ? .09 : p.coyote - DT;
   p.buf = inp.jump && !p.jHeld ? .12 : p.buf - DT; p.jHeld = inp.jump;
-  if (p.buf > 0 && p.coyote > 0 && !lock) { p.vy = JUMP; p.buf = p.coyote = 0; p.ground = false; emit(G, 'jump', p.x, p.y); }
+  if (p.buf > 0 && p.coyote > 0 && !lock) {
+    // Sticky, the jump off his skull brings the head home: from standing on it, or just off its side.
+    if (G.grip.sticky && G.s.st === 'bite' && G.s.free && (p.onSkull || !p.ground)) letGo(G);
+    p.vy = JUMP; p.buf = p.coyote = 0; p.ground = false; emit(G, 'jump', p.x, p.y);
+  }
   if (p.slip > 0) { p.slip -= DT; if (p.buf > 0 && !p.ground && !lock) leap(G); }
   if (!inp.jump && p.vy > 5 && !lock && !p.hang && !p.fling) p.vy = 5;
   p.vy = Math.max(-20, p.vy - GRAV * DT);
   const air = !p.ground, fall = p.vy, wall = move(G, p, DT, foothold(G));
   if (p.hang && wall) p.vx *= -.2; // or he would stick to it until the swing turns
   if (G.keep.chain) p.onSkull = p.ground && p.on.kind === 'skull';
-  if (p.ground) { p.base = p.y; if (p.fling) p.fling = false; }
+  if (p.ground) { p.base = p.y; if (p.fling) p.fling = false; if ('last' in G.s) delete G.s.last; }
   if (p.ground && air && fall < -5) emit(G, 'land', p.x, p.y, { v: -fall });
   p.run += Math.abs(p.vx) * DT;
   if (p.ground && Math.abs(p.vx) > 1 && Math.floor(p.run / 1.15) !== Math.floor((p.run - Math.abs(p.vx) * DT) / 1.15)) emit(G, 'step', p.x, p.y);
@@ -508,10 +647,11 @@ function hero(G, inp, press) {
   if (p.y < deathY) die(G, 'fall');
   if (G.god) Object.assign(G.god, standing(G));
   if (G.stale && p.ground) { G.stale = G.stale.filter(i => past(p, CHECK[i])); if (!G.stale.length) delete G.stale; } // spot.js
-  for (let i = G.check + 1; i < CHECK.length; i++) if (!CHECK[i].chase && p.ground && passes(p, CHECK[i]) && !G.stale?.includes(i)) { G.check = i; if (!G.god) delete G.held; if (!CHECK[i].bare) mend(p); emit(G, 'check', p.x, p.y, { i }); }
+  // A drill keeps G.check itself.
+  for (let i = G.check + 1; i < CHECK.length && !G.drill; i++) if (!CHECK[i].chase && p.ground && passes(p, CHECK[i]) && !G.stale?.includes(i)) { G.check = i; if (!G.god) delete G.held; if (!CHECK[i].bare) mend(p); emit(G, 'check', p.x, p.y, { i }); }
   const t = MARKS.tooth;
   if (t && SECRET && !G.teeth.includes(SECRET.tooth) && Math.abs(p.x - t.x) < .7 && Math.abs(p.y + .7 - t.y) < 1) { G.teeth.push(SECRET.tooth); emit(G, 'tooth', t.x, t.y, { id: SECRET.tooth }); }
-  skull(G, inp, (again(G, inp, press) || press) && p.build <= 0 && play);
+  skull(G, inp, (again(G, inp, press) || press) && p.build <= 0 && play, press);
 }
 
 // A coffin post: he lies down in it here and gets up out of its twin. The monsters there are all back.
@@ -560,7 +700,10 @@ function leave(G) {
 
 export function step(G, inp) {
   G.ev.length = 0; G.t += DT; const p = G.p;
-  const press = inp.throw && !p.tHeld; p.tHeld = inp.throw;
+  // In the trainer's split the biting button is one of its own: it counts as pressed while a throwing one is still down.
+  const split = G.grip.split, press = inp.throw && (!p.tHeld || split && !!p.plain && !inp.plain); p.tHeld = inp.throw; if (split) p.plain = !!inp.plain;
+  // What has come loose from a ring falls, also while he lies in pieces.
+  if (G.pulls) drop(G, squeeze);
   if (p.dead) {
     p.dead -= DT;
     if (p.dead <= 0) {
@@ -584,6 +727,7 @@ export function step(G, inp) {
   if (G.gate.lever && G.gate.open < 1) G.gate.open = Math.min(1, G.gate.open + DT);
   if (G.wall.hits >= 3 && G.wall.open < 1) G.wall.open = Math.min(1, G.wall.open + DT * 1.2);
   sync(G);
+  if (G.drill) drill(G, inp);
   if (G.bell.st === 'struck') {
     G.bell.t += DT;
     if (G.phase === 'toll' && G.bell.t >= TOLL) tolled(G);

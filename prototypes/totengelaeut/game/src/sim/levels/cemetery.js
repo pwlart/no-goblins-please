@@ -157,9 +157,10 @@ const EGGS = [
 const SAFES = [{ x0: 412, x1: 414, y0: -24, y1: -22, knocks: 4, holds: 'chain' }];
 
 // The coffin posts: each sends to another. home: the one in the vault, open from the first; the others open once it has
-// been used. start stands clear of the ring over the own grave (bitten from x .6 to 4.6): Up is also how he aims.
+// been used. start stands clear of the ring over the own grave (smart aim throws Up at it from as far as x 5.55): Up is also
+// how he takes the coffin.
 const post = (id, x, y, to, o) => ({ id, x, y, to, ...o });
-const POSTS = [post('vault', 500, -24, 'start', { home: true }), post('start', 5.8, 0, 'vault'), post('yard', 254.5, 3, 'vault')];
+const POSTS = [post('vault', 500, -24, 'start', { home: true }), post('start', 6.4, 0, 'vault'), post('yard', 254.5, 3, 'vault')];
 
 // The bot's ways by chain: standing on a floor at y between x0 and x1 it bites the ring from at, then climbs onto its skull and
 // jumps to `to`, or swings across (swing).

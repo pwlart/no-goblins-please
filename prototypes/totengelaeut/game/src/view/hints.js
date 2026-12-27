@@ -1,6 +1,7 @@
 // The quiet hints: which is due. Pure, so that node can test it; view.js says them. Both are called once per rule step.
 import { DT } from '../sim/core.js';
 import { safeOpen, onSafe, KNOCK, QUIET, PRICE } from '../sim/collect.js';
+import { pulling } from '../sim/pull.js';
 
 // The early ones know the cemetery's places only; the lessons are each area's own.
 // The early ones, each said once where it applies: once(id, text key, seconds).
@@ -14,7 +15,7 @@ export function quiet(G, once) {
 
 // What the chain and the coffin post want and nothing else teaches. Each is due after a short wait while he is where it
 // applies and has not done it by himself; it stays as long as that holds, and is gone for good once he has.
-export const LESSONS = { biteHint: 2, climbHint: 2, postHint: 1.5, hoopHint: .5, look: 2 };
+export const LESSONS = { pullHint: .8, biteHint: 2, climbHint: 2, postHint: 1.5, hoopHint: .5, look: 2 };
 // Before a porter who has not been looked in the eyes yet (BELOW[].gaze).
 const atPorter = G => {
   const p = G.p, o = G.below && G.L.BELOW.find(b => b.id === G.below.id)?.gaze;
@@ -38,8 +39,15 @@ export function lessons() {
     if (done.has('hoopHint') || failed < 2 || G.phase !== 'play' || p.dead) return null;
     return ways.some(w => p.x > w.at - 8 && p.x < w.to.x0 && p.y > Math.min(w.y, w.to.y) - 8) ? 'hoopHint' : null;
   };
+  // At a loaded ring, in any level with things hung up: while the chain hangs slack, until he has made it go tight once.
+  const tighten = G => {
+    const lie = pulling(G); if (lie && lie.phase !== 'slack' || G.ev.some(e => e.type === 'pull')) done.add('pullHint');
+    return lie?.phase === 'slack' && !done.has('pullHint') && G.phase === 'play' && !G.p.dead && G.p.ground;
+  };
   const due = G => {
-    if (G.L.HOOPS?.length) return hoop(G);
+    const taut = tighten(G), hooped = G.L.HOOPS?.length ? hoop(G) : null;
+    if (taut) return 'pullHint';
+    if (G.L.HOOPS?.length) return hooped;
     const p = G.p, s = G.s, on = s.st === 'bite';
     // Hanging, only Up makes the chain shorter; at its very top he ends up on the skull.
     long = on && s === skull ? Math.max(long, s.len) : on ? s.len : 0; skull = s;

@@ -43,13 +43,15 @@ export function createGod({ closed }) {
     apply(G) { if (on) setGod(G, true, safe.get(G)); },
     toggle(G) { on = !on; return setGod(G, on, safe.get(G)); }, // true: it has left him the chain
     hud(G) {
-      const s = on ? `GOD   x ${G.p.x.toFixed(1)}   y ${G.p.y.toFixed(1)}   ${areaOf(G.p.x, G.L)}\n${T('godHint')}` : '';
+      const way = G.drill ? `${T('wayBadge', { n: G.grip.way, name: T(`way${G.grip.way}`) })}\n` : ''; // the trainer's way
+      const s = on ? `GOD   x ${G.p.x.toFixed(1)}   y ${G.p.y.toFixed(1)}   ${areaOf(G.p.x, G.L)}\n${way}${T('godHint')}` : '';
       if (badge.textContent !== s) badge.textContent = s; if (badge.hidden === on) { badge.hidden = !on; document.body.classList.toggle('god', on); }
     },
     // Opens the note about this moment; its picture follows with grab().
     ask(G, quality) {
       let state = null; try { state = JSON.parse(JSON.stringify(G)); } catch { /* the note does without */ }
-      N = { info: { time: new Date().toISOString(), x: G.p.x, y: G.p.y, area: areaOf(G.p.x, G.L), checkpoint: G.check, language: isGerman() ? 'de' : 'en', quality, god: !!G.god, state }, strokes: [], line: null, held: new Set(down), armed: false, picture: false, saving: false };
+      if (G.drill && state) state.grip = { ...G.grip }; // the trainer's way and values (G.drill is in the state already)
+      N = { info: { time: new Date().toISOString(), x: G.p.x, y: G.p.y, area: areaOf(G.p.x, G.L) || (G.drill ? 'A' : ''), checkpoint: G.check, language: isGerman() ? 'de' : 'en', quality, god: !!G.god, state }, strokes: [], line: null, held: new Set(down), armed: false, picture: false, saving: false };
       pen.clearRect(0, 0, draw.width, draw.height); text.value = ''; text.readOnly = false; say('');
       text.placeholder = T('noteAsk'); $('undo').textContent = T('undo'); $('save').textContent = T('save'); $('drop').textContent = T('discard');
       box.hidden = false; text.focus();

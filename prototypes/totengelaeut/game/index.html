@@ -22,6 +22,10 @@
   #anew { display: flex; align-items: center; justify-content: center; width: fit-content; min-height: 44px; margin: 0 auto; padding: 0 24px }
   #anew:empty { display: none }
   [data-mode=title] #anew { pointer-events: auto; cursor: pointer }
+  /* the way to the chain trainer, a button like "from the start" */
+  #practise { display: flex; align-items: center; justify-content: center; width: fit-content; min-height: 44px; margin: 0 auto; padding: 0 24px }
+  #practise:empty { display: none }
+  [data-mode=title] #practise { pointer-events: auto; cursor: pointer }
   #credits { font-size: clamp(11px, .85vw, 17px); margin-top: 1.2vh; color: #cfc6b0 }
   @media (max-height: 480px) { #credits { margin-top: 0; font-size: 10px } }
   [data-mode=load] .keys { visibility: hidden }
@@ -62,6 +66,43 @@
   .k { display: none; position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); width: 66px; height: 66px; border-radius: 50%; background: #fff1; border: 1px solid #fff4; font: 24px/66px system-ui }
   .touch[data-mode=play] .k { display: block }
   @media (prefers-reduced-motion: reduce) { #go { animation: none } }
+  /* the chain trainer (trainer.js): the card top left, the settings at the right edge, the ghost's keys at the bottom */
+  body.trainer #hud { display: none }
+  #drill, #panel, #caps { position: absolute; box-sizing: border-box; font-size: clamp(13px, 1.05vw, 21px); line-height: 1.35 }
+  #drill, #panel { background: #05070cd9; border: 1px solid #fff3; border-radius: 12px; padding: .5em .7em; text-align: left; color: #efe6d0; cursor: default }
+  #drill[hidden], #panel[hidden], #caps[hidden] { display: none }
+  #drill { left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); width: clamp(230px, 24vw, 460px) }
+  #fps:not(:empty) ~ #drill { top: 52px }
+  #drill button, #panel button { min-width: 40px; min-height: 40px; border: 1px solid #fff5; border-radius: 8px; background: #232a3a; color: inherit; font: inherit; cursor: pointer }
+  #drill button:hover, #panel button:hover { background: #343f58 }
+  #drill .row { display: flex; gap: .35em; align-items: center; margin: .25em 0 } #drill .row > * { flex: 1 } #drill .row > b { text-align: center; font-weight: 400 }
+  #drill .row > .arrow { flex: 0 0 auto; padding: 0 .4em }
+  #drill .ways button { font-weight: 700; font-size: 1.15em } #drill .ways button.on { background: #7a4a12; border-color: #ffd28a; color: #fff6e2 }
+  #wayName { display: block; font-size: 1.15em; color: #f6d9a0 } #wayKeys { white-space: pre-line; color: #fff6e2 }
+  #drillName { color: #f6d9a0 } #drillScore, #drillBest, #drillBests { font-variant-numeric: tabular-nums } #drillBests:empty { display: none }
+  #panel { right: max(12px, env(safe-area-inset-right)); top: 12vh; width: clamp(240px, 27vw, 480px); max-height: 84vh; overflow-y: auto; touch-action: pan-y }
+  body.god #panel { top: max(150px, 20vh); max-height: calc(100vh - max(150px, 20vh) - 8px) }
+  #panel h2 { margin: .2em 0; font-size: 1em; font-weight: 700; color: #f6d9a0 }
+  #panel .opt { display: flex; align-items: center; gap: .3em; min-height: 40px; margin: 2px 0; padding: 0 .3em; border: 1px solid transparent; border-radius: 8px }
+  #panel .opt.sel { border-color: #ffd28a; background: #ffd28a22 }
+  #panel .opt .n { flex: 1 1 9em } #panel .opt b { min-width: 2.6em; text-align: center; font-variant-numeric: tabular-nums }
+  #panel .bar { position: relative; flex: 0 0 3.6em; height: .55em; border-radius: 4px; background: #fff2 }
+  #panel .bar i { position: absolute; top: 0; bottom: 0 } #panel .bar .f { left: 0; border-radius: 4px; background: #e9b84c } #panel .bar .m { width: 2px; top: -4px; bottom: -4px; margin-left: -1px; background: #fff }
+  #panel .opt button { min-width: 40px; padding: 0 } #panel .opt button.wide { flex: 1 1 7em } #panel #opt_reset button { flex: 1 }
+  #caps { left: 0; right: 0; bottom: max(3vh, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: .4em; pointer-events: none }
+  .touch #caps { bottom: 200px }
+  #caps kbd { min-width: 2em; padding: .25em .6em; border: 1px solid #9cc7ff88; border-radius: 8px; background: #0a1422d9; color: #9cc7ff; font: 700 1.2em/1.4 system-ui, sans-serif; text-align: center }
+  #caps kbd.on { background: #9cc7ff; color: #06101f }
+  /* a low screen (a phone on its side): the card in two columns, so that it ends above the touch buttons; the panel scrolls */
+  @media (max-height: 480px) {
+    #drill, #panel { font-size: 11px; padding: .3em .5em }
+    #drill { width: min(460px, 62vw); display: grid; grid-template-columns: 1fr 1fr; column-gap: .8em; align-content: start }
+    #drill .row { margin: 1px 0 } #drill > .ways { grid-area: 1 / 1 } #wayName { grid-area: 2 / 1 } #wayKeys { grid-area: 3 / 1 / span 3 / span 1 }
+    #drillName, #drill > .row:not(.ways) { grid-column: 2 } #drill > .row:nth-child(4) { grid-row: 1 } #drillScore { grid-area: 2 / 2 } #drillBest { grid-area: 3 / 2 } #drillBests { grid-area: 4 / 2 } #drill > .row:last-child { grid-row: 5 }
+    #panel { top: 4px; max-height: calc(100vh - 8px) }
+    .touch #panel { max-height: calc(100vh - 142px) }
+    .touch #caps { top: 150px; bottom: auto }
+  }
   /* the tester's mode (god.js) */
   #god { position: absolute; right: 12px; top: 10px; padding: 6px 14px; border: 2px solid #ff4438; border-radius: 6px; background: #000c; color: #fff; font: 700 clamp(18px, 1.45vw, 30px)/1.35 ui-monospace, Consolas, monospace; text-align: right; white-space: pre; font-variant-numeric: tabular-nums; pointer-events: none }
   body.god #demo { top: 14vh }
@@ -79,7 +120,7 @@
 <body data-mode="load">
 <canvas id="c"></canvas>
 <div id="ui">
-  <div id="title"><div><h1 id="name">Totengeläut</h1><div id="sub"></div></div><div id="low"><div id="go"></div><div class="keys" id="anew"></div><div class="keys" id="keys"></div><div class="keys" id="keys2"></div><div class="keys" id="quit"></div><div class="keys" id="warn"></div><div id="credits"></div></div></div>
+  <div id="title"><div><h1 id="name">Totengeläut</h1><div id="sub"></div></div><div id="low"><div id="go"></div><div class="keys" id="practise"></div><div class="keys" id="anew"></div><div class="keys" id="keys"></div><div class="keys" id="keys2"></div><div class="keys" id="quit"></div><div class="keys" id="warn"></div><div id="credits"></div></div></div>
   <div id="say" role="status"></div>
   <div id="thief" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 4L7 12l8 8" fill="none" stroke="#efe6d0" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24"><path d="M4 11a8 7.5 0 0 1 16 0q0 3-3 4.5V21H7v-5.5Q4 14 4 11z" fill="#efe6d0"/><circle cx="9" cy="11.5" r="2.3" fill="#241c12"/><circle cx="15" cy="11.5" r="2.3" fill="#241c12"/><path d="M10.5 17.5v3.5M13.5 17.5v3.5" stroke="#241c12" stroke-width="1"/></svg></div>
   <div id="end"><b id="endT"></b><span id="stats"></span><i id="again"></i></div>
@@ -88,6 +129,26 @@
   <div id="demo"></div>
   <div id="fps"></div>
   <div id="hud"></div>
+  <div id="drill" hidden>
+    <div class="row ways"><button id="way1" data-t="way:1">1</button><button id="way2" data-t="way:2">2</button><button id="way3" data-t="way:3">3</button></div>
+    <b id="wayName"></b><div id="wayKeys"></div>
+    <div class="row"><button class="arrow" id="drillPrev" data-t="prev"></button><b id="drillName"></b><button class="arrow" id="drillNext" data-t="next"></button></div>
+    <div id="drillScore"></div><div id="drillBest"></div><div id="drillBests"></div>
+    <div class="row"><button id="drillAgain" data-t="again"></button><button id="drillPanel" data-t="panel"></button><button id="drillLeave" data-t="leave"></button></div>
+  </div>
+  <div id="panel" hidden>
+    <h2 id="setOwn"></h2>
+    <div class="opt" id="opt_reach" data-t="row:reach"><span class="n" id="n_reach" data-t="row:reach"></span><span class="bar"><i class="f" id="f_reach"></i><i class="m" id="m_reach"></i></span><button data-t="dec:reach">◀</button><b id="v_reach"></b><button data-t="inc:reach">▶</button></div>
+    <div class="opt" id="opt_atOnce" data-t="row:atOnce"><span class="n" id="n_atOnce" data-t="row:atOnce"></span><button class="wide" id="v_atOnce" data-t="inc:atOnce"></button></div>
+    <h2 id="setAll"></h2>
+    <div class="opt" id="opt_climb" data-t="row:climb"><span class="n" id="n_climb" data-t="row:climb"></span><span class="bar"><i class="f" id="f_climb"></i><i class="m" id="m_climb"></i></span><button data-t="dec:climb">◀</button><b id="v_climb"></b><button data-t="inc:climb">▶</button></div>
+    <div class="opt" id="opt_pump" data-t="row:pump"><span class="n" id="n_pump" data-t="row:pump"></span><span class="bar"><i class="f" id="f_pump"></i><i class="m" id="m_pump"></i></span><button data-t="dec:pump">◀</button><b id="v_pump"></b><button data-t="inc:pump">▶</button></div>
+    <div class="opt" id="opt_leap" data-t="row:leap"><span class="n" id="n_leap" data-t="row:leap"></span><span class="bar"><i class="f" id="f_leap"></i><i class="m" id="m_leap"></i></span><button data-t="dec:leap">◀</button><b id="v_leap"></b><button data-t="inc:leap">▶</button></div>
+    <div class="opt" id="opt_line" data-t="row:line"><span class="n" id="n_line" data-t="row:line"></span><button class="wide" id="v_line" data-t="inc:line"></button></div>
+    <div class="opt" id="opt_split" data-t="row:split"><span class="n" id="n_split" data-t="row:split"></span><button class="wide" id="v_split" data-t="inc:split"></button></div>
+    <div class="opt" id="opt_reset" data-t="row:reset"><button id="n_reset" data-t="row:reset"></button></div>
+  </div>
+  <div id="caps" hidden><kbd id="cap_l"></kbd><kbd id="cap_r"></kbd><kbd id="cap_u"></kbd><kbd id="cap_d"></kbd><kbd id="cap_jump"></kbd><kbd id="cap_throw"></kbd></div>
   <div id="god" hidden></div>
   <div class="k" data-k="l" style="left:18px">◀</div><div class="k" data-k="r" style="left:98px">▶</div><div class="k" data-k="u" style="left:58px;bottom:98px">▲</div><div class="k" data-k="d" style="left:138px;bottom:98px">▼</div>
   <div class="k" data-k="throw" style="right:98px">☠</div><div class="k" data-k="jump" style="right:18px;bottom:62px">⤒</div>

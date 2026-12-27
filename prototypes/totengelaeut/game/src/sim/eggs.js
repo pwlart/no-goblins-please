@@ -3,6 +3,10 @@
 // Same law as sim.js. The counting is in G.tally, there only once something counts.
 import { emit } from './core.js';
 
+const within = (e, o) => Math.hypot(o.x - e.x, o.y - e.y) <= e.w;
+// The egg not yet found that a head at s is at, if it wants the head. For sim.js's list of what takes a throw.
+export const eggAt = (G, s) => G.L.EGGS?.find(e => e.k === 'hit' && !G.keep.eggs.includes(e.id) && within(e, s));
+
 export function eggs(G) {
   const p = G.p, s = G.s;
   if (p.dead || G.phase === 'end') return;
@@ -12,7 +16,7 @@ export function eggs(G) {
     if (e.k === 'step') more = G.ev.some(v => v.type === 'land' && Math.abs(v.x - e.x) <= e.w && Math.abs(v.y - e.y) < .5);
     else {
       // A visit or a hit counts when it begins, not for as long as it lasts.
-      const o = e.k === 'visit' ? p : e.k === 'hit' && s.st === 'fly' ? s : null, here = !!o && Math.hypot(o.x - e.x, o.y - e.y) <= e.w;
+      const o = e.k === 'visit' ? p : e.k === 'hit' && s.st === 'fly' ? s : null, here = !!o && within(e, o);
       more = here && !c?.here;
       if (c) c.here = here;
     }

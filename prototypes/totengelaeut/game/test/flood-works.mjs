@@ -6,10 +6,14 @@ import { create, step } from '../src/sim/sim.js';
 import { newKeep } from '../src/sim/keep.js';
 import { turned } from '../src/sim/wheel.js';
 import { LEVELS } from '../src/sim/levels/index.js';
+import { grip } from '../src/sim/grip.js';
+import { hand, wayOf } from './flood-hand.mjs';
+import { airOf, wander } from './flood-air.mjs';
 const L = LEVELS.works, KN = { l: false, r: false, u: false, d: false, jump: false, throw: false };
 const eggs = ['hen', 'chase', 'hen-1', 'chute'];
-const G = create({ area: 'works', keep: { ...newKeep(), area: 'works', chain: true, eggs } });
-const part = new URL(import.meta.url).search.slice(1), LINE = 214;
+const G = create({ area: 'works', keep: { ...newKeep(), area: 'works', chain: true, eggs }, grip: grip(wayOf(import.meta.url)) }), as = hand(G);
+// ?way=1 flies it with the trainer's way 1.
+const part = new URL(import.meta.url).search.slice(1).split('&')[0].replace(/^way=.*/, ''), LINE = 214;
 export const starts = () => (part === 'back' ? [[L.CHECK[6].x, L.CHECK[6].y]] : [[3, 0]]);
 export const cell = (x, y) => `${Math.round(x)},${Math.round(y * 5)}`;
 // The way out: the door of the end of the shift.
@@ -19,11 +23,11 @@ function clean(x, y, f = 1, t = 0) {
   G.t = t; for (const l of G.lifts ?? []) { l.t = 0; l.y1 = l.high; l.y0 = l.y1 - l.deep; }
   Object.assign(G.p, { x, y, base: y, vx: 0, vy: 0, f, ground: true, on: null, coyote: 0, buf: 0, jHeld: false, tHeld: false, inv: 9, dead: 0, build: 0, freeze: 0, thr: 0, hang: false, onSkull: false, fling: false, slip: 0 });
   Object.assign(G.s, { st: 'home', x, y: y + 1.3, vx: 0, vy: 0, idle: 0, held: false, ring: null, len: 0, free: false, rise: 0, top: 0, next: null, down: 0 });
-  G.phase = 'play'; G.en = []; G.check = L.CHECK.length - 1; G.form.st = 'done';
+  G.phase = 'play'; G.en = []; G.check = L.CHECK.length - 1; G.form.st = 'done'; delete G.s.last; delete G.s.wet; delete G.s.tie; as.reset();
 }
 let got = [];
 // What is picked up on the way counts too: the coins on the wheels hang over no floor.
-const tick = k => { G.p.inv = 9; step(G, { ...KN, ...k }); G.en = []; for (const e of G.ev) if (['coin', 'tooth', 'good', 'egg'].includes(e.type)) got.push(`${e.type}:${e.id}`); return !G.p.dead; }, side = (d, k) => ({ l: d < 0, r: d > 0, ...k });
+const tick = k => { G.p.inv = 9; step(G, { ...KN, ...as(k) }); G.en = []; for (const e of G.ev) if (['coin', 'tooth', 'good', 'egg'].includes(e.type)) got.push(`${e.type}:${e.id}`); return !G.p.dead; }, side = (d, k) => ({ l: d < 0, r: d > 0, ...k });
 const still = () => G.p.ground && Math.abs(G.p.vx) < .01 && G.s.st !== 'bite';
 const settle = (to, n = 260) => { for (let i = 0; i < n; i++) { if (!tick({})) return; if (i > 2 && still()) return to.push([G.p.x, G.p.y]); } };
 function walks(x, y, to) {
@@ -56,4 +60,4 @@ function rings(x, y, to) {
     for (const wait of [0, 270, 540, 810, 1080]) drops(to, () => { if (!bites(x, y, a, t) || !up()) return false; for (let i = 0; i < wait || turned(w, G.t).left < .4; i++) if (i > 2000 || G.s.st !== 'bite' || !tick({ throw: true })) return false; return true; });
   }
 }
-export function expand(x, y) { const to = []; got = []; if (!(part && done(x, y))) { walks(x, y, to); rings(x, y, to); } return { to, done: done(x, y), got }; }
+export function expand(x, y) { const to = []; got = []; if (!(part && done(x, y))) { walks(x, y, to); rings(x, y, to); if (airOf(import.meta.url)) wander(x, y, to, { G, as, clean, tick, settle }); } return { to, done: done(x, y), got }; }

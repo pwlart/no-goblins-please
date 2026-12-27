@@ -34,6 +34,6 @@ export const played = G => (G.god ? G.god.t : G.t) - (G.untimed || 0);
 export const stamp = G => Object.assign(G.own || G.keep, { area: G.held?.area ?? G.L.id, check: G.held?.check ?? G.check, deaths: G.deaths, t: played(G) });
 
 // The events of a tick that are worth saving after, and the text to save then; null if nothing is due. A god mode run
-// saves nothing at all.
+// saves nothing at all, and neither does a level for trying things out.
 const SAVES = ['check', 'tooth', 'coin', 'good', 'thanks', 'safe', 'offer', 'sale', 'egg', 'bill', 'post'];
-export const toSave = G => !G.god && G.ev.some(e => SAVES.includes(e.type) || e.type === 'armour' && e.gold) ? pack(stamp(G)) : null; // a blow that takes gold changes the keep
+export const toSave = G => !G.god && !G.L.trial && G.ev.some(e => SAVES.includes(e.type) || e.type === 'armour' && e.gold) ? pack(stamp(G)) : null; // a blow that takes gold changes the keep
