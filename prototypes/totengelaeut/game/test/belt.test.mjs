@@ -6,6 +6,7 @@ import { create, step } from '../src/sim/sim.js';
 import { newKeep } from '../src/sim/keep.js';
 import { hitBox, oneWay, DT, RUN } from '../src/sim/core.js';
 import { CHAIN } from '../src/sim/chain.js';
+import { hand } from './flood-hand.mjs';
 
 const KEYS = { l: false, r: false, u: false, d: false, jump: false, throw: false };
 const box = (x0, x1, y0, y1, kind = 'house', o) => ({ x0, x1, y0, y1, kind, ...o });
@@ -20,7 +21,7 @@ function place(G, x, y = 0) {
   Object.assign(G.p, { x, y, base: y, vx: 0, vy: 0, build: 0, freeze: 0, ground: true, dead: 0, on: G.solids.find(s => !s.off && x > s.x0 && x < s.x1 && s.y1 === y) ?? null });
   Object.assign(G.s, { st: 'home', x, y: y + 1.3, vx: 0, vy: 0 });
 }
-const run = (G, n, inp = {}, each) => { for (let i = 0; i < n; i++) { step(G, { ...KEYS, ...inp }); each?.(G, i); } };
+const run = (G, n, inp = {}, each, as = k => k) => { for (let i = 0; i < n; i++) { step(G, as({ ...KEYS, ...inp })); each?.(G, i); } };
 const inside = (G, b = G.p) => G.solids.find(s => !s.off && !oneWay(s) && hitBox(b, s.x0 + .03, s.x1 - .03, s.y0 + .03, s.y1 - .06));
 const clear = G => { const s = inside(G); assert.ok(!s, `inside ${s?.kind} ${s?.x0} at ${G.p.x.toFixed(2)},${G.p.y.toFixed(2)}`); };
 const near = (a, b, e = 1e-6, what = '') => assert.ok(Math.abs(a - b) <= e, `${what} ${a} is not ${b}`);
@@ -128,18 +129,19 @@ test('hanging on the chain with his feet on a belt he stays within its length an
   for (const v of [3, -3, 6]) {
     const G = game([floor(-30, 0), belt(0, 40, v), floor(40, 50)], 8, { keep: { chain: true }, RINGS: [{ id: 'a', x: 10, y: 3.2, reach: .9 }] });
     G.p.f = 1;
-    let n = 0; while (G.s.st !== 'bite' && n++ < 90) step(G, { ...KEYS, u: true, throw: true });
+    const as = hand(G);
+    let n = 0; while (G.s.st !== 'bite' && n++ < 90) step(G, as({ ...KEYS, u: true, throw: true }));
     assert.equal(G.s.st, 'bite', 'no bite');
     let lo = 99, hi = -99;
     run(G, 600, { throw: true }, (g, i) => { clear(g); assert.equal(g.s.st, 'bite'); assert.ok(g.p.y > -.02); if (i <= 120) return;
       lo = Math.min(lo, g.p.x); hi = Math.max(hi, g.p.x);
       // His feet are on the belt and it has dragged him to the downstream end of the chain.
       assert.ok(g.p.ground && g.p.on?.belt === v && Math.sign(v) * (g.p.x - 10) > 1, `v ${v} tick ${i}: not carried, at ${g.p.x}`);
-    });
+    }, as);
     assert.ok(Math.hypot(G.p.x - 10, G.p.y + 1.3 - 3.2) <= CHAIN.max + .5);
     assert.ok(lo > 10 - CHAIN.max && hi < 10 + CHAIN.max && hi - lo < 1, `v ${v}: ${lo}..${hi}`);
     // Letting go, the belt has him again.
-    run(G, 60); const x = G.p.x; run(G, 60); near(G.p.x, x + v, .01, `v ${v} after letting go:`);
+    run(G, 60, {}, null, as); const x = G.p.x; run(G, 60, {}, null, as); near(G.p.x, x + v, .01, `v ${v} after letting go:`);
   }
 });
 

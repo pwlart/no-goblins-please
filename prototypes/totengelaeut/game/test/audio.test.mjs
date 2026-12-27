@@ -58,3 +58,30 @@ test('everything that lasts below stops when the state is gone', async () => {
   run({}, 1); assert.equal(running(), idle);
   const made = sources.length; run({}, 10); assert.equal(sources.length, made, 'no drop, breath or beat after it');
 });
+
+// Every file is there and counted when it is started.
+async function loaded() {
+  const { C } = context(), sources = [];
+  for (const make of ['createOscillator', 'createBufferSource']) C[make] = () => { const s = { started: null, connect: to => to, start() { s.started = [...arguments]; sources.push(s); }, stop() {}, frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, playbackRate: { value: 1 }, buffer: null, loop: false }; return s; };
+  const a = createAudio({ base: 'nowhere/', context: C }), warn = console.warn; console.warn = () => {};
+  const fetched = globalThis.fetch; globalThis.fetch = async url => ({ ok: true, arrayBuffer: async () => url }); C.decodeAudioData = async url => ({ duration: 100, url });
+  try { a.start(); await a.ready; } finally { console.warn = warn; globalThis.fetch = fetched; }
+  const played = since => sources.slice(since).map(s => s.buffer?.url?.split('/').pop()).filter(Boolean);
+  return { a, C, sources, played };
+}
+
+test('a chain that goes tight creaks, and jitter at the edge does not make a rattle of creaks', async () => {
+  const { a, C, sources, played } = await loaded(), creaks = since => played(since).filter(f => f === 'lid-creak.mp3').length;
+  C.currentTime = 10; let n = sources.length; a.play('taut', { x: 0, y: 5 }); assert.equal(creaks(n), 1);
+  for (let i = 1; i <= 4; i++) { C.currentTime = 10 + i * .1; a.play('taut', { x: 0, y: 5 }); } assert.equal(creaks(n), 1, 'still the one');
+  C.currentTime = 11.5; a.play('taut', { x: 0, y: 5 }); assert.equal(creaks(n), 2);
+});
+
+test('while it is reeled in the links ratchet, quicker the less hangs loose; not else', async () => {
+  const { a, C, sources, played } = await loaded();
+  const clicks = (state, secs) => { const n = sources.length; for (let t = 0; t < secs; t += 1 / 60) { C.currentTime += 1 / 60; a.tick({ x: 0, y: 0, phase: 'play', ...state }); } return played(n).filter(f => f === 'rattle-mid.mp3').length; };
+  clicks({}, .5); assert.equal(clicks({}, 1), 0);
+  const loose = clicks({ reel: .9 }, 1), nearly = clicks({ reel: .1 }, 1);
+  assert.ok(loose >= 8 && loose <= 20, `${loose}`); assert.ok(nearly > loose && nearly <= 30, `${nearly} ${loose}`);
+  assert.equal(clicks({ reel: .5, phase: 'dead' }, 1), 0); assert.equal(clicks({}, 1), 0);
+});

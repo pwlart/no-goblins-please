@@ -77,7 +77,7 @@ const worn = G => { if (layers(G.keep) > 1) G.p.armour = 2; else if (G.p.armour 
 // to, the way in), so is the coffin a death leads to, and what the trial lit and he still stands past waits until he has been behind it (G.stale, sim.js).
 function forget(G) {
   const lit = G.check, here = G.held.area === G.L.id;
-  G.check = here ? G.held.check : 0; if (here) delete G.held;
+  G.check = G.drill ? G.drill.at : here ? G.held.check : 0; if (here) delete G.held; // in the trainer it is always that of the station
   if (G.away !== undefined) G.away = G.god.away ?? null;
   if (G.t > G.god.t) G.untimed = (G.untimed || 0) + G.t - G.god.t;
   const stale = G.L.CHECK.map((c, i) => i).filter(i => i > G.check && i <= lit && past(G.p, G.L.CHECK[i])); // in the air too

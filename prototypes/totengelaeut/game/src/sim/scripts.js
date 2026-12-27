@@ -3,7 +3,7 @@
 // with the chain (the two vault goals at the vault post, the others at the start post); `alcove` needs the iron boot, and
 // a `grave-` script its good. The last six are the second area's, all from its start post.
 import { bot, aim, press, toward, climbSecret } from './bot.js';
-import { approach, viaLink, onChain, hoopWay, keys, dir } from './ways.js';
+import { approach, viaLink, onChain, across, hoopWay, keys, dir, off } from './ways.js';
 
 const sgn = v => (v < 0 ? -1 : 1);
 const way = (ring, y, at, x0, x1, top, o) => ({ ring, y, at, to: { x0, x1, y: top }, ...o });
@@ -55,7 +55,7 @@ export const GOALS = {
     ways: [], done: G => has(G.keep.eggs, 'quiet'),
     play: G => {
       const p = G.p;
-      if (from(G, 2.2, 25.7, 28.8)) return foe(G, 5) ? bot(G) : Math.abs(p.x - 27.25) > .5 ? walk(G, 27.25) : keys({ jump: !p.jHeld });
+      if (from(G, 2.2, 25.7, 28.8)) return foe(G, 5) ? fight(G, foe(G, 5)) : Math.abs(p.x - 27.25) > .5 ? walk(G, 27.25) : keys({ jump: !p.jHeld });
       return p.x > 29 && p.y < 2.3 ? walk(G, 27.25) : bot(G);
     },
   },
@@ -167,6 +167,6 @@ export const GOALS = {
 export function script(G, name) {
   const goal = GOALS[name], p = G.p, s = G.s;
   if (p.dead || G.phase !== 'play' || goal.done(G)) return keys();
-  if (s.st === 'bite') { const k = goal.ways.map(n => WAYS[n]).find(k => k.ring === s.ring.id); return k ? onChain(G, k) : (goal.hoops && hoopWay(G, goal.hoops)) || (G.L.HOOPS?.length ? bot(G) : keys()); }
-  return goal.play(G);
+  if (s.st === 'bite') { const k = goal.ways.map(n => WAYS[n]).find(k => k.ring === s.ring.id); return k ? onChain(G, k) : (goal.hoops && hoopWay(G, goal.hoops)) || (G.L.HOOPS?.length ? bot(G) : off(G)); }
+  return across(G, goal.ways.map(n => WAYS[n])) ?? goal.play(G);
 }

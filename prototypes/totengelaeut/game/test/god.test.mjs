@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { LEVELS } from '../src/sim/levels/index.js';
+import { grip } from '../src/sim/grip.js';
 import { create, step, standing } from '../src/sim/sim.js';
 import { bot } from '../src/sim/bot.js';
 import { areaOf, parseAt, safeGround, startAt, setGod } from '../src/sim/spot.js';
@@ -30,13 +31,13 @@ function at(x, y, { check = 0, god = true, keep = false } = {}) {
 // vault stand further on (every run: their x and hx; up to x 440 nothing else differs).
 // Once more for the second bat alone, now at x 491.5, out of earshot of the coffin post (again only x and hx before x 440).
 // Recorded again for the trial pit below the cemetery: G.solids lists its masonry. With G.solids left out, every run is state for
-// state what it was.
+// state what it was. The record is of way 1's chain: these runs are flown with that grip.
 const clumsy = (G, n) => ({ l: false, r: n % 400 < 340, u: false, d: false, jump: n % 97 < 20, throw: n % 131 < 3 });
 const BEFORE = [['bot', 1, 0, 'e9d65931cadf3d07'], ['bot', 4, 4, 'b1a501295e1f7e1f'], ['clumsy', 7, 0, 'e9d0067656e472eb'], ['clumsy', 7, 1, '6680ea4f17bcbd58'],
   ['clumsy', 7, 2, 'e188f828074d12a9'], ['clumsy', 7, 3, '7b13200c836a9d2e'], ['clumsy', 7, 4, '3b49d7de7a27a3f1']];
 test('with the mode off every run is the same as before, state for state', () => {
   for (const [who, seed, check, want] of BEFORE) {
-    const h = createHash('sha256'), G = create({ seed, check }), max = who === 'bot' ? 60 * 420 : 3600;
+    const h = createHash('sha256'), G = create({ seed, check, grip: grip(1) }), max = who === 'bot' ? 60 * 420 : 3600;
     setGod(G, false);
     for (let n = 0; n < max && G.phase !== 'end'; n++) { step(G, who === 'bot' ? bot(G) : clumsy(G, n)); standing(G); if (n % 30 === 0) h.update(JSON.stringify(G)); }
     h.update(JSON.stringify(G));

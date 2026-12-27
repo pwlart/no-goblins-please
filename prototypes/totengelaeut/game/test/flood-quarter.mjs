@@ -8,13 +8,17 @@ import { LEVELS } from '../src/sim/levels/index.js';
 import { create, step, sync } from '../src/sim/sim.js';
 import { newKeep } from '../src/sim/keep.js';
 import { CHAIN } from '../src/sim/chain.js';
+import { grip } from '../src/sim/grip.js';
+import { hand, wayOf } from './flood-hand.mjs';
+import { airOf, wander } from './flood-air.mjs';
 
-const variant = new URL(import.meta.url).search.slice(1) || 'open';
+// ?way=1 flies it with the trainer's way 1.
+const variant = new URL(import.meta.url).search.slice(1).split('&')[0].replace(/^way=.*/, '') || 'open';
 // Splint counts as buried, so that her arena stays quiet.
 const EGGS = ['toll', 'splint', ...(variant === 'shut' ? [] : ['hatch', 'ruler'])], PERKS = variant === 'peg' || variant === 'boot' ? [variant] : [];
 const L = { ...LEVELS.quarter, SPAWN: [], CROSSINGS: [], FORM: null, COINS: [] }, KEYS = { l: false, r: false, u: false, d: false, jump: false, throw: false };
 const keep = { ...newKeep(), area: 'quarter', chain: true, eggs: [...EGGS], perks: [...PERKS] };
-const G = create({ area: L, keep });
+const G = create({ area: L, keep, grip: grip(wayOf(import.meta.url)) }), as = hand(G);
 G.crumbles = [];
 // Only the masonry and the coins near a place are looked at, which changes nothing: from one place nothing gets 40 far.
 const SOLIDS = G.solids, FAR = 40;
@@ -32,10 +36,10 @@ function clean(x, y, f = 1) {
   L.COINS.length = 0; for (const c of LEVELS.quarter.COINS) if (Math.abs(c.x - x) < FAR) L.COINS.push(c);
   Object.assign(G.p, { x, y, base: y, vx: 0, vy: 0, f, ground: true, on: null, coyote: 0, buf: 0, jHeld: false, tHeld: false, inv: 9, dead: 0, build: 0, freeze: 0, thr: 0, hang: false, onSkull: false, fling: false, slip: 0 });
   Object.assign(G.s, { st: 'home', x, y: y + 1.3, vx: 0, vy: 0, idle: 0, held: false, ring: null, len: 0, free: false, rise: 0, top: 0, next: null });
-  G.phase = 'play'; G.check = -1;
+  G.phase = 'play'; G.check = -1; delete G.s.last; delete G.s.wet; delete G.s.tie; as.reset();
 }
 function tick(k) {
-  step(G, { ...KEYS, ...k });
+  step(G, { ...KEYS, ...as(k) });
   for (const e of G.ev) {
     if (e.type === 'coin' || e.type === 'tooth' || e.type === 'good' || e.type === 'egg' || e.type === 'plea') got.add(`${e.type}:${e.id}`);
     else if (e.type === 'check') got.add(`check:${L.CHECK[e.i].name}`);
@@ -143,5 +147,6 @@ function hits(x, y) {
 export function expand(x, y) {
   const to = []; got = new Set(); out = false;
   walks(x, y, to); rings(x, y, to); falls(x, y, to); hits(x, y);
+  if (airOf(import.meta.url)) wander(x, y, to, { G, as, clean, tick, settle });
   return { to, done: out, got: [...got] };
 }

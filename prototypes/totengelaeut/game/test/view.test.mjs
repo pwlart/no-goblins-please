@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { grip as way } from '../src/sim/grip.js';
 import assert from 'node:assert/strict';
 import { chainPoints, createFinds, PITCHED } from '../src/view/finds.js';
 import { createKit } from '../src/render/kit.js';
@@ -30,7 +31,7 @@ test('a slack chain bellies out and never goes under the floor', () => {
 });
 
 test('hung still under a ring the drawn chain is straight, though it ends below the skull', () => {
-  const G = create({ area: 'test', keep: { ...newKeep(), area: 'test', chain: true } }), r = G.L.RINGS.find(r => r.id === 'floor');
+  const G = create({ area: 'test', keep: { ...newKeep(), area: 'test', chain: true }, grip: way(1) }), r = G.L.RINGS.find(r => r.id === 'floor'); // he holds on by the button
   G.p.build = 0; Object.assign(G.p, { x: r.x, y: r.y - 4.3, ground: false, hang: true, vx: 0, vy: 0 });
   Object.assign(G.s, { st: 'bite', ring: r, x: r.x, y: r.y, len: 3, rise: 0, free: false, top: 0, fresh: true, held: true });
   for (let i = 0; i < 90; i++) step(G, { l: false, r: false, u: false, d: false, jump: false, throw: true });

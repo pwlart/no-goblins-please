@@ -101,6 +101,9 @@ export function onSafe(f, e, r) {
   return side || at(e.y - r, f.y1) && e.x + r > f.x0 && e.x - r < f.x1;
 }
 
+// Would the blow e of a head of radius r knock at a shut safe? For sim.js's list of what takes a throw.
+export const safeAt = (G, e, r) => !!G.L.SAFES?.some(f => !safeOpen(G.keep, f) && e.v >= KNOCK && onSafe(f, e, r));
+
 // Blows of the thrown head (the knock events of this tick) against a shut safe, on a side or on the lid. One throw is one
 // knock at the most, however often it comes back off a step or a wall. After a silence the number is right or it is not.
 function safes(G) {
@@ -141,7 +144,7 @@ function boxes(G, press) {
     if (G.ev.some(e => e.type === 'throw')) { s.yes = !!a.sure; a.sure = false; }
   }
   if (s.st !== 'fly' || s.paid) return;
-  const i = G.L.BOXES.findIndex(b => Math.abs(s.x - b.x) < BOX.w + s.r && s.y > b.y - s.r && s.y < b.y + BOX.h + s.r);
+  const i = boxAt(G, s);
   if (i < 0) return;
   const b = G.L.BOXES[i];
   let why = p.armour > 1 ? 'gold' : purse(G.keep) < PRICE ? 'poor' : null;
@@ -153,6 +156,9 @@ function boxes(G, press) {
   if (!why) { G.keep.spent += PRICE; p.armour = gold ? 2 : 1; if (gold) G.keep.perks.push('gold'); delete G.ask; }
   s.paid = true; emit(G, 'offer', b.x, b.y, why ? { ok: false, why } : gold ? { ok: true, gold } : { ok: true });
 }
+
+// Which offering box a head at s is on, or -1.
+export const boxAt = (G, s) => (G.L.BOXES ?? []).findIndex(b => Math.abs(s.x - b.x) < BOX.w + s.r && s.y > b.y - s.r && s.y < b.y + BOX.h + s.r);
 
 // Once per tick, after the hero and the head have moved.
 export function collect(G, press) {
