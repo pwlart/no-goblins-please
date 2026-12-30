@@ -1,7 +1,7 @@
 // Shell: loads, runs the rules at 60 steps a second, draws as often as the display wants, reads every kind of input.
 // URL: ?capture (nothing runs by itself, see window.TG) ?bot ?check=n ?at=x,y ?area=id ?lang=de|en ?q=high|mid|low ?fps ?nofg ?mute
 // The save (sim/keep.js) is written at checkpoints and finds; an address that says where or how to play leaves it alone.
-// Keys for testing, not in the help: G god mode, then N writes a note about what one sees (god.js).
+// Keys for testing, not in the help: G god mode, then N writes a note about what one sees (god.js), B opens the colour sliders (look.js).
 // The chain trainer (trainer.js) is shut for now: only ?area=trainer leads there, or ?trainer, with which T on the title and in
 // the test mode does so again. It leaves the save alone.
 import { create, step, DT } from './sim/sim.js';
@@ -18,6 +18,7 @@ import { trialKeep, pack, unpack, stamp, toSave } from './sim/keep.js';
 import { onward, moveOn, due } from './areas.js';
 import { LEVELS } from './render/tune.js';
 import { createGod } from './god.js';
+import { createLook } from './look.js';
 import { HEN, createHud, account, twice, SURE } from './hud.js';
 import { createTrainer } from './trainer.js';
 
@@ -49,6 +50,7 @@ const snd = (f, ...a) => { try { return audio && audio[f] && audio[f](...a); } c
 // While a note is open the game stands still and hears nothing; afterwards it goes on from the very same state.
 let padLock = false, alpha = 1; // a pad button held while the note closes counts only once it was let go
 const god = createGod({ closed: message => { clearInput(); padLock = true; last = 0; snd('sleep', document.hidden); if (message) tell(message); } });
+const look = createLook(s => tell(s));
 const openNote = () => { clearInput(); snd('sleep', true); god.ask(G, { tier: LEVELS[R.at].tier, level: R.at }); };
 
 const setMode = m => { mode = m; body.dataset.mode = m; }, board = createHud($('hud'));
@@ -138,8 +140,9 @@ addEventListener('keydown', e => {
   if (e.repeat) { if (MAP[e.code] || G.drill && /^(Tab|Page)/.test(e.code)) e.preventDefault(); return; } if (e.metaKey || e.altKey || (e.ctrlKey && !(mode === 'play' && MAP[e.code]))) return; snd('start');
   if (mode === 'load') return; if (mode === 'bye') { if (e.code !== 'Tab' && !/^F\d/.test(e.code)) title(); return; }
   if (e.code === 'Escape') { if (mode === 'play') title(); else if (mode === 'title') { quit.press(performance.now()); words(); } return; } // an open note has had it already
-  if (e.code === 'KeyG') { if (!move && god.toggle(G)) kept(); return; } // on the title: for the run to come; in the black change the exit was the trial's
+  if (e.code === 'KeyG') { if (!move && god.toggle(G)) kept(); if (!god.on) look.close(); return; } // on the title: for the run to come; in the black change the exit was the trial's
   if (e.code === 'KeyN' && god.on && mode === 'play') { e.preventDefault(); openNote(); return; }
+  if (e.code === 'KeyB' && god.on && R) { look.toggle(R.look); return; }
   if (e.code === 'KeyM') { const m = snd('mute'); tell(T('mute')[m ? 0 : 1] || ''); return; }
   if (e.code === 'KeyL') { setLang(!isGerman()); store.set('tg-lang', isGerman() ? 'de' : 'en'); words(); return; }
   // T: into the chain trainer from the title or out of a run in the test mode, and back to the title from it.

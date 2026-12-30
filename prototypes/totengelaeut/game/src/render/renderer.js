@@ -7,6 +7,8 @@ import { shadowIndex } from './glb.js';
 import { bakeTiles, TILE_SIZE } from './tiles.js';
 import { createTuner, LEVELS } from './tune.js';
 
+// The final picture's colours as the shader wants them; shadows and lights: from cold (below 0) to warm.
+const grade = l => ({ uEx: l.exposure, uVi: l.vignette, uBl: l.bloom, uSa: l.saturation, uCo: [l.shadows * .004, .003, -l.shadows * .008], uWm: [l.lights * .012, .003, -l.lights * .012] });
 export { BOX, SPH, CYL, BELL, TOR, TUFT, IVY } from './meshes.js';
 export const LIGHTS = S.LIGHTS;
 
@@ -31,7 +33,7 @@ export function createRenderer(canvas, tierName = 'high') {
 
   // ---- programs: start all compilations first, then ask for results, so the driver can work in parallel
   const src = {
-    main: [S.vsInst, S.fsMain], dep: [S.vsInst, S.fsDepth], sky: [S.vsFull, S.fsSky], plane: [S.vsPlane, S.fsPlane], mist: [S.vsPlane, S.fsMist], part: [S.vsPart, S.fsPart], rain: [S.vsRain, S.fsRain],
+    main: [S.vsInst, S.fsMain], dep: [S.vsInst, S.fsDepth], sky: [S.vsFull, S.fsSky], plane: [S.vsPlane, S.fsPlane], mist: [S.vsPlane, S.fsMist], part: [S.vsPart, S.fsPart], rain: [S.vsRain, S.fsRain], water: [S.vsWater, S.fsWater],
     vol: [S.vsFull, S.fsVol], blur: [S.vsFull, S.fsBlur], pre: [S.vsFull, S.fsDofPre], near: [S.vsFull, S.fsDofNear], down: [S.vsFull, S.fsDown], up: [S.vsFull, S.fsUp], fin: [S.vsFull, S.fsFinal], edge: [S.vsFull, S.fsEdge],
   }, P = {};
   const start = (k, src) => { const p = gl.createProgram(), sh = src.map((s, i) => { const h = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); return h; }); gl.linkProgram(p); return { k, p, sh, u: {} }; };
@@ -216,7 +218,7 @@ export function createRenderer(canvas, tierName = 'high') {
   // ---- one picture
   // f: eye, at, fov, t; lists (instances per mesh id, 16 floats each), cast (how many of each throw skull shadows), parts (8 floats);
   // sk, skC, skD (skull light: place, colour, direction), moon (colour), lp, lc (point lights), flash, dawn, rain, ring, dark, and
-  // optional: walls (like lists: also drawn in the depth pass; nothing in them may discard), toll, focus [z back, z front], lightning {x, y, k}, moonAt (direction to the painted moon), moonD (direction of its light), fogY, wet, skR (reach of the skull light), skS (its side light), night
+  // optional: water ([x0, x1, y, bed, deep 0/1, flow] each), walls (like lists: also drawn in the depth pass; nothing in them may discard), toll, focus [z back, z front], lightning {x, y, k}, moonAt (direction to the painted moon), moonD (direction of its light), fogY, wet, skR (reach of the skull light), skS (its side light), night
   function frame(f) {
     const t0 = performance.now(); collect(); count.draws = count.tris = 0; heavy = [];
     const as = W / H, fov = f.fov || .56, VP = M.mul(M.persp(fov, as, NEAR, FAR), M.look(f.eye, f.at, [0, 1, 0])), IVP = M.inv(VP), hw = Math.tan(fov / 2) * f.eye[2] * as;
@@ -227,10 +229,11 @@ export function createRenderer(canvas, tierName = 'high') {
     const lp = [], lc = []; for (let i = 0; i < S.LIGHTS; i++) if (f.lp && f.lp[i * 4 + 3] > 0) { lp.push(...f.lp.slice(i * 4, i * 4 + 4)); lc.push(...f.lc.slice(i * 3, i * 3 + 3)); } const ln = lp.length / 4; while (lp.length < S.LIGHTS * 4) { lp.push(0, 0, 0, 1e-3); lc.push(0, 0, 0); }
     const rf = roofs.filter(r => r.x1 > f.at[0] - hw - 6 && r.x0 < f.at[0] + hw + 6).slice(0, S.ROOFS), ru = new Float32Array(S.ROOFS * 4); rf.forEach((r, i) => ru.set([r.x0, r.y0, r.x1, r.y1], i * 4));
     const bolt = f.lightning || { x: 0, k: 0 }, ring = f.ring || [0, 0, 0, 0], foc = f.focus || [-34, 2.4], rain = f.rain || 0, skD = f.skD || [1, 0, 0];
+    const pools = (f.water || []).slice(0, S.POOLS), pool = new Float32Array(S.POOLS * 4); pools.forEach((w, i) => pool.set(w.slice(0, 4), i * 4));
     const U = {
       uVP: VP, uIVP: IVP, uSVP: SB, uPVP: last || VP, uSSR: tier.ssr && last ? 1 : 0, uEye: f.eye, uT: f.t, uSk: sk, uSkC: f.skC, uSkD: skD, uSkR: f.skR ?? 99, uSkS: f.skS ?? .3, uNight: f.night ?? 0, uMoonD: md, uMoonV: V.norm(f.moonAt || [.215, .205, -1]), uMoonC: f.moon,
       uLP: lp, uLC: lc, uLN: ln, uFlash: f.flash || 0, uDawn: f.dawn || 0, uWet: f.wet ?? (rain > 0 ? 1 : .4), uRing: ring, uRain: rain, uC: f.at, uSt: tier.steps, uDark: f.dark || 0, uToll: f.toll || 0, uBolt: [bolt.x, bolt.y ?? 34, bolt.k, 0],
-      uRoof: ru, uRoofN: rf.length, uFogY: f.fogY ?? f.at[1] - 2, uAO: tier.ao, uTM: tileMean, uTS: tileScale, uDof: tier.dof, uFoc: [f.eye[2] - foc[1], f.eye[2] - foc[0], 1], uRad: H * .5 * .017, uFr: (pictures++ * .6180339887) % 1,
+      uRoof: ru, uRoofN: rf.length, uFogY: f.fogY ?? f.at[1] - 2, uAO: tier.ao, uTM: tileMean, uTS: tileScale, uDof: tier.dof, uFoc: [f.eye[2] - foc[1], f.eye[2] - foc[0], 1], uRad: H * .5 * .017, uPool: pool, uPoolN: pools.length, uFr: (pictures++ * .6180339887) % 1,
     };
     dyn.forEach((d, i) => { const a = f.lists && f.lists[i]; d.n = a ? a.length / 16 : 0; if (!d.n) return; gl.bindBuffer(gl.ARRAY_BUFFER, d.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.DYNAMIC_DRAW); });
     for (let i = 0; i < meshes.length; i++) { const a = f.walls && f.walls[i]; if (wall[i]) wall[i].n = 0; if (!a?.length) continue; const w = wall[i] ||= room(i); w.n = a.length / 16; gl.bindBuffer(gl.ARRAY_BUFFER, w.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.DYNAMIC_DRAW); }
@@ -255,6 +258,7 @@ export function createRenderer(canvas, tierName = 'high') {
       if (cur !== Pg) { use(Pg, U); cur = Pg; gl.bindVertexArray(ev); } if (!p.mist) bind(p.tex, 2);
       set(Pg, { uPl: [x, p.y, w, p.h], uPz: [p.z, p.rep || 1, 0], uPk: p.mist ? [0, p.k, p.drift, 0] : [p.glow, p.haze, p.gain, p.rim] }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p.rep || 1); count.draws++;
     }
+    if (pools.length) { use(P.water, U); gl.bindVertexArray(ev); for (const w of pools) for (const side of [0, 1]) { set(P.water, { uW: w.slice(0, 4), uWk: [w[4], w[5], side, 0] }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 2 * (S.WAVES + 1)); count.draws++; } } // first the surface, then the pane towards the camera
     if (rain > 0) { use(P.rain, U); gl.bindVertexArray(ev); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, tier.rain); count.draws++; }
     const np = f.parts ? f.parts.length / 8 : 0; if (np) { const z = V.norm(V.sub(f.eye, f.at)), r = V.norm(V.cross([0, 1, 0], z)); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(f.parts), gl.DYNAMIC_DRAW); use(P.part, { uVP: VP, uR: r, uU: V.cross(z, r) }); gl.bindVertexArray(pv); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, np); count.draws++; }
     gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.DEPTH_TEST);
@@ -267,13 +271,13 @@ export function createRenderer(canvas, tierName = 'high') {
     mark('bloom'); T.b.forEach((b, i) => { bind(i ? T.b[i - 1].t : T.c.t, 2); pass(P.down, b, { uK: i ? 0 : .9 }); });
     gl.blendFunc(gl.ONE, gl.ONE); gl.enable(gl.BLEND); for (let i = 5; i > 0; i--) { bind(T.b[i].t, 2); pass(P.up, T.b[i - 1], {}); } gl.disable(gl.BLEND);
     mark('final'); const s = v => { const a = VP, w = a[3] * v[0] + a[7] * v[1] + a[15]; return [(a[0] * v[0] + a[4] * v[1] + a[12]) / w * .5 + .5, (a[1] * v[0] + a[5] * v[1] + a[13]) / w * .5 + .5]; }, c = s(ring), e = s([ring[0], ring[1] + ring[2]]);
-    bind(T.c.t, 2); bind(T.v2.t, 4); if (tier.dof) bind(T.n.t, UNIT.uF); bind(T.p ? T.p.t : null, 7); bind(T.b[0].t, 3); pass(P.fin, T.f, { ...U, uRingS: [c[0], c[1], Math.abs(e[1] - c[1]), ring[3]] });
+    bind(T.c.t, 2); bind(T.v2.t, 4); if (tier.dof) bind(T.n.t, UNIT.uF); bind(T.p ? T.p.t : null, 7); bind(T.b[0].t, 3); pass(P.fin, T.f, { ...U, ...grade(R.look), uRingS: [c[0], c[1], Math.abs(e[1] - c[1]), ring[3]] });
     mark('edges'); bind(T.f.t, 2); pass(P.edge, null, U); mark(null);
     last = VP; cpuMs = cpuMs * .92 + (performance.now() - t0) * .08;
   }
 
   const R = {
-    gl, tier, names, planes, scale: 1, onGpu: null, addModel, addPart, setSimple, addCloth, setCloth, setTiles, addPlane, addMist, setPlane, setStatic, setRoofs, resize, frame,
+    gl, tier, names, planes, scale: 1, onGpu: null, look: { ...S.LOOK }, addModel, addPart, setSimple, addCloth, setCloth, setTiles, addPlane, addMist, setPlane, setStatic, setRoofs, resize, frame,
     lists: () => meshes.map(() => []), // empty instance lists for frame().lists
     size: () => [W, H],
     // Picture size for a canvas of w x h CSS pixels, limited by the tier and by R.scale.

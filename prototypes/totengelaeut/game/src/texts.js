@@ -114,7 +114,10 @@ export const TX = {
   again: ['Taste drücken: noch einmal sterben', 'Press a key: die another day'],
   againTouch: ['Tippen: noch einmal sterben', 'Tap: die another day'],
   // The tester's mode (key G) and its notes.
-  godHint: ['N = Notiz', 'N = note'],
+  godHint: ['N = Notiz · B = Farben', 'N = note · B = colours'],
+  look_exposure: ['Helligkeit', 'Brightness'], look_saturation: ['Sättigung', 'Saturation'], look_bloom: ['Lichtschein', 'Glow'], look_vignette: ['Dunkler Rand', 'Dark edge'],
+  look_shadows: ['Schatten kalt/warm', 'Shadows cold/warm'], look_lights: ['Lichter kalt/warm', 'Lights cold/warm'],
+  lookReset: ['Zurücksetzen', 'Reset'], lookCopy: ['Werte kopieren', 'Copy values'], lookCopied: ['Werte kopiert.', 'Values copied.'],
   noteAsk: ['Was ist dir aufgefallen? Auf dem Bild kann man mit der Maus zeichnen. Strg+Enter speichert, Esc verwirft.', 'What did you notice? Draw on the picture with the mouse. Ctrl+Enter saves, Esc discards.'],
   undo: ['Rückgängig', 'Undo'], save: ['Speichern', 'Save'], discard: ['Verwerfen', 'Discard'],
   noteSure: ['Noch einmal Esc verwirft Text und Zeichnung.', 'Press Esc again to discard text and drawing.'],

@@ -160,7 +160,7 @@ export function createDeep(A) {
     }
     // One candle on a tall iron stand.
     const cx = 80.55; box(cx - .2, cx + .2, 0, .06, -1.3, -.9, IRON, 4, .02); box(cx - .025, cx + .025, .05, 1.2, -1.13, -1.07, IRON, 4, .01); box(cx - .16, cx + .16, 1.18, 1.23, -1.25, -.95, IRON, 4, .02);
-    put(c.late, CYL, [cx, 1.39, -1.1], [.13, .32, .13], [.75, .68, .5], 8, ID, .92, .1); c.flame(cx, 1.55, -1.1, .2, k);
+    put(c.late, CYL, [cx, 1.39, -1.1], [.13, .32, .13], [.75, .68, .5], 15, ID, .92, k); c.flame(cx, 1.55, -1.1, .2, k);
     c.lights.push({ x: cx - .1, y: 2.1, z: -.1, r: 5, c: V.mul([1.85, .98, .42], k), keep: true }); // one light for the whole room: each costs every pixel
     // The brass lever on its plate, at the far end of the gap below the coffin.
     const pulled = has(G, 'tenant'), pivot = [83.0, .13, .24], tip = V.add(pivot, pulled ? [-.52, .02, 0] : [-.14, .46, 0]);

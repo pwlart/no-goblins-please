@@ -19,7 +19,7 @@ export class Rig {
   ball(p, d, c, mat, em) { this.part(SPH, p, Array.isArray(d) ? d : [d, d, d], c, mat, null, 0, em); }
   seg(a, b, d0, d1, c, mat, em) { const d = V.sub(b, a), l = V.len(d) || .01; this.part(CYL, V.mul(V.add(a, b), .5), [d0, l, d0], c, mat, Q.fromY(V.mul(d, 1 / l)), d1 / d0, em); }
   // A model with its feet at p, looking forward (+x). sc is a height or three factors.
-  model(name, p, sc, q = null, c = [1, 1, 1], em = 0) { this.part(A.ids[name], p, Array.isArray(sc) ? sc : [sc, sc, sc], c, 10, q ? Q.mul(q, FRONT) : FRONT, 0, em); }
+  model(name, p, sc, q = null, c = [1, 1, 1], em = 0, mat = 10) { this.part(A.ids[name], p, Array.isArray(sc) ? sc : [sc, sc, sc], c, mat, q ? Q.mul(q, FRONT) : FRONT, 0, em); }
   bone(a, b, w) { // the femur model, stretched between two joints
     if (!A.has('femur')) { this.seg(a, b, w * .6, w * .5, BONE, 3); this.ball(a, w, BONE, 3); this.ball(b, w * .95, BONE, 3); return; }
     const d = V.sub(b, a), l = V.len(d) || .01, u = V.mul(d, 1 / l); this.part(A.ids.femur, V.sub(a, V.mul(u, w * .3)), [w * 2.5, l + w * .6, w * 3.4], [1.3, 1.32, 1.34], 10, Q.mul(Q.fromY(u), FRONT), 0);
@@ -138,17 +138,27 @@ export class Scarf {
 }
 export const collar = (rig, neck) => { rig.part(TOR, [neck[0] - .01, neck[1] - .055, 0], [.21, .50, .25], RED, 8, tilt(-.12), .17); rig.part(TOR, [neck[0] - .02, neck[1] - .11, 0], [.25, .45, .30], V.mul(RED, .7), 8, tilt(.10), .15); };
 
+// Squash and stretch: the height for a push k (1 flat, -1 long); what goes up comes from the sides, the volume stays.
+const give = (k, most) => 1 - most * Math.max(-1, Math.min(1, k));
+// The same for anything already placed: parts drawn through it are stretched by k along the direction dir about c.
+export const stretch = (sink, c, dir, k) => Math.abs(k) < .004 ? sink : (m, d) => {
+  const o = d.slice(), r = [d[0] - c[0], d[1] - c[1], d[2] - c[2]], s = V.dot(r, dir), side = 1 / Math.sqrt(1 + k), q = [d[4], d[5], d[6], d[7]];
+  for (let i = 0; i < 3; i++) { o[i] = c[i] + (r[i] - dir[i] * s) * side + dir[i] * s * (1 + k); const a = V.dot(Q.rot(q, [+(i === 0), +(i === 1), +(i === 2)]), dir) ** 2; o[8 + i] = d[8 + i] * (side + (1 + k - side) * a); }
+  sink(m, o);
+};
+
 // ---- the others. Each has the model, and a plain body for the day the file is missing.
-export function drawCandle(rig, t) {
-  const w = Math.sin(t * 7), hop = Math.abs(w) * .06, b = rig.sub([0, hop, 0], tilt(w * .10));
-  if (A.has('candle')) { b.model('candle', [0, 0, 0], [1.22, 1.24 - hop, 1.22], Q.axis(0, 1, 0, w * .22), [1.05, 1, .92], .10); return b.at([-.02, 1.27, 0]); }
+// burn: how brightly the flame shines through the wax, flickering with it.
+export function drawCandle(rig, t, burn = 1) {
+  const w = Math.sin(t * 7), hop = Math.abs(w) * .06, b = rig.sub([0, hop, 0], tilt(w * .10)), tall = give(1 - 1.7 * Math.abs(w), .075), wide = 1 / Math.sqrt(tall); // soft wax: flat as a foot comes down, long as it leaves the ground
+  if (A.has('candle')) { b.model('candle', [0, 0, 0], [1.22 * wide, 1.21 * tall, 1.22 * wide], Q.axis(0, 1, 0, w * .22), [1.05, 1, .92], burn, 14); return b.at([-.02, 1.24 * tall, 0]); }
   for (const z of [-1, 1]) rig.seg([z * w * .13, .02, z * .14], [0, .3, z * .12], .1, .09, WAX, 8);
   b.part(CYL, [0, .6, 0], [.62, .72, .62], WAX, 8, null, .86, .05); b.ball([0, .96, 0], [.6, .16, .6], WAX, 8, .12); b.seg([0, 1, 0], [.02, 1.16, 0], .04, .03, DARK, 0);
   for (const z of [-1, 1]) { b.ball([.26, .66, z * .13], [.1, .15, .13], DARK, 0); b.seg([.05, .65, z * .3], [.36, .6 + w * z * .12, z * .36], .09, .07, WAX, 8); } b.part(BOX, [.3, .47, 0], [.06, .09, .2], DARK, 0); return b.at([.02, 1.24, 0]);
 }
 export function drawBeetle(rig, t, fast = 1) {
-  const j = Math.sin(t * 26) * .025 * fast;
-  if (A.has('beetle')) { rig.model('beetle', [0, Math.abs(j), 0], .74, Q.mul(tilt(j * 1.6), Q.axis(1, 0, 0, Math.sin(t * 13) * .06 * fast)), [1.7, 1.6, 1.8]); for (const z of [-1, 1]) rig.ball([.52, .27, z * .12], .055, [1, .2, .08], 5, 5); return; }
+  const j = Math.sin(t * 26) * .025 * fast, tall = give(Math.sin(t * 13) * fast, .05), wide = 1 / Math.sqrt(tall);
+  if (A.has('beetle')) { rig.model('beetle', [0, Math.abs(j), 0], [.74 * wide, .74 * tall, .74 * wide], Q.mul(tilt(j * 1.6), Q.axis(1, 0, 0, Math.sin(t * 13) * .06 * fast)), [1.7, 1.6, 1.8]); for (const z of [-1, 1]) rig.ball([.52, .27, z * .12], .055, [1, .2, .08], 5, 5); return; }
   const C = [.13, .1, .19]; rig.ball([0, .32, 0], [.95, .6, .75], C, 4); rig.ball([.45, .24, 0], [.34, .3, .4], C, 4); for (const z of [-1, 1]) { rig.ball([.59, .3, z * .1], .07, [1, .25, .12], 5, 3); for (let i = -1; i < 2; i++) { const a = Math.sin(t * 16 + i * 2 + z); rig.seg([i * .25, .22, z * .3], [i * .32 + a * .1, 0, z * .52], .07, .04, C, 4); } }
 }
 export function drawBat(rig, t) {

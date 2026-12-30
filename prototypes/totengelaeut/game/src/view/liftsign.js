@@ -2,6 +2,7 @@
 // until the boards are found a little of the cabin's warm light on the upper end of the chains. Picture and words only:
 // nothing in sim/ knows of it. To take it out: this file, its lines in view.js and sign_lift in texts.js.
 import { lettering } from './manifest.js';
+import { HINT_SIGNS } from './signs.js';
 import { T } from '../texts.js';
 import { Q } from '../math.js';
 import { BOX, SPH } from '../render/renderer.js';
@@ -30,17 +31,20 @@ export function paintLiftSign(g, w, h, [who, where, need]) {
 // Once, and again when the language changes.
 export function liftSignLetters(R, A) { A.ids.sign_lift = lettering(R, 'sign_lift', LIFT_SIGN.w / LIFT_SIGN.h, (g, W, H) => paintLiftSign(g, W, H, T('sign_lift')), 768); }
 
-export function drawLiftSign(G, { add, late, P, lights, near, t }, A) {
+export function drawLiftSign(G, { add, late, P, lights, near, t }, A, hints = HINT_SIGNS) {
   const S = LIFT_SIGN;
   if (G.L.id !== 'cemetery' || !near(S.x)) return;
-  const found = G.keep.eggs.includes('boards'), lean = found ? S.lean : 0, q = Q.axis(0, 0, 1, lean), c = Math.cos(lean), s = Math.sin(lean);
+  const found = G.keep.eggs.includes('boards'); if (hints) hang(G, { add, late }, A, found);
+  if (found) return;
+  // the cabin's lamp, up left, reaches the chains where they run out of the picture
+  const flick = .9 + .1 * Math.sin(t * 13) * Math.sin(t * 5.1);
+  for (const [x, y, r, k] of [[216.5, 8, 3, 1], [219, 8.4, 2.4, .7]]) { lights.push({ x, y, z: 1.2, r, c: [1.7 * k * flick, .97 * k * flick, .35 * k * flick] }); P.push(x + .2, y, .95, .9, .075 * k * flick, .042 * k * flick, .012 * k * flick, 0); }
+}
+function hang(G, { add, late }, A, found) {
+  const S = LIFT_SIGN, lean = found ? S.lean : 0, q = Q.axis(0, 0, 1, lean), c = Math.cos(lean), s = Math.sin(lean);
   // turned about the nail: a point dx beside and dy below it
   const at = (dx, dy) => [S.nail + dx * c - dy * s, S.y + S.h + dx * s + dy * c], off = S.x - S.nail;
   add(BOX, [...at(off, -S.h / 2), S.z - .045, 6, ...q, S.w + .1, S.h + .1, .05, .015, .55, .52, .46, 0]);
   if (A.ids.sign_lift !== undefined) late(A.ids.sign_lift, [...at(off, -S.h), S.z, 10, ...q, S.h, S.h, S.h, 0, 1.15, 1.08, .95, .42]);
   for (const dx of found ? [0] : [0, off * 2]) add(SPH, [...at(dx, -.07), S.z + .07, 4, 0, 0, 0, 1, .1, .1, .06, 0, .5, .45, .35, 0]); // once found, one screw has let go
-  if (found) return;
-  // the cabin's lamp, up left, reaches the chains where they run out of the picture
-  const flick = .9 + .1 * Math.sin(t * 13) * Math.sin(t * 5.1);
-  for (const [x, y, r, k] of [[216.5, 8, 3, 1], [219, 8.4, 2.4, .7]]) { lights.push({ x, y, z: 1.2, r, c: [1.7 * k * flick, .97 * k * flick, .35 * k * flick] }); P.push(x + .2, y, .95, .9, .075 * k * flick, .042 * k * flick, .012 * k * flick, 0); }
 }

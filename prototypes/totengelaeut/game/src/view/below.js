@@ -7,10 +7,10 @@ import { BOX, SPH, CYL } from '../render/renderer.js';
 import { COL, createKit } from '../render/kit.js';
 import { beam } from '../sim/below.js';
 import { LIT } from './world.js';
-import { paintBoard } from './signs.js';
+import { HINT_SIGNS, paintBoard } from './signs.js';
 
 const PI = Math.PI, I = [0, 0, 0, 1], ROLL = a => Q.axis(0, 0, 1, a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k;
-const BRICK = [.150, .098, .078], MORTAR = [.118, .100, .090], DARK = [.012, .012, .014], BLACK = [.0025, .0038, .0060], SHOAL = [.016, .034, .046], IRON = [.17, .165, .175], DEEP = [.062, .092, .140], PALE = [.56, .60, .63], COLD = [.30, .62, .90];
+const BRICK = [.150, .098, .078], MORTAR = [.118, .100, .090], DARK = [.012, .012, .014], BLACK = [.0025, .0038, .0060], IRON = [.17, .165, .175], DEEP = [.062, .092, .140], PALE = [.56, .60, .63], COLD = [.30, .62, .90];
 const EDGE = .20; // own glow of the worn edge one can stand on: readable where no light reaches
 // The solids of a stretch: what lies within its height and reaches into it, and its ladder, whose boards climb out through the pit.
 // (By overlap, not by the middle: the trial's right wall has its middle past x1, and world.js would dress it as a house.)
@@ -56,9 +56,8 @@ export function buildBelow(k, A, L) {
     }
     // Puddles: flat dark discs that catch the eyes' light.
     for (const s of solids) if (!moves(s) && !deep(s) && s.y1 < b.y1 - 1 && s.x1 - s.x0 > 1.6) for (let x = s.x0 + rr(.5, 1.6); x < s.x1 - .7; x += rr(2.8, 5.6)) { const w = rr(.5, 1.1); put(CYL, x, s.y1 - .0015, rr(-.6, .3), w, .012, w * rr(.35, .55), [.006, .010, .017], 11, I, 1, 0); }
-    // Water: black down to the bed. Its moving line of light is drawn every picture.
-    // What one wades is lighter and shows its floor; what takes him is black.
-    for (const w of waters) { box(w.x0, w.x1, w.bed, w.y - .02, -2.15, -.25, w.back ? BLACK : SHOAL, 0, .01, w.back ? 0 : .42); if (!w.back) for (let x = w.x0 + .04, i = 0; x < w.x1 - .2; i++) { const e = Math.min(w.x1 - .04, x + .62 + .3 * Math.sin(i * 7.3)); box(x, e - .05, w.bed - .06, w.bed + .025 + .015 * Math.sin(i * 3.1), -.2, 1.3, V.mul(LIT, .22 + .06 * Math.sin(i * 5.7)), 1, .025, .075); x = e; } }
+    // What one wades is clear and shows its floor; under what takes him all is black. The surface is the renderer's own pass.
+    for (const w of waters) { if (w.back) box(w.x0, w.x1, w.bed, w.y - .14, -2.15, -.25, BLACK, 0, .01, 0); if (!w.back) for (let x = w.x0 + .04, i = 0; x < w.x1 - .2; i++) { const e = Math.min(w.x1 - .04, x + .62 + .3 * Math.sin(i * 7.3)); box(x, e - .05, w.bed - .06, w.bed + .025 + .015 * Math.sin(i * 3.1), -.2, 1.3, V.mul(LIT, .22 + .06 * Math.sin(i * 5.7)), 1, .025, .075); x = e; } }
     // Rubble at the feet of the walls, never where one walks.
     for (let i = 0; i < 26; i++) { const x = rr(b.x0 + 1, b.x1 - 1), f = solids.find(s => !moves(s) && !deep(s) && x > s.x0 + .3 && x < s.x1 - .3 && s.y1 < b.y1 - 3); if (f) { const s = rr(.12, .34); box(x - s, x + s, f.y1, f.y1 + s * .7, -2.1, -2.1 + s * 1.6, own.tint(BRICK, .3), 1, .07, 0, ROLL(rr(-.3, .3))); } }
     // ---- the shaft under its pit, and what one sees of it from above: a drain's brick arch, no spikes, no red
@@ -71,7 +70,7 @@ export function buildBelow(k, A, L) {
       for (const s of [-1, 1]) box(cx + s * .7 - .14, cx + s * .7 + .14, -2.6, -1.18, -2.2, -1.95, V.mul(DEEP, 1.6), 1, .05);
     }
   }
-  for (const [id, , w, x, y, s] of BOARDS) if (A.ids[id] !== undefined) {
+  if (HINT_SIGNS) for (const [id, , w, x, y, s] of BOARDS) if (A.ids[id] !== undefined) {
     box(x - w * s / 2 - .06, x + w * s / 2 + .06, y - .1, y - .01, -2.16, -1.66, COL.wood, 6, .02);
     for (const q of [-1, 1]) box(x + q * (w * s / 2 - .12) - .015, x + q * (w * s / 2 - .12) + .015, y + s, y + s + .42, -1.84, -1.80, IRON, 4, .004);
   }
@@ -90,7 +89,7 @@ export function createBelow(A) {
   }
   // o: add (casting), late (glowing things, no shadow), P (particles), lights, t, cam
   function draw(G, o) {
-    const L = G.L; if (!L.BELOW?.length) return; const { add, late, P, lights, t, cam } = o;
+    const L = G.L; if (!L.BELOW?.length) return; const { add, late, P, lights, t, cam, pools } = o;
     const have = id => G.keep.eggs.includes(id);
     if (G !== last) { last = G; since = new Map(G.keep.eggs.map(id => [id, -99])); rise = 0; wave = null; rinsing = false; clock = t; lastX = G.p.x; }
     const dt = clamp(t - clock, 0, .1); clock = t;
@@ -124,7 +123,7 @@ export function createBelow(A) {
     if (rinsing) { rinsing = false; wave = { t, from: lastX, w: L.WATERS.filter(w => w.back).sort((m, n) => Math.abs(m.back.x - G.p.x) - Math.abs(n.back.x - G.p.x))[0] }; }
     lastX = G.p.x; // where he was one picture ago: that is where the water took him
     // The signs' faces: drawn here because a face that stands still would be drawn for every shadow too.
-    for (const [id, , w, x, y, s] of BOARDS) if (A.ids[id] !== undefined && view({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + s })) late(A.ids[id], [x, y, -1.78, 10, ...I, s, s, s, 0, 1.2, 1.16, 1.08, .30]);
+    if (HINT_SIGNS) for (const [id, , w, x, y, s] of BOARDS) if (A.ids[id] !== undefined && view({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + s })) late(A.ids[id], [x, y, -1.78, 10, ...I, s, s, s, 0, 1.2, 1.16, 1.08, .30]);
     if (wave) rinse(t - wave.t);
 
     function pitWater(b) { // a thread of rain water runs over the rim; it is all one needs to see that the pit leads on
@@ -236,14 +235,8 @@ export function createBelow(A) {
         lights.push({ x: head.x, y: y - .25, z: 1.7, r: 6.5, c: [.20 * e, .62 * e, .80 * e] });
       }
     }
-    function water(w) { // black, and on it a thin moving line of light
-      if (!view({ x0: w.x0, x1: w.x1, y0: w.y - .5, y1: w.y + .5 })) return;
-      const a = Math.max(w.x0, cam.x - cam.z * 1.3 - 1), e = Math.min(w.x1, cam.x + cam.z * 1.3 + 1), h = x => w.y - .012 + Math.sin(x * 2.6 + t * 1.9) * .022 + Math.sin(x * 5.3 - t * 2.9) * .012;
-      for (let x = w.x0 + Math.floor((a - w.x0) / .3) * .3; x < e - .02; x += .3) {
-        const x1 = Math.min(w.x1, x + .3), g = .5 + .5 * Math.sin(x * 1.45 - t * 1.25) * Math.sin(x * .62 + t * .8);
-        line(late, [x, h(x), 1.16], [x1, h(x1), 1.16], .020 + .012 * g, [.22, .46, .66], .45 + 1.25 * g * g);
-        if (g > .72) line(late, [x + .05, h(x) - .20, 1.0], [x1 - .04, h(x1) - .21, 1.0], .014, [.12, .26, .40], (g - .72) * 2.2); // a second glint lower down: it moves
-      }
+    function water(w) { // its surface and the light it throws about: renderer.js, pass water
+      if (view({ x0: w.x0, x1: w.x1, y0: w.bed, y1: w.y + 3 })) pools?.push([w.x0, w.x1, w.y, w.bed, w.back ? 1 : 0, w.flow || 0]);
     }
     // Black water took him. The jump to the bank happens between two pictures, so a black wave stands over the whole way
     // at once, holds a moment and runs back into the pool; he is free of it well before he can steer (RINSE, .9 s).

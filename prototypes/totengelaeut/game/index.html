@@ -107,7 +107,11 @@
   #god { position: absolute; right: 12px; top: 10px; padding: 6px 14px; border: 2px solid #ff4438; border-radius: 6px; background: #000c; color: #fff; font: 700 clamp(18px, 1.45vw, 30px)/1.35 ui-monospace, Consolas, monospace; text-align: right; white-space: pre; font-variant-numeric: tabular-nums; pointer-events: none }
   body.god #demo { top: 14vh }
   #note { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; gap: 8px; padding: 10px; box-sizing: border-box; background: #05070c; cursor: default; font-family: system-ui, sans-serif }
-  #god[hidden], #note[hidden] { display: none }
+  #look { position: fixed; right: 12px; top: 120px; z-index: 5; padding: 12px 16px; border: 2px solid #ff4438; border-radius: 6px; background: #000d; color: #fff; font: 600 clamp(16px, 1.15vw, 24px)/1.5 system-ui, sans-serif; cursor: default }
+  #look label { display: grid; grid-template-columns: 10em 12em 3em; gap: 12px; align-items: center }
+  #look b { text-align: right; font-variant-numeric: tabular-nums }
+  #look button { margin: 8px 10px 0 0; padding: 5px 14px; border: 1px solid #fff5; border-radius: 6px; background: #232a3a; color: #fff; font: inherit; cursor: pointer }
+  #god[hidden], #note[hidden], #look[hidden] { display: none }
   #pic { flex: 1; min-height: 0; position: relative }
   #draw { position: absolute; width: 100%; height: 100%; object-fit: contain; cursor: crosshair; touch-action: none }
   #bar { display: flex; gap: 10px }
