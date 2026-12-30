@@ -48,7 +48,7 @@ export function createKit(seed = 5, ids = {}) {
     for (let x = x0; x < x1; x += .4) { const h = rr(1.25, 1.4), q = tilt(.05); put(CYL, x, y + h / 2, z, .055, h, .055, COL.iron, 4, q, 1); put(CYL, x, y + h + .1, z, .13, .24, .13, COL.iron, 4, q, 0); }
     for (const h of [.35, 1.08]) put(BOX, (x0 + x1) / 2, y + h, z, x1 - x0, .06, .05, COL.iron, 4, I, .01);
   }
-  function candles(x, y, z, n = 3) { const out = []; for (let i = 0; i < n; i++) { const h = rr(.12, .34), a = x + (i - (n - 1) / 2) * .16 + rr(-.03, .03), b = z + rr(-.07, .07); put(CYL, a, y + h / 2, b, .12, h, .12, [.75, .62, .42], 8, I, .92, .35); put(CYL, a, y + .02, b, .2, .05, .2, [.75, .62, .42], 8, I, .8, .1); out.push([a, y + h + .07, b]); } return out; } // flame positions
+  function candles(x, y, z, n = 3) { const out = []; for (let i = 0; i < n; i++) { const h = rr(.12, .34), a = x + (i - (n - 1) / 2) * .16 + rr(-.03, .03), b = z + rr(-.07, .07); put(CYL, a, y + h / 2, b, .12, h, .12, [.75, .62, .42], 15, I, .92, 1); put(CYL, a, y + .02, b, .2, .05, .2, [.75, .62, .42], 8, I, .8, .1); out.push([a, y + h + .07, b]); } return out; } // flame positions
   function hill(x, y, z, w, h, d) { put(SPH, x, y, z, w, h * 2, d, COL.earth, 2, I, 0); }
   // Pointed arch of single stones: opening w wide, springing at height y, h high; th is the stones' thickness.
   function arch(cx, w, y, h, z, th, dep, c, n = 6) {

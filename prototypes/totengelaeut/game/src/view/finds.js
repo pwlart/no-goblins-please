@@ -168,7 +168,7 @@ export function createFinds(A) {
         if (g.wants === 'peg') good('peg', ...head(.02, .1, .04), .7, c, q); // clipped on, so that nothing slips
         if (g.wants === 'horseshoe') good('horseshoe', g.x - .12, g.y + .82, -1.02, 1.3, c, ID); // nailed to the stone
         if (g.wants === 'hobnails') good('hobnails', g.x + .72, g.y - .02, -.3, 1.05, c, YAW(-.3));
-        for (const s of [-.72, -.5]) { const h = s < -.6 ? .3 : .2; add(CYL, [g.x + s, g.y + h / 2, -.2, 8, ...ID, .09, h, .09, .92, .75, .62, .42, .35]); flame(g.x + s, g.y + h + .06, -.2, .13); }
+        for (const s of [-.72, -.5]) { const h = s < -.6 ? .3 : .2; add(CYL, [g.x + s, g.y + h / 2, -.2, 15, ...ID, .09, h, .09, .92, .75, .62, .42, 1]); flame(g.x + s, g.y + h + .06, -.2, .13); }
         lights.push({ x: g.x - .5, y: g.y + .8, z: .3, r: 3.4, c: [1.3, .6, .2] });
       } else glow(g.x, g.y + .5 + ((t * .25 + g.x) % 1) * .8, -.3, .35, .030, .040, .052); // something of him is still missing
     }

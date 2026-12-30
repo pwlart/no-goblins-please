@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createAudio, MOMENT, SMALL } from '../src/audio.js';
 import { TX, T, setLang } from '../src/texts.js';
 import { chaseLines } from '../src/view/hints.js';
-import { SECRET_SIGNS, drawSecretSigns } from '../src/view/signs.js';
+import { SECRET_SIGNS, HINT_SIGNS, drawSecretSigns } from '../src/view/signs.js';
 import { create, step } from '../src/sim/sim.js';
 import { newKeep } from '../src/sim/keep.js';
 import { high, deep } from '../src/sim/levels/secrets.js';
@@ -127,8 +127,9 @@ test('the line comes as the chain snaps to him and stays a moment past the end, 
 
 test('the boards hang in the cemetery, the one under the frame only with the likeness in it', () => {
   const A = { ids: Object.fromEntries(SECRET_SIGNS.map(s => [s[0], s[0]])) };
-  const drawn = (G, near = () => true) => { const got = []; drawSecretSigns(G, { near, box: (...a) => a.slice(0, 6).forEach(v => assert.ok(Number.isFinite(v))), late: (n, d) => (assert.ok(d.every(Number.isFinite)), got.push(n)) }, A); return got; };
+  const drawn = (G, near = () => true, hints = true) => { const got = []; drawSecretSigns(G, { near, box: (...a) => a.slice(0, 6).forEach(v => assert.ok(Number.isFinite(v))), late: (n, d) => (assert.ok(d.every(Number.isFinite)), got.push(n)) }, A, hints); return got; };
   const G = { L: LEVELS.cemetery, keep: newKeep() };
+  assert.deepEqual(drawn(G, undefined, HINT_SIGNS), [], 'no board gives a way away'); // they all hung there once: notes of 2026-12-27 and 2026-12-30
   assert.deepEqual(drawn(G), ['sign_tomb', 'sign_bell', 'sign_water']);
   G.keep.eggs.push('still'); assert.equal(drawn(G).length, 4);
   assert.deepEqual(drawn(G, () => false), []); assert.deepEqual(drawn({ L: LEVELS.quarter, keep: G.keep }), []);

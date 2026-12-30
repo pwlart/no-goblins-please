@@ -3,6 +3,7 @@
 import { V, Q } from '../math.js';
 import { BOX, SPH, CYL, TOR } from '../render/renderer.js';
 import { TILE } from '../sim/roofs.js';
+import { HINT_SIGNS } from './signs.js';
 
 export const aloft = p => p.y > 40; // the office and the roofs lie over the cemetery's x
 export const onRoofs = p => p.y > 40 && p.x < 300;
@@ -414,7 +415,7 @@ export function createRoofs(A) {
     sky(G, c, up);
     if (!G.L.ROOFTOPS) return;
     baskets(G, c);
-    board(c, A, 'sign_basket', BOARDS_ALOFT.sign_basket);
+    if (HINT_SIGNS) board(c, A, 'sign_basket', BOARDS_ALOFT.sign_basket);
     if (up) {
       const r = G.half?.roof; let narrow = 0;
       town(G.solids).forEach((h, i) => house(c, h, i));
@@ -427,7 +428,7 @@ export function createRoofs(A) {
       hero = { p: G.p, r: G.half?.roof };
       stretches(G.solids).forEach((sp, i) => shroud(c, sp, i));
       seen = { x: c.cam.x, y: c.cam.y, z: c.cam.z };
-      board(c, A, 'sign_tiles', BOARDS_ALOFT.sign_tiles);
+      if (HINT_SIGNS) board(c, A, 'sign_tiles', BOARDS_ALOFT.sign_tiles);
       for (const s of shards) { const f = Math.min(1, (s.life - s.t) * 3); c.add(BOX, [s.x, s.y, s.z, 1, ...Q.mul(ROLL(s.spin * s.t), PITCH(s.spin * s.t * .6)), s.s * 1.3 * f, s.s * .8 * f, s.s * .22 * f, .012, ...CLAY[s.c], 0]); }
     }
     cloud(G, c);

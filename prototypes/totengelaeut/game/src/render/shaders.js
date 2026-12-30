@@ -3,11 +3,17 @@
 // Conventions: world units, y up, the camera looks along -z. Colours are linear and may exceed 1; the last pass tonemaps.
 // Material numbers (instance float 3): 0 plain, 1 stone block (stone tile, own coordinates per block), 2 earth, 3 bone,
 // 4 metal, 5 emissive, 6 wood, 7 grass, 8 wax/skin/cloth, 9 leaf, 10 textured model, 11 paving (slab tile, runs through
-// in world coordinates), 12 masonry (stone tile, runs through in world coordinates), 13 torn cloth (uv.x along, uv.y across).
+// in world coordinates), 12 masonry (stone tile, runs through in world coordinates), 13 torn cloth (uv.x along, uv.y across),
+// 14 textured model of wax with a burning wick: the flame shines through it from inside; its emission says how brightly.
+// 15 a small candle, a plain cylinder standing upright: the same, and its light flickers with the flame view.js puts on it.
 // Textured models with a negative emission let only their warm texels glow (lit windows, lanterns).
 
 export const LIGHTS = 10;   // point lights per picture
 export const RANGE = 15;    // reach of the skull light and far plane of its cube shadow map
+export const POOLS = 3;     // waters per picture
+export const WAVES = 120;   // steps of a water's edge
+// The look of the finished picture (fsFinal); the test mode has sliders for these numbers (look.js).
+export const LOOK = { exposure: 1.18, saturation: 1.06, bloom: .17, vignette: .62, shadows: -1, lights: 1 };
 export const ROOFS = 4;     // roofed places considered per picture
 
 const HEAD = `#version 300 es
@@ -63,6 +69,30 @@ float wave(vec3 p){float d=length((p-vec3(uRing.xy,0.))*vec3(1.,1.,.35))-uRing.z
 
 // ---------------------------------------------------------------- instanced geometry
 
+// The last picture, looked up along a reflected ray; and the nets of light under and over water.
+const REFLECT = `
+uniform sampler2D uPC,uPD;uniform mat4 uPVP;uniform float uSSR; // last picture, for reflections
+float ld(float z){return 2.*420./(421.-(2.*z-1.)*419.);} // depth buffer value to distance, near 1, far 420
+
+// Reflection from the last picture: walk along the mirrored ray and take the first surface behind it.
+// A ray that hits nothing shows what stands at its vanishing point: hills, sky and moon.
+// Light nets: where two drifting folds of the surface gather the light.
+vec3 pale(vec3 c){return mix(vec3(dot(c,vec3(.3,.5,.2))),c,.22);} // the head's warm light, cooled by the water: else it turns green
+float net(vec2 p,float t){float a=abs(vn(vec3(p*1.9+vec2(t*.21,0),t*.55))-.5),b=abs(vn(vec3(p*2.7-vec2(t*.17,3.),t*.7+9.))-.5);float v=(1.-min(a*3.4,1.))*(1.-min(b*3.,1.));return v*v*3.2;}
+vec3 mirror(vec3 P,vec3 R,float j){
+ vec3 fb=hazeCol(R,uFlash,uDawn);if(uSSR<.5)return fb;
+ float t=.12+.1*j;vec2 hit=vec2(-1);
+ for(int i=0;i<13;i++){vec3 q=P+R*t;vec4 c=uPVP*vec4(q,1);vec2 u=c.xy/c.w*.5+.5;if(u.y>1.||u.x<0.||u.x>1.)break;
+  float ze=ld(textureLod(uPD,u,0.).r);if(c.w>ze+.03&&c.w-ze<.5+t*.35){ // halve the last step a few times, otherwise the steps show as a dot pattern
+   float a=(t-.05)/1.38,b=t;for(int k=0;k<4;k++){float h=(a+b)*.5;c=uPVP*vec4(P+R*h,1);u=c.xy/c.w*.5+.5;if(c.w>ld(textureLod(uPD,u,0.).r)+.02)b=h;else a=h;}
+   hit=u;break;}t=t*1.38+.05;}
+ bool far=hit.x<0.;if(far){vec4 c=uPVP*vec4(R,0);hit=c.xy/c.w*.5+.5;}
+ vec2 e=smoothstep(vec2(0),vec2(.06),hit)*smoothstep(vec2(0),vec2(.06),1.-hit);
+ vec2 p=(far?4.:2.)/vec2(textureSize(uPC,0));hit=clamp(hit,0.,1.);vec3 s=vec3(0); // four taps, or flames turn into single bright dots
+ float sw=0.;for(int i=0;i<4;i++){vec3 k=min(textureLod(uPC,hit+p*vec2(i&1,i>>1)*2.-p,0.).rgb,vec3(far?.8:1.7));float g=1./(.12+max(k.r,k.g));s+=k*g;sw+=g;}
+ return mix(fb,s/sw,e.x*e.y);}
+`;
+
 // The same picture with fewer lookups, for the lowest tier.
 export const lean = s => s.replace('es\n', 'es\n#define LEAN\n');
 export const vsInst = HEAD + `
@@ -83,13 +113,12 @@ void main(){vec3 s=i2.xyz,p,n;vUV=vec2(0);
 export const fsDepth = `#version 300 es
 precision mediump float;void main(){}`;
 
-export const fsMain = HEAD + NOISE + ROOF + LIGHT + AIR + `
+export const fsMain = HEAD + NOISE + ROOF + LIGHT + AIR + REFLECT + `
 in vec3 vP,vN,vL,vC,vLN;in vec2 vUV;flat in vec2 vM;flat in vec4 vQ;flat in vec3 vS;out vec4 o;
 uniform sampler2DArray uTA,uTN;       // tiles: colour and height; normal
 uniform vec3 uTM[4];uniform vec4 uTS; // tiles: 1/mean colour; repeats per unit
 uniform sampler2D uMA,uMN,uMR;uniform vec3 uMH; // model textures; x: has normal map, y: has metal-roughness, z: one texel
-uniform sampler2D uPC,uPD;uniform mat4 uPVP;uniform float uSSR; // last picture, for reflections
-uniform float uWet,uRain;
+uniform float uWet,uRain;uniform vec4 uPool[${POOLS}];uniform int uPoolN;
 vec3 rot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 
 // Projects one tile along the main axis of the surface. Gradients are taken from the position, which is continuous,
@@ -108,22 +137,6 @@ vec2 rings(vec2 p){vec2 s=vec2(0);for(int k=0;k<2;k++){vec2 c=floor(p),f=p-c-.5;
  float e=floor(uT*(.8+.5*r1)+r1*7.);vec2 o=vec2(h3(vec3(c,e*.37+2.)),h3(vec3(c,e*.61+5.)))*.5-.25;vec2 d=f-o;float r=length(d)+1e-4;
  s+=d/r*sin((r-t*.42)*46.)*smoothstep(.09,.0,abs(r-t*.42))*(1.-t)*(1.-t);p=p*1.37+17.3;}return s;}
 
-float ld(float z){return 2.*420./(421.-(2.*z-1.)*419.);} // depth buffer value to distance, near 1, far 420
-
-// Reflection from the last picture: walk along the mirrored ray and take the first surface behind it.
-// A ray that hits nothing shows what stands at its vanishing point: hills, sky and moon.
-vec3 mirror(vec3 P,vec3 R,float j){
- vec3 fb=hazeCol(R,uFlash,uDawn);if(uSSR<.5)return fb;
- float t=.12+.1*j;vec2 hit=vec2(-1);
- for(int i=0;i<13;i++){vec3 q=P+R*t;vec4 c=uPVP*vec4(q,1);vec2 u=c.xy/c.w*.5+.5;if(u.y>1.||u.x<0.||u.x>1.)break;
-  float ze=ld(textureLod(uPD,u,0.).r);if(c.w>ze+.03&&c.w-ze<.5+t*.35){ // halve the last step a few times, otherwise the steps show as a dot pattern
-   float a=(t-.05)/1.38,b=t;for(int k=0;k<4;k++){float h=(a+b)*.5;c=uPVP*vec4(P+R*h,1);u=c.xy/c.w*.5+.5;if(c.w>ld(textureLod(uPD,u,0.).r)+.02)b=h;else a=h;}
-   hit=u;break;}t=t*1.38+.05;}
- bool far=hit.x<0.;if(far){vec4 c=uPVP*vec4(R,0);hit=c.xy/c.w*.5+.5;}
- vec2 e=smoothstep(vec2(0),vec2(.06),hit)*smoothstep(vec2(0),vec2(.06),1.-hit);
- vec2 p=(far?4.:2.)/vec2(textureSize(uPC,0));hit=clamp(hit,0.,1.);vec3 s=vec3(0); // four taps, or flames turn into single bright dots
- float sw=0.;for(int i=0;i<4;i++){vec3 k=min(textureLod(uPC,hit+p*vec2(i&1,i>>1)*2.-p,0.).rgb,vec3(far?.8:1.7));float g=1./(.12+max(k.r,k.g));s+=k*g;sw+=g;}
- return mix(fb,s/sw,e.x*e.y);}
 
 vec3 al,N,E,c;float a2,me,thin;
 void lit(vec3 L,vec3 C){
@@ -135,7 +148,7 @@ void lit(vec3 L,vec3 C){
 void main(){
  // An own light below -4: the piece is fading away, grain by grain (the front of the big tomb, view/deep.js).
  float em=vM.y;if(em<-4.){if(texelFetch(uBN,ivec2(gl_FragCoord.xy)&63,0).r< -5.-em)discard;em=0.;}
- int m=int(vM.x+.5);vec3 dx=dFdx(vP),dy=dFdy(vP),lx=dFdx(vL),ly=dFdy(vL);vec2 tx=dFdx(vUV),ty=dFdy(vUV);
+ int m=int(vM.x+.5);bool wax=m==14,taper=m==15;float burn=0.;if(wax){m=10;burn=em;em=0.;}if(taper){m=8;burn=em;em=0.;}vec3 dx=dFdx(vP),dy=dFdy(vP),lx=dFdx(vL),ly=dFdy(vL);vec2 tx=dFdx(vUV),ty=dFdy(vUV);
  N=normalize(vN);E=normalize(uEye-vP);al=vC;me=0.;thin=0.;float ro=.75,hh=0.,H=.5,pud=0.,cav=1.;vec3 G=N;
  float in_=roof(vP.xy),wet=uWet*(1.-in_),deep_=in_*step(vP.y,0.)*(1.-uNight);
  vec3 off=floor(fract((vP-rot(vQ,vL))*vec3(.731,.913,.577)+vS*.37)*97.)*.173; // each block shows another part of the tile
@@ -186,6 +199,7 @@ void main(){
    const vec3 lw=vec3(.3,.6,.1);float h0=dot(t.rgb,lw),e=uMH.z*1.5;vec2 g=vec2(dot(texture(uMA,vUV+vec2(e,0)).rgb,lw),dot(texture(uMA,vUV+vec2(0,e)).rgb,lw))-h0;
    N=normalize(N-(T*g.x+B*g.y)*s*1.25);}
   float run=wet*(.5+.5*smoothstep(.45,.7,vn(vec3(vP.x*3.,vP.y*.6,vP.z*3.))));ro=mix(ro,mix(.60,.36,smoothstep(.3,.9,N.y)),run*.8);al*=1.-.28*run;}
+ if(wax){thin=.30*smoothstep(.93,.86,vL.y/vS.y);ro=.42;}
  if(hh!=0.){float hx=dFdx(hh),hy=dFdy(hh);vec3 r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);N=normalize(abs(det)*N-sign(det)*(hx*r1+hy*r2)*.8);}
  if(dot(G,E)<0.&&thin<.5){N=-N;G=-G;}
  float sky=N.y*.5+.5;
@@ -212,8 +226,22 @@ void main(){
   lit(L,uSkC*cone(-L)*reach(D)*f*f/(D*D*mix(.2,.42,deep_)+.95)*s*mix(1.,cav,.6));}}
  for(int i=0;i<${LIGHTS};i++){if(i>=uLN)break;vec3 d=uLP[i].xyz-vP;float D=length(d),f=1.-D/uLP[i].w;if(f>0.)lit(d/D,uLC[i]*f*f/(D*D*.5+.5));}
  float fr=1.-max(dot(N,E),0.),rim=fr*fr*fr,play=smoothstep(2.6,1.2,abs(vP.z)); // things you can touch get a stronger outline
+ if(m==8&&vS.y<.05)rim*=.12; // a flat drop on the ground is seen edge on everywhere: no rim there
  if(m==3||m==8||m==4||m==10)c+=al*rim*vec3(.25,.35,.6)*mix(mix(1.,.45,in_),1.,uNight)*(1.+uNight)*(1.+1.6*play);
  c+=vec3(.035,.055,.10)*play*rim*(.3+.7*sky)*(m==5?0.:1.)*(m==3||m==8||m==10?1.+7.*uNight:m==0||m==2||m==11||m==12?1.-.85*uNight:1.); // below: the rim stays on things and leaves floor and wall
+ if(wax){ // Light from the wick on its way through the wax: blue is lost first, then green, so it goes from yellow by the flame to deep red at the feet.
+  vec3 q=vL/vS.y-vec3(0,.84,0);float d=length(q*vec3(.9,1.,.9)),bend=(dot(dFdx(G),dx)+dot(dFdy(G),dy))/max(dot(dx,dx)+dot(dy,dy),1e-9);
+  float fold=smoothstep(-9.,5.,bend),form=.45+.55*max(0.,dot(N,vec3(-.42,.62,.66))); // folds, eyes and mouth stay dark, or the face would drown in its own light
+  vec3 through=exp(-d*vec3(1.9,4.3,9.))*vec3(1.55,1.05,.60);
+  c=c*.50+burn*through*(.32+.68*fold)*form*(.85+.75*fr)*smoothstep(.93,.86,vL.y/vS.y);} // thin at the outline, so brighter there; the wick itself stays dark
+ if(m!=5)for(int i=0;i<${POOLS};i++){if(i>=uPoolN)break;vec4 w=uPool[i]; // the head's light, broken by the water: nets on its bed and, thrown back, on the wall above it
+  if(vP.x<w.x-.4||vP.x>w.y+.4||vP.y<w.w-.12||vP.y>w.z+3.4||vP.z>.93)continue;
+  float up=vP.y-w.z,k=up<0.?exp(up*.5):.42*(1.-up/3.4)*(1.-up/3.4);k*=smoothstep(w.x-.4,w.x+.3,vP.x)*smoothstep(w.y+.4,w.y-.3,vP.x);
+  vec3 q=uSk-vec3(vP.x,w.z,min(vP.z,.6));float D=length(q);k*=(cone(-q/D)*1.3+.10)*reach(D)/(D*D*.10+1.);
+  c+=(al*.8+.010)*pale(uSkC)*vec3(.50,.86,1.12)*k*net(vP.xz+vec2(0,vP.y*.8),uT);}
+ if(taper){ // the height of the flame's light in it is the same for a stump and a tall one
+  float x=(vP-rot(vQ,vL)).x,f=.85+.15*sin(uT*11.+x*9.)*sin(uT*17.+x*5.),d=(vS.y*.5-vL.y)/.12+.25;
+  c=c*.6+burn*f*exp(-d*vec3(.55,1.05,2.1))*vec3(1.75,1.05,.50)*(.62+.38*max(0.,dot(N,vec3(-.42,.62,.66)))+.35*fr)*(G.y>.9?.8:1.);}
  if(wet>.05&&G.y>.93&&(pud>.02||m==11)&&vP.z>-9.){
   vec3 V=reflect(-E,N);V.y=abs(V.y)+.01;float F=.03+.97*pow(1.-max(dot(N,E),0.),5.);
   vec3 r=mirror(vP+G*.02,normalize(V+vec3(vn(vP*13.)-.5,0,vn(vP*11.+3.)-.5)*.06*(1.-pud)),.5);
@@ -305,6 +333,40 @@ void main(){float i=float(gl_InstanceID);vec3 r=vec3(h3(vec3(i,1.,3.)),h3(vec3(i
 export const fsRain = `#version 300 es
 precision mediump float;in vec4 c;out vec4 o;void main(){o=c;}`;
 
+// ---------------------------------------------------------------- water
+// A pool of the dark below in two sheets: its surface, going back to the wall, and the pane one looks through from the
+// front. uW: x0, x1, height, bed; uWk: deep (it takes him: black) or clear, flow, which sheet.
+const RIPPLE = `
+uniform vec4 uW,uWk;uniform float uT;
+float swell(float x){return sin(x*2.6+uT*1.9)*.022+sin(x*5.3-uT*2.9)*.012-.012;}
+`;
+export const vsWater = HEAD + RIPPLE + `
+uniform mat4 uVP;out vec3 vP;out float vTop;
+void main(){float x=mix(uW.x,uW.y,float(gl_VertexID>>1)/${WAVES}.);bool far=(gl_VertexID&1)==1;float top=uW.z+swell(x);vTop=top;
+ vP=uWk.z<.5?vec3(x,far?uW.z-.012+.3*(top-uW.z):top,far?-2.15:.98):vec3(x,far?uW.w:top,.98);gl_Position=uVP*vec4(vP,1);}`;
+export const fsWater = HEAD + NOISE + ROOF + LIGHT + AIR + REFLECT + RIPPLE.replace('uniform float uT;', '') + `
+in vec3 vP;in float vTop;out vec4 o;
+void main(){vec3 E=normalize(uEye-vP),lamp=vec3(0);float deep=uWk.x,x=vP.x-uT*uWk.y*.6;
+ vec3 q=uSk-vP;float D=length(q);vec3 L=q/D;float sk=(cone(-L)+.06)*reach(D)/(D*D*.16+1.);lamp=pale(uSkC)*sk;
+ for(int i=0;i<${LIGHTS};i++){if(i>=uLN)break;vec3 d=uLP[i].xyz-vP;float r=length(d),f=1.-r/uLP[i].w;if(f>0.)lamp+=uLC[i]*f*f/(r*r*.5+.6);}
+ float band=.5+.5*sin(x*1.45-uT*1.25)*sin(x*.62+uT*.8);vec3 cold=vec3(.10,.22,.31);
+ if(uWk.z<.5){ // the surface
+  vec2 p=vec2(x,vP.z*1.7);vec2 g=vec2(vn(vec3(p*3.1+vec2(uT*.5,0),uT*.8)),vn(vec3(p*3.1+vec2(7.,uT*.4),uT*.8+5.)))-.5;g+=.6*(vec2(vn(vec3(p*7.3-vec2(uT*.7,0),uT)),vn(vec3(p*7.3+vec2(3.,uT*.6),uT+2.)))-.5);
+  vec3 N=normalize(vec3(g.x*.34,1.,g.y*.30));float F=.05+.95*pow(1.-max(dot(N,E),0.),4.);
+  vec3 r=mix(cold*.10,mirror(vP+vec3(0,.03,0),reflect(-E,N),.4),step(.5,uSSR)); // not as a choice with ?: the Direct3D compiler crashes on the loop inside
+  vec3 H=normalize(L+E);float s=pow(max(dot(N,H),0.),90.)*2.6+pow(max(dot(N,H),0.),14.)*.16;
+  float crest=smoothstep(.16,.42,g.x+g.y);
+  vec3 c=r*F*1.25+lamp*(s+mix(.030,.012,deep))+(cold*.10+lamp*.05)*crest*(.4+band)+cold*mix(.035,.012,deep);
+  c+=lamp*vec3(.45,.85,1.1)*net(vec2(x,vP.z),uT)*mix(.05,.008,deep);
+  o=vec4(c,mix(clamp(.34+F*.6,0.,.9),.97,deep));return;}
+ float d=max(vTop-vP.y,0.),h=max(uW.z-uW.w,.1);
+ float rim=smoothstep(.050,.012,d),under=smoothstep(.26,.03,d);
+ float ray=net(vec2(x*.8+vP.y*.45,vP.y*.12),uT*.8)*exp(-d*mix(1.1,1.8,deep));
+ vec3 body=mix(vec3(.010,.026,.034),vec3(.0015,.0028,.0045),deep)+lamp*vec3(.022,.050,.068)*exp(-d*1.3)*mix(1.,.16,deep);
+ vec3 c=body+lamp*vec3(.14,.28,.38)*ray*mix(.42,.07,deep)+cold*under*(.12+.16*band)+(cold*(.9+2.6*band*band)+lamp*.35)*rim;
+ float a=mix(.30+.22*min(d/h,1.),mix(.72,.985,smoothstep(0.,.45,d)),deep);
+ o=vec4(c,max(a,rim*.85));}`;
+
 // ---------------------------------------------------------------- fog, depth of field, bloom, final picture
 
 // Half-size ray march through the fog around the play plane. Alpha is what remains of the picture behind it,
@@ -364,7 +426,7 @@ out vec4 o;uniform sampler2D uA;uniform vec2 uRes;
 void main(){vec2 u=gl_FragCoord.xy/uRes,p=1./uRes;vec3 c=vec3(0);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)c+=texture(uA,u+vec2(x,y)*p).rgb*float((2-abs(x))*(2-abs(y)));o=vec4(c/16.,1);}`;
 
 export const fsFinal = HEAD + COC + `
-out vec4 o;uniform sampler2D uA,uB,uV,uF,uP;uniform vec2 uRes;uniform float uT,uDark,uToll,uDof;uniform vec4 uRingS;
+out vec4 o;uniform sampler2D uA,uB,uV,uF,uP;uniform vec2 uRes;uniform float uT,uDark,uToll,uDof,uEx,uVi,uBl,uSa;uniform vec3 uCo,uWm;uniform vec4 uRingS;
 // Fog is smaller than the picture: of the four nearest values take those that lie as deep as this pixel.
 vec4 fog(vec2 u){vec2 s=vec2(textureSize(uV,0)),q=u*s-.5,i=floor(q),f=q-i;float d=ld(textureLod(uD,u,0.).r),n=0.;vec4 c=vec4(0);
  for(int k=0;k<4;k++){vec2 g=vec2(k&1,k>>1),t=(i+g+.5)/s,b=mix(1.-f,f,g);float w=(b.x*b.y+.004)*exp(-abs(ld(textureLod(uD,t,0.).r)-d)*(20./d))+1e-5;c+=textureLod(uV,t,0.)*w;n+=w;}return c/n;}
@@ -375,11 +437,11 @@ void main(){vec2 u=gl_FragCoord.xy/uRes,as=vec2(uRes.x/uRes.y,1.);
  if(uDof>0.){float q=max(-coc(u),0.);
   if(q>.01){vec2 p=q*uRes.y*.013/uRes;vec3 f=vec3(0);for(int i=0;i<9;i++){float a=float(i)*2.39996;f+=textureLod(uP,u+p*vec2(cos(a),sin(a))*sqrt((float(i)+.3)/9.)*1.1,0.).rgb;}f/=9.;c=mix(c,f,smoothstep(0.,.12,q));}
   vec2 p=.75/vec2(textureSize(uF,0));vec4 n=(textureLod(uF,u+p,0.)+textureLod(uF,u-p,0.)+textureLod(uF,u+vec2(p.x,-p.y),0.)+textureLod(uF,u+vec2(-p.x,p.y),0.))*.25;c=mix(c,n.rgb,n.a);}
- c+=texture(uB,u).rgb*.17;
+ c+=texture(uB,u).rgb*uBl;
  float g=dot(c,vec3(.3,.59,.11));c=mix(c,(g*1.15+.02)*vec3(1.75,1.12,.45),uToll*.75);c*=1.+uToll*.5;
- c*=1.18*(1.-.62*dot((u-.5)*vec2(1.1,1.),(u-.5)*vec2(1.1,1.))*2.);
- c=tm(c);c=pow(c,vec3(1./2.2));float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.06);
- c+=mix(vec3(-.004,.003,.008),vec3(.012,.003,-.012),smoothstep(.1,.7,l)); // cold shadows, warm lights
+ c*=uEx*(1.-uVi*dot((u-.5)*vec2(1.1,1.),(u-.5)*vec2(1.1,1.))*2.);
+ c=tm(c);c=pow(c,vec3(1./2.2));float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,uSa);
+ c+=mix(uCo,uWm,smoothstep(.1,.7,l)); // cold shadows, warm lights
  c=clamp(c,0.,1.)*(1.-uDark);o=vec4(c,dot(c,vec3(.3,.59,.11)));}`;
 
 // Smooth edges on the finished picture (after FXAA 3.11, T. Lottes): follow each edge to both ends and shift the pixel

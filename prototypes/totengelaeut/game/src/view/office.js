@@ -3,6 +3,7 @@
 import { Q } from '../math.js';
 import { BOX, SPH, CYL, TOR } from '../render/renderer.js';
 import { aloft, board } from './roofs.js';
+import { HINT_SIGNS } from './signs.js';
 
 export const inOffice = p => aloft(p) && p.x > 300;
 
@@ -182,7 +183,7 @@ export function createOffice(A) {
     planes(c, inside);
     if (!G.L.OFFICE) return;
     if (inside) return room(G, c);
-    door(G, c); board(c, A, 'sign_door', BOARDS_OFFICE.sign_door);
+    door(G, c); if (HINT_SIGNS) board(c, A, 'sign_door', BOARDS_OFFICE.sign_door);
   }
 
   const air = (G, cam) => (inOffice(G.p) ? { ...AIR, fogY: cam.y - 40 } : null);

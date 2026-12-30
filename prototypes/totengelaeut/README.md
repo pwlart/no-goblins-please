@@ -24,7 +24,7 @@ Start in a later area: `?area=quarter` or `?area=works`. Your saved game stays u
 
 ## Leave notes
 
-Press **G** for the test mode (nothing kills you), then **N** where something strikes you. The game takes a picture; draw and write on it and save. The notes land in the folder `notizen/` beside `game/`. They stay on your computer until you send them.
+Press **G** for the test mode (nothing kills you), then **N** where something strikes you. The game takes a picture; draw and write on it and save. The notes land in the folder `notizen/` beside `game/`. They stay on your computer until you send them. In the test mode **B** opens sliders for the colours of the picture; they are not saved, "Copy values" puts them on the clipboard.
 
 ## Known
 
