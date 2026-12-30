@@ -321,6 +321,14 @@ void main(){vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;u=k;c=b;gl_Position=
 export const fsPart = HEAD + `
 in vec2 u;in vec4 c;out vec4 o;void main(){float r=dot(u,u);if(r>1.)discard;float a=(1.-r)*(1.-r);o=vec4(c.rgb*a,max(c.a,0.)*a);}`;
 
+// Streaks: from a to b, soft across, one colour at each end. Trail of the skull and sparks (view/blow.js).
+export const vsStreak = HEAD + `
+layout(location=0)in vec4 a;layout(location=1)in vec4 b;layout(location=2)in vec4 e;layout(location=3)in vec4 f;uniform mat4 uVP;uniform vec3 uEye;out vec2 u;out vec4 c;
+void main(){vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1);u=vec2(k.x*2.-1.,k.y);vec3 p=mix(a.xyz,e.xyz,k.y),d=e.xyz-a.xyz,n=cross(d,uEye-p);
+ n/=max(length(n),1e-5);c=mix(b,f,k.y);gl_Position=uVP*vec4(p+n*u.x*mix(a.w,e.w,k.y),1);}`;
+export const fsStreak = HEAD + `
+in vec2 u;in vec4 c;out vec4 o;void main(){float s=1.-u.x*u.x;o=vec4(c.rgb*s*s,0.);}`;
+
 export const vsRain = HEAD + NOISE + ROOF + `
 uniform mat4 uVP;uniform vec3 uC,uSk,uSkC;uniform vec4 uLP[${LIGHTS}];uniform vec3 uLC[${LIGHTS}];uniform int uLN;uniform float uT,uFlash,uRain;uniform vec4 uRing;out vec4 c;
 void main(){float i=float(gl_InstanceID);vec3 r=vec3(h3(vec3(i,1.,3.)),h3(vec3(i,7.,2.)),h3(vec3(i,4.,9.)));vec3 B=vec3(34.,20.,1.);
