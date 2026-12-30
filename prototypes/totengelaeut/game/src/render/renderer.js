@@ -33,7 +33,7 @@ export function createRenderer(canvas, tierName = 'high') {
 
   // ---- programs: start all compilations first, then ask for results, so the driver can work in parallel
   const src = {
-    main: [S.vsInst, S.fsMain], dep: [S.vsInst, S.fsDepth], sky: [S.vsFull, S.fsSky], plane: [S.vsPlane, S.fsPlane], mist: [S.vsPlane, S.fsMist], part: [S.vsPart, S.fsPart], rain: [S.vsRain, S.fsRain], water: [S.vsWater, S.fsWater],
+    main: [S.vsInst, S.fsMain], dep: [S.vsInst, S.fsDepth], sky: [S.vsFull, S.fsSky], plane: [S.vsPlane, S.fsPlane], mist: [S.vsPlane, S.fsMist], part: [S.vsPart, S.fsPart], streak: [S.vsStreak, S.fsStreak], rain: [S.vsRain, S.fsRain], water: [S.vsWater, S.fsWater],
     vol: [S.vsFull, S.fsVol], blur: [S.vsFull, S.fsBlur], pre: [S.vsFull, S.fsDofPre], near: [S.vsFull, S.fsDofNear], down: [S.vsFull, S.fsDown], up: [S.vsFull, S.fsUp], fin: [S.vsFull, S.fsFinal], edge: [S.vsFull, S.fsEdge],
   }, P = {};
   const start = (k, src) => { const p = gl.createProgram(), sh = src.map((s, i) => { const h = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); return h; }); gl.linkProgram(p); return { k, p, sh, u: {} }; };
@@ -174,6 +174,7 @@ export function createRenderer(canvas, tierName = 'high') {
   let roofs = []; const setRoofs = r => { roofs = r.slice(); };
 
   const pb = gl.createBuffer(), pv = gl.createVertexArray(), ev = gl.createVertexArray();
+  const sb = gl.createBuffer(), sv = gl.createVertexArray(); gl.bindVertexArray(sv); gl.bindBuffer(gl.ARRAY_BUFFER, sb); for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, i * 16); gl.vertexAttribDivisor(i, 1); }
   gl.bindVertexArray(pv); gl.bindBuffer(gl.ARRAY_BUFFER, pb); for (let i = 0; i < 2; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); } gl.bindVertexArray(null);
 
   // ---- render targets
@@ -260,6 +261,7 @@ export function createRenderer(canvas, tierName = 'high') {
     }
     if (pools.length) { use(P.water, U); gl.bindVertexArray(ev); for (const w of pools) for (const side of [0, 1]) { set(P.water, { uW: w.slice(0, 4), uWk: [w[4], w[5], side, 0] }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 2 * (S.WAVES + 1)); count.draws++; } } // first the surface, then the pane towards the camera
     if (rain > 0) { use(P.rain, U); gl.bindVertexArray(ev); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, tier.rain); count.draws++; }
+    const ns = f.streaks ? f.streaks.length / 16 : 0; if (ns) { gl.bindBuffer(gl.ARRAY_BUFFER, sb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(f.streaks), gl.DYNAMIC_DRAW); use(P.streak, { uVP: VP, uEye: f.eye }); gl.bindVertexArray(sv); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ns); count.draws++; }
     const np = f.parts ? f.parts.length / 8 : 0; if (np) { const z = V.norm(V.sub(f.eye, f.at)), r = V.norm(V.cross([0, 1, 0], z)); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(f.parts), gl.DYNAMIC_DRAW); use(P.part, { uVP: VP, uR: r, uU: V.cross(z, r) }); gl.bindVertexArray(pv); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, np); count.draws++; }
     gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.DEPTH_TEST);
 
