@@ -131,11 +131,12 @@ test('switched off behind the safe: chain, the old checkpoint, and the next one 
   page.key('Enter'); page.G.en = []; page.key('KeyG');
   stand(page, CHECK[at('chain')].x + 3, -24, 20);
   page.key('KeyG');
-  near(where(page.kept), ['cemetery', at('vault'), 100, true]);
-  page.key('Escape'); near(where(page.kept), ['cemetery', at('vault'), 100, true]);
-  page.key('Enter'); assert.deepEqual([page.G.check, page.G.keep.chain], [at('vault'), true]);
+  near(where(page.kept), ['cemetery', at('vault'), 100, true]); assert.equal(page.kept.lent, true, 'the checkpoint is before the safe');
+  page.key('Escape'); near(where(page.kept), ['cemetery', at('vault'), 100, true]); assert.equal(page.kept.lent, true);
+  page.key('Enter'); assert.deepEqual([page.G.check, page.G.keep.chain], [at('vault'), false], 'a load there takes it back');
+  assert.deepEqual([page.kept.chain, page.kept.lent], [false, undefined]);
   stand(page, CHECK[at('chain')].x, -24);
-  near(where(page.kept), ['cemetery', at('chain'), 101, true]);
+  near(where(page.kept), ['cemetery', at('chain'), 101, false]); assert.equal(page.kept.lent, undefined);
 });
 
 test('behind the safe and away with the mode still on: chain and the old checkpoint', async () => {

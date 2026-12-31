@@ -70,18 +70,20 @@ async function loaded() {
   return { a, C, sources, played };
 }
 
-test('a chain that goes tight creaks, and jitter at the edge does not make a rattle of creaks', async () => {
-  const { a, C, sources, played } = await loaded(), creaks = since => played(since).filter(f => f === 'lid-creak.mp3').length;
-  C.currentTime = 10; let n = sources.length; a.play('taut', { x: 0, y: 5 }); assert.equal(creaks(n), 1);
-  for (let i = 1; i <= 4; i++) { C.currentTime = 10 + i * .1; a.play('taut', { x: 0, y: 5 }); } assert.equal(creaks(n), 1, 'still the one');
-  C.currentTime = 11.5; a.play('taut', { x: 0, y: 5 }); assert.equal(creaks(n), 2);
+test('force, pull and settle each have a sound, clink and taut have none', async () => {
+  const { a, C, sources } = await loaded(); C.currentTime = 10;
+  const heard = (type, id) => { const n = sources.length; C.currentTime += 3; a.play(type, { x: 0, y: 5, id }); return sources.length - n; };
+  for (const id of ['step', 'arm', 'wall']) { for (const type of ['force', 'pull', 'settle']) assert.ok(heard(type, id) > 0, `${type} ${id}`); for (const type of ['clink', 'taut']) assert.equal(heard(type, id), 0, `${type} ${id}`); }
 });
 
-test('while it is reeled in the links ratchet, quicker the less hangs loose; not else', async () => {
-  const { a, C, sources, played } = await loaded();
-  const clicks = (state, secs) => { const n = sources.length; for (let t = 0; t < secs; t += 1 / 60) { C.currentTime += 1 / 60; a.tick({ x: 0, y: 0, phase: 'play', ...state }); } return played(n).filter(f => f === 'rattle-mid.mp3').length; };
-  clicks({}, .5); assert.equal(clicks({}, 1), 0);
-  const loose = clicks({ reel: .9 }, 1), nearly = clicks({ reel: .1 }, 1);
-  assert.ok(loose >= 8 && loose <= 20, `${loose}`); assert.ok(nearly > loose && nearly <= 30, `${nearly} ${loose}`);
-  assert.equal(clicks({ reel: .5, phase: 'dead' }, 1), 0); assert.equal(clicks({}, 1), 0);
+test('the low note of the pull follows the wind-up: it swells, and breaks off with it, with him, on leaving and behind the title', () => {
+  const { C } = context(), made = [];
+  C.createOscillator = () => { const o = { started: false, stopped: false, connect: to => to, start() { o.started = true; }, stop() { o.stopped = true; }, frequency: { value: 440, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} } }; made.push(o); return o; };
+  const a = createAudio({ base: 'assets/audio', context: C }), warn = console.warn; console.warn = () => {}; a.start(); console.warn = warn;
+  const low = () => made.filter(o => o.started && !o.stopped && o.frequency.value === 55).length;
+  const tick = (force, more) => { C.currentTime += .02; a.tick({ x: 0, y: 0, phase: 'play', force, ...more }); };
+  tick(null); assert.equal(low(), 0);
+  tick(0); assert.equal(low(), 1, 'it begins with the wind-up'); const n = made.length; tick(.3); tick(.7); assert.equal(made.length, n, 'one note, that swells');
+  tick(null); assert.equal(low(), 0, 'broken off');
+  for (const [what, end] of [['a death', () => tick(.4, { phase: 'dead' })], ['the title', () => tick(.4, { title: true })], ['leaving', () => a.leave()]]) { tick(.2); assert.equal(low(), 1, what); end(); assert.equal(low(), 0, what); }
 });

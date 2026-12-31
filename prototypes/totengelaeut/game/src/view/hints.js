@@ -39,19 +39,19 @@ export function lessons() {
     if (done.has('hoopHint') || failed < 2 || G.phase !== 'play' || p.dead) return null;
     return ways.some(w => p.x > w.at - 8 && p.x < w.to.x0 && p.y > Math.min(w.y, w.to.y) - 8) ? 'hoopHint' : null;
   };
-  // At a loaded ring, in any level with things hung up: while the chain hangs slack, until he has made it go tight once.
-  const tighten = G => {
-    const lie = pulling(G); if (lie && lie.phase !== 'slack' || G.ev.some(e => e.type === 'pull')) done.add('pullHint');
-    return lie?.phase === 'slack' && !done.has('pullHint') && G.phase === 'play' && !G.p.dead && G.p.ground;
+  // At a loaded ring, in any level with things hung up: while the head only holds on, until something has come down once.
+  const holding = G => {
+    const lie = pulling(G); if (G.ev.some(e => e.type === 'pull')) done.add('pullHint');
+    return lie?.phase === 'held' && !done.has('pullHint') && G.phase === 'play' && !G.p.dead && G.p.ground;
   };
   const due = G => {
-    const taut = tighten(G), hooped = G.L.HOOPS?.length ? hoop(G) : null;
-    if (taut) return 'pullHint';
+    const held = holding(G), hooped = G.L.HOOPS?.length ? hoop(G) : null;
+    if (held) return 'pullHint';
     if (G.L.HOOPS?.length) return hooped;
     const p = G.p, s = G.s, on = s.st === 'bite';
     // Hanging, only Up makes the chain shorter; at its very top he ends up on the skull.
     long = on && s === skull ? Math.max(long, s.len) : on ? s.len : 0; skull = s;
-    if (on) done.add('biteHint');
+    if (on && G.keep.chain) done.add('biteHint'); // without the chain only a loaded ring is bitten: that teaches nothing of it
     if (on && (long - s.len > .4 || s.rise > 0 || p.onSkull)) done.add('climbHint');
     if (G.ev.some(e => e.type === 'post')) done.add('postHint');
     const used = G.keep.eggs.includes('post'), past = G.L.CHECK.findIndex(c => c.name === 'post');

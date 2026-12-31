@@ -14,7 +14,7 @@ import { setLang, isGerman, T, TX, forTouch } from './texts.js';
 import { parseAt, startAt, bequeath, owed } from './sim/spot.js';
 import { quitter } from './quit.js';
 import { LEVELS as WORLDS } from './sim/levels/index.js';
-import { trialKeep, pack, unpack, stamp, toSave } from './sim/keep.js';
+import { trialKeep, pack, unpack, stamp, toSave, giveBack } from './sim/keep.js';
 import { onward, moveOn, due } from './areas.js';
 import { LEVELS } from './render/tune.js';
 import { createGod } from './god.js';
@@ -60,8 +60,9 @@ const quit = quitter({
   close: () => window.close(),
   left: () => { try { if (document.fullscreenElement) document.exitFullscreen(); } catch { /* the card says how */ } setMode('bye'); words(); },
 });
-// The test mode gave him the chain by the switch (spot.js bequeath): it is saved at once, and one line says so.
-const sayKept = () => { tell(T('keepChain')); noteT = 5; };
+// The test mode gave him the chain by the switch (spot.js bequeath): it is saved at once, and one line says so, and whether
+// it is only lent (keep.js).
+const sayKept = () => { tell(T((G.own || G.keep).lent ? 'lentChain' : 'keepChain')); noteT = 5; };
 const kept = () => { sayKept(); if (!sealed()) store.set(SAVE, saved = pack(stamp(G))); };
 // The same when the way is left with the mode still on (title, reload, closing): the real run goes into the save with its time
 // and deaths (stamp gives the real ones in the mode), and the chain where it is due; nothing else of the trial.
@@ -102,9 +103,9 @@ function practise(check = 0) {
 // from: the keep a lost graphics context left behind. Else the run goes on from the save, or starts where the address says.
 function begin(from) {
   if (!from && AREA === 'trainer') return practise(CHECK); // ?area=trainer
-  quit.forget(); snd('leave'); stop = 0; armedAt = null; move = null; const keep = unpack(from || saved), paid = !!keep && owed(keep); // behind the safe nobody is left without the chain
+  quit.forget(); snd('leave'); stop = 0; armedAt = null; move = null; const keep = unpack(from || saved), back = !!keep && giveBack(keep), paid = !!keep && owed(keep); // a lent chain goes back before the safe; behind it nobody is left without
   G = keep ? create({ area: keep.area, check: keep.check, keep }) : AT ? startAt(AT, AREA, trial()) : create({ area: AREA, check: CHECK, keep: trial() }); god.apply(G); view.clear(); view.snap(); board.reset(G); clearInput(); setMode('play'); $('end').classList.remove('on'); snd('start');
-  if (keep && !sealed() && (paid || store.get(TOLD))) { if (paid) store.set(SAVE, saved = pack(keep)); store.remove(TOLD); sayKept(); }
+  if (keep && !sealed() && (back || paid || store.get(TOLD))) { if (back || paid) store.set(SAVE, saved = pack(keep)); if (!back) sayKept(); store.remove(TOLD); }
 }
 // Where an exit leads on to another area (areas.js onward): the picture goes dark, that area's files come, and he is there,
 // with the save saying so. move: the change under way, or null; its time runs with the rule steps.
@@ -189,7 +190,7 @@ function loop(now) {
   if (armedAt !== null && mode === 'title' && performance.now() - armedAt > SURE[1]) { armedAt = null; words(); }
   if (quit.lapsed(performance.now())) words();
   const inp = read(); let a = 1; if (mode === 'play') { acc += dt; let n = 0; while (acc >= DT - 1e-6 && n++ < 6) { acc -= DT; if (tick(demo ? bot(G) : inp)) untap(); } if (n > 6) acc = 0; a = Math.min(1, Math.max(0, acc / DT)); endT = G.phase === 'end' ? endT + dt : 0; if (demo && G.phase === 'end' && !onward(G) && G.bell.t > 0 && (loop.end = (loop.end || 0) + dt) > 6) { loop.end = 0; begin(); } } else { G.p.build = Math.max(0, G.p.build - dt); view.remember(G); }
-  const title = mode === 'title' || mode === 'bye'; view.update(G, dt, title); R.fit(innerWidth, innerHeight); view.draw(G, alpha = a, { title }); if (document.hasFocus()) R.tune(raw); if (R.weak) warn(); snd('tick', { ...view.ears(G), title, ...mode !== 'play' && { reel: null } }); hud(); fps(raw); if (loop.on) loop.on(raw);
+  const title = mode === 'title' || mode === 'bye'; view.update(G, dt, title); R.fit(innerWidth, innerHeight); view.draw(G, alpha = a, { title }); if (document.hasFocus()) R.tune(raw); if (R.weak) warn(); snd('tick', { ...view.ears(G), title, ...mode !== 'play' && { force: null } }); hud(); fps(raw); if (loop.on) loop.on(raw);
 }
 const session = (k, v) => { try { if (v === undefined) return JSON.parse(sessionStorage.getItem(k)); sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* no storage: start from the beginning */ } return null; };
 async function main() {

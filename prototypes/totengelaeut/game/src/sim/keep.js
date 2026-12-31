@@ -7,7 +7,21 @@ export const newKeep = () => ({ v: 1, area: 'cemetery', check: 0, deaths: 0, t: 
 // the test level is about the chain too. Elsewhere undefined: the run starts with a new keep.
 export const trialKeep = L => (L.chain || L.trial ? { ...newKeep(), area: L.id, chain: true, eggs: L.chain ? ['toll'] : [] } : undefined);
 
-export const pack = keep => JSON.stringify(keep);
+// lent, true or absent: a chain the test mode gave, not yet his own (giveBack). Always written, so a save without it is an old one.
+export const pack = keep => JSON.stringify({ ...keep, lent: !!keep.lent });
+
+// Where one cannot do without the chain: behind the safe that holds it, and in an area that is nothing but chain.
+export const needsChain = (L, x, y = 0) => L.chain || y < 40 && !!L.MARKS.vault && L.SAFES.some(f => f.holds === 'chain' && x > f.x1);
+
+// A death or a load at c, a checkpoint (or where a coffin leads) of L: a lent chain is his own if that place needs it, else
+// it is taken back, and the safe is shut again. True if it was taken. Without L and c it is the keep's checkpoint; inside a
+// run that one may be old, so the rules hand in the live one.
+export function giveBack(keep, L = LEVELS[keep.area], c = L.CHECK[keep.check]) {
+  if (!keep.lent) return false;
+  delete keep.lent;
+  if (needsChain(L, c.x)) return false;
+  keep.chain = false; return true;
+}
 
 // pose, the likeness in the golden frame (high.js), is the one optional field: not in newKeep(), taken over when it is sound,
 // else dropped without a word.
@@ -25,6 +39,9 @@ export function unpack(text) {
     keep[name] = v;
   }
   if (keep.v !== 1 || !Object.hasOwn(LEVELS, keep.area) || LEVELS[keep.area].trial || ![keep.check, keep.deaths, keep.spent].every(Number.isInteger) || keep.check >= LEVELS[keep.area].CHECK.length) return null;
+  if (k.lent !== undefined && typeof k.lent !== 'boolean') return null;
+  // An old save: a chain before the safe, never fetched by coffin post, can only be the test mode's.
+  if (k.lent ?? (keep.chain && !keep.eggs.includes('post') && !needsChain(LEVELS[keep.area], LEVELS[keep.area].CHECK[keep.check].x))) keep.lent = true;
   if (soundPose(k.pose)) keep.pose = k.pose;
   return keep;
 }

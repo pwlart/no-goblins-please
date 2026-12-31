@@ -18,9 +18,9 @@ export const high = {
   ],
   // The bell and the knight's visor want the head. Both lie above what a throw from below reaches.
   EGGS: [egg('knell', 'hit', 92.2, 16.9, .6), egg('visor', 'hit', 247, 17.2, .7, 1, { k: 'tooth', id: 'cemetery-4', x: 246.9, y: 15.8 }), egg('still', 'own', 127.6, 13.8, 0)],
-  // clink: how near the head touches a loaded ring. frame: the empty golden frame, its middle, foot, height and half width;
+  // frame: the empty golden frame, its middle, foot, height and half width;
   // flash: seconds from the curtain to the likeness.
-  HIGH: { clink: .6, frame: { x: 127.6, y: 13.8, h: 2.6, half: .35 }, flash: .5 },
+  HIGH: { frame: { x: 127.6, y: 13.8, h: 2.6, half: .35 }, flash: .5 },
 };
 // The big mausoleum is hollow: HOLLOW takes its block out of the
 // rules (the picture keeps the outline), and walls with the same outline

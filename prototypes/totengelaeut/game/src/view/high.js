@@ -1,6 +1,6 @@
 // The picture of the high places (rules: sim/high.js, numbers: levels/secrets.js): what hangs at a ring is a piece of wall,
 // torn-off eaves and the stone knight's arm; the bell in its little tower; the golden frame and his likeness; the visor.
-// All of it is read from G and nothing here writes to G. What this keeps is only the show (shivers, falling bits, the
+// All of it is read from G and nothing here writes to G. What this keeps is only the show (falling bits, the
 // bell's swing, the flash), so a loaded save stands finished at once.
 import { V, Q } from '../math.js';
 import { BOX, SPH, CYL, BELL, TOR, IVY } from '../render/meshes.js';
@@ -30,11 +30,10 @@ const VISOR = { at: [KNIGHT.x - .17, KNIGHT.y + 5.9, KNIGHT.z + .04 * KD], h: .9
 const DOWN = 3; // seconds the hands are up
 
 export function createHigh(A) {
-  let shiv = {}, bits = [], knell = null, flashT = -1, openT = -1;
-  const reset = () => { shiv = {}; bits = []; knell = null; flashT = openT = -1; };
+  let bits = [], knell = null, flashT = -1, openT = -1;
+  const reset = () => { bits = []; knell = null; flashT = openT = -1; };
 
   function update(dt, G) {
-    for (const id in shiv) if ((shiv[id] += dt) > .55) delete shiv[id];
     for (const b of bits) { b.t += dt; b.vy -= 22 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.va * dt; }
     bits = bits.filter(b => b.t < 1.6);
     if (knell) { knell.t += dt; if (knell.t > DOWN + .2) knell = null; }
@@ -46,8 +45,7 @@ export function createHigh(A) {
   function events(G, fx) {
     if (!G.L.HIGH) return 0;
     for (const e of G.ev) {
-      if (e.type === 'clink') { shiv[e.id] = 0; fx?.sparks(e.x, e.y, 7, 2.4); }
-      else if (e.type === 'knell') { knell = { t: 0, n: G.ev.some(o => o.type === 'egg' && o.id === 'knell') ? 9 : 5, at: null }; fx?.sparks(e.x, e.y - .4, 10, 3); }
+      if (e.type === 'knell') { knell = { t: 0, n: G.ev.some(o => o.type === 'egg' && o.id === 'knell') ? 9 : 5, at: null }; fx?.sparks(e.x, e.y - .4, 10, 3); }
       else if (e.type === 'flash') flashT = 0;
       else if (e.type === 'egg' && e.id === 'visor') { openT = 0; fx?.puff(VISOR.at[0] + .5, VISOR.at[1] + .5, -.4, 14, DUST, { v: 1.3, size: .2, a: .5 }); }
       else if (e.type === 'pull' && HUNG.includes(e.id)) shed(G, e.id);
@@ -61,12 +59,6 @@ export function createHigh(A) {
       const k = bits.length;
       bits.push({ x: mix(o.x0, o.x1, noise(k + 1)), y: (id === 'arm' ? o.y1 : o.y1 + (o.y1 - o.y0)) - .5 - noise(k + 2) * .7, z: -.6 + noise(k + 3) * .5, vx: (noise(k + 4) - .5) * 3, vy: noise(k + 5) * 2.5, a: noise(k) * 6, va: (noise(k + 6) - .5) * 12, s: .1 + noise(k + 7) * .2, t: 0 });
     }
-  }
-
-  // The ring of a thing that was only touched shivers with it (finds.js draws the ring).
-  function jolt(G, t) {
-    const id = Object.keys(shiv)[0], o = id && G.pulls?.find(o => o.id === id), ring = o && G.L.RINGS.find(r => r.id === o.ring); if (!ring) return null;
-    const e = 1 - shiv[id] / .55; return { ring, dx: Math.sin(t * 74) * .075 * e, dy: Math.cos(t * 59) * .03 * e, clink: true };
   }
 
   // ---- drawing helpers
@@ -93,9 +85,9 @@ export function createHigh(A) {
     let p = [x, y, z]; for (let i = 0; i < 4; i++) { const q = [p[0] + (noise(k + i) - .5) * .16, p[1] - len / 4, z]; c.seg(c.add, p, q, .05 - i * .008, .042 - i * .008, COL.bark, 6); p = q; }
     leaf(c, p[0], p[1] + .05, z + .05, .24, k); leaf(c, x + .04, y - len * .45, z + .05, .3, k + 5);
   }
-  // Sand and grit out of what strains at its chain.
-  function grit(c, x0, x1, y) {
-    for (let n = 0; n < 30; n++) {
+  // Sand and grit out of what strains at its ring, e: the more the further the hand has closed.
+  function grit(c, x0, x1, y, e) {
+    for (let n = Math.round(8 + 24 * e) - 1; n >= 0; n--) {
       const k = n % 3, f = (c.t * 2.1 + (n / 3 | 0) / 10 + k * .29) % 1, x = mix(x0, x1, [.12, .48, .85][k]) + .05 * Math.sin(n * 7), h = y - 1.5 * f * f, w = .034 - .018 * f;
       c.late(SPH, [x, h, .1, 3, 0, 0, 0, 1, w, w * (1.6 + 4 * f), w, 0, .42, .36, .27, .5]);
     }
@@ -112,10 +104,9 @@ export function createHigh(A) {
   function hung(G, c, id, body) {
     const parts = G.pulls.filter(o => o.id === id); if (!parts.length) return;
     const ring = G.L.RINGS.find(r => r.id === parts[0].ring), up = parts[0].st === 'up';
-    const held = up && c.jolt?.ring === ring, dx = held ? c.jolt.dx : 0, dy = held ? c.jolt.dy : 0, r = { x: ring.x + dx, y: ring.y + dy };
+    const held = c.jolt?.ring === ring, dx = held ? c.jolt.dx : 0, dy = held ? c.jolt.dy : 0, r = { x: ring.x + dx, y: ring.y + dy };
     body(parts.map(o => ({ x0: o.x0 + dx, x1: o.x1 + dx, y0: o.y0 + dy, y1: o.y1 + dy })), r, up, parts[0].st);
-    if (held && !c.jolt.clink) for (const o of parts) grit(c, o.x0 + dx, o.x1 + dx, o.y0 + dy - (id === 'arm' ? .25 : .5));
-    if (up && shiv[id] !== undefined) glint(c, r.x + .26, r.y + .24, .3, shiv[id] / .45);
+    if (held && c.jolt.e) for (const o of parts) grit(c, o.x0 + dx, o.x1 + dx, o.y0 + dy - (id === 'arm' ? .25 : .5), c.jolt.e);
   }
   const carried = (c, x, y, z = -.45) => links(c, [x, y, z], [x, y + 6.5, z]); // from somewhere above the picture
 
@@ -369,5 +360,5 @@ export function createHigh(A) {
     for (const b of bits) if (c.near(b.x, b.y)) c.add(BOX, [b.x, b.y, b.z, 12, ...ROLL(b.a), b.s * 1.3, b.s, b.s, .04, ...ST, 0]);
   }
 
-  return { reset, update, events, draw, jolt };
+  return { reset, update, events, draw };
 }

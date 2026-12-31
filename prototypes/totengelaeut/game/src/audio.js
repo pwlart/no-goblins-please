@@ -60,7 +60,7 @@ export const SILENCE = 1; // seconds of nothing before the great bell is struck
 // The cemetery's secrets. ROOM: the tomb, which sounds closed while he is shut in. These of their events go to a bus of their
 // own, which a new life and leaving cut off. SMALL: the little bell's rate and, after it, the seconds and gains of its echoes.
 const ROOM = deep.DEEP.tomb.room, FILL = deep.DEEP.fill, FRAME = high.HIGH.frame, FRIEZE = (others.FIGURE.x0 + others.FIGURE.x1) / 2;
-const HIDDEN = new Set(['clink', 'knell', 'curtain', 'flash', 'shut', 'tip', 'mercy', 'latch', 'free', 'gutter', 'board', 'niche', 'egg',
+const HIDDEN = new Set(['knell', 'curtain', 'flash', 'shut', 'tip', 'mercy', 'latch', 'free', 'gutter', 'board', 'niche', 'egg',
   'turn', 'inside', 'basket', 'shroud', 'tile', 'crunch', 'wage', 'gilded', 'cloak', 'boarded', 'landed', 'peep']);
 // The eggs that have a sound on that bus, and the events that tell where he has just been put, before the ears are there:
 // they are heard where he is.
@@ -233,11 +233,19 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
 
   // One link going over the ring: a slice out of the loud part of a rattle, faded at once. left: the units still loose; the
   // less of them, the quicker the next.
-  let ratchetAt = 0, tautAt = -9;
-  function ratchet(now, left) {
-    if (now < ratchetAt) return; ratchetAt = now + .05 + .07 * clamp(left / .9, 0, 1);
-    if (!buf.rattle2) { clack(sfx, now, 1, .06); return; }
-    const n = A.createBufferSource(), g = gain(.8, sfx); n.buffer = buf.rattle2; n.playbackRate.value = 1.3 + Math.random() * .25; g.gain.setValueAtTime(.8, now); g.gain.exponentialRampToValueAtTime(.01, now + .075); n.connect(g); n.start(now, .47); n.stop(now + .08);
+  // The pull by hand, while it winds up: one low note that lasts as long as the wind-up and swells with it, and from where
+  // the hand closes stone grinding under it. Made once; it follows k, and without one it is gone at once.
+  let heave = null;
+  function heaving(k, now) {
+    if (k === null) { if (!heave) return; heave.g.gain.setTargetAtTime(0, now, .012); for (const s of heave.src) s.stop(now + .08); heave = null; return; }
+    if (!heave) {
+      const g = gain(0, sfx), stone = gain(0, g), n = A.createBufferSource(); n.buffer = noise; n.loop = true; n.connect(filter('bandpass', 260, 1.4, stone));
+      const src = [...[[55, 'sine', 1], [110, 'triangle', .4], [165, 'sawtooth', .08]].map(([f, type, v]) => { const o = A.createOscillator(); o.type = type; o.frequency.value = f; o.connect(gain(v, g)); return o; }), n];
+      for (const s of src) s.start(now);
+      heave = { g, stone, src };
+    }
+    const grip = clamp((k - .35) / .45, 0, 1);
+    heave.g.gain.setTargetAtTime(.15 + .2 * k + .15 * grip, now, .04); heave.stone.gain.setTargetAtTime(1.8 * grip * grip, now, .04);
   }
   const step = (to, v) => sample('step' + (1 + Math.random() * 3 | 0), to, v, { rate: .92 + Math.random() * .16 }, t => clack(to, t, 1, .035));
   const knock = (to, v, rate, t) => sample('knock', to, v, { t, rate }, (at) => { tone(at, 330 + v * 300, .09, .3 * v, 'triangle', to); hiss(at, .04, .25 * v, 1300, 2, 'bandpass', to); });
@@ -392,9 +400,11 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       shut = st.shut;
     }
   }
+  // Heard at every ring: the crack as it comes loose, and the heavy blow when it lands.
+  const crack = (to, t) => { hiss(t, .1, .6, 2600, .6, 'highpass', to); tone(t, 230, .13, .45, 'square', to, 50); hiss(t + .025, .28, .35, 1100, 1.6, 'bandpass', to, 300); };
+  const thud = (to, t) => { boom(to, t, .7, 64, .8); breath(to, t, .7, .35, 200, .8, 'lowpass', 70); };
   // The knight's arm is heavier than the other things that hang: it grinds, deeper and for longer.
   const ARM = {
-    taut: (to, t) => { creak(to, t, .9, .45); breath(to, t, .9, .18, 180, 2); },
     pull: (to, t) => { slice('rattle3', to, VOL.rattle, t, .5, 0, 1.6, at => clack(to, at, 9, .08, .09)); stoneSlide(to, t + .05, .8, .5, 1.8); tone(t, 48, 1.8, .16, 'sawtooth', filter('lowpass', 180, 1, to), 38, .3); },
     settle: (to, t) => { knockWood(to, t, .9, .4); boom(to, t, .55, 58, 1.1); breath(to, t, 1.4, .3, 240, .8, 'lowpass', 90); sample('rattle2', to, VOL.rattle * .6, { t: t + .2, rate: .55 }, at => clack(to, at, 4, .06, .1)); },
   };
@@ -523,10 +533,6 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     },
     seal: (to, t) => { boom(to, t, .3, 80, .3); hiss(t, .09, .35, 700, 1, 'lowpass', to); knockWood(to, t + .02, .55, .8); hiss(t + .14, .12, .15, 2200, 2, 'bandpass', to); },
     billhit: (to, t) => { knockWood(to, t, .75, .9); clack(to, t, 2, .1); spring(to, t + .06, .2); if (sealed > 0) { sealed--; tear(to, t + .25); } },
-    clink: (to, t) => { // a small high chain clink
-      for (const [at, f] of [[0, 3150], [.075, 3900]]) { tone(t + at, f, .13, .1, 'triangle', to); tone(t + at, f * 1.51, .07, .05, 'sine', to); }
-      slice('rattle1', to, .3, t, 1.9, .3, .09, at => hiss(at, .04, .1, 5000, 2, 'bandpass', to));
-    },
     // The little bell over the gallery, with its echo; then bones stir somewhere below, quieter.
     knell: (to, t) => {
       for (const [at, v] of SMALL.strokes) slice('bell', to, v, t + at, SMALL.rate, BELL.skip, 1.7, when => chime(when, BELL.f * SMALL.rate, v * .18, 1.6, to));
@@ -723,9 +729,9 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     // with a rattle of chain and lands with its weight.
     drill: (to, t, e) => { if (e?.what === 'done') sample('knell', to, .3, { t: t + .05, rate: 2.2, offset: KNELL.skip }, at => chime(at, 620, .07, 1.3, to)); },
     // The chain is tight and what it holds groans. It may go tight again within a second: one creak is enough.
-    taut: (to, t, e) => { if (t - tautAt < .9) return; tautAt = t; if (e.id === 'arm') return ARM.taut(to, t); sample('lidCreak', to, .9, { rate: .72 + Math.random() * .08 }, at => knock(to, .5, .6, at)); },
-    pull: (to, t, e) => { if (e.id === 'arm') return ARM.pull(to, t); sample('rattle3', to, VOL.rattle, { rate: .78 }, at => clack(to, at, 6, .09, .03)); sample('crumble', to, .3, { t: t + .1, rate: 1.35 }, at => hiss(at, .35, .2, 500, 1, 'bandpass', to)); },
-    settle: (to, t, e) => { if (e.id === 'arm') return ARM.settle(to, t); sample('crumble', to, .7, { rate: .72 }, at => hiss(at, .5, .4, 300, .5, 'lowpass', to)); sample('rattle2', to, VOL.rattle * .7, { t: t + .04, rate: .7 }, at => clack(to, at, 4, .07)); tone(t, 78, .35, .4, 'sine', to, 34); },
+    force: (to, t) => { breath(to, t, .4, .2, 450, .8, 'bandpass', 1700); }, // the cloak lifts; the note of it follows the tick
+    pull: (to, t, e) => { crack(to, t); if (e.id === 'arm') return ARM.pull(to, t); sample('rattle3', to, VOL.rattle, { rate: .78 }, at => clack(to, at, 6, .09, .03)); sample('crumble', to, .3, { t: t + .1, rate: 1.35 }, at => hiss(at, .35, .2, 500, 1, 'bandpass', to)); },
+    settle: (to, t, e) => { thud(to, t); if (e.id === 'arm') return ARM.settle(to, t); sample('crumble', to, .7, { rate: .72 }, at => hiss(at, .5, .4, 300, .5, 'lowpass', to)); sample('rattle2', to, VOL.rattle * .7, { t: t + .04, rate: .7 }, at => clack(to, at, 4, .07)); tone(t, 78, .35, .4, 'sine', to, 34); },
     buried: (to, t, e) => { const n = near(e); sample('graveFall', n, VOL.graveFall, {}, at => { knock(n, .9, .4, at); hiss(at, 1.4, .5, 300, .6, 'lowpass', n); knock(n, .8, .45, at + 1.9); }); },
   };
 
@@ -803,7 +809,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       const d = missing.has('danger') || on || chase ? 0 : fight && missing.has('splint') || want === 'jagd' && missing.has('jagd') ? 1 : danger;
       const c = clamp(Number(state.choir) || 0, 0, 1), k = clamp(Number(state.knell) || 0, 0, 1), room = (1 - .35 * c) * (1 - .5 * k) * (state.hush || state.aloft || fighting ? 0 : 1) * (state.below ? .35 : 1); // the music makes way
       under(state, now); workshop(state, now);
-      if (typeof state.reel === 'number' && state.phase === 'play' && tollAt < 0) ratchet(now, state.reel);
+      heaving(typeof state.force === 'number' && state.phase === 'play' && !state.title && tollAt < 0 && !muted ? state.force : null, now);
       const deep = state.vault && buf.vault ? 1 : 0, calm = Math.cos(d * Math.PI / 2) * room; // down below the waltz takes over
       mainG.gain.setTargetAtTime(calm * (1 - deep) * (1 - roof) * (1 - on) * (1 - shop) * (1 - chase), now, .6); werkeG.gain.setTargetAtTime(calm * shop, now, .6); jagdG.gain.setTargetAtTime(calm * chase, now, .6); roofG.gain.setTargetAtTime(calm * roof, now, .6); splintG.gain.setTargetAtTime(on * room, now, .6); vaultG.gain.setTargetAtTime(calm * deep, now, .6); dangerG.gain.setTargetAtTime(Math.sin(d * Math.PI / 2) * room, now, .6);
       if (c && !strokes.length) hallG.gain.setTargetAtTime(.5, now, .1);
@@ -835,7 +841,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       SOUNDS[type](type === 'post' && ev.ok ? sfx : ARRIVES.has(type) ? into : place(ev.x, ev.y, bus), A.currentTime, ev);
     }),
     /** Leaves the ending: bell, hum and jingle fade at once, also those still to come. */
-    leave: safe(() => { if (!A) return; release(true); shutIn = false; hidden = giftBus = null; aloftOff(A.currentTime); dueBus = actBus = null; fighting = heard = false; encores = sealed = 0; march?.stop(); march = null; marchG.gain.setTargetAtTime(0, A.currentTime, .05); boatG = null; oar = -1; stride = shut = null; if (moment) duckFor(false, A.currentTime); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
+    leave: safe(() => { if (!A) return; release(true); heaving(null, A.currentTime); shutIn = false; hidden = giftBus = null; aloftOff(A.currentTime); dueBus = actBus = null; fighting = heard = false; encores = sealed = 0; march?.stop(); march = null; marchG.gain.setTargetAtTime(0, A.currentTime, .05); boatG = null; oar = -1; stride = shut = null; if (moment) duckFor(false, A.currentTime); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
     /** Hidden tab: no sound and no work. */
     sleep: safe(on => { if (A) (on ? A.suspend?.() : A.resume?.())?.catch?.(() => {}); }),
     mute: safe(() => { muted = !muted; if (A) master.gain.setTargetAtTime(muted ? 0 : 1, A.currentTime, .05); return muted; }),

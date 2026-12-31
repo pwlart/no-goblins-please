@@ -27,6 +27,5 @@ export function createSecrets(A) {
     hush: () => tower.hush(), tug: G => tower.tug(G), tremble: (G, t) => tower.tremble(G, t), // the magnet at his cloak, his breath at the bell
     cloak: (G, neck, face, dt) => parts[5].cloak(G, neck, face, dt), lift: G => parts[5].lift(G), // the frieze's share of his own picture
     fly: (x, y) => parts[2].fly(x, y), // the roofs' share: in the shroud he is drawn on his way (view/roofs.js)
-    jolt(G, t) { for (const p of parts) { const j = p.jolt?.(G, t); if (j) return j; } return null; }, // a ring that shivers, for finds.js
   };
 }

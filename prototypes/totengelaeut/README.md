@@ -17,7 +17,7 @@ Slow computer: add `?q=mid` or `?q=low` to the address.
 | Jump | Space or K | Bottom button |
 | Throw the head, press again to recall it | X, J or C | Left or right button |
 | Aim the throw | Up or Down | Stick or D-pad |
-| With the chain: bite the next ring, press again to reel in and pull | the throw key | the throw button |
+| Bite the next ring; press again to haul down what hangs there, or with the chain to swing | the throw key | the throw button |
 | Sound, language, full screen, title | M, L, F11, Esc | |
 
 Start in a later area: `?area=quarter` or `?area=works`. Your saved game stays untouched.
@@ -29,7 +29,7 @@ Press **G** for the test mode (nothing kills you), then **N** where something st
 ## Known
 
 - Fourteen sounds, such as steps, throw and laugh, are synthesised stand-ins in this copy. Their recordings may not be passed on. The browser console lists them as missing; that is expected.
-- The chain works in a new way since 27 December: it finds the nearest ring by itself, and a pull tightens it first. How it feels has not been judged yet.
+- Since 27 December the chain finds the nearest ring by itself. Since 31 December Sir Klapper hauls hung-up things down with his hand, with or without the chain. The new low note has not been judged by ear yet.
 - The cemetery hides more than before. If you know where something is, please keep it to yourself: it is meant to be found. A second and a third round were added on 27 December. Nobody has heard the new sounds yet.
 - Not checked yet: macOS, Linux, gamepads and phones.
 

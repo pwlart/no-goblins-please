@@ -59,7 +59,7 @@ test('the kept save of the eleventh checkpoint carries on with the head home and
   const text = readFileSync(new URL('./save-works.json', import.meta.url), 'utf8').trim(), G = load(text);
   assert.deepEqual([G.L.id, G.check, L.CHECK[G.check].name, G.keep.chain, G.chase], ['works', 11, 'head', true, undefined]);
   assert.ok(['hen', 'chase', 'hen-1'].every(id => G.keep.eggs.includes(id)) && G.solids.filter(s => s.kind === 'shutgate').every(s => s.off));
-  assert.equal(pack(G.keep), text, 'the form of a save is as it was');
+  assert.equal(pack(G.keep), text.replace(/}$/, ',"lent":false}'), 'the form of a save is as it was, but for the loan it always states');
 });
 
 test('a save of the quarter leads in, with all it holds', () => {

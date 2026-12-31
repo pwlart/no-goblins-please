@@ -1,13 +1,13 @@
 // The rattling chain (G.keep.chain): the flying skull bites into a ring (with throw held, or as G.grip says), and Klapper climbs,
 // swings and leaps on the chain between it and his neck. sim.js calls bite() for the flying skull, chain() for the biting one, and hold() after
 // everything that moves by itself, before the hero does. Every movement goes through move(), so masonry always wins.
-// At a loaded ring (pull.js) nobody climbs or hangs: there the chain goes tight first, and then the thing comes down (strain()).
-// G.s.tie is there only while one is bitten: way the grip's it began under, on whether he was on the floor, reel that he has
-// asked for the pull, give what there was to reel in, slack what lies loose, t the seconds it has been tight, or null.
+// A loaded ring (pull.js) the head bites also without the chain. Nobody climbs or hangs there: he pulls the thing down by hand
+// (force()). G.s.force is there only while one is bitten: asked that he has asked for the pull, t the seconds of the wind-up,
+// or null, way the grip's it began under.
 import { DT, GRAV, RUN, JUMP, clamp, sgn, emit, oneWay, hitBox, move } from './core.js';
 // The chain's numbers and how it is held: G.grip. CHAIN, the game's own, is what a ring's bite goes by.
 import { CHAIN } from './grip.js';
-import { loaded, tear, tighten, TIE } from './pull.js';
+import { loaded, tear, heave, FORCE } from './pull.js';
 
 export { CHAIN };
 // A ring may name a wider bite of its own (reach); the clothes pegs widen every one.
@@ -16,6 +16,8 @@ const NECK = 1.3, HEAD = 1.5;
 // How far he walks at most to get out of the way, how far if he only has to step aside, how deep one tick can push him into fixed
 // masonry, the fastest pull onto the skull.
 const NEAR = 1.5, ASIDE = 2, SKIN = .15, PULL = 24;
+// The freeze of a wind-up, renewed every tick of it: it lasts through the next one and no longer.
+const WIND = DT * 1.5;
 // A drawn head flies at its own speed, at least this.
 const DRAW = 12;
 
@@ -32,14 +34,15 @@ export function letGo(G, now) {
   if (G.grip.smart) s.last = s.ring.id;
   if (p.on && p.on.kind === 'skull') { p.on = null; p.ground = false; }
   Object.assign(s, { st: now ? 'home' : 'back', idle: 0, vx: 0, vy: 0, ring: null, len: 0, free: false, rise: 0, top: 0, held: false, next: now ? null : false });
-  delete s.tie;
+  delete s.force;
   if (now) { s.x = p.x; s.y = p.y + NECK; } else emit(G, 'recall', s.x, s.y);
 }
 
-// The nearest ring within `reach(o)` of the head s that the chain from p's neck gets to and whose place for the jaws is free.
+// The nearest ring of use within `reach(o)` of the head s that the chain from p's neck gets to and whose place for the jaws is
+// free. Without the chain only a loaded one is of use: this is what bite, magnet and flight go by.
 function within(G, p, s, reach, more) {
   const near = o => Math.hypot(o.x - s.x, o.y - s.y), peg = G.keep.perks.includes('peg') ? PEG : 0;
-  return (G.rings ?? G.L.RINGS).filter(o => near(o) <= reach(o) + peg && Math.hypot(p.x - o.x, p.y + NECK - o.y) <= G.grip.max && !stuck(G, jaws(o, s.r)).length && (!more || more(o))).sort((a, b) => near(a) - near(b))[0];
+  return (G.rings ?? G.L.RINGS).filter(o => (G.keep.chain || loaded(G, o)) && near(o) <= reach(o) + peg && Math.hypot(p.x - o.x, p.y + NECK - o.y) <= G.grip.max && !stuck(G, jaws(o, s.r)).length && (!more || more(o))).sort((a, b) => near(a) - near(b))[0];
 }
 // The ring the head bites where it is.
 export const biting = (G, p, s) => within(G, p, s, o => o.reach ?? CHAIN.reach);
@@ -57,7 +60,7 @@ function clear(G, a, b, r) {
 // The magnet: a head thrown wide (s.wide: upwards or in the air) that would nearly hit a ring turns straight at it. Returns its
 // velocity for this tick, or null. It heads for the ring without fail, so it bites within a few ticks or the ring is out of reach.
 export function draw(G, p, s) {
-  if (!s.wide || !G.keep.chain) return null;
+  if (!s.wide) return null;
   const r = within(G, p, s, o => Math.max(o.reach ?? CHAIN.reach, G.grip.reach), o => clear(G, s, o, s.r));
   const d = r ? Math.hypot(r.x - s.x, r.y - s.y) : 0;
   if (!d) return null;
@@ -65,12 +68,14 @@ export function draw(G, p, s) {
   return { vx: (r.x - s.x) / d * v, vy: (r.y - s.y) / d * v };
 }
 
-// A ring within reach of the flying head; way 1 wants throw held since the throw.
+// A ring within reach of the flying head. With the chain way 1 wants throw held since the throw; without it the head takes
+// any loaded ring it passes, unless the throw is a bare one (s.bare, sim.js).
 export function bite(G, inp) {
   const p = G.p, s = G.s;
-  if (!G.keep.chain) return false;
-  if (!inp.throw && !G.grip.sticky) s.held = false;
-  if (!s.held) return false;
+  if (G.keep.chain) {
+    if (!inp.throw && !G.grip.sticky) s.held = false;
+    if (!s.held) return false;
+  } else if (s.bare) return false;
   const r = biting(G, p, s);
   if (!r) return false;
   // Up is still held from the throw: climbing waits for a fresh press (but not atOnce).
@@ -78,7 +83,7 @@ export function bite(G, inp) {
   // A loaded ring does not carry him: no swing to leap from, and his flight goes on as it was.
   const heavy = loaded(G, r); if (heavy) p.slip = 0;
   s.len = clamp(far(G), G.grip.min, G.grip.max); p.hang = !heavy && !p.ground; p.onSkull = false; p.fling = heavy && !!p.fling; p.buf = 0;
-  if (heavy) slacken(G);
+  if (heavy) s.force = { asked: false, t: null, way: G.grip.way };
   emit(G, 'bite', r.x, r.y, { id: r.id });
   return true;
 }
@@ -118,9 +123,10 @@ export function squeeze(G, b) {
 
 // Something may have moved into the hero or into the biting skull: he gives way, it lets go. False if he has nowhere to go.
 export function hold(G) {
-  if (!G.keep.chain) { letGo(G); return true; } // the test mode may have taken the chain back
-  if (G.s.st === 'bite' && stuck(G, jaws(G.s, G.s.r), .02).length) letGo(G);
-  return squeeze(G, G.p);
+  const s = G.s, chain = G.keep.chain;
+  // The test mode may have taken the chain back: then only a loaded ring, which wants none, keeps the head.
+  if (s.st === 'bite' && (!chain && !loaded(G, s.ring) || stuck(G, jaws(s, s.r), .02).length)) letGo(G);
+  return !chain || squeeze(G, G.p);
 }
 
 // A throw pressed anew while the skull comes home from a ring, and still held when it arrives (sticky: held or not), counts then.
@@ -154,9 +160,9 @@ export function chain(G, inp, press) {
   const play = G.phase === 'play';
   // Not while he is being pulled onto the skull (the press waits until he stands), nor when he has just touched the ground.
   if (p.hang && p.buf > 0 && play && !p.ground && !(s.rise > 0)) return leap(G);
-  // At a loaded ring the button and his feet mean something else.
-  if (loaded(G, s.ring)) return strain(G, inp, press);
-  delete s.tie;
+  // At a loaded ring the button means something else: in way 1 let go, sticky a second press, it asks for the pull.
+  if (loaded(G, s.ring)) return force(G, C.sticky ? press : !inp.throw);
+  delete s.force;
   // By the throw button: the button let go of, or sticky a second press.
   if (C.sticky ? press : !inp.throw) return letGo(G);
   if (!inp.u) s.fresh = true;
@@ -197,55 +203,23 @@ export function chain(G, inp, press) {
   if (s.top > C.up - C.rise && open(G)) { s.rise = C.rise; s.top = 0; }
 }
 
-// A loaded ring's chain as it hangs from the bite on: on the floor a little longer than the way, in the air all of it.
-function slacken(G) {
-  const p = G.p, s = G.s, d = far(G);
-  s.len = p.ground ? Math.min(G.grip.max, d + TIE.slack) : G.grip.max;
-  s.tie = { way: G.grip.way, on: p.ground, reel: false, give: 0, slack: Math.max(0, s.len - d), t: null, x: p.x };
-}
-
-// One tick at a loaded ring, after the hero has moved. Two things make the chain go tight: the throw button (way 1 let go,
-// sticky a second press), which reels it in, and walking away until it holds him. Tight for TIE.hold without a break it
-// tears the thing loose, and only then does the head come home. In the air nothing is reeled in and nothing tears.
-function strain(G, inp, press) {
-  const p = G.p, s = G.s, C = G.grip;
-  if (!s.tie) slacken(G); // what has been hung up again under a biting head
-  // Another way in the middle of it, or the thing put back: no pull. It hangs slack anew, or comes home where the button
-  // of the new way is up already.
-  if (s.tie.way !== C.way) { if (!C.sticky && !inp.throw) return letGo(G); slacken(G); }
-  const t = s.tie;
-  // Space from the floor while it tightens: off.
-  if ((t.give || t.t !== null) && G.ev.some(e => e.type === 'jump')) return letGo(G);
-  if (C.sticky ? press : !inp.throw) t.reel = true;
-  if (!p.ground) { t.on = false; t.t = null; s.len = C.max; }
-  else if (!t.on) { t.on = true; s.len = Math.min(C.max, far(G) + TIE.slack); if (t.give) t.give = 0; }
-  // Down pays out as on any ring, until he has asked for the pull.
-  else if (!t.reel && G.phase === 'play' && inp.d && !inp.u) s.len = Math.min(C.max, s.len + C.climb * DT);
-  let d = far(G);
-  if (t.on && t.reel) {
-    // First it gives up what he has walked in since: from the press to the pull it is never long.
-    if (!t.give) { s.len = Math.min(s.len, d + TIE.slack); t.give = Math.max(s.len - d, 1e-6); }
-    if (s.len > d) s.len = Math.max(d, s.len - TIE.reel * DT);
-  }
-  if (d > s.len) {
-    // In the air at the end of the chain the head slips off. Nothing is pulled.
-    if (!p.ground) return letGo(G);
-    // On the floor he is held back, never lifted off it: a ring higher above him than the chain is long gets more chain.
-    const up = Math.abs(p.y + NECK - s.y), side = sgn(p.x - s.x);
-    s.len = Math.max(s.len, Math.min(C.max, up));
-    const dx = s.x + side * Math.sqrt(Math.max(0, s.len ** 2 - up ** 2)) - p.x, b = { x: p.x, y: p.y, w: p.w, h: p.h, vx: clamp(dx, -RUN * DT * 1.5, RUN * DT * 1.5) / DT, vy: 0 };
-    move(G, b, DT); p.x = b.x; if (p.vx * side > 0) p.vx = 0;
-    // Held back by masonry the chain gives.
-    d = far(G); if (d > s.len + .001) s.len = Math.min(C.max, d);
-    if (d > C.max + .5) return letGo(G);
-  }
-  p.hang = false; s.top = 0; t.slack = Math.max(0, s.len - d);
-  // Tight: reeled in or walked to its end, and he is not on his way back to the ring. At a wall he is not, whatever he presses.
-  const want = (inp.r ? 1 : 0) - (inp.l ? 1 : 0), back = want * (s.x - p.x) > .05 && want * (p.x - t.x) > 1e-4;
-  t.x = p.x;
-  if (!(t.on && s.len - d <= .01 && !back && (t.reel || want))) t.t = null;
-  else if (t.t === null) { t.t = 0; tighten(G, s.ring); }
-  else if ((t.t += DT) >= TIE.hold - 1e-9) { tear(G, s.ring); return letGo(G); }
+// One tick at a loaded ring, after the hero has moved. Nothing holds him: the head holds on and he walks as he likes, up to
+// FORCE.far. ask: the gesture for the pull. Asked, on the floor, he stands frozen FORCE.wind long and the thing comes loose,
+// and only then does the head come home. Off the floor the wind-up is lost, the asking is not.
+function force(G, ask) {
+  const p = G.p, s = G.s, f = s.force;
+  // Off the floor, or out of play, a wind-up is over at once: never frozen in the air. A blow's longer freeze is its own.
+  const stands = p.ground && G.phase === 'play';
+  if (f && f.t !== null && !stands) { f.t = null; if (p.freeze <= WIND) p.freeze = 0; }
+  // Another way in the middle of it, what was down hung up again under the biting head (pull.js, rewind), or too far off.
+  if (!f || f.way !== G.grip.way || far(G) > FORCE.far) return letGo(G);
+  p.hang = false; s.top = 0;
+  if (ask) f.asked = true;
+  if (!f.asked || !stands) return;
+  p.buf = 0; // Space meanwhile is nothing, also in the tick of the pull
+  if (f.t === null) { f.t = 0; p.vx = 0; heave(G, s.ring); }
+  else if ((f.t += DT) >= FORCE.wind - 1e-9) { tear(G, s.ring); return letGo(G); }
+  p.freeze = Math.max(p.freeze, WIND);
 }
 
 // Is the straight way from where he hangs to the top of the skull free, and the room above it?

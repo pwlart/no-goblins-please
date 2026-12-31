@@ -302,14 +302,14 @@ test('split: J counts as pressed while X is still down, and the other way round 
   page.hold('KeyJ'); page.frames(2); assert.equal(page.G.s.st, 'fly', 'J throws, X still down'); assert.ok(page.G.s.held, 'and it may bite');
 });
 
-test('from a way that keeps hold to way 1 with J up: the head comes home and pulls nothing; with J down it stays', async () => {
+test('a change to way 1 at a loaded ring, J up or down: the head comes home and pulls nothing', async () => {
   for (const held of [false, true]) {
     const page = await boot({ save: real() });
     page.key('KeyT'); for (let i = 0; i < 3; i++) page.key('PageDown'); page.frames(60);
     page.G.p.x = 664.5; page.hold('ArrowUp'); page.hold('KeyJ'); page.frames(60); page.release('ArrowUp'); if (!held) page.release('KeyJ'); page.frames(10);
     assert.equal(page.G.s.st, 'bite'); page.key('Digit1'); page.frames(60);
-    assert.equal(page.G.s.st, held ? 'bite' : 'home', `J ${held ? 'down' : 'up'}`); assert.equal(page.G.pulls[0].st, 'up', 'it still hangs there');
-    if (held) { page.release('KeyJ'); page.frames(60); assert.notEqual(page.G.pulls[0].st, 'up', 'letting go of J is the pull'); }
+    assert.equal(page.G.s.st, 'home', `J ${held ? 'down' : 'up'}`); assert.equal(page.G.pulls[0].st, 'up', 'it still hangs there');
+    if (held) { page.release('KeyJ'); page.frames(90); assert.equal(page.G.pulls[0].st, 'up', 'letting go of J afterwards is nothing'); }
   }
 });
 
@@ -527,13 +527,29 @@ test('a stored choice of way stays; only a first visit starts with the third', (
   assert.equal(createTrainer({ $: bare(), store }).way, 2);
 });
 
-test('the signs and the card for pulling say that the chain tightens first, in every way', () => {
+test('the signs and the card for pulling say that the hand does the pulling, in every way', () => {
   const $ = bare(), t = createTrainer({ $, store: memory() }), at = id => LEVELS.trainer.DRILLS.findIndex(d => d.id === id);
   for (const lang of [true, false]) for (const way of [1, 2, 3]) {
     setLang(lang); let G = t.enter(at('pull')); t.tap(G, `way:${way}`); G = t.enter(at('pull'));
-    assert.match(t.words('pull').join(' '), lang ? /straff/ : /tight/, `sign ${way}`);
-    t.draw(G, true); assert.match($('wayKeys').textContent, lang ? /straff/ : /taut/, `card ${way}`);
+    assert.match(t.words('pull').join(' '), lang ? /Hand/ : /hand/, `sign ${way}`);
+    t.draw(G, true); assert.match($('wayKeys').textContent, lang ? /Hand/ : /hand/, `card ${way}`);
   }
-  setLang(true); const G = t.enter(at('bite')); t.draw(G, true); assert.doesNotMatch($('wayKeys').textContent, /straff/, 'only where something is pulled');
+  setLang(true); const G = t.enter(at('bite')); t.draw(G, true); assert.doesNotMatch($('wayKeys').textContent, /Hand/, 'only where something is pulled');
   assert.equal(T('way1'), 'Früher'); setLang(false); assert.equal(T('way1'), 'The old way'); setLang(true);
+});
+
+test('on loading, a chain lent by the test mode before the safe goes back, saved at once and without the line about keeping it', async () => {
+  const old = JSON.stringify({ ...newKeep(), chain: true }), page = await boot({ local: new Map([[SAVE, old], [TOLD, '1']]), search: '' });
+  page.key('Enter');
+  assert.deepEqual([page.G.keep.chain, page.kept.chain, page.local.get(TOLD)], [false, false, undefined]);
+  assert.equal('lent' in page.kept, false);
+});
+
+test('the line after the switch says whether the chain is his or only on loan', async () => {
+  const page = await boot({ save: { ...newKeep(), check: at('vault'), eggs: ['toll'] }, search: '' });
+  page.key('Enter'); page.key('KeyG'); page.G.keep.chain = true; stand(page, 430, -24, 1); page.key('KeyG'); page.frames(2);
+  assert.equal(page.G.keep.lent, true); assert.equal(page.$('say').textContent, T('lentChain'));
+  const own = await boot({ local: new Map([[SAVE, pack({ ...newKeep(), check: at('chain'), chain: true })], [TOLD, '1']]), search: '' });
+  own.key('Enter'); own.frames(2);
+  assert.equal(own.$('say').textContent, T('keepChain'));
 });

@@ -48,12 +48,13 @@ export const TX = {
   thanks: ['Nimm meine Rüstung. Ich geh nicht mehr aus.', 'Take my armour. I no longer go out.'],
   ring: ['Hoch + X', 'Up + X'],
   // Said once each, when he does not find it by himself (view/hints.js): the first ring, the first hang, the first post.
-  biteHint: ['X: Kopf an den Ring', 'X: head to the ring'], pullHint: ['Noch einmal: Kette spannen', 'Again: tighten the chain'], climbHint: ['Hoch: klettern', 'Up: climb'],
+  biteHint: ['X: Kopf an den Ring', 'X: head to the ring'], pullHint: ['X: herunterziehen', 'X: pull it down'], climbHint: ['Hoch: klettern', 'Up: climb'],
   postHint: ['Hoch halten: ab mit der Post', 'Hold Up: off in the post'],
   // The quarter's one lesson, after two tries at the hoops that came to nothing.
   hoopHint: ['Vom Kopf springen, in der Luft X: er fliegt zum nächsten Ring', 'Jump off your head, X in the air: he flies to the next ring'],
   // The test mode ended where one cannot do without the chain (spot.js bequeath).
   keepChain: ['Die Kette darfst du behalten. Der Rest war nur Test.', 'Keep the chain. The rest was only a test.'],
+  lentChain: ['Die Kette ist nur geliehen. Der Rest war nur Test.', 'The chain is only on loan. The rest was only a test.'],
   // The dark under the cemetery: three hints (view/hints.js), the ladder, and what its boards say (lines, as other signs).
   look: ['Hoch / Runter: Blick neigen', 'Up / Down: tilt your gaze'], sink: ['Der Kopf leuchtet auch unter Wasser.', 'The head shines under water too.'],
   leave: ['Genug gebadet? Esc, dann weiter ab der letzten Laterne.', 'Bathed enough? Esc, then on from the last lantern.'],
@@ -136,7 +137,7 @@ export const TX = {
   wayKeys1_s: [['↑ + J halten: beißen · los: zurück', 'X, C, Strg: nur werfen', '↑ ↓ klettern · Leertaste springen'], ['Hold ↑ + J: bite · let go: back', 'X, C, Ctrl: throw only', '↑ ↓ climb · Space jump']],
   wayKeys2_s: [['↑ + J: beißen · J neu: zurück', 'X, C, Strg: nur werfen', '↑ ↓ klettern · Leertaste springen'], ['↑ + J: bite · J again: back', 'X, C, Ctrl: throw only', '↑ ↓ climb · Space jump']],
   wayKeys3_s: [['J: zum Ring · J noch einmal: zurück', 'X, C, Strg: nur werfen', '↑ ↓ klettern · Leertaste springen'], ['J: to the ring · J again: back', 'X, C, Ctrl: throw only', '↑ ↓ climb · Space jump']],
-  cardPull: ['Ziehen: Kette erst straff', 'Pull: chain goes taut first'],
+  cardPull: ['Ziehen: die Hand reißt es herab', 'Pull: your hand hauls it down'],
   drillStation: ['Station {n}/{m}: {name}', 'Station {n}/{m}: {name}'], drillTries: ['Versuche {n} · Uhr {t} s', 'Tries {n} · clock {t} s'],
   drillBest: ['Bestzeit: {t}', 'Best time: {t}'], drillBests: ['Bestzeiten: 1: {a} · 2: {b} · 3: {c}', 'Best times: 1: {a} · 2: {b} · 3: {c}'],
   drillAgain: ['R: von vorn', 'R: start over'], drillPanel: ['Tab: Regler', 'Tab: settings'], drillLeave: ['T: Titel', 'T: title'],
@@ -159,9 +160,9 @@ export const TX = {
   drill_swing_1: [['Schwingen', '↑ + J, ↑ neu, ← → im Takt.', 'Nach vorn: Leertaste.'], ['Swing', '↑ + J, ↑ again, then ← →.', 'Swinging forward: Space.']],
   drill_swing_2: [['Schwingen', '↑ + J, ↑, ← → im Takt.', 'Nach vorn: Leertaste.'], ['Swing', '↑ + J, ↑, ← → in time.', 'Swinging forward: Space.']],
   drill_swing_3: [['Schwingen', 'J, ↑, dann ← → im Takt.', 'Nach vorn: Leertaste.'], ['Swing', 'J, ↑, then ← → in time.', 'Swinging forward: Space.']],
-  drill_pull_1: [['Ziehen', '↑ + J halten, J loslassen:', 'erst straff, dann Ruck.'], ['Pull', 'Hold ↑ + J, then let go:', 'tight first, then a yank.']],
-  drill_pull_2: [['Ziehen', '↑ + J, dann J noch einmal:', 'erst straff, dann Ruck.'], ['Pull', '↑ + J, then J again:', 'tight first, then a yank.']],
-  drill_pull_3: [['Ziehen', 'J: beißen. J noch einmal:', 'erst straff, dann Ruck.'], ['Pull', 'J: bite. J again:', 'tight first, then a yank.']],
+  drill_pull_1: [['Ziehen', '↑ + J halten, J loslassen:', 'die Hand zieht es herab.'], ['Pull', 'Hold ↑ + J, then let go:', 'your hand hauls it down.']],
+  drill_pull_2: [['Ziehen', '↑ + J, dann J noch einmal:', 'die Hand zieht es herab.'], ['Pull', '↑ + J, then J again:', 'your hand hauls it down.']],
+  drill_pull_3: [['Ziehen', 'J: beißen. J noch einmal:', 'die Hand zieht es herab.'], ['Pull', 'J: bite. J again:', 'your hand hauls it down.']],
   drill_rings_1: [['Von Ring zu Ring', 'Vom Kopf: → + Leertaste,', 'dann ↓ + J neu und halten.'], ['Ring to ring', 'Off the skull: → + Space,', 'then ↓ + J anew and hold.']],
   drill_rings_2: [['Von Ring zu Ring', 'Vom Kopf: → + Leertaste,', 'oben im Flug ↓ + J.'], ['Ring to ring', 'Off the skull: → + Space,', 'at the top ↓ + J.']],
   drill_rings_3: [['Von Ring zu Ring', 'Vom Kopf: → + Leertaste,', 'oben im Flug wieder J.'], ['Ring to ring', 'Off the skull: → + Space,', 'J again at the top.']],
