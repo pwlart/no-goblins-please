@@ -124,21 +124,23 @@ test('the view leaves the game as it found it', () => {
 });
 
 test('the chain: never too many links, none across his face, none that leaps', () => {
-  for (const [x, f] of [[SAFE.x0 - 2.4, 1], [SAFE.x1 + 1.8, -1]]) {
+  for (const [x, f] of [[SAFE.x0 - 2.4, 1], [SAFE.x1 + 1.8, -1], [SAFE.x0 - 11, 1]]) {
     const G = at(x, SAFE.y0); G.p.f = f; G.gift = { t: 0, x: (SAFE.x0 + SAFE.x1) / 2, f };
     let last = new Map(), worst = 0;
     for (let i = 0; i <= END * 60; i++) {
       G.gift.t = i / 60;
-      const { links, skull } = giftLinks(G, G.gift.t);
+      const { links, skull, nape, m } = giftLinks(G, G.gift.t);
+      const sources = [m.d > 7.5 ? [G.p.x + f * 7.5, G.p.y + 2.3] : m.mouth, nape]; // out of the safe (or from that way), or out of his neck
       assert.ok(links.length <= 90);
       for (const l of links) {
         assert.ok(!(Math.abs(l.p[0] - skull[0]) < .4 && Math.abs(l.p[1] - skull[1]) < .38 && l.p[2] > -.3), `a link across his face at ${G.gift.t.toFixed(2)}`);
         const was = last.get(l.i); if (was) worst = Math.max(worst, Math.hypot(l.p[0] - was[0], l.p[1] - was[1]));
       }
-      assert.ok(links.every(l => last.size === 0 || last.has(l.i) || i / 60 < GIFT.find(g => g[0] === 'whirl')[1] + .02), 'a link out of nowhere');
+      for (const l of links) if (!last.has(l.i)) assert.ok(sources.some(q => Math.hypot(l.p[0] - q[0], l.p[1] - q[1]) < .8), `link ${l.i} out of nowhere at ${G.gift.t.toFixed(2)}`);
       last = new Map(links.map(l => [l.i, l.p]));
     }
     assert.ok(worst < .75, `a link leaps ${worst.toFixed(2)} in one tick`);
+    assert.equal(last.size, 0, 'the last links slip into his collar: at the end none is left to fall');
   }
 });
 

@@ -2,6 +2,7 @@
 import { DT } from '../sim/core.js';
 import { safeOpen, onSafe, KNOCK, QUIET, PRICE } from '../sim/collect.js';
 import { pulling } from '../sim/pull.js';
+import { GIFT } from '../sim/gift.js';
 
 // The early ones know the cemetery's places only; the lessons are each area's own.
 // The early ones, each said once where it applies: once(id, text key, seconds).
@@ -74,19 +75,19 @@ export function lessons() {
 // (from the state: the event of a theft inside create() is never seen): the first one every time and again at a slip, at
 // most every AGAIN seconds, the other two once. Returns step(G): { key, sec, wait } or null.
 export const AGAIN = 8;
+const READ = GIFT.find(g => g[0] === 'crown')[1] + 1;
 export function chaseLines() {
   const told = new Set(); let round = null, first = -Infinity, game = null;
   const once = (key, sec, wait) => told.has(key) ? null : (told.add(key), { key, sec, wait });
   const nib = G => (first = G.t, { key: 'nib1', sec: 4 });
-  // The chain moment names the chain as it snaps to him, until shortly after its end (2.2 s later, or sooner by a key; ended
-  // before the snap, the line still comes). Play stands still meanwhile, so this comes before every look at the phase.
-  let snapped = false;
+  // The chain moment names the chain itself, in big letters at the crown (view/giftcard.js): this line does not say it a second
+  // time. Ended by a key before those letters have stood a second, it comes here as ever. Play stands still meanwhile, so this
+  // comes before every look at the phase.
   const moment = G => {
     for (const e of G.ev) {
       if (e.type !== 'gift') continue;
-      if (e.k === 'klonk') { snapped = false; return { key: 'nothing', sec: 0 }; }
-      if (e.k === 'snap') { snapped = true; return { key: 'bound', sec: 3.2 }; }
-      if (e.k === 'done') return { key: 'bound', sec: snapped ? 1 : 2.2 };
+      if (e.k === 'klonk') return { key: 'nothing', sec: 0 };
+      if (e.k === 'done') return e.t >= READ ? null : { key: 'bound', sec: 2.2 };
     }
     return null;
   };

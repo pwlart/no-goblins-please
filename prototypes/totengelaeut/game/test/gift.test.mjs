@@ -8,6 +8,7 @@ import { pack, unpack, toSave } from '../src/sim/keep.js';
 import { GIFT } from '../src/sim/gift.js';
 import { setGod, startAt } from '../src/sim/spot.js';
 import { LEVELS } from '../src/sim/levels/index.js';
+import { giftLinks, giftSkull, giftSkullAt } from '../src/view/gift.js';
 
 const L = LEVELS.cemetery, SAFE = L.SAFES[0];
 const KEYS = { l: false, r: false, u: false, d: false, jump: false, throw: false };
@@ -35,7 +36,7 @@ test('the safe opens and the moment begins: he owns the chain from that event on
   assert.ok(H.keep.chain && H.phase === 'play' && !of(after, 'gift').length && !of(after, 'safe').length, 'not again after a reload');
 });
 
-test('4.8 s, seven events in their order and on time', () => {
+test('6.4 s, nine events in their order and on time', () => {
   const { G } = opened(), at = {};
   let n = 0;
   for (; G.phase === 'gift' && n < 600; n++) for (const e of of(tick(G), 'gift')) at[e.k] = n / 60;
@@ -84,18 +85,38 @@ test('caught in the air by the opening knock, he lands first and then stands for
   assert.deepEqual(gifts(run(G, 2)), ['klonk']);
 });
 
-test('it comes once: never again from a safe already open, a start point or test mode', () => {
-  const { G } = opened(); run(G, 400);
+test('it comes once: never again from a safe already open or a start point', () => {
+  const { G } = opened(); run(G, 500);
   place(G, SAFE.x0 - 4);
   assert.equal(of(run(G, 600, i => ({ throw: i % 90 < 3 })), 'gift').length, 0);
   const H = startAt({ x: L.MARKS.vault.hall + 3, y: SAFE.y0 });
   assert.ok(H.keep.chain && !of(run(H, 120), 'gift').length && H.phase === 'play');
-  const I = fresh(); setGod(I, true); place(I, SAFE.x0 - 4);
-  const { seen } = opened(I);
+});
+
+// The test mode's safe: the game with the mode on, the safe just answered.
+const tried = () => { const G = fresh(); setGod(G, true); place(G, SAFE.x0 - 4); return opened(G); };
+
+test('in the test mode the moment comes as well, whole, and leaves the real keep alone', () => {
+  const { G, seen } = tried();
   assert.equal(of(seen, 'safe')[0].open, true);
-  assert.deepEqual([I.phase, I.gift, of(seen, 'gift')], ['play', undefined, []]);
-  setGod(I, false);
-  assert.deepEqual([I.phase, I.keep.chain], ['play', false]);
+  assert.deepEqual([G.phase, G.gift?.t, G.keep.chain, G.own.chain], ['gift', 0, true, false]);
+  const rest = run(G, 500);
+  assert.deepEqual([...gifts(seen), ...gifts(rest)], ALL);
+  assert.deepEqual([G.phase, G.gift], ['play', undefined]);
+  place(G, SAFE.x0 - 4);
+  assert.equal(of(run(G, 600, i => ({ throw: i % 90 < 3 })), 'gift').length, 0, 'the safe stands open for the trial');
+  setGod(G, false);
+  assert.deepEqual([G.keep.chain, G.keep.lent, G.phase], [false, undefined, 'play']);
+});
+
+test('the test mode switched off in the middle of its moment: no moment, no chain, the safe shut, and it comes again', () => {
+  const { G } = tried(); run(G, 150);
+  setGod(G, false);
+  assert.deepEqual([G.phase, G.gift, G.keep.chain, G.keep.lent], ['play', undefined, false, undefined]);
+  assert.deepEqual(gifts(run(G, 120)), []);
+  setGod(G, true); place(G, SAFE.x0 - 4);
+  opened(G);
+  assert.deepEqual([G.phase, gifts(tick(G))], ['gift', ['klonk']]);
 });
 
 test('neither test mode nor death can leave it behind', () => {
@@ -118,4 +139,16 @@ for (const late of [0, 24, 40]) test(`by hand, ${late} ticks late: knock the saf
 for (const seed of [1, 2]) test(`the bot goes on after it by itself, from the first grave to the end card of the works without a death, seed ${seed}`, () => {
   const r = through(seed);
   assert.deepEqual([r.phase, r.deaths, r.areas.at(-1), r.gift, r.chain], ['end', 0, 'works', 1, true]);
+});
+
+test('the skull in the air hangs on its chain, however he leans', () => {
+  const { G } = opened(), at = Object.fromEntries(GIFT); let n = 0;
+  while (G.phase === 'gift') {
+    if (G.gift.t > at.throw + .1 && G.gift.t < at.home) {
+      const { skull, links } = giftLinks(G, G.gift.t), worn = [G.p.x + .45, G.p.y + 1.1, 0], drawn = giftSkullAt(G, worn, giftSkull(G)), first = links.find(l => l.i === 100).p; n++;
+      assert.ok(Math.hypot(drawn[0] - skull[0], drawn[1] - skull[1]) < 1e-6, `t ${G.gift.t}`); assert.ok(Math.hypot(drawn[0] - first[0], drawn[1] - first[1]) < .2, `t ${G.gift.t}`);
+    }
+    tick(G);
+  }
+  assert.ok(n > 40);
 });

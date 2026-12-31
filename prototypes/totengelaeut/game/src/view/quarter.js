@@ -3,6 +3,7 @@
 // platform that is moved takes its picture along. Also here: where the camera has to stand back (shot) and where the painted
 // shop fronts and the washing in front of the lens hang (boards).
 import { drawRule, buildSack } from './extras.js';
+import { buildFlats, garment } from './flats.js';
 import { V, Q } from '../math.js';
 import { BOX, SPH, CYL, TOR } from '../render/meshes.js';
 import { COL } from '../render/kit.js';
@@ -13,6 +14,7 @@ export const MOVING = ['trap', 'bridge'];
 // The egg a solid waits for before it is there (the angel's ruler), or null.
 export const grows = s => s.grows || (s.kind !== 'trap' && s.door) || null;
 export const SLATE = [.095, .118, .17];
+const LEAD = [.075, .08, .09]; // the sheet of metal before a hatch
 
 const PI = Math.PI, I = [0, 0, 0, 1], ROLL = a => Q.axis(0, 0, 1, a), PITCH = a => Q.axis(1, 0, 0, a);
 const BRICK = [.31, .155, .11], TIMBER = [.085, .062, .048], PLASTER = [[.40, .35, .28], [.29, .28, .34], [.38, .26, .19], [.25, .31, .27], [.43, .39, .32], [.33, .20, .19]];
@@ -40,7 +42,7 @@ export function shot(L, x) {
   let list = SHOTS.get(L);
   if (!list) {
     list = lines(L).map(g => {
-      const a = g[0].x, b = g.at(-1).x, pits = L.SPIKES.filter(p => p.x1 > a - 4 && p.x0 < b + 4), top = Math.max(...g.map(r => r.y)) + 1.25;
+      const a = g[0].x, b = g.at(-1).x, nets = (L.NETS || []).map(n => ({ x0: n.x0, x1: n.x1, y: n.y - 1.9 })), pits = [...L.SPIKES, ...nets].filter(p => p.x1 > a - 4 && p.x0 < b + 4), top = Math.max(...g.map(r => r.y)) + 1.25;
       const bottom = pits.length ? Math.min(...pits.map(p => p.y)) - .6 : Math.max(floorUnder(L, a, top - 2), floorUnder(L, b, top - 2)) - 1.4;
       const z = Math.max(8, Math.min(15, top - bottom + .5)); // the drop street needs all of it to show its thorns from the eaves
       return { x0: Math.min(a - 10, ...pits.map(p => p.x0 - 8)), x1: Math.max(b + 3, ...pits.map(p => p.x1 + 1)), z, y: Math.max((top + bottom) / 2, top - z / 2), mid: (a + b) / 2 };
@@ -163,6 +165,7 @@ export function buildQuarter(k, A, L, fg, live = false) {
     for (let x = x0 + rr(1.5, 4); x < x1 - 1.2; x += rr(4.5, 8)) { const y = y1 - .62, lit = R() < .3; at(x, y, z1 + .04, .86, .46, .06, V.mul(COL.stone, .7), 1, I, .04); at(x, y, z1 + .08, .7, .3, .02, lit ? V.mul(PANE, .5) : NIGHT, lit ? 5 : 4, I, .01, lit ? .2 : 0); for (const q of [-.2, 0, .2]) at(x + q, y, z1 + .1, .035, .34, .02, IRON, 4, I, .005); }
   }
 
+  const faces = Object.fromEntries([...(L.NETS || []).map(n => n.id), 'cellar'].map(id => [id, []]));
   const ceil = L.SOLIDS.filter(s => s.kind === 'ceil'), indoor = x => ceil.some(c => within(c, x, 1.5));
   const chains = lines(L), crumbles = L.CRUMBLES || [], streets = L.SOLIDS.filter(isStreet);
   const busy = [...L.CHECK.map(c => c.x + .9), ...L.EGGS.map(e => e.x), ...L.GOODS.map(g => g.x), ...L.GRAVES.map(g => g.x), ...(L.WARES || []).map(w => w.x), ...L.RINGS.map(r => r.x)];
@@ -172,6 +175,11 @@ export function buildQuarter(k, A, L, fg, live = false) {
   for (const s of L.SOLIDS) {
     const { x0, x1, y0, y1, kind } = s, w = x1 - x0, mid = (x0 + x1) / 2;
     if (MOVING.includes(kind)) continue;
+    if (s.flat) { // the flats draw their own (flats.js): only the pale edge is laid here, as everywhere
+      if (grows(s) && live) continue;
+      const n = k.list.length; if (kind === 'ledge') ledge(s); else piece(s); k.list.length = n; // taken back: it only keeps the run of chance, so that the rest of the quarter looks as before
+      box(x0, x1, y1 - .07, y1, .3, .46, LIT, 1, .02); continue;
+    }
     if (kind === 'void') { box(x0, x1, y0, y1, -2.4, 1, V.mul(COL.stone, .22), 12); continue; } // the walls at both ends of the world
     if (grows(s) && live) continue; // view.js unfolds it once it is there
     const thick = kind === 'ceil' ? .2 : kind === 'bench' ? .14 : kind === 'board' ? .1 : .16, deep = kind === 'bench' || kind === 'board' || kind === 'ledge' ? [-1.1, 1.0] : kind === 'crate' ? [-1.5, 1.2] : kind === 'chimney' ? [-1.2, .9] : [-2.2, 1.3];
@@ -180,7 +188,7 @@ export function buildQuarter(k, A, L, fg, live = false) {
     const floor_ = kind === 'house' || kind === 'ceil';
     box(x0, x1, y1 - thick, y1, floor_ ? .84 : deep[0], deep[1], LIT, 1, .03);
     if (floor_) { for (let x = x0 + rr(.7, 1.6); x < x1 - .4; x += rr(1.1, 2.2)) at(x, y1 - thick / 2, deep[1] - .005, .035, thick + .004, .02, V.mul(COL.stone, .3), 1, I, .002); if (kind === 'house') surface(s, y1 - .008); }
-    if (isBuilding(s)) building(s);
+    if (isBuilding(s)) { const n = k.list.length; building(s); if (s.hollow) takeFront(s, k.list.splice(n)); }
     else if (kind === 'ledge') ledge(s);
     else if (kind === 'crate') crate(s);
     else if (kind === 'chimney') { box(x0 + .06, x1 - .06, y0, y1 - thick, -1.1, .8, BRICK, 12, .04); at(mid, y0 + .1, -.1, w + .1, .2, 2.1, V.mul(COL.stone, .5), 1); } // it carries him: no pots, and no pretty chimney near it
@@ -189,12 +197,23 @@ export function buildQuarter(k, A, L, fg, live = false) {
     else if (kind === 'board') board(s);
     else piece(s);
   }
-  function surface({ x0, x1, y0 }, y) { // cobbles in the streets, boards indoors, slate on the roofs
+  // The front of a house with flats in it: all but what stands on its roof, cut at y 1, where the cellar begins.
+  function takeFront(s, pieces) {
+    const id = L.NETS.find(n => within(s, n.room.x0 + 1)).id;
+    for (const q of pieces) {
+      const d = q.d, lo = d[1] - d[9] / 2, hi = d[1] + d[9] / 2;
+      if (lo >= s.y1 - .35) k.list.push(q); // chimneys: they stay
+      else if (q.m === BOX && lo < 1 && hi > 1 && !d[6] && !d[4]) for (const [a, b, to] of [[lo, 1, 'cellar'], [1, hi, id]]) { const e = d.slice(); e[1] = (a + b) / 2; e[9] = b - a; faces[to].push({ m: q.m, d: e }); }
+      else if (hi > -8) faces[d[1] < 1 ? 'cellar' : id].push(q);
+    }
+  }
+  function surface({ x0, x1, y0, hollow }, y) { // cobbles in the streets, boards indoors, slate on the roofs
+    const holes = hollow ? L.SOLIDS.filter(h => h.flat && h.kind === 'ledge' && h.y1 > y && h.y1 - y < .1) : []; // lead before a flat's hatch, not slates: no slate may stand before the step under it
     for (let a = x0; a < x1 - .05;) {
       const mid = a + .5, b = Math.min(x1, a + 4), in_ = indoor(mid);
       if (in_ || y0 > -10 || y < -2 && y > -5) for (let z = -2.2; z < .8; z += .43) box(a, b, y - .12, y, z, z + .41, tint(V.mul(WOOD, .95), .2), 6, .015);
       else if (streets.some(s => within(s, mid))) box(a, b, y - .3, y, -2.2, .86, V.mul(COL.slab, .8), 11, .02);
-      else for (let z = -2.2; z < .8; z += .5) for (let x = a; x < b - .05;) { const w = Math.min(rr(.55, .9), b - x); box(x + .012, x + w - .012, y - .12, y - rr(0, .02), z, z + .48, tint(V.mul(SLATE, 1.05), .22), 1, .025); x += w; }
+      else for (let z = -2.2; z < .8; z += .5) for (let x = a; x < b - .05;) { const w = Math.min(rr(.55, .9), b - x); const top = y - rr(0, .02), c = tint(V.mul(SLATE, 1.05), .22), p = x + .012, q = x + w - .012, h = z > .2 && holes.find(h => h.x0 < q && h.x1 > p); for (const [l, r] of h ? [[p, h.x0], [h.x1, q]] : [[p, q]]) if (!h || r - l > .03) box(l, r, y - .12, top, z, z + .48, c, 1, .025); if (h) box(Math.max(p, h.x0), Math.min(q, h.x1), y - .12, top, z, z + .48, LEAD, 4, .025); x += w; }
       a = b;
     }
   }
@@ -371,6 +390,38 @@ export function buildQuarter(k, A, L, fg, live = false) {
     for (const c of crumbles) for (const x of [c.x0 + .12, c.x1 - .12]) { at(x, c.y1 - .5, -2.2, .16, 1.1, .2, IRON, 4, I, .02); put(TOR, x, c.y1 - .12, -2.1, .24, .24, .24, IRON, 4, PITCH(PI / 2), .2); }
   }
   buildSack(k, A); // behind the workshop (extras.js)
+  // ---- the gaps that lead through flats: three lit windows, and washing strung across where a fall is caught. No thorns,
+  // no red: those are for the gaps that kill.
+  let seed = 11; const own = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647); // the washing's own run of chance
+  k.aside(() => { for (const g of L.NETS || []) {
+    const { x0, x1 } = g, w = x1 - x0, low = L.SOLIDS.some(s => s.flat && within(s, x0 + 2) && s.y1 === 1.2) ? 1.2 : -7;
+    box(x0, x1, -14, low, -3.6, -2.4, V.mul(COL.stone, .24), 12);
+    front(x0 - .3, x1 + .3, 10.1, low, -2.9, { lit: 0, dim: .78, plain: true }); eave(x0 - .3, x1 + .3, 10.4, -2.9);
+    for (const f of [.16, .42, .68]) litWindow(x0 + w * f, 8.55, -2.8);
+    for (const [y, z, shade] of [[g.y + .5, -1.6, .72], [g.y, -.55, 1]]) {
+      seg([x0, y + .12, z], [(x0 + x1) / 2, y - .08, z], .045, .045, [.55, .48, .36], 8); seg([(x0 + x1) / 2, y - .08, z], [x1, y + .12, z], .045, .045, [.55, .48, .36], 8);
+      for (const x of [x0 + .1, x1 - .1]) { at(x, y + .12, z, .2, .34, .2, IRON, 4, I, .03); seg([x, y - .5, -2.8], [x, y + .1, z], .07, .07, WOOD, 6); }
+      for (let x = x0 + .35, i = 0; x < x1 - 1.2; i++) {
+        const kind = ['sheet', 'sheet', 'shirt', 'sheet', 'drawers'][i % 5], sw = Math.min(kind === 'sheet' ? own(1.2, 1.8) : 1.1, x1 - .3 - x), c = V.mul(i % 4 === 2 ? CLOTH[1 + (i % 3)] : [.70, .67, .60], own(.85, 1.05) * shade), dip = .2 * Math.sin(PI * (x + sw / 2 - x0) / w) - .1;
+        garment(at, kind, x + sw / 2, y - dip + .03, z, sw, own(.85, 1.3), c, .06);
+        x += sw + own(.14, .42);
+      }
+    }
+  } });
+  // a window with somebody at home: bright, curtained, its box of flowers, and its light on what is about
+  function litWindow(x, y, z) {
+    at(x, y, z, 1.34, 1.62, .14, PALEWOOD, 6, I, .03); at(x, y, z + .09, 1.06, 1.34, .03, [1, .6, .2], 5, I, .01, .85);
+    at(x, y, z + .12, .07, 1.34, .03, TIMBER, 6, I, .005); at(x, y + .22, z + .12, 1.06, .07, .03, TIMBER, 6, I, .005);
+    for (const s of [-1, 1]) { at(x + s * .42, y + .12, z + .14, .24, 1.1, .03, [.55, .10, .06], 8, ROLL(s * .09), .04, .12); at(x + s * .86, y, z + .08, .34, 1.62, .07, [.12, .24, .18], 6, I, .02); }
+    at(x, y + .9, z + .1, 1.6, .18, .34, V.mul(COL.stone, .9), 1, I, .04); at(x, y - .9, z + .18, 1.6, .14, .44, V.mul(COL.stone, .9), 1, I, .03);
+    for (let i = 0; i < 6; i++) put(SPH, x - .55 + i * .22, y - .76, z + .32, .17, .16, .17, i % 2 ? [.55, .09, .07] : [.14, .24, .09], 8, I, 0);
+    glow(x, y - .5, z + 1.3, 4.6, V.mul(WARM, .85));
+  }
+
+  // the rooms behind the two fronts, and the cellar (flats.js)
+  let flats = null; if (L.NETS?.length) k.aside(() => { flats = buildFlats(L, k, A); });
+  if (flats) { flames.push(...flats.flames); glows.push(...flats.glows); roofs.push(...flats.roofs); faces.cellar.push(...flats.front); }
+  const fronts = Object.entries(faces).filter(([, pieces]) => pieces.length).map(([id, pieces]) => ({ id, pieces, x0: Math.min(...pieces.map(p => p.d[0])) - 1, x1: Math.max(...pieces.map(p => p.d[0])) + 1 }));
   // ---- places with something of their own
   for (const e of L.EGGS) {
     if (e.id === 'cellar') cellar(e);
@@ -452,7 +503,7 @@ export function buildQuarter(k, A, L, fg, live = false) {
       put(TOR, out.x + q * .38, out.y + 1.3, -1.12, .13, .13, .13, IRON, 4, I, .22); }
     lamps.push({ x: out.x, y: out.y + 2, z: .6, r: 7, c: WARM });
   }
-  return { flames, lamps, roofs: [...L.ROOFS || [], ...roofs], glows };
+  return { flames, lamps, roofs: [...L.ROOFS || [], ...roofs], glows, fronts };
 }
 
 // ---- what a rule moves or adds, drawn picture by picture: the hatch and the bridge, the awnings that give way, and the
@@ -493,5 +544,5 @@ export function drawQuarter(G, o) {
     }
     bar([c.x0, c.y1 - .1, -1.62], [c.x1, c.y1 - .1, -1.62], .11, WOOD, 6);
   }
-  drawRule(G, o, grows); // the angel's folding rule (extras.js)
+  drawRule(G, o, s => (s.flat ? null : grows(s))); // the angel's folding rule (extras.js)
 }

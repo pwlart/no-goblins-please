@@ -26,6 +26,11 @@ test('a failed area file is asked for again, one that came is not', async () => 
   } finally { globalThis.fetch = was.fetch; globalThis.createImageBitmap = was.bitmap; console.warn = was.warn; delete globalThis.__ASSETS__; }
 });
 
+// What the cemetery fetches after its title must not carry what only the quarter shows.
+test('the residents of the flats are fetched with the quarter, not with the secrets of the cemetery', () => {
+  for (const n of ['collector', 'widow', 'widowsit', 'husband']) assert.deepEqual([SECRETS.includes(n), AREA_KIT.quarter.models.includes(n)], [false, true], n);
+});
+
 // A name without a file is skipped without a word and drawn as a stand-in, so every name is checked here.
 const at = p => new URL(`../${p}`, import.meta.url);
 test('every model and picture an area lists is on disk', () => {

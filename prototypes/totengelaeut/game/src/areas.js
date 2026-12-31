@@ -26,7 +26,7 @@ function buildCemetery(k, A, L, fg) {
 export const AREA_KIT = {
   cemetery: { models: [], planes: [], build: buildCemetery, backdrop: null, music: 'music', cues },
   quarter: {
-    models: ['tacker', 'hearse', 'horse', 'splint', 'nib', 'stall', 'rulerangel', 'nightcap', 'horseshoe', 'peg', 'awning', 'laundrypole', 'workbench'],
+    models: ['tacker', 'hearse', 'horse', 'splint', 'nib', 'stall', 'rulerangel', 'nightcap', 'horseshoe', 'peg', 'awning', 'laundrypole', 'workbench', 'shelf', 'collector', 'widow', 'widowsit', 'husband'],
     planes: ['quarter-far', 'quarter-hill', 'quarter-shops', 'quarter-laundry'],
     build: buildQuarter, backdrop: ['mountains', 'city-cathedral', 'city-low', 'quarter-far', 'quarter-hill'], music: 'daecher', cues: hush },
   works: { // nib: he comes along from the quarter.
@@ -43,10 +43,10 @@ export function createAreas(R, A, { fg = true } = {}) {
   return {
     load: id => A.more(kitOf(id).models, kitOf(id).planes),
     dress(id, live) {
-      const kit = kitOf(id), k = createKit(5, A.ids), { flames, lamps, roofs, glows = [], hollow = null } = kit.build(k, A, LEVELS[id], fg, live);
+      const kit = kitOf(id), k = createKit(5, A.ids), { flames, lamps, roofs, glows = [], hollow = null, fronts = [] } = kit.build(k, A, LEVELS[id], fg, live);
       R.setStatic(k.list); R.setRoofs(roofs);
       back ||= createBackdrop(R, A); back.dress(kit.backdrop);
-      return { flames, lamps, glows, roofs, back, hollow };
+      return { flames, lamps, glows, roofs, back, hollow, fronts };
     },
   };
 }

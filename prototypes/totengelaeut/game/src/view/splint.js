@@ -475,9 +475,9 @@ export function createSplint(A) {
     ball(at, .2, BRASS, 5, 3); glow(at, .9, LAMP, .6); for (let i = 1; i < 6; i++) { const k2 = ease(clamp(pinT / 1.0 - i * .035, 0, 1)); glow([mix(hitAt[0], to[0], k2), mix(hitAt[1], to[1], k2) + Math.sin(k2 * PI) * 1.8, .45], .3 - i * .04, LAMP, .5); }
   }
   // On the breastplate: a small silver star on a black ribbon, a mourning pin. rig: the hero's own, neck: where drawHero put it.
-  function pin(G, rig, neck) {
+  function pin(G, rig, neck, f = G.p.f) { // f: the side he is turned to, which in a pull is not the one he walked
     if (!G.keep.eggs.includes('pin') || !G.p.armour) return;
-    const x = neck[0] + .2, y = neck[1] - .28, z = G.p.f < 0 ? -.19 : .19; // always on the side we see
+    const x = neck[0] + .2, y = neck[1] - .28, z = f < 0 ? -.19 : .19; // always on the side we see
     rig.part(BOX, [x - .005, y + .1, z], [.035, .15, .11], [.012, .01, .016], 8, null, .005);
     for (const a of [0, PI / 4]) rig.part(BOX, [x + .012, y, z], [.035, .12, .12], [.72, .84, 1], 4, PITCH(a), .016, .6);
   }

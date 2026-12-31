@@ -58,5 +58,8 @@ export function createKit(seed = 5, ids = {}) {
   }
   // Height of such a hill's surface at x, z; the ellipsoid is centred at y.
   const hillAt = (o, x, z) => { const a = (x - o[0]) / (o[3] / 2), b = (z - o[2]) / (o[5] / 2), k = 1 - a * a - b * b; return k > 0 ? o[1] + o[4] * Math.sqrt(k) : -99; };
-  return { list, R, rr, put, seg, tint, tilt, model, wall, paving, kerb, tuft, grass, ivy, tree, grave, fence, candles, hill, hillAt, arch };
+  // What f adds takes its own turn at chance: everything added after it looks as it would without.
+  const aside = f => { const was = sd; f(); sd = was; };
+
+  return { aside, list, R, rr, put, seg, tint, tilt, model, wall, paving, kerb, tuft, grass, ivy, tree, grave, fence, candles, hill, hillAt, arch };
 }

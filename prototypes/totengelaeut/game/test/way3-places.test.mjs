@@ -44,7 +44,7 @@ test('the button alone, as the hint says it, does for the low kick too', () => {
 // The game's own chain, state for state: the bot with the chain in hand. Record again only when its flight, its swing or these
 // places are meant to change: the failure prints the new line.
 test('the game\'s chain flies and swings as it was recorded', () => {
-  for (const [area, check, want] of [['cemetery', 7, '5 4cf888887d01e52c'], ['quarter', 1, '7 1b5ca73a9c19f436'], ['works', 4, '2 f34daf8de4ac7342']]) {
+  for (const [area, check, want] of [['cemetery', 7, '5 4cf888887d01e52c'], ['quarter', 1, '7 85b29d0845a9cc0d'], ['works', 4, '2 f34daf8de4ac7342']]) {
     const G = create({ area, check, seed: 1, keep: chained(area) }), h = createHash('sha256'); let bites = 0;
     for (let n = 0; n < 2400; n++) { step(G, bot(G)); bites += G.ev.filter(e => e.type === 'bite').length; h.update(JSON.stringify([G.p.x, G.p.y, G.p.vx, G.p.vy, G.s.st, G.s.x, G.s.y, G.s.len ?? 0])); }
     assert.ok(bites, `${area}: no ring bitten`); assert.equal(`${bites} ${h.digest('hex').slice(0, 16)}`, want, area);

@@ -1,6 +1,7 @@
 // The dark below the cemetery. G.below is there only while he is down (level.BELOW: the stretches), so that whoever never
 // falls leaves no trace of it. Same law as sim.js: no DOM, no clock, no Math.random, and nothing here draws from G.r.
 import { DT, GRAV, clamp, sgn, emit, hitBox, move, oneWay } from './core.js';
+import { letGo } from './chain.js';
 
 export const LOOK = { rate: 4, angle: .6, cos: .8, reach: 9, dim: 3, near: 1.3, wet: 3.5, candle: 3.2 };
 // Ghost stones: they carry from the moment the sunken head lies `deep` under the surface, and `fade` s longer than it does.
@@ -50,6 +51,7 @@ export function below(G, inp) {
   if (s.st === 'home') { delete s.wet; delete s.in; }
   const w = waterAt(G, p.x, p.y + .4);
   if (w?.back && p.build <= 0) { // black water carries the body back to its bank
+    if (s.st === 'bite') { letGo(G); p.fling = false; p.slip = 0; } // a head that bites comes home too
     Object.assign(p, { x: w.back.x, y: w.back.y, base: w.back.y, vx: 0, vy: 0, ground: true, on: null, coyote: 0, buf: 0, build: RINSE, inv: 1.2 }); if (s.st === 'fly') { s.st = 'back'; s.idle = 0; } emit(G, 'rinse', p.x, p.y, { n: g.rinsed = (g.rinsed || 0) + 1 });
   }
   if (b.ghosts) { // the head on the bed lights the whole pool, and in that light the stones are there

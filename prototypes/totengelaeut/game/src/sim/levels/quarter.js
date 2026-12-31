@@ -35,7 +35,8 @@ const SOLIDS = [
 ];
 const CRUMBLES = [ledge(342.5, 345, 10.1), ledge(346.3, 348.8, 12.1), ledge(350.2, 352.7, 14)].map(c => ({ ...c, kind: 'crumble' }));
 const pit = (x0, x1, y) => ({ x0, x1, y });
-const SPIKES = [pit(166, 180, 6), pit(206, 226.5, 6), pit(252, 254.8, 5), pit(262, 264.8, 3), pit(384, 386.6, 5), pit(392, 394.6, 3),
+// The two wide gaps before these have no spikes: a clothes line hangs in each (flats.js).
+const SPIKES = [pit(252, 254.8, 5), pit(262, 264.8, 3), pit(384, 386.6, 5), pit(392, 394.6, 3),
   pit(512, 514.8, 7), pit(540, 542.8, 3), pit(552, 561, 0), pit(606, 611.8, -8), pit(624, 638, -6), pit(656, 658.8, -9)];
 const ring = (id, x, y, reach) => ({ id, x, y, ...(reach && { reach }) }), hoop = (id, x, y) => ring(id, x, y, .9);
 const RINGS = [
@@ -78,7 +79,7 @@ const CHECK = [
 // The Tackers: behind the board, two in the open, and on the way down two on his level and two below, for a kick downhill.
 const SPAWN = [[40, 0], [56, 0], [74, 0], [529.5, 11], [536, 9.6], [603, 2.6], [664, -5.4]].map(([x, y]) => ({ k: 'tacker', x, y }));
 // One pallbearer alone on a roof, who keeps to his stretch of it.
-SPAWN.push({ k: 'pall', x: 196, y: 12.6, range: [184, 202] });
+SPAWN.push({ k: 'pall', x: 196, y: 12.6, range: [184, 196] });
 // Beetles and candles, on the floors between the rings. No bats: one that woke over a street would be met in the air.
 for (const [k, list] of [['beetle', [[128, 8], [276, 8], [349, 8]]], ['candle', [[160, 12.6], [238, 12.6], [322, 8], [379, 13.2], [424, 8]]]]) SPAWN.push(...list.map(([x, y]) => ({ k, x, y })));
 // The hearse of beat 3 crosses the street twice.

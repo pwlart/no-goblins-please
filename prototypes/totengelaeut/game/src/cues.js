@@ -12,8 +12,31 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), FROM = 300;
 // The picture (view/offering.js) and the sound (audio.js) both go by these.
 export const PAY = { flight: .32, apart: .042, answer: .95, plates: .36, motes: .26, sweep: .65 };
 
-// An area with nothing to sing and nothing to count (areas.js).
-export const hush = () => ({ choir: 0, knell: 0, hush: 0 });
+// An area with nothing to sing and nothing to count (areas.js). In the quarter's two flats whoever is there is heard while
+// he has him: mumble, the collector's counting, sob, the widow's; each says where from (audio.js).
+export const VOICES = { collector: ['mumble', 192.25], wake: ['sob', 236.45] };
+export function hush(G) {
+  const out = { choir: 0, knell: 0, hush: 0 }, v = G?.phase === 'play' && !G.p.dead && VOICES[G.flat?.id];
+  if (v) out[v[0]] = v[1];
+  return out;
+}
+
+// What is said in the flats (texts.js; main.js puts it up, behind a line that is still up), each once a visit of the area:
+// on landing where the egg is still to be had, when the skull is taken back and when the lid shuts. flatLines() returns
+// step(G): the keys that have just come due.
+const LANDED = { collector: 'flatCount', wake: 'flatRestless' }, AFTER = { mine: 'flatLoan', lid: 'flatStay' };
+export function flatLines() {
+  let game, told;
+  return G => {
+    if (G !== game) { game = G; told = new Set(); }
+    const due = [];
+    for (const e of G.ev) {
+      const key = e.type === 'indoors' ? !G.keep.eggs.includes(e.id) && LANDED[e.id] : AFTER[e.type];
+      if (key && !told.has(key)) { told.add(key); due.push(key); }
+    }
+    return due;
+  };
+}
 
 // The Ossuary Works: what sounds there without an event in the rules, read from this very state. belt and spin 0..1: how
 // near a running belt and a spinning brush are (*X: where); spins, winds: the Polishers spinning and in their pause; wheel: the nearest one, at

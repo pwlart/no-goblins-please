@@ -23,12 +23,12 @@ const clumsy = (seed, lean = .5) => { const r = dice(seed); let k = {}; return i
 // ---- the lone pallbearer
 
 test('the lone pallbearer of the roof is a whole pallbearer and none of the Detail', () => {
-  assert.deepEqual(quarter.SPAWN.filter(e => e.k === 'pall'), [{ k: 'pall', x: 196, y: 12.6, range: [184, 202] }]);
+  assert.deepEqual(quarter.SPAWN.filter(e => e.k === 'pall'), [{ k: 'pall', x: 196, y: 12.6, range: [184, 196] }]);
   const e = create({ area: 'quarter' }).en.find(e => e.k === 'pall');
-  assert.deepEqual([e.w, e.h, e.hp, e.act, e.at, e.hit, e.cd, e.range, !!e.form], [1.6, 2.2, 3, 'walk', 0, 0, 1, [184, 202], false]);
+  assert.deepEqual([e.w, e.h, e.hp, e.act, e.at, e.hit, e.cd, e.range, !!e.form], [1.6, 2.2, 3, 'walk', 0, 0, 1, [184, 196], false]);
 });
 
-test('the lone pallbearer never leaves 184 to 202 in 60 s, wherever the hero goes', () => {
+test('the lone pallbearer never leaves 184 to 196 in 60 s, wherever the hero goes', () => {
   for (const seed of [1, 2, 3]) {
     const G = create({ area: 'quarter' }), keys = clumsy(seed), r = dice(seed + 99);
     G.en = G.en.filter(e => e.k === 'pall');
@@ -38,13 +38,13 @@ test('the lone pallbearer never leaves 184 to 202 in 60 s, wherever the hero goe
     run(G, 3600, keys, i => {
       assert.equal(G.p.dead, 0, 'a death would bring a new one and prove nothing about this one');
       lo = Math.min(lo, e.x); hi = Math.max(hi, e.x); if (e.act === 'shove') shoves++;
-      assert.ok(e.x - e.w >= 184 - 1e-9 && e.x + e.w <= 202 + 1e-9, `at ${e.x} after ${i}`);
+      assert.ok(e.x - e.w >= 184 - 1e-9 && e.x + e.w <= 196 + 1e-9, `at ${e.x} after ${i}`);
       assert.equal(e.y, 12.6);
       // near enough that he is awake: twenty seconds drawing him to the left, then to the right, and now and then anywhere on the roof
       if (i % 30 === 29 || G.p.y < 12) put(G, clamp(r() < .1 ? 180.5 + r() * 25 : e.x + (Math.floor(i / 1200) % 2 ? 1 : -1) * (3 + r() * 6), 180.5, 205.5), 12.6);
       G.p.inv = 9;
     });
-    assert.ok(e.live && lo < 187 && hi > 199 && shoves > 0, `he walked from ${lo} to ${hi}`);
+    assert.ok(e.live && lo < 187 && hi > 193 && shoves > 0, `he walked from ${lo} to ${hi}`);
   }
 });
 

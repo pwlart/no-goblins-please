@@ -2,6 +2,7 @@
 // Nothing is created before start(), which the game calls from a user gesture. No call here ever throws.
 
 import { LAUGHS } from './laugh.js';
+import { giftSounds } from './giftsound.js';
 import { PRICE } from './sim/collect.js';
 import { PAY } from './cues.js';
 import { SPLINT } from './sim/splint.js';
@@ -72,6 +73,7 @@ export const SILENT = {
   'egg rowed': 'the landing is heard', 'egg rowed2': 'the landing is heard', 'egg ticket': 'the landing is heard',
   'egg clapper': 'the golden chord sounds with the encore', 'egg settled': 'the stamp and the grille are heard', 'egg bailiff': 'his late cuckoo is heard',
   'bailiff gone': 'the bars were heard as the fight ended', 'bailiff back': 'the bars were heard as the fight ended',
+  mine: 'his own skull flies home, and its catch is heard', 'egg collector': 'the catch of the skull is heard', 'egg wake': 'the sigh follows the lid',
 };
 // The bell and the bailiff (package N3). ENCORE: the great bell short, each a third higher (D minor, in semitones), and back after
 // the fifth. MARCH: the procession while he fights, one half faster.
@@ -231,8 +233,6 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     sample(far ? 'thunderFar' : 'thunder', to, far ? .8 : .9, { t, rate: .9 + Math.random() * .2 }, () => { hiss(t, 3.4, .7, 260, .4, 'lowpass', to, 50); hiss(t + .2, 2, .4, 120, .5, 'lowpass', to); });
   }
 
-  // One link going over the ring: a slice out of the loud part of a rattle, faded at once. left: the units still loose; the
-  // less of them, the quicker the next.
   // The pull by hand, while it winds up: one low note that lasts as long as the wind-up and swells with it, and from where
   // the hand closes stone grinding under it. Made once; it follows k, and without one it is gone at once.
   let heave = null;
@@ -408,40 +408,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     pull: (to, t) => { slice('rattle3', to, VOL.rattle, t, .5, 0, 1.6, at => clack(to, at, 9, .08, .09)); stoneSlide(to, t + .05, .8, .5, 1.8); tone(t, 48, 1.8, .16, 'sawtooth', filter('lowpass', 180, 1, to), 38, .3); },
     settle: (to, t) => { knockWood(to, t, .9, .4); boom(to, t, .55, 58, 1.1); breath(to, t, 1.4, .3, 240, .8, 'lowpass', 90); sample('rattle2', to, VOL.rattle * .6, { t: t + .2, rate: .55 }, at => clack(to, at, 4, .06, .1)); },
   };
-  // One `gift` event each (sim/gift.js): klonk 0 s, pile .6, whirl 1.5, snap 2.6, drag 3.4, home 4.2, done 4.8.
-  const GIFTS = {
-    klonk: (to, t) => { // the deepest clank in the vault
-      sample('plate', to, .8, { t, rate: .4 }, at => metal(to, at, .05, .9, [92, 139, 213]));
-      sample('safeKnock', to, .8, { t, rate: .42 }, at => hiss(at, .1, .3, 500, 1, 'bandpass', to));
-      boom(to, t, .34, 58, 1.3); metal(to, t, .02, 1.1, [73, 110.5, 181]);
-    },
-    pile: (to, t) => { // a long rattle that grows
-      [['rattle1', 0, .3, .95], ['rattle2', .2, .45, .9], ['rattle3', .38, .6, .85], ['rattle2', .55, .65, 1.05], ['rattle3', .68, .75, .95]].forEach(([k, at, v, rate]) => sample(k, to, v, { t: t + at, rate }, when => clack(to, when, 6, v * .2, .03)));
-      breath(to, t, .95, .1, 2600, 1, 'bandpass');
-    },
-    whirl: (to, t) => { // whirring links, quicker and higher, and a shimmer that rises
-      for (let i = 0, at = 0; at < 1.1; i++, at += .11 - .065 * at) slice('rattle1', to, .4 + at * .2, t + at, 1.2 + at * .7, .1 + (i % 4) * .12, .07, when => clack(to, when, 1, .1));
-      breath(to, t, 1.15, .11, 500, 3, 'bandpass', 2600);
-      for (const [f, at] of [[587, 0], [880, .15], [1175, .3], [1760, .45]]) tone(t + at, f, 1.25 - at, .05, 'sine', to, f * 2, .5);
-    },
-    snap: (to, t) => { // two clicks and a short chord
-      for (const at of [0, .16]) { sample('bite', to, .75, { t: t + at, rate: at ? 1.25 : 1.05 }, when => clack(to, when, 1, .2)); hiss(t + at, .025, .3, 3500, 1, 'highpass', to); tone(t + at, at ? 2400 : 1900, .05, .14, 'square', to); }
-      for (const m of [50, 62, 66, 69, 74]) { tone(t + .3, hz(m), .85, .075, 'triangle', to, 0, .02); tone(t + .3, hz(m) * 1.004, .85, .03, 'sawtooth', filter('lowpass', 1800, .7, to), 0, .03); }
-    },
-    drag: (to, t) => { // the weight of the rest pulls his head off: a rattle downwards, a dull thud
-      for (let i = 0; i < 4; i++) slice('rattle3', to, .55, t + i * .12, 1.2 - i * .2, .2, .16, at => clack(to, at, 3, .11, .03));
-      tone(t, 700, .5, .07, 'sawtooth', filter('lowpass', 900, 1, to), 90);
-      knockWood(to, t + .52, .9, .55); boom(to, t + .52, .4, 72, .45);
-    },
-    home: (to, t) => { // a pop as the skull comes back, and two light taps as he sets it straight
-      tone(t, 190, .12, .4, 'sine', to, 720); hiss(t, .06, .25, 1400, 1.5, 'bandpass', to);
-      for (const at of [.24, .42]) { tone(t + at, 620, .07, .16, 'triangle', to, 430); hiss(t + at, .02, .08, 2200, 2, 'bandpass', to); }
-    },
-    done: (to, t) => { // the last links settle
-      sample('rattle1', to, .3, { t, rate: .8 }, at => clack(to, at, 3, .06, .08));
-      [[.05, 2900], [.19, 2350], [.4, 2050]].forEach(([at, f], i) => tone(t + at, f, .09, .045 - i * .01, 'triangle', to));
-    },
-  };
+  const GIFTS = giftSounds({ ctx: () => A, gain, filter, tone, hiss, sample, slice, clack, boom, metal, chime, knockWood, breath, hz });
   const duckFor = (on, now) => { mus.gain.setTargetAtTime(on ? .85 * MOMENT.duck : .85, now, on ? .06 : .4); moment = on; };
   // What sounds of a bus is gone in MOMENT.fade seconds, also what was only about to start in it.
   const cut = (n, now) => { if (!n) return; n.gain.setValueAtTime(n.gain.value, now); n.gain.linearRampToValueAtTime(0, now + MOMENT.fade); };
@@ -454,6 +421,24 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     if (k === 'klonk') { cut(giftBus, now); giftBus = giftNode(); duckFor(true, now); }
     else if (k === 'done') { cut(giftBus, now); giftBus = null; duckFor(false, now); }
     if (!muted && tollAt < 0) GIFTS[k]?.(giftBus || giftNode(), now);
+  }
+
+  // ---- the two flats: what lasts there (cues.js, hush), a short phrase at a time, so that nothing is left over when the
+  // ticks stop (a hidden tab, the god panel), and on a bus of its own, cut the moment he is gone, dead, paused or muted.
+  const PHRASES = {
+    mumble: [2.4, (to, t) => grumble(to, t, .11, [[0, .15, 108, 103], [.3, .15, 110, 105], [.6, .15, 112, 107], [.9, .34, 119, 96]])], // one, two, three, and
+    sob: [2.6, (to, t) => { // she catches her breath and lets it out in three
+      breath(to, t, .35, .1, 1100, 1.2, 'bandpass', 1900); grumble(to, t + .4, .11, [[0, .17, 390, 330], [.25, .17, 370, 300], [.5, .48, 350, 235]]);
+    }],
+  };
+  let voice = null;
+  const voiceOff = now => { if (voice) { cut(voice.g, now); voice = null; } };
+  function voices(st, now) {
+    const k = muted || st.title || tollAt >= 0 ? null : st.mumble !== undefined ? 'mumble' : st.sob !== undefined ? 'sob' : null;
+    if (voice && voice.k !== k) voiceOff(now);
+    if (!k) return;
+    voice ||= { k, g: gain(1, sfx), at: now + .4 };
+    if (now >= voice.at) { const [len, phrase] = PHRASES[k]; phrase(place(st[k], undefined, voice.g), now); voice.at = now + len; }
   }
 
   // ---- the bell's price, the counter and the bailiff (N3): the instruments above and the files already here
@@ -494,6 +479,16 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
   };
 
   const SOUNDS = {
+    // The two flats. The clothes line takes him: its twang, and the washing flapping after him all the way.
+    line: (to, t) => {
+      tone(t, 196, .55, .16, 'triangle', to, 147); tone(t, 201, .4, .05, 'sawtooth', to, 149); hiss(t, .03, .2, 2500, 2, 'bandpass', to);
+      for (let i = 0; i < 7; i++) hiss(t + .14 + i * .1, .08, .2 * (1 - i / 9), 700 + (i % 2) * 600, 1.2, 'bandpass', to);
+    },
+    indoors: (to, t) => { boom(to, t, .22, 85, .28); hiss(t, .16, .2, 380, .7, 'lowpass', to); }, // a soft thud
+    wrong: (to, t) => { // the wrong skull's jaws
+      for (const at of [0, .1]) { tone(t + at, 900, .05, .16, 'triangle', to, 500); hiss(t + at, .025, .42, 2600, 2, 'bandpass', to); }
+    },
+    lid: (to, t) => { breath(to, t + .9, 1.2, .14, 1000, .9, 'bandpass', 350); grumble(to, t + .9, .08, [[.08, .9, 300, 205]]); }, // silence, and one content sigh
     // N3. The price board turns on its nail.
     price: (to, t) => { creak(to, t, .45, 1.7); knockWood(to, t + .02, .55, 1.3); knockWood(to, t + .3, .75, 1); },
     // A blow that is paid for, free or golden: the great bell, short, higher each time.
@@ -728,7 +723,6 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     // The chain trainer: a station done rings a small bell (the countdown's, higher); what hangs at a ring tears loose
     // with a rattle of chain and lands with its weight.
     drill: (to, t, e) => { if (e?.what === 'done') sample('knell', to, .3, { t: t + .05, rate: 2.2, offset: KNELL.skip }, at => chime(at, 620, .07, 1.3, to)); },
-    // The chain is tight and what it holds groans. It may go tight again within a second: one creak is enough.
     force: (to, t) => { breath(to, t, .4, .2, 450, .8, 'bandpass', 1700); }, // the cloak lifts; the note of it follows the tick
     pull: (to, t, e) => { crack(to, t); if (e.id === 'arm') return ARM.pull(to, t); sample('rattle3', to, VOL.rattle, { rate: .78 }, at => clack(to, at, 6, .09, .03)); sample('crumble', to, .3, { t: t + .1, rate: 1.35 }, at => hiss(at, .35, .2, 500, 1, 'bandpass', to)); },
     settle: (to, t, e) => { thud(to, t); if (e.id === 'arm') return ARM.settle(to, t); sample('crumble', to, .7, { rate: .72 }, at => hiss(at, .5, .4, 300, .5, 'lowpass', to)); sample('rattle2', to, VOL.rattle * .7, { t: t + .04, rate: .7 }, at => clack(to, at, 4, .07)); tone(t, 78, .35, .4, 'sine', to, 34); },
@@ -808,7 +802,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       boss = !!on;
       const d = missing.has('danger') || on || chase ? 0 : fight && missing.has('splint') || want === 'jagd' && missing.has('jagd') ? 1 : danger;
       const c = clamp(Number(state.choir) || 0, 0, 1), k = clamp(Number(state.knell) || 0, 0, 1), room = (1 - .35 * c) * (1 - .5 * k) * (state.hush || state.aloft || fighting ? 0 : 1) * (state.below ? .35 : 1); // the music makes way
-      under(state, now); workshop(state, now);
+      under(state, now); workshop(state, now); voices(state, now);
       heaving(typeof state.force === 'number' && state.phase === 'play' && !state.title && tollAt < 0 && !muted ? state.force : null, now);
       const deep = state.vault && buf.vault ? 1 : 0, calm = Math.cos(d * Math.PI / 2) * room; // down below the waltz takes over
       mainG.gain.setTargetAtTime(calm * (1 - deep) * (1 - roof) * (1 - on) * (1 - shop) * (1 - chase), now, .6); werkeG.gain.setTargetAtTime(calm * shop, now, .6); jagdG.gain.setTargetAtTime(calm * chase, now, .6); roofG.gain.setTargetAtTime(calm * roof, now, .6); splintG.gain.setTargetAtTime(on * room, now, .6); vaultG.gain.setTargetAtTime(calm * deep, now, .6); dangerG.gain.setTargetAtTime(Math.sin(d * Math.PI / 2) * room, now, .6);
@@ -828,6 +822,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       if (type === 'toll') return toll();
       if (type === 'end') { if (tollAt >= 0) { const to = gain(1, bellBus); bellNodes.push(to); jingle(to, A.currentTime + SILENCE + 6, [62, 69, 74, 77, 81], .4, 3.5, .035); } return; }
       if (type === 'respawn') { release(); cut(hidden, A.currentTime); hidden = null; }
+      if (type === 'lid' || type === 'mine') voiceOff(A.currentTime); // the sob and the counting stop there and then
       if (type === 'shut') shutIn = true; else if (type === 'free' || type === 'respawn') shutIn = false;
       if (type === 'gift') return gift(ev.k, A.currentTime); // at him, wherever that is
       if (type === 'bailiff') { fighting = ev.st === 'come'; if (fighting) release(true); } // the great bell must not ring into his music
@@ -841,7 +836,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       SOUNDS[type](type === 'post' && ev.ok ? sfx : ARRIVES.has(type) ? into : place(ev.x, ev.y, bus), A.currentTime, ev);
     }),
     /** Leaves the ending: bell, hum and jingle fade at once, also those still to come. */
-    leave: safe(() => { if (!A) return; release(true); heaving(null, A.currentTime); shutIn = false; hidden = giftBus = null; aloftOff(A.currentTime); dueBus = actBus = null; fighting = heard = false; encores = sealed = 0; march?.stop(); march = null; marchG.gain.setTargetAtTime(0, A.currentTime, .05); boatG = null; oar = -1; stride = shut = null; if (moment) duckFor(false, A.currentTime); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
+    leave: safe(() => { if (!A) return; release(true); heaving(null, A.currentTime); voiceOff(A.currentTime); shutIn = false; hidden = giftBus = null; aloftOff(A.currentTime); dueBus = actBus = null; fighting = heard = false; encores = sealed = 0; march?.stop(); march = null; marchG.gain.setTargetAtTime(0, A.currentTime, .05); boatG = null; oar = -1; stride = shut = null; if (moment) duckFor(false, A.currentTime); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
     /** Hidden tab: no sound and no work. */
     sleep: safe(on => { if (A) (on ? A.suspend?.() : A.resume?.())?.catch?.(() => {}); }),
     mute: safe(() => { muted = !muted; if (A) master.gain.setTargetAtTime(muted ? 0 : 1, A.currentTime, .05); return muted; }),

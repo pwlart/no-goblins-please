@@ -42,7 +42,7 @@ test('marks stay on still ground only, are few, and are gone with the area', () 
 });
 test('the picture has the look the sliders start with, and every slider reaches it', () => {
   assert.deepEqual(SLIDERS.map(s => s[0]).sort(), Object.keys(LOOK).sort());
-  for (const [n, min, max] of SLIDERS) assert.ok(LOOK[n] > min && LOOK[n] < max, n); assert.match(text(LOOK), /exposure: 1\.18, saturation: 1\.06/);
+  for (const [n, min, max] of SLIDERS) assert.ok(LOOK[n] > min && LOOK[n] < max, n); assert.match(text(LOOK), /exposure: 0\.7, saturation: 1\.28/);
   for (const u of ['uEx', 'uVi', 'uBl', 'uSa', 'uCo', 'uWm']) assert.ok(fsFinal.split(u).length > 2, u);
 });
 test('water throws its light in both sets of shaders', () => { for (const s of [fsMain, lean(fsMain)]) assert.match(s, new RegExp(`uPool\\[${POOLS}\\]`)); assert.match(fsWater, /mirror\(/); });
