@@ -142,26 +142,30 @@ function loaded(G = create({ area: 'trainer', check: 3, grip: grip(3), keep: tri
   return G;
 }
 
-test('bitten a loaded ring, he is told to tighten the chain while it hangs slack, until he has pulled once', () => {
-  const lesson = lessons(), G = loaded();
-  assert.notEqual(watch(lesson, G, 1.5).key, 'pullHint', 'not before the bite');
-  watch(lesson, G, DT, { throw: true }); const r = watch(lesson, G, 4);
-  assert.equal(G.s.st, 'bite'); assert.equal(r.key, 'pullHint'); assert.ok(r.first && r.first[0] < 2.5);
-  const after = watch(lesson, G, DT, { throw: true }); assert.equal(after.key, null, 'gone as it tightens');
-  watch(lesson, G, 2); assert.equal(G.pulls[0].st, 'down');
-  const H = loaded(); watch(lesson, H, DT, { throw: true }); assert.notEqual(watch(lesson, H, 4).key, 'pullHint', 'never again');
+test('pullHint is due without the chain while the head holds, and never again after a pull', () => {
+  for (const chain of [false, true]) {
+    const at = () => { const G = loaded(); G.keep.chain = chain; return G; };
+    const lesson = lessons(), G = at();
+    assert.notEqual(watch(lesson, G, 1.5).key, 'pullHint', 'not before the bite');
+    watch(lesson, G, DT, { throw: true }); const r = watch(lesson, G, 4);
+    assert.equal(G.s.st, 'bite'); assert.equal(r.key, 'pullHint', `chain ${chain}`); assert.ok(r.first && r.first[0] < 2.5);
+    assert.equal(watch(lesson, G, DT, { throw: true }).key, null, 'gone as he pulls');
+    G.s.force.t = null; G.s.force.asked = false; assert.equal(watch(lesson, G, 2).key, 'pullHint', 'a wind-up broken off has taught nothing yet');
+    watch(lesson, G, 2, { throw: true }); assert.equal(G.pulls[0].st, 'down');
+    const H = at(); watch(lesson, H, DT, { throw: true }); assert.notEqual(watch(lesson, H, 4).key, 'pullHint', 'never again');
+  }
 });
 
-test('where nothing hangs there is no word of tightening', () => {
+test('where nothing hangs there is no word of pulling', () => {
   const lesson = lessons(), G = setup(HALL.x - 3);
   watch(lesson, G, DT, { throw: true, u: true }); watch(lesson, G, 1, { throw: true });
   for (let n = 0; n < 8; n++) assert.notEqual(watch(lesson, G, .5, { throw: true }).key, 'pullHint');
 });
 
 test('the words name the keys of the game, and no key that has to be held for biting', () => {
-  for (const [lang, bite, pull] of [[true, 'X: Kopf an den Ring', 'Noch einmal: Kette spannen'], [false, 'X: head to the ring', 'Again: tighten the chain']]) {
+  for (const [lang, bite, pull] of [[true, 'X: Kopf an den Ring', 'X: herunterziehen'], [false, 'X: head to the ring', 'X: pull it down']]) {
     setLang(lang); assert.equal(T('biteHint'), bite); assert.equal(T('pullHint'), pull);
-    assert.match(forTouch(T('biteHint')), /^☠:/);
+    assert.match(forTouch(T('biteHint')), /^☠:/); assert.match(forTouch(T('pullHint')), /^☠:/);
     assert.doesNotMatch(T('hoopHint'), /halten|hold/i);
   }
   setLang(true);

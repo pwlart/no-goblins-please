@@ -34,7 +34,7 @@ function clean(x, y, f = 1) {
   Object.assign(G.p, { x, y, base: y, vx: 0, vy: 0, f, ground: true, on: null, coyote: 0, buf: 0, jHeld: false, tHeld: false, inv: 9, dead: 0, build: 0, freeze: 0, thr: 0, run: 0, armour: 1 });
   if (chain) Object.assign(G.p, { hang: false, onSkull: false, fling: false, slip: 0 });
   Object.assign(G.s, { st: 'home', x, y: y + 1.3, vx: 0, vy: 0, idle: 0, held: false, ring: null, len: 0, free: false, rise: 0, top: 0, next: null });
-  delete G.s.last; delete G.s.tie; delete G.half; delete G.tally; G.check = 0; G.phase = 'play'; G.en = []; G.keep.eggs.length = 0; G.keep.chain = chain; hang();
+  delete G.s.last; delete G.s.force; delete G.half; delete G.tally; G.check = 0; G.phase = 'play'; G.en = []; G.keep.eggs.length = 0; G.keep.chain = chain; hang();
 }
 const tick = k => {
   step(G, { ...KEYS, ...k }); G.en = [];

@@ -1,5 +1,5 @@
 // The three high places of the cemetery (sim/high.js, part `high` of levels/secrets.js): what hangs at their rings and comes
-// down, the clink without the chain, the bell, the empty frame and its likeness, the knight's visor and his tooth.
+// down, with the chain or without it, the bell, the empty frame and its likeness, the knight's visor and his tooth.
 // flood-high.mjs searched the heights, high-hand.mjs flies the three places by a late hand.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,7 +33,7 @@ function run(G, n, inp = {}) {
 }
 const count = (seen, type) => seen.filter(e => e.type === type).length;
 const throwIt = (G, keys = {}, n = 90) => run(G, n, i => (i < 2 ? { ...keys, throw: true } : {}));
-// The pull, as played: bites the ring, then the press that reels in. Every event of it.
+// The pull, as played: bites the ring, then the press that asks for it. Every event of it.
 function pull(G, id, frames = 240) {
   const seen = run(G, 60, i => (i < 2 ? { u: true, throw: true } : {}));
   assert.equal(G.s.st, 'bite', `${id}: the ring is not bitten`);
@@ -41,13 +41,13 @@ function pull(G, id, frames = 240) {
 }
 const things = (G, id) => G.pulls.filter(o => o.id === id);
 
-test('each pull comes down whole: its boxes from higher up to where the level says, one pull, one taut, one settle', () => {
+test('each pull comes down whole: its boxes from higher up to where the level says, one force, one pull, one settle', () => {
   for (const [id, a] of Object.entries(AT)) {
     const G = at(a.x, a.y), want = BOXES.filter(o => o.id === id);
     assert.equal(things(G, id).length, a.n);
     for (const [i, o] of things(G, id).entries()) assert.deepEqual([o.st, o.y1], ['up', want[i].y1 + want[i].from]);
     const seen = pull(G, id);
-    assert.deepEqual([count(seen, 'taut'), count(seen, 'pull'), count(seen, 'settle')], [1, 1, 1], id);
+    assert.deepEqual([count(seen, 'force'), count(seen, 'pull'), count(seen, 'settle')], [1, 1, 1], id);
     for (const [i, o] of things(G, id).entries()) assert.deepEqual([o.st, o.x0, o.x1, o.y0, o.y1], ['down', want[i].x0, want[i].x1, want[i].y0, want[i].y1], id);
     assert.ok(G.pulls.filter(o => o.id !== id).every(o => o.st === 'up'), 'the others hang');
   }
@@ -76,39 +76,21 @@ test('what is down stays down over a death and hangs again after a reload', () =
 
 test('a death while it falls: it falls on and lies there in the next life', () => {
   const G = at(AT.arm.x, AT.arm.y);
-  pull(G, 'arm', 30); assert.ok(things(G, 'arm').some(o => o.st === 'fall'));
+  pull(G, 'arm', 60); assert.ok(things(G, 'arm').some(o => o.st === 'fall'));
   G.p.y = -40; G.p.ground = false; const seen = run(G, 400);
   assert.ok(count(seen, 'die') === 1 && count(seen, 'respawn') === 1 && things(G, 'arm').every(o => o.st === 'down'));
 });
 
-test('without the chain a head at a loaded ring clinks once a throw and flies as before', () => {
+test('without the chain each of the three things comes down whole: one force, one pull, one settle each', () => {
   for (const [id, a] of Object.entries(AT)) {
-    const G = at(a.x, a.y, { chain: false, way: 1 }), bare = at(a.x, a.y, { chain: false, way: 1 }), ring = RINGS.find(r => r.id === a.ring);
-    bare.solids = bare.solids.filter(o => !bare.pulls.includes(o)); bare.pulls = []; // nothing hangs: nothing can clink
-    const seen = [];
-    let near = 0;
-    for (let n = 0; n < 2; n++) for (let i = 0; i < 300; i++) {
-      const k = i < 2 ? { u: true, throw: true } : {};
-      seen.push(...run(G, 1, k)); run(bare, 1, k);
-      assert.deepEqual([G.s.x, G.s.y, G.s.st], [bare.s.x, bare.s.y, bare.s.st], `${id}: the flight changed at tick ${i}`);
-      near += Math.hypot(G.s.x - ring.x, G.s.y - ring.y) < HIGH.clink;
-    }
-    if (!near) continue; // the ordinary head does not get there from here
-    assert.equal(count(seen, 'throw'), 2, id);
-    assert.deepEqual(seen.filter(e => e.type === 'clink').map(e => [e.id, e.x, e.y]), [[id, ring.x, ring.y], [id, ring.x, ring.y]], id);
+    const G = at(a.x, a.y, { chain: false }), want = BOXES.filter(o => o.id === id), seen = pull(G, id);
+    assert.deepEqual([count(seen, 'force'), count(seen, 'pull'), count(seen, 'settle')], [1, 1, 1], id);
+    for (const [i, o] of things(G, id).entries()) assert.deepEqual([o.st, o.x0, o.x1, o.y0, o.y1], ['down', want[i].x0, want[i].x1, want[i].y0, want[i].y1], id);
+    assert.ok(!G.keep.chain && G.pulls.filter(o => o.id !== id).every(o => o.st === 'up'), 'the others hang');
+    // What is down leaves a ring he has no use for.
+    put(G, a.x, a.y); const again = run(G, 90, i => (i < 2 ? { u: true, throw: true } : {}));
+    assert.equal(count(again, 'bite'), 0, id);
   }
-  const G = at(AT.wall.x, AT.wall.y); const seen = throwIt(G, { u: true });
-  assert.equal(count(seen, 'clink'), 0, 'with the chain he bites instead');
-});
-
-// A ring is reached without the chain from below it: the pillar's, from its top.
-test('the clink can be had at all', () => {
-  let all = 0;
-  for (const [, a] of Object.entries(AT)) {
-    const ring = RINGS.find(r => r.id === a.ring);
-    for (const dx of [-.5, -1.5, -2.5, -3.5, -4.5]) { const G = at(ring.x + dx, a.y, { chain: false, way: 1 }); all += count(throwIt(G, { u: true }), 'clink') + count(throwIt(G, {}), 'clink'); }
-  }
-  assert.ok(all > 0);
 });
 
 // The head as it is in mid air, on its way to a place.

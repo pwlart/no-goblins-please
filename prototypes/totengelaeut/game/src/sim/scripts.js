@@ -169,7 +169,7 @@ export const GOALS = {
 export function script(G, name) {
   const goal = GOALS[name], p = G.p, s = G.s;
   if (p.dead || G.phase !== 'play' || goal.done(G)) return keys();
-  // At a loaded ring the thing is pulled down first, by the press that would call the head back (pull.js).
+  // At a loaded ring the thing is pulled down first, by the press that elsewhere calls the head back (chain.js, force()).
   if (s.st === 'bite') { const k = goal.ways.map(n => WAYS[n]).find(k => k.ring === s.ring.id); return k ? (loaded(G, s.ring) ? off(G) : onChain(G, k)) : (goal.hoops && hoopWay(G, goal.hoops)) || (G.L.HOOPS?.length ? bot(G) : off(G)); }
   return across(G, goal.ways.map(n => WAYS[n])) ?? goal.play(G);
 }

@@ -7,6 +7,7 @@ import { bot, secretScript } from '../src/sim/bot.js';
 import { areaOf, parseAt, safeGround, setGod } from '../src/sim/spot.js';
 import { cues } from '../src/cues.js';
 import { play } from './golden.mjs';
+import { grip } from '../src/sim/grip.js';
 
 const golden = JSON.parse(readFileSync(new URL('golden.json', import.meta.url), 'utf8'));
 const KEYS = { l: false, r: false, u: false, d: false, jump: false, throw: false };
@@ -59,19 +60,21 @@ test('each rule with a mark or a door is off without it', () => {
 test('a level without FORM and SECRET walks past the trigger and throws at the wall with both rules off', () => {
   // Every mark and door stays, so each of the two guards has to hold by itself.
   const { FORM, SECRET, ...rest } = LEVELS.cemetery, { tooth } = rest.MARKS;
-  const play = area => {
+  const play = (area, hand) => {
     const G = create({ area, check: 4 }), seen = new Set();
     const put = (x, y) => { Object.assign(G.p, { x, y, base: y, vx: 0, vy: 0, build: 0, f: 1 }); Object.assign(G.s, { st: 'home', x, y: y + 1.3 }); };
     const go = (n, keys) => { for (let i = 0; i < n; i++) { G.p.inv = 99; step(G, { ...KEYS, ...keys(i) }); for (const e of G.ev) seen.add(e.type); } };
     put(FORM.trigger - 4, FORM.y); go(90, () => ({ r: true }));
     const past = G.p.x > FORM.trigger + 1, started = G.form.st !== 'wait';
+    if (hand) G.grip = hand;
     put(113.5, SECRET.top); go(90, i => ({ throw: i > 5 && i < 9 }));
     const hits = G.wall.hits;
     put(tooth.x, SECRET.top); go(1, () => ({}));
     return { past, started, formation: seen.has('formation'), knock: seen.has('knock'), hits, teeth: G.teeth.length };
   };
   assert.deepEqual(play(LEVELS.cemetery), { past: true, started: true, formation: true, knock: true, hits: 1, teeth: 1 });
-  assert.deepEqual(play(rest), { past: true, started: false, formation: false, knock: true, hits: 0, teeth: 0 });
+  // Way 2, without smart aim: with no secret to take the throw, smart aim would send it to the loaded ring over the roof.
+  assert.deepEqual(play(rest, grip(2)), { past: true, started: false, formation: false, knock: true, hits: 0, teeth: 0 });
 });
 
 test('create refuses an area it does not know and names it', () => {

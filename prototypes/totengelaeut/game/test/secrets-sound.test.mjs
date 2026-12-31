@@ -36,7 +36,7 @@ async function rig(missing = false) {
 }
 
 const EVENTS = [
-  ['clink', { id: 'wall' }], ['taut', { id: 'arm' }], ['pull', { id: 'arm' }], ['settle', { id: 'arm' }], ['taut', { id: 'wall' }], ['pull', { id: 'wall' }], ['settle', { id: 'wall' }],
+  ['force', { id: 'arm' }], ['pull', { id: 'arm' }], ['settle', { id: 'arm' }], ['force', { id: 'wall' }], ['pull', { id: 'wall' }], ['settle', { id: 'wall' }],
   ['knell', {}], ['curtain', {}], ['flash', {}], ['egg', { id: 'visor' }], ['shut', {}], ['tip', {}], ['mercy', {}], ['latch', {}], ['free', {}], ['free', { self: true }], ['egg', { id: 'tenant' }],
   ['gutter', { n: 1 }], ['gutter', { n: 2 }], ['board', {}], ['niche', {}], ...GIFT.map(([k]) => ['gift', { k }]),
 ];
@@ -48,7 +48,7 @@ for (const missing of [false, true]) test(`every event of the secrets has a soun
       r.C.currentTime = t += 3; const n = r.sources.length; r.a.play(type, { x: 0, y: 1, ...ev });
       assert.ok(r.sources.length > n, `${type} ${JSON.stringify(ev)} is silent`);
       // the older things that hang keep their older sounds
-      if (ev.id !== 'wall' || type === 'clink') assert.deepEqual(r.played(n).filter(u => u.includes('elevenlabs')), [], type);
+      if (ev.id !== 'wall') assert.deepEqual(r.played(n).filter(u => u.includes('elevenlabs')), [], type);
     }
     assert.deepEqual(r.broke(), []);
   } finally { r.done(); }
@@ -58,7 +58,7 @@ test('the knight\'s arm sounds deeper than the other things that hang, and the l
   const r = await rig();
   try {
     const rates = (type, ev) => { r.C.currentTime += 3; const n = r.sources.length; r.a.play(type, { x: 0, y: 1, ...ev }); return r.since(n).filter(s => s.buffer?.name).map(s => s.playbackRate.value); };
-    for (const type of ['taut', 'pull', 'settle']) assert.ok(Math.max(...rates(type, { id: 'arm' })) < .75, type);
+    for (const type of ['pull', 'settle']) assert.ok(Math.max(...rates(type, { id: 'arm' })) < .75, type);
     const bell = rates('knell', {}); assert.equal(bell.filter(v => v === SMALL.rate).length, SMALL.strokes.length, 'a stroke and its echoes'); assert.ok(SMALL.rate > 1.5);
   } finally { r.done(); }
 });

@@ -37,7 +37,7 @@ test('switched off behind the safe he keeps the chain, and only the chain', () =
     gather(G); place(G, x);
     assert.equal(setGod(G, false), true, `at ${x}`);
     assert.equal(G.keep, keep);
-    assert.deepEqual(keep, { ...was, chain: true });
+    assert.deepEqual(keep, { ...was, chain: true, lent: true }, 'lent: the checkpoint is before the safe');
     assert.deepEqual([G.p.hang, G.p.onSkull, G.p.fling], [false, false, false]);
     run(G, 30); assert.equal(G.keep.chain, true);
   }
@@ -73,7 +73,7 @@ test('when the way is left with the mode still on, the real keep gets the chain'
   const keep = newKeep(), G = trial('vault', keep);
   gather(G); place(G, 430);
   assert.equal(bequeath(G), true);
-  assert.deepEqual(keep, { ...newKeep(), chain: true });
+  assert.deepEqual(keep, { ...newKeep(), chain: true, lent: true });
   assert.equal(bequeath(G), false, 'once');
   assert.ok(G.god && G.own === keep, 'the mode goes on');
   const here = trial(); place(here, SAFE.x0 - 4);
@@ -112,6 +112,8 @@ test('the line about it is there in both languages', () => {
   setLang(true); assert.equal(T('keepChain'), 'Die Kette darfst du behalten. Der Rest war nur Test.');
   setLang(false); assert.equal(T('keepChain'), 'Keep the chain. The rest was only a test.');
   setLang(true); assert.equal(TX.keepChain.length, 2);
+  assert.equal(T('lentChain'), 'Die Kette ist nur geliehen. Der Rest war nur Test.');
+  setLang(false); assert.equal(T('lentChain'), 'The chain is only on loan. The rest was only a test.'); setLang(true);
 });
 
 // ---- the trial's checkpoints and seconds never reach the real keep

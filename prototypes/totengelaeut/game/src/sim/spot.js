@@ -1,5 +1,6 @@
 // For testing the game: which area a place is in, safe ground near it, a run that starts there. Pure, like the rules.
 import { forgetHalf } from './secrets.js';
+import { needsChain } from './keep.js';
 import { reboard } from './cabin.js';
 import { LEVELS, levelOf } from './levels/index.js';
 import { create, past, reset, standing, sync } from './sim.js';
@@ -54,15 +55,17 @@ export function startAt({ x, y }, area = 'cemetery', keep) {
   return G;
 }
 
-// Where one cannot do without the chain: behind the safe that holds it, and in an area that is nothing but chain.
-export const needsChain = (L, x, y = 0) => L.chain || y < 40 && !!L.MARKS.vault && L.SAFES.some(f => f.holds === 'chain' && x > f.x1);
+export { needsChain };
 
 // The test mode ends here, by the switch or because the way is left (main.js). Where he, or the checkpoint a death leads back
-// to, needs the chain, the real keep gets it and nothing else of the trial. True if it just did.
+// to, needs the chain, the real keep gets it and nothing else of the trial; only lent (keep.js) unless that checkpoint needs
+// it itself, and the one the save holds (G.held, in another area) as well. True if it just did.
 export function bequeath(G) {
   const k = G.own;
   const back = G.held?.area === G.L.id ? G.held.check : G.check; // with the mode on, the checkpoint is the real one
-  if (!k || k.chain || !needsChain(G.L, G.p.x, G.p.y) && !needsChain(G.L, (G.away || G.L.CHECK[back]).x)) return false;
+  const away = G.god ? G.god.away : G.away, death = needsChain(G.L, (away || G.L.CHECK[back]).x), held = G.held && LEVELS[G.held.area];
+  if (!k || k.chain || !death && !needsChain(G.L, G.p.x, G.p.y)) return false;
+  if (!death || held && !needsChain(held, held.CHECK[G.held.check].x)) k.lent = true;
   return k.chain = true;
 }
 

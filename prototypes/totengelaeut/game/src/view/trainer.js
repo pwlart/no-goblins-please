@@ -5,7 +5,7 @@ import { V, Q } from '../math.js';
 import { BOX, SPH, CYL, TOR } from '../render/renderer.js';
 import { COL } from '../render/kit.js';
 import { target, path } from '../sim/sim.js';
-import { pulling } from '../sim/pull.js';
+import { pulling, loaded, LOOSE } from '../sim/pull.js';
 import { isGerman } from '../texts.js';
 import { lettering } from './manifest.js';
 import { LIT } from './world.js';
@@ -70,30 +70,57 @@ export function paintSign(g, W, H, [title, ...lines]) {
 }
 
 // ---- the pull as one sees it, in every level with things hung up: read from pulling(G), the rules know nothing of it.
-// While the chain holds tight the ring bitten and what hangs there jerk a hand's breadth toward him and tremble: picture
-// only, the box of the rules stays. Null otherwise. { ring, dx, dy }
-export function yank(G, t) {
-  const q = G.pulls && pulling(G); if (q?.phase !== 'taut') return null;
-  const e = .7 + .3 * Math.min(1, q.k * 4);
-  return { ring: q.ring, dx: e * (.08 * (Math.sign(G.p.x - q.ring.x) || 1) + .045 * Math.sin(t * 71)), dy: -e * (.21 + .06 * Math.sin(t * 53)) };
+// How far the wind-up has got to the hand closing: 0 until k .35, 1 from .8 on.
+export const surge = k => clamp((k - .35) / .45, 0, 1);
+// While the hand closes, the ring bitten and what hangs there tremble, more and more, and as it comes loose it is jerked
+// down once: picture only, the box of the rules stays. Null otherwise. { ring, dx, dy, e: surge(), 0 in the jerk }
+export function quake(G, t) {
+  if (!G.pulls) return null;
+  const q = pulling(G);
+  if (q) { const e = q.phase === 'wind' ? surge(q.k) : 0; return e ? { ring: q.ring, dx: (.02 + .09 * e) * Math.sin(t * 71), dy: (.01 + .045 * e) * Math.sin(t * 53), e } : null; }
+  const o = G.pulls.find(o => o.st === 'fall' && o.t < LOOSE.jerk), ring = o && (G.rings ?? G.L.RINGS).find(r => r.id === o.ring);
+  return ring ? { ring, dx: 0, dy: -.2 * Math.sin(Math.PI * o.t / LOOSE.jerk), e: 0 } : null;
 }
-// What drawHero() makes of it: from the press on, on the floor, he leans back and braces. face: the side the ring is on.
-export function hauling(G) {
-  const q = pulling(G); if (!q || q.phase === 'slack' || !G.p.ground) return null;
-  return { k: q.k, taut: q.phase === 'taut', face: Math.sign(G.s.x - G.p.x) || G.p.f };
+// The gesture of the pull by hand, as far as drawHero() is concerned: { at: 'wind' | 'down' | 'off', k of the wind-up, w how
+// much of him is in it, face the side the ring is on, up how steeply it is over him }. The thing comes loose in the very
+// tick the head flies home, so from there this carries on by itself: down on one knee until the thing rests, then up again
+// within RISE. Walking wins over it at any time, and a wind-up broken off is let go of as fast.
+const RISE = .22, GIVE = .14; // seconds to stand up, and to give way
+export function createHaul() {
+  let h = null, kept = null; // kept: { face, f }, the ring's side and his own at the time
+  const end = sec => Object.assign(h, { at: 'off', sec });
+  function update(G, dt) {
+    const p = G.p;
+    if (!G.pulls || p.dead > 0 || p.build > 0) return h = null;
+    const q = pulling(G);
+    if (q?.phase === 'wind' && p.ground) {
+      const dx = q.ring.x - p.x, face = Math.abs(dx) > .2 ? Math.sign(dx) : p.f;
+      kept = { face, f: p.f };
+      return h = { at: 'wind', k: q.k, w: 1, face, up: clamp(Math.atan2(q.ring.y - p.y - .9, Math.abs(dx)), .6, Math.PI / 2), id: G.pulls.find(o => o.st === 'up' && o.ring === q.ring.id)?.id, t: 0 };
+    }
+    if (!h) return null;
+    const mine = G.pulls.filter(o => o.id === h.id), torn = mine.some(o => o.st !== 'up');
+    if (h.at === 'wind') { if (torn) Object.assign(h, { at: 'down', k: 1 }); else end(GIVE); }
+    if (h.at === 'down') {
+      h.t += dt;
+      if (Math.abs(p.vx) > .3 || !p.ground || p.thr > 0 || G.s.st === 'fly' || !torn || h.t > 4) end(GIVE); // t: should it never come to rest
+      else if (mine.every(o => o.st === 'down')) end(RISE);
+    }
+    if (h.at === 'off') h.w -= dt / h.sec;
+    return h.w > 0 ? h : h = null;
+  }
+  // The side he is turned to: his own, p.f, but from the gesture on the ring's, until he next walks, jumps, throws or turns
+  // (the rules know nothing of it, so he is not spun round as he stands up).
+  function side(G) {
+    const p = G.p;
+    if (kept && h?.at !== 'wind' && (Math.abs(p.vx) > .3 || p.f !== kept.f || p.thr > 0 || !p.ground || p.dead > 0 || G.s.st === 'fly')) kept = null;
+    return kept ? kept.face : p.f;
+  }
+  return { update, side, clear: () => { h = kept = null; } };
 }
-// How the chain to a loaded ring hangs from a to b with that much too long: a belly across its run, below it, as bold on a
-// steep chain as on a level one (chainPoints() alone hides most of it along the chain). The bend chainPoints() takes.
-export function belly(a, b, slack) {
-  const x = b[0] - a[0], y = b[1] - a[1], d = Math.hypot(x, y) || 1, s = Math.min(1.35, Math.sqrt(Math.max(0, slack) * d * .4)) * (x < 0 ? -1 : 1);
-  return [y / d * s, -x / d * s, 0];
-}
-// The chain's links, trembling across its run while it holds; most in the middle. links: [{ p, t }], as chainPoints gives.
-export function shiver(links, t) {
-  links.forEach(({ p, t: u }, i) => { const a = .065 * Math.sin(Math.PI * (i + .5) / links.length) * Math.sin(t * 61 + i * 1.7); p[0] -= u[1] * a; p[1] += u[0] * a; });
-  return links;
-}
-const GRIT = [.30, .25, .19]; // what trickles off the thing while the chain holds
+// How he is turned: to the side f, in the gesture to the ring's and more side-on, so that its outline is read.
+export const facing = (h, f) => { const q = .5 - .25 * (h ? h.w : 0); return (h && h.at !== 'off' ? h.face : f) > 0 ? -q : q - Math.PI; };
+const GRIT = [.30, .25, .19]; // what trickles off the thing while the hand closes
 
 export function createDrillView(R, A, { trainer = null, letter = lettering } = {}) {
   // ---- what is worked out once a level
@@ -123,7 +150,8 @@ export function createDrillView(R, A, { trainer = null, letter = lettering } = {
   }
 
   // ---- between two rule steps: the ghost and what falls
-  let was = null, falls = [], turn = -.5, away = 0, climb = 0, climbT = 9, len = 0, climber = null;
+  const hand = createHaul(); // the ghost's own gesture
+  let pose = null, was = null, falls = [], turn = -.5, away = 0, climb = 0, climbT = 9, len = 0, climber = null;
   const wasPos = { px: 0, py: 0, sx: 0, sy: 0, run: 0 };
   function remember(G) {
     const g = trainer?.ghost;
@@ -132,22 +160,27 @@ export function createDrillView(R, A, { trainer = null, letter = lettering } = {
   }
   const between = (q, now, a) => q !== undefined && Math.abs(now - q) < 2 ? mix(q, now, a) : now;
   function update(G, dt) {
-    const g = trainer?.ghost; if (!g) { climber = null; return; }
+    const g = trainer?.ghost; if (!g) { climber = pose = null; hand.clear(); return; }
     const p = g.p, s = g.s, hangs = s.st === 'bite' && p.hang;
-    if (g !== climber) { climber = g; turn = p.f > 0 ? -.5 : -PI + .5; away = climb = 0; climbT = 9; len = s.len; }
-    turn += (((hauling(g)?.face ?? p.f) > 0 ? -.5 : -PI + .5) - turn) * Math.min(1, dt * 16); away = s.st === 'home' ? 0 : away + dt;
+    if (g !== climber) { hand.clear(); climber = g; turn = p.f > 0 ? -.5 : -PI + .5; away = climb = 0; climbT = 9; len = s.len; }
+    pose = hand.update(g, dt); turn += (facing(pose, hand.side(g)) - turn) * Math.min(1, dt * 16); away = s.st === 'home' ? 0 : away + dt;
     const d = hangs ? Math.abs(s.len - len) : 0; len = s.len; if (d > 1e-3 && d < .5 && !(s.rise > 0)) { climb += d * 7; climbT = 0; } else climbT += dt;
   }
 
   // ---- what happens: dust and a shake where something lands. Returns the shake.
   function event(G, e, fx) {
     if (e.type === 'drill' && e.what === 'done') { const s = of(G.L).stations.find(s => s.d.id === e.id); if (s) fx.sparks(s.goal.x, s.goal.y + s.goal.h + .2, 24, 3.5); return 0; }
-    if (e.type !== 'pull' && e.type !== 'settle' && e.type !== 'taut') return 0;
-    const o = G.pulls?.find(o => o.id === e.id); if (!o) return 0;
-    if (e.type === 'taut') { for (let i = 0; i <= 2; i++) fx.puff(mix(o.x0, o.x1, i / 2), o.y0, .8, 3, DUST, { v: .6, up: -.4, size: .22, a: .5 }); return .025; }
-    if (e.type === 'pull') { fx.puff(e.x, e.y, .3, 6, DUST, { v: 1.2, size: .24 }); fx.sparks(e.x, e.y, 10, 3); return .08; }
-    for (let i = 0; i <= 3; i++) fx.puff(mix(o.x0, o.x1, i / 3), e.y - (o.y1 - o.y0), .5, 9, DUST, { v: 2, up: .5, size: .46, life: 1.2, a: .5 });
-    return .18;
+    if (e.type !== 'pull' && e.type !== 'settle') return 0;
+    const mine = G.pulls?.filter(o => o.id === e.id); if (!mine?.length) return 0;
+    // Comes loose: sparks at the ring, and dust off the floor where his fist and knee come down.
+    if (e.type === 'pull') { fx.puff(e.x, e.y, .3, 8, DUST, { v: 1.8, size: .3 }); fx.puff(G.p.x + .5 * (Math.sign(e.x - G.p.x) || 1), G.p.y + .04, .4, 7, DUST, { v: 1.7, up: .1, size: .17, life: .6, a: .5 }); fx.sparks(e.x, e.y, 28, 5); return .25; }
+    // Landed: a ring of dust runs out from under each of its boxes, both ways; fewer grains each, the more there are.
+    const some = n => Math.ceil(n / Math.sqrt(mine.length));
+    for (const o of mine) {
+      for (const q of [-1, 1]) fx.puff(q < 0 ? o.x0 : o.x1, o.y0 + .05, .5, some(14), DUST, { v: 2.6, up: .25, size: .42, life: 1.1, a: .55, dir: .9 * q });
+      for (let i = 0; i <= 3; i++) fx.puff(mix(o.x0, o.x1, i / 3), o.y0 + .05, .7, some(5), DUST, { v: 1.6, up: .7, size: .5, life: 1.2, a: .5 });
+    }
+    return .2;
   }
 
   // ---- whom the camera is on: him, or the ghost while it runs and he presses nothing. It goes there and comes back softly;
@@ -251,11 +284,11 @@ export function createDrillView(R, A, { trainer = null, letter = lettering } = {
     for (const x of [o.x0 + .18, o.x1 - .18]) box(x - .07, x + .07, y0 - .02, y1 + .02, -.95, 1.1, [.20, .21, .26], 4, .02);
   }
   function pulls(G, c) {
-    const rings = of(G.L).rings, jolt = yank(G, c.t);
+    const rings = of(G.L).rings, jolt = quake(G, c.t);
     for (let i = 0; i < G.pulls.length; i++) {
       const o = G.pulls[i], hung = G.rings?.find(r => r.id === o.ring) ?? rings.get(o.ring); if (!hung || G.L.id === 'cemetery' && HUNG.includes(o.id) || // those are things of their own: view/high.js
          !c.near((o.x0 + o.x1) / 2) && !c.near(hung.x)) continue;
-      const held = jolt && o.st === 'up' && jolt.ring.id === o.ring, dx = held ? jolt.dx : 0, dy = held ? jolt.dy : 0;
+      const held = jolt && jolt.ring.id === o.ring, dx = held ? jolt.dx : 0, dy = held ? jolt.dy : 0;
       const r = held ? { x: hung.x + dx, y: hung.y + dy } : hung, q = held ? { x0: o.x0 + dx, x1: o.x1 + dx } : o;
       const y1 = between(falls[i], o.y1, c.a) + dy, y0 = y1 - (o.y1 - o.y0), y = clamp(r.y, y0, y1);
       deck(c.box, q, y0, y1);
@@ -265,8 +298,8 @@ export function createDrillView(R, A, { trainer = null, letter = lettering } = {
         links(c.add, r.x, r.y, -.1, clamp(r.x, q.x0 + .18, q.x1 - .18), y, 1.02);
         const k = .5 + .5 * Math.sin(c.t * 3.2); c.late(TOR, [r.x, r.y, .03, 5, ...FACING, .98, .9, .98, .045, ...HOLD, .7 + .35 * k]); c.P.push(r.x, r.y, .1, .6, .06 + .03 * k, .008, .004, 0);
       }
-      // While the chain holds, grit runs from under it in thin streams, each grain longer the faster it falls.
-      if (held) for (let n = 0; n < 24; n++) {
+      // While the hand closes, grit runs from under it in thin streams, more and more, each grain longer the faster it falls.
+      if (held && jolt.e) for (let n = Math.round(6 + 24 * jolt.e) - 1; n >= 0; n--) {
         const k = n % 3, f = (c.t * 2.1 + (n / 3 | 0) / 8 + k * .29) % 1, x = mix(q.x0, q.x1, [.1, .46, .83][k]) + .05 * Math.sin(n * 7), h = y0 - .05 - 1.5 * f * f, w = .03 - .016 * f;
         c.box(x - w, x + w, h - w - .11 * f, h + w, 1.06, 1.1, GRIT, 1, .008);
       }
@@ -320,20 +353,20 @@ export function createDrillView(R, A, { trainer = null, letter = lettering } = {
     const hangs = s.st === 'bite' && p.hang && !p.ground, home = s.st === 'home';
     const an = hangs ? clamp(Math.atan2(sx - px, Math.max(.6, sy - py - 1.3)), -1.1, 1.1) : 0;
     const rig = new D.Rig(tint, hangs ? [px - Math.sin(an) * 1.3, py + 1.3 - Math.cos(an) * 1.3, z] : [px, py, z], hangs ? Q.mul(ROLL(-an), YAW(turn)) : YAW(turn), 1, 0);
-    const haul = hauling(g), jolt = yank(g, t), o = D.drawHero(rig, { haul, speed: Math.min(1, Math.abs(p.vx) / 5.5), phase: run * 2.75, ground: p.ground, vy: p.vy, thr: p.thr, armour: p.armour, gild: 0, t, away: home ? 0 : away, idle: 0, land: 0, ha: 0, kick: -1, bare: g.boot.st !== 'on', iron: false,
+    const jolt = quake(g, t), o = D.drawHero(rig, { haul: pose, speed: Math.min(1, Math.abs(p.vx) / 5.5), phase: run * 2.75, ground: p.ground, vy: p.vy, thr: p.thr, armour: p.armour, gild: 0, t, away: home ? 0 : away, idle: 0, land: 0, ha: 0, kick: -1, bare: g.boot.st !== 'on', iron: false,
       hang: hangs ? { trail: clamp(-p.vx * p.f / 8, -1, 1), climb: climbT < .14 ? climb : null, rise: s.rise > 0 } : null, fling: p.fling && !p.ground, stand: p.onSkull, give: 0 });
     const neck = rig.at([o.neck[0], o.neck[1] + .02, 0]); D.collar(rig, o.neck);
     const at = home ? rig.at([o.neck[0] + .055, o.neck[1] + .275, 0]) : [sx + (jolt?.dx ?? 0), sy + (jolt?.dy ?? 0), z];
     D.drawSkull(new D.Rig(tint, at, Q.mul(YAW(turn), ROLL(home ? -.04 : p.onSkull ? .66 : s.a * (Math.cos(turn) < 0 ? -1 : 1))), 1, 0), 9, home ? (p.ground ? 0 : .25) : s.st === 'bite' ? .5 : .75, 0, p.onSkull ? 1 : 0);
-    if (s.st === 'bite') {
-      const grip = haul ? rig.at(o.hands) : [px, py + 1.3, z + .03], end = [at[0], at[1] - .14, z + .03], lie = pulling(g);
-      const bend = p.onSkull ? [-p.f * .62, -.2, -.25] : lie && p.ground ? belly(grip, end, lie.slack) : null;
+    if (s.st === 'bite' && !loaded(g, s.ring)) {
+      const grip = [px, py + 1.3, z + .03], end = [at[0], at[1] - .14, z + .03];
+      const bend = p.onSkull ? [-p.f * .62, -.2, -.25] : null;
       const run = chainPoints(grip, end, s.len, { bend, side: -p.f, floor: p.ground ? py + .06 : -Infinity, tip: at });
-      const chain = [...(jolt ? shiver(run, t) : run), ...chainPoints(neck, grip, 0)];
+      const chain = [...run, ...chainPoints(neck, grip, 0)];
       for (let i = 0; i < chain.length; i++) drawLink(tint, A, chain[i].p, chain[i].t, i);
     }
     P.push(px, py + 1, z - .2, 1.25, .022, .05, .13, 0); P.push(at[0], at[1], z - .1, .65, .05, .10, .26, 0);
-    // Its chain holds: the thing jerks in pale, over the one that rests.
+    // Its hand closes: the thing trembles in pale, over the one that rests.
     if (jolt && G.pulls) for (let i = 0; i < g.pulls.length; i++) {
       const q = g.pulls[i]; if (q.ring !== jolt.ring.id || G.pulls[i].st !== 'up') continue;
       const moved = { x0: q.x0 + jolt.dx, x1: q.x1 + jolt.dx };

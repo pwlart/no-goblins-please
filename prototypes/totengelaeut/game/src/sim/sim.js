@@ -3,10 +3,10 @@
 // What outlives a death is in G.keep, the area in G.L (levels/).
 import { DT, GRAV, RUN, JUMP, SKULL_GRAV, THROWS, clamp, sgn, emit, rnd, oneWay, hitBox, move, floorAt } from './core.js';
 import { levelOf, LIFT } from './levels/index.js';
-import { newKeep } from './keep.js';
+import { newKeep, needsChain, giveBack } from './keep.js';
 import { letGo, bite, biting, draw, foothold, hold, squeeze, again, pump, leap, chain, CHAIN } from './chain.js';
 import { grip, GAME } from './grip.js';
-import { rig, drop } from './pull.js';
+import { rig, drop, loaded } from './pull.js';
 import { newDrill, restart, drill } from './drill.js';
 import { kick, boot, bootOn, dazed } from './boot.js';
 import { collect, safeSolids, safeAt, boxAt, rubble, iron, smash, broke, shoved, layers, ungild, mend } from './collect.js';
@@ -98,6 +98,9 @@ export function reset(G) {
   // Past the step of the chain hall nobody gets without the chain, and some areas are nothing but chain: who begins there, or
   // comes back there, has it.
   delete G.below;
+  // A lent chain goes back or becomes his (keep.js). With the save still held in another area (spot.js) it stays lent where
+  // he needs it.
+  if (!(G.held && needsChain(G.L, c.x))) giveBack(G.keep, G.L, c);
   if (G.L.chain || MARKS.vault && c.y < MARKS.vault.y && c.x > MARKS.vault.hall) G.keep.chain = true;
   bootOn(G);
   // Without the chain the state holds no trace of it.
@@ -371,13 +374,13 @@ function ahead(G, q, inp) {
 // place of it, and the ring it bites, if any. It ends at the bite, at the first masonry, on coming back to him or with the time,
 // or where meet(s, hit) says so: asked every tick, hit being the blow against masonry ({ x, y, v, side }) or null.
 function fly(G, q, from, inp, ticks = 54, meet) {
-  const p = { ...q }, s = { ...from, r: G.s.r, held: !from.bare && !inp.plain && !!G.keep.chain }, held = { ...inp, throw: true }, points = [[s.x, s.y]];
+  const p = { ...q }, s = { ...from, r: G.s.r, held: !from.bare && !inp.plain && (G.keep.chain || !!from.wide) }, held = { ...inp, throw: true }, points = [[s.x, s.y]];
   let ring = null;
   for (let n = 1; n <= ticks && !ring; n++) {
     ahead(G, p, inp);
     const b = flight(G, p, s, held), vx = b.vx, vy = b.vy, wall = move(G, b, DT, lipOf(G, s));
     Object.assign(s, { x: b.x, y: b.y + s.r, vx: b.vx, vy: b.vy });
-    ring = s.held && biting(G, p, s) || null;
+    ring = (s.held || !G.keep.chain && !s.bare) && biting(G, p, s) || null; // as bite() takes it
     if (ring) Object.assign(s, { x: ring.x, y: ring.y });
     const hit = wall || b.vy !== vy ? { x: s.x, y: s.y, v: Math.abs(wall ? vx : vy), side: wall } : null;
     const over = ring || meet?.(s, hit) || hit || s.y < p.y - 9 || n * DT > .35 && Math.hypot(s.x - p.x, s.y - p.y - .8) < .8;
@@ -413,10 +416,11 @@ function taken(G, q, inp) {
 // Smart grip: the ring a throw by q goes to, with the velocity that hits it after a flight of .15 to .5 s. The nearest he faces,
 // of use to him and truly reached; in the air the one he left last only if there is no other. Null: the ordinary throw.
 // An enemy goes before a ring (TAKERS): { bare: true }, the ordinary throw past every ring. With Up held, always the ring.
+// Without the chain only a loaded ring is of use.
 function aimed(G, q, inp) {
-  if (!G.grip.smart || !G.keep.chain || inp.plain || inp.d && !inp.u) return null;
+  if (!G.grip.smart || !G.keep.chain && !G.pulls || inp.plain || inp.d && !inp.u) return null;
   const x = q.x + q.f * .05, y = q.y + 1.3, air = !q.ground, last = air ? G.s.last : undefined, away = o => Math.hypot(o.x - x, o.y - y);
-  const near = (G.rings ?? G.L.RINGS).filter(o => away(o) < G.grip.max + 12);
+  const near = (G.rings ?? G.L.RINGS).filter(o => (G.keep.chain || loaded(G, o)) && away(o) < G.grip.max + 12);
   if (near.length && !inp.u && taken(G, q, inp)) return { bare: true };
   const rings = near.filter(o => (o.x - q.x) * q.f > -.6 && (air || o.y > q.y + 1.3)).sort((a, b) => (a.id === last) - (b.id === last) || away(a) - away(b));
   for (const o of rings) {
@@ -454,10 +458,12 @@ function skull(G, inp, press, raw) {
     s.x = p.x + p.f * .05; s.y = p.y + 1.3; s.a = 0;
     if (press && !p.freeze) {
       const dn = inp.d && !inp.u, from = launch(G, p, inp, aimed(G, p, inp));
-      s.st = 'fly'; s.idle = 0; if (G.keep.chain) s.held = !inp.plain && !from.bare; p.thr = .28;
+      s.st = 'fly'; s.idle = 0; if (G.keep.chain || from.wide) s.held = !inp.plain && !from.bare; p.thr = .28;
       s.vx = from.vx; s.vy = from.vy;
       if (dn) s.y = from.y;
       if (from.wide) s.wide = true; else delete s.wide;
+      // With the chain a bare throw is one not held; without it that says nothing, so the head carries the mark (chain.js, bite).
+      if (from.bare && !G.keep.chain) s.bare = true; else delete s.bare;
       if (G.below) { s.f = p.f; duck(G); }
       s.low = from.low; s.drain = s.struck = false;
       s.high = highFor(G, p);
@@ -489,7 +495,7 @@ function skull(G, inp, press, raw) {
     skullHits(G); if (d < .5) home(G);
   }
 }
-function home(G) { G.s.st = 'home'; G.s.vx = G.s.vy = 0; emit(G, 'home', G.p.x, G.p.y + 1.3); }
+function home(G) { G.s.st = 'home'; G.s.vx = G.s.vy = 0; delete G.s.bare; emit(G, 'home', G.p.x, G.p.y + 1.3); }
 
 // The one who carries for a formation; a pallbearer the level has put somewhere by himself is none of its business.
 const bearer = G => G.en.find(o => o.k === 'pall' && o.live && o.form);
@@ -656,7 +662,7 @@ function hero(G, inp, press) {
   if (G.god) Object.assign(G.god, standing(G));
   if (G.stale && p.ground) { G.stale = G.stale.filter(i => past(p, CHECK[i])); if (!G.stale.length) delete G.stale; } // spot.js
   // A drill keeps G.check itself.
-  for (let i = G.check + 1; i < CHECK.length && !G.drill; i++) if (!CHECK[i].chase && p.ground && passes(p, CHECK[i]) && !G.stale?.includes(i)) { G.check = i; if (!G.god) delete G.held; if (!CHECK[i].bare) mend(p); emit(G, 'check', p.x, p.y, { i }); }
+  for (let i = G.check + 1; i < CHECK.length && !G.drill; i++) if (!CHECK[i].chase && p.ground && passes(p, CHECK[i]) && !G.stale?.includes(i)) { G.check = i; if (!G.god) delete G.held; if (needsChain(G.L, CHECK[i].x)) delete G.keep.lent; if (!CHECK[i].bare) mend(p); emit(G, 'check', p.x, p.y, { i }); }
   const t = MARKS.tooth;
   if (t && SECRET && !G.teeth.includes(SECRET.tooth) && Math.abs(p.x - t.x) < .7 && Math.abs(p.y + .7 - t.y) < 1) { G.teeth.push(SECRET.tooth); emit(G, 'tooth', t.x, t.y, { id: SECRET.tooth }); }
   skull(G, inp, (again(G, inp, press) || press) && p.build <= 0 && play, press);
@@ -666,7 +672,8 @@ function hero(G, inp, press) {
 export function travel(G, from) {
   const to = G.L.POSTS.find(o => o.id === from.to), p = G.p;
   letGo(G, true); bootOn(G);
-  if (from.home && !G.keep.eggs.includes('post')) G.keep.eggs.push('post');
+  // Who has come back by coffin keeps the chain: a lent one (keep.js) is his own from here on.
+  if (from.home && !G.keep.eggs.includes('post')) { G.keep.eggs.push('post'); delete G.keep.lent; }
   G.away = to.home ? null : { x: to.x, y: to.y };
   Object.assign(p, { x: to.x, y: to.y, vx: 0, vy: 0, base: to.y, ground: true, on: null, coyote: 0, buf: 0, inv: 1.2, build: .8, freeze: 0 });
   if (G.keep.chain) Object.assign(p, { hang: false, onSkull: false, fling: false });

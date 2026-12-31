@@ -7,7 +7,7 @@ import { TACKER } from '../sim/tacker.js';
 export const BONE = [.80, .75, .64], DARK = [.015, .012, .01], RUST = [.42, .26, .17], EYE = [1, .47, .10], WAX = [.80, .70, .50], IRON = [.14, .145, .17], WOOD = [.20, .135, .095], RED = [.50, .035, .028];
 const PLATE_TINT = [1.8, 1.6, 1.45], GILT_TINT = [4.6, 2.9, .5], GILT = [.95, .64, .13];
 const ID = [0, 0, 0, 1], FRONT = Q.axis(0, 1, 0, Math.PI / 2), PI = Math.PI;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k), tilt = a => Q.axis(0, 0, 1, a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k), tilt = a => Q.axis(0, 0, 1, a), mix = (a, b, k) => a + (b - a) * k;
 let A = { ids: {}, size: {}, has: () => false };
 export const useAssets = a => { A = a; };
 
@@ -25,21 +25,27 @@ export class Rig {
     const d = V.sub(b, a), l = V.len(d) || .01, u = V.mul(d, 1 / l); this.part(A.ids.femur, V.sub(a, V.mul(u, w * .3)), [w * 2.5, l + w * .6, w * 3.4], [1.3, 1.32, 1.34], 10, Q.mul(Q.fromY(u), FRONT), 0);
   }
 }
+// The stages of the pull by hand (view/trainer.js, createHaul): haul { k of the wind-up, w how much of him is in it, up how
+// steeply the ring is over him }. The arm goes up at the thing with its fingers spread (to k .22), the hand closes and
+// trembles (.35 to .8), then the fist comes down in front of him, along the line from the thing, its elbow bending (slam, .74
+// to 1), and his weight follows until one knee is on the floor (drop). The other hand stays in: at the hip, then on the knee.
+const stages = h => ({ w: ease(clamp(h.w, 0, 1)), begin: ease(clamp(h.k / .1, 0, 1)), raise: ease(clamp(h.k / .22, 0, 1)), close: ease(clamp((h.k - .35) / .45, 0, 1)), slam: clamp((h.k - .74) / .26, 0, 1) * (.6 + .4 * clamp((h.k - .74) / .26, 0, 1)), drop: ease(clamp((h.k - .77) / .23, 0, 1)) });
 // Two-bone reach in the x/y plane.
 function joint(a, b, l1, l2, bend) { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, D = Math.min(L, l1 + l2 - .001), k = (l1 * l1 - l2 * l2 + D * D) / (2 * D), h = Math.sqrt(Math.max(0, l1 * l1 - k * k)) * bend; return [a[0] + dx / L * k - dy / L * h, a[1] + dy / L * k + dx / L * h, (a[2] + b[2]) / 2]; }
 
 // The skull. Its origin is the point the rules move; it is a lamp, so all of it goes to the list that throws no shadow.
-export function drawSkull(rig, em = 9, jaw = 0, blink = 0, cross = 0) {
+// wide: the sockets' fire, when it flares.
+export function drawSkull(rig, em = 9, jaw = 0, blink = 0, cross = 0, wide = 1) {
   const real = A.has('skull'), k = 1 - blink * .85;
   if (real) { rig.model('skull', [-.03, -.21, 0], [.54, .54, .54], null, [1.22, 1.24, 1.26]); }
   else { rig.ball([-.02, .05, 0], [.56, .5, .48], BONE, 3); rig.part(BOX, [.13, -.1, 0], [.28, .2, .32], BONE, 3, null, .07); for (const z of [-1, 1]) rig.ball([.19, .02, z * .11], [.14, .17, .15], DARK, 0); for (let i = -2; i < 3; i++) rig.part(BOX, [.262, -.175, i * .05], [.03, .065, .038], [.9, .86, .72], 3, null, .01); }
   const j = rig.sub([-.06, -.13, 0], tilt(-jaw * .42));
   if (A.has('jaw')) j.model('jaw', [.135, -.215, 0], [.215, .20, .22], null, [1.02, .98, .92]); else j.part(BOX, [.16, -.11, 0], [.3, .08, .28], BONE, 3, null, .04);
-  for (const z of [-1, 1]) { const p = real ? [.172, .002, z * .117] : [.17, .03, z * .105]; rig.ball(p, [.10, .155 * k, .150], [1, .27, .025], 5, em * .20); rig.ball([p[0] + .028, p[1], p[2]], [.07, .070 * k, .070], [1, .55, .13], 5, em * .55); }
+  for (const z of [-1, 1]) { const p = real ? [.172, .002, z * .117] : [.17, .03, z * .105]; rig.ball(p, [.10, .155 * k * wide, .150 * wide], [1, .27, .025], 5, em * .20); rig.ball([p[0] + .028 * wide, p[1], p[2]], [.07, .070 * k * wide, .070 * wide], [1, .55, .13], 5, em * .55); }
   if (cross) for (const z of [-1, 1]) rig.part(BOX, [(real ? .236 : .24), real ? .092 : .12, z * .112], [.055, .045, .21], [.07, .05, .032], 3, Q.axis(1, 0, 0, z * -.55), .014); // brows drawn together: somebody is standing on him
 }
 
-// o: phase, speed 0..1, ground, vy, thr (throw timer), armour (2: gilded, gild 0..1 how far up the gold has run), t, away (seconds without a head, 0 with it), idle, land 0..1, push,
+// o: haul (the pull by hand, above), phase, speed 0..1, ground, vy, thr (throw timer), armour (2: gilded, gild 0..1 how far up the gold has run), t, away (seconds without a head, 0 with it), idle, land 0..1, push,
 // kick (0..1 through a low throw, else unset), bare (the boot is out: the foot it left is the near-side one, z > 0),
 // iron (the boot he has is the iron one).
 // On the chain: hang { trail: -1..1 how far the legs stay behind the swing, climb: phase of the hand over hand or null,
@@ -52,10 +58,12 @@ function bareFoot(b) {
   for (const z of [-1, 0, 1]) { b.seg([-.02, -.06, z * .025], [.09, -.10, z * .06], .05, .035, BONE, 3); b.seg([.10, -.105, z * .062], [.18, -.11, z * .08], .036, .026, BONE, 3); }
 }
 export function drawHero(rig, o) {
-  const haul = o.haul || null, hang = o.hang || null, s = hang || o.stand || haul ? 0 : o.speed, ph = o.phase, air = !o.ground && !hang, away = o.away > 0, calm = 1 - s, give = o.give > 0 ? Math.sin(Math.min(1, o.give) * PI) : 0;
+  const haul = o.haul?.w > 0 ? o.haul : null, H = haul && stages(haul), hang = o.hang || null, s = hang || o.stand ? 0 : o.speed, ph = o.phase, air = !o.ground && !hang, away = o.away > 0, calm = 1 - s, give = o.give > 0 ? Math.sin(Math.min(1, o.give) * PI) : 0;
   const punt = o.kick >= 0 && o.kick < 1 ? o.kick : -1, one = o.bare && !air && !hang && !o.stand, hop = one ? Math.abs(Math.sin(ph)) * .17 * s : 0; // without the boot he hops on the other leg
-  const bob = haul ? -.07 : hop + (air || hang || one ? 0 : Math.abs(Math.sin(ph)) * .085 * s) + Math.sin(o.t * 2.4) * .010 * calm - (hang ? 0 : o.land * .15) + (o.ha || 0) * .05 - give * .03, lean = haul ? -(haul.taut ? .27 : .15 + .09 * haul.k) : s * .20 - (o.ha || 0) * .14 + (o.reach ? o.reach.lean * o.reach.k : 0) + (air ? .08 : 0) + (away && !hang ? .05 : 0) - (punt >= 0 ? Math.sin(punt * PI) * .22 : 0) + give * .34 - (o.fling ? .14 : 0), sway = one ? Math.sin(o.t * 5) * .06 : Math.sin(ph) * .10 * s;
-  const pel = [haul ? -.09 : -.03, .50 + bob, 0], chest = [pel[0] + lean * .75, .78 + bob, 0], neck = [pel[0] + lean * 1.35, .99 + bob, 0];
+  let bob = hop + (air || hang || one ? 0 : Math.abs(Math.sin(ph)) * .085 * s) + Math.sin(o.t * 2.4) * .010 * calm - (hang ? 0 : o.land * .15) + (o.ha || 0) * .05 - give * .03, lean = s * .20 - (o.ha || 0) * .14 + (o.reach ? o.reach.lean * o.reach.k : 0) + (air ? .08 : 0) + (away && !hang ? .05 : 0) - (punt >= 0 ? Math.sin(punt * PI) * .22 : 0) + give * .34 - (o.fling ? .14 : 0), sway = one ? Math.sin(o.t * 5) * .06 : Math.sin(ph) * .10 * s;
+  if (H) { bob = mix(bob, mix(-.02 * H.raise - .05 * H.close, -.25, H.drop), H.w); lean = mix(lean, mix(-.07 * H.raise - .13 * H.close, .32, H.drop), H.w); }
+  const pel = [H ? mix(-.03, mix(-.03 - .05 * H.close, -.02, H.drop), H.w) : -.03, .50 + bob, 0], chest = [pel[0] + lean * .75, .78 + bob, 0], neck = [pel[0] + lean * 1.35, .99 + bob, 0], joints = H && { hip: pel };
+  let prop = null; // the far knee, which the other hand comes to rest on
   for (const z of [-1, 1]) {
     const a = ph + (z > 0 ? 0 : PI), c = Math.cos(a), h = Math.max(0, Math.sin(a)); let f = [c * .42 * s + z * .075 * calm + .01, h * (o.high || .30) * s + .13 + hop, z * .125], pitch = s * (c < 0 ? c * .55 - h * .5 : c * .30);
     if (!air && !hang && !o.stand && !o.bare && o.idle > 3 && z > 0) { const k = Math.max(0, Math.sin(o.t * 9)) * .5; pitch += k * .5; } // waiting makes him tap his foot
@@ -63,14 +71,18 @@ export function drawHero(rig, o) {
       if (hang.climb !== null) { const u = Math.sin(hang.climb + (z > 0 ? 0 : PI)); f = [.05 + u * .08, .28 + u * .13, z * .12]; pitch = -.2 + u * .3; }
       else if (hang.rise) { f = [-.05 + z * .04, .10, z * .10]; pitch = -.6; }
       else { f = [hang.trail * .30 + z * .09 - .02, .17 + Math.abs(hang.trail) * .11 + (z < 0 ? .07 : 0), z * .12]; pitch = -.45 + hang.trail * (z > 0 ? .55 : .3); }
-    } else if (haul) { f = [z > 0 ? .33 : -.27, .13, z * .14]; pitch = z > 0 ? .12 : -.25; } // braced
+    }
     else if (o.stand) { f = [z * .09 + .01, .13, z * .09]; pitch = 0; }
     else if (o.fling) { f = z > 0 ? [.31, .35, .12] : [-.31, .23, -.12]; pitch = z > 0 ? .4 : -.9; }
     else if (air) { const up = clamp(o.vy / 10, -1, 1); f = z > 0 ? [.26, .33 + up * .08, .125] : [-.24 - up * .06, .19 - up * .06, -.125]; pitch = z > 0 ? .25 : -.75; }
     else if (one) { if (z > 0) { f = [-.27 - s * .05, .37 + hop + Math.sin(o.t * 5) * .012, .15]; pitch = -1.05; } else { f = [Math.cos(ph) * .13 * s + .04, .13 + hop, -.05]; pitch = -Math.sin(ph) * .22 * s; } }
     if (o.reach) f = V.mix(f, [z * .23 + .01, .13, z * .13], o.reach.wide);
     if (punt >= 0 && z > 0) { const q = kicked(punt); f = [q[1], q[2], .15]; pitch = q[3]; }
-    const hip = [pel[0], pel[1], z * .095], n = joint(hip, f, .235, .215, 1); rig.bone(hip, n, .098); rig.bone(n, [f[0] - .02, f[1] + .02, f[2]], .088);
+    if (H) { // braced, the near leg back; then that knee on the floor and the far foot planted ahead
+      const brace = [mix(z * .075 + .01, z > 0 ? -.2 : .25, H.raise), .13, z * .135], low = z > 0 ? [pel[0] - .17, .09, .14] : [.24, .13, -.135];
+      f = V.mix(f, V.mix(brace, low, H.drop), H.w); pitch = mix(pitch, mix(z > 0 ? -.25 * H.raise : .1 * H.raise, z > 0 ? -1.1 : 0, H.drop), H.w);
+    }
+    const hip = [pel[0], pel[1], z * .095]; let n = joint(hip, f, .235, .215, 1); if (H && z > 0) joints.knee = n = V.mix(n, [pel[0] + .06, .065, .12], H.drop * H.w); if (H && z < 0) prop = n; rig.bone(hip, n, .098); rig.bone(n, [f[0] - .02, f[1] + .02, f[2]], .088);
     const b = rig.sub(f, tilt(pitch)); if (o.bare && z > 0) bareFoot(b); else if (o.iron && A.has('ironboot')) b.model('ironboot', [.05, -.13, 0], [.29, .235, .28], null, [1.55, 1.45, 1.35]); else if (A.has('boot')) b.model('boot', [.05, -.13, 0], [.27, .225, .27], null, [1.5, 1.4, 1.35]); else { b.part(BOX, [.05, -.07, 0], [.28, .13, .16], [.24, .14, .08], 6, null, .05); b.part(CYL, [-.02, .03, 0], [.17, .18, .17], [.24, .14, .08], 6, null, 1.15); }
   }
   const T = rig.sub(pel, Q.mul(tilt(-lean * .9), Q.axis(0, 1, 0, sway))), top = V.sub(chest, pel);
@@ -96,15 +108,28 @@ export function drawHero(rig, o) {
     else if (away && !hang && !o.fling && !o.stand) { const q = o.t * 7 + z * 1.3, feel = o.away > .5 && s < .3; h = feel ? (Math.sin(o.t * .8) > .1 ? [chest[0] + .30 + Math.sin(q) * .07, chest[1] + .10 + Math.cos(q * .7) * .10, z * .24] : [neck[0] + .03 + Math.sin(q) * .05, neck[1] + .07 + Math.cos(q) * .035, z * .12]) : [chest[0] + .36, chest[1] + .06 + Math.sin(q * 1.4) * .08, z * .22]; }
     if (o.thr > 0 && z > 0 && punt < 0 && !hang) { const k = 1 - o.thr / .28; h = k < .25 ? [chest[0] - .30, chest[1] + .30, .26] : [chest[0] - .30 + (k - .25) * 1.05, chest[1] + .30 + Math.sin((k - .25) * 4.2) * .16 - k * .16, .22]; }
     if (o.push) h = [chest[0] + .33, chest[1] + .04, z * .16];
-    // Both on the chain, hand over hand while it comes in, hard and still while it holds.
-    if (haul) { const u = haul.taut ? Math.sin(o.t * 57) * .012 : Math.sin((o.t || 0) * 26 + z * PI / 2) * .08; h = [chest[0] + .33 + u, chest[1] + .02 + u * .3, z * .075]; }
+    if (H) { // the near arm pulls: up at the thing, trembling as the hand closes, down to the floor; the far one stays in
+      let g;
+      if (z > 0) {
+        const a = mix(-1.45, haul.up + .1 * H.close, H.raise), r = .30 + (.25 - .10 * H.close) * H.raise, u = H.close * (1 - H.slam);
+        // down by way of a point before his chest: the elbow bends and the fist stays clear of the body
+        const high = [sh[0] + Math.cos(a) * r + Math.sin(o.t * 57) * .018 * u, sh[1] + Math.sin(a) * r + Math.sin(o.t * 43) * .014 * u, .24], by = [chest[0] + .29, chest[1] - .08, .24];
+        g = V.mix(V.mix(high, by, H.slam), V.mix(by, [chest[0] + .31, .12, .24], H.slam), H.slam);
+      } else g = V.mix([pel[0] + .06, pel[1] + .1, -.26], [prop[0] + .02, prop[1] + .06, -.2], H.drop);
+      h = V.mix(h, g, H.w * H.begin);
+    }
     if (o.reach) h = V.mix(h, V.add(chest, o.reach.at[z > 0 ? 0 : 1]), o.reach.k); // told where his hands go (gift.js)
     if (gold > .8) { rig.ball([sh[0] - .005, sh[1] + .022, sh[2] * 1.02], [.17, .1, .17], GILT, 4, .25); rig.ball([sh[0], sh[1] - .015, sh[2] * 1.08], [.15, .06, .14], GILT, 4, .15); } // gold has shoulders
-    const long = o.reach ? Math.max(1, Math.hypot(h[0] - sh[0], h[1] - sh[1]) / .38) : 1, e = joint(sh, h, .195 * long, .185 * long, -1); // a pose may stretch him (gift.js)
+    const long = o.reach || H ? Math.max(1, Math.hypot(h[0] - sh[0], h[1] - sh[1]) / .38) : 1, e = joint(sh, h, .195 * long, .185 * long, -1); // a pose may stretch him (gift.js)
     rig.bone(sh, e, .080); rig.bone(e, h, .072); const u = V.norm(V.sub(h, e));
-    if (A.has('fist')) rig.part(A.ids.fist, V.sub(h, V.mul(u, .03)), [.18, .19, .18], [1.75, 1.6, 1.4], 10, Q.mul(Q.fromY(u), Q.axis(0, 1, 0, z > 0 ? PI / 2 : -PI / 2)), 0); else rig.ball(h, .13, BONE, 3);
+    const open = H && z > 0 ? H.w * clamp(H.raise * 1.6 - .6, 0, 1) * (1 - H.close) : 0, big = H && z > 0 ? 1 + .45 * H.w * H.begin : 1;
+    if (H) Object.assign(joints, z > 0 ? { shoulder: sh, hand: h } : { brace: h });
+    if (open > .12) { // the open hand: a palm, four fingers fanned and the thumb, curling as it closes
+      const at = Math.atan2(u[1], u[0]); rig.ball(h, .11, BONE, 3);
+      for (let i = 0; i < 5; i++) { const thumb = i === 4, a = at + (thumb ? 1.7 : (i - 1.5) * .56 * open) - .7 * H.close, l = (thumb ? .05 : .06) + (thumb ? .06 : .12) * open, d = [Math.cos(a), Math.sin(a), 0], base = V.add(h, [d[0] * .035, d[1] * .035, (i - 2) * .014]); rig.seg(base, V.add(base, V.mul(d, l)), .042, .026, BONE, 3); }
+    } else if (A.has('fist')) rig.part(A.ids.fist, V.sub(h, V.mul(u, .03)), [.18 * big, .19 * big, .18 * big], [1.75, 1.6, 1.4], 10, Q.mul(Q.fromY(u), Q.axis(0, 1, 0, z > 0 ? PI / 2 : -PI / 2)), 0); else rig.ball(h, .13 * big, BONE, 3);
   }
-  return { neck, chest, top, hands: haul ? [chest[0] + .34, chest[1] + .02, .05] : null };
+  return { neck, chest, top, joints };
 }
 
 // The scarf: two torn tails that hang from the neck and follow it. One rope each, widened to a strip that ripples.
