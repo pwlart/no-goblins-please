@@ -85,7 +85,7 @@ gl.bindVertexArray(vaoP);gl.bindBuffer(gl.ARRAY_BUFFER,bP);gl.bufferData(gl.ARRA
 const cam={x:0,y:0,z:1};
 const X=x=>(x-cam.x-640)*cam.z+640,Y=y=>(y-cam.y-280)*cam.z+280;
 function bat(t){const l=bt[bt.length-1];if(l&&l.t===t)return l;const b={t,s:t?np:ng,n:0};bt.push(b);return b}
-function inst(ax,ay,bx,by,w0,w1,kind,k,c,i){if(ng>=MG)return;const o=ng++*12;GD[o]=X(ax);GD[o+1]=Y(ay);GD[o+2]=X(bx);GD[o+3]=Y(by);GD[o+4]=w0*cam.z;GD[o+5]=w1*cam.z;GD[o+6]=kind;GD[o+7]=k;GD[o+8]=c[0]*i;GD[o+9]=c[1]*i;GD[o+10]=c[2]*i;bat(0).n++}
+function inst(ax,ay,bx,by,w0,w1,kind,k,c,i){if(ng>=MG)return;const Ax=X(ax),Ay=Y(ay),Bx=X(bx),By=Y(by);if(max(Ax,Bx)<-120||min(Ax,Bx)>VW+120||max(Ay,By)<-120||min(Ay,By)>VH+120)return;const o=ng++*12;GD[o]=Ax;GD[o+1]=Ay;GD[o+2]=Bx;GD[o+3]=By;GD[o+4]=w0*cam.z;GD[o+5]=w1*cam.z;GD[o+6]=kind;GD[o+7]=k;GD[o+8]=c[0]*i;GD[o+9]=c[1]*i;GD[o+10]=c[2]*i;bat(0).n++}
 const line=(ax,ay,bx,by,w,c,i=1,g=9)=>inst(ax,ay,bx,by,w,w,0,g,c,i);
 const dot=(x,y,w,c,i=1,g=7)=>inst(x,y,x,y,w,w,0,g,c,i);
 const cone=(x,y,a,len,w0,w1,c,i=.5,edge=0)=>inst(x,y,x+cos(a)*len,y+sin(a)*len,w0,w1,1,edge,c,i);

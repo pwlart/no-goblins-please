@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- [Colour bell](prototypes/colour-bell/README.md) is the echo sampler we keep: drain colours, throw your skull, and ring great bells to move a dark channel between three ages.
+- [Colour bell](prototypes/colour-bell/README.md) is the echo sampler we keep: drain colours, throw your skull, and ring great bells to move a dark channel between three ages. Falls lead into an underworld with its own way up, and a snake caught at the right moment carries you into the sky.
 
 - [Echo sampler, round 2](prototypes/echo-sampler-2/README.md) plays the dark channel again with the thrown skull, chain and force from Totengeläut, and five new ways to ring the bell.
 
