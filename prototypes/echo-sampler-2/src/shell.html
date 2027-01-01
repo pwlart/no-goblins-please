@@ -1,0 +1,40 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Echo sampler, round 2</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#0b0a0e;--slab:#191720;--line:#3a3544;--ink:#ece9e2;--dim:#b4aebd;--red:#ff4a35;--teal:#5fe6d8}
+*{box-sizing:border-box;min-width:0}html,body{margin:0}[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:19px/1.5 "Hanken Grotesk","Segoe UI",system-ui,sans-serif}
+main{width:min(1400px,100% - 32px);margin-inline:auto;padding-block:14px 48px}
+h1{font:600 30px/1.1 Georgia,serif;margin:0}h2{font-size:30px;line-height:1.15;margin:0}p{margin:0;max-width:72ch}
+.top{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;padding-bottom:12px}.top p,#mode{color:var(--dim)}
+#stage{position:relative;width:100%;aspect-ratio:16/7;max-height:68vh;background:#000;display:grid;place-items:center;overflow:hidden}#stage:fullscreen{max-height:none;aspect-ratio:auto}canvas{display:block}
+#end{position:absolute;inset:auto 0 12%;margin:auto;width:fit-content;max-width:92%;background:#0b0a0ee0;border:2px solid #ffb13a;border-radius:6px;padding:16px 26px;text-align:center;font-size:22px}#end b{font-size:34px;display:block}
+button{font:inherit;color:inherit;background:var(--slab);border:2px solid var(--line);border-radius:5px;min-height:48px;padding:8px 18px;cursor:pointer}button:hover{border-color:var(--dim)}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+[aria-pressed=true]{border-color:var(--red)}.main{background:var(--red);border-color:var(--red);color:#160402;font-weight:600}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-block:12px}#mode{margin-right:auto}
+#vers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding-bottom:12px}#vers button{text-align:left;display:flex;flex-direction:column;gap:2px}#vers span{color:var(--dim);font-size:17px;line-height:1.3}#vers i{color:var(--teal);font-style:normal;font-weight:600;min-height:1.4em}
+.cols{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:28px 44px;padding-top:14px}#idea{font-weight:600}#how{margin-top:8px}.keys{color:var(--dim);margin-top:12px}
+textarea{font:inherit;color:inherit;background:var(--slab);border:2px solid var(--line);border-radius:5px;width:100%;min-height:84px;padding:10px;resize:vertical}
+label{display:grid;grid-template-columns:11em 1fr 4em;gap:12px;align-items:center;min-height:42px}label.c{grid-template-columns:28px 1fr}input[type=range]{width:100%;accent-color:var(--red)}input[type=checkbox]{width:24px;height:24px;accent-color:var(--red)}
+@media(max-width:900px){#vers{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><main>
+<div class="top"><h1>Echo sampler, round 2</h1><p>With the skull, chain and force from Totengeläut. Go left to the golden ladder.</p></div>
+<div id="stage"><canvas id="c" aria-label="Game picture"></canvas><p id="err" hidden>This browser has no WebGL 2.</p><div id="end" hidden><b>Back up!</b><span id="endt"></span><br>Space: new channel · 1 to 5: another version</div></div>
+<div class="bar"><span id="mode">Loading</span><button id="snd" class="main">Sound on</button><button id="again">Same channel (R)</button><button id="new">New channel (N)</button><button id="full">Full screen (F)</button></div>
+<div id="vers"></div>
+<div class="cols"><section><h2 id="name"></h2><p id="idea"></p><p id="how"></p>
+<p class="keys"><b>A D</b> run · <b>Space</b> jump · <b>W S</b> aim · <b>J</b> ping · <b>K</b> throw and recall the skull · <b>L</b> pull and drain · P pause</p>
+<p class="keys"><b>On the chain:</b> K at a ring, then W S climb, A D swing, Space jump off. A bridge hangs from the red ring: throw the skull in, stand still, then K or L again.</p>
+<p class="keys">The radius always follows from your energy. Unseen monsters are harmless, lit ones are dangerous. The skull kills them, and their energy streams into it. L also pulls sparks closer. Standing still recharges up to 3.</p></section>
+<section><div class="bar" id="rate" style="padding-top:0"><button data-r="Keep">Keep</button><button data-r="Parts of it">Parts of it</button><button data-r="Drop it">Drop it</button></div>
+<textarea id="note" aria-label="Note on this version" placeholder="What do you like, what annoys you?"></textarea>
+<div class="bar"><button id="copy" class="main">Copy verdict</button></div><textarea id="out" hidden aria-label="Verdict to copy"></textarea></section>
+<section><h2>Settings</h2>
+<label>Reach<input type="range" id="reach" min=".4" max="1.8" step=".1"><span id="reachv"></span></label>
+<label>Visible for<input type="range" id="dur" min="1.2" max="6" step=".2"><span id="durv"></span></label>
+<label>Cost per ping<input type="range" id="cost" min="0" max="2" step=".1"><span id="costv"></span></label>
+<label>Monster speed<input type="range" id="mon" min=".4" max="2.4" step=".1"><span id="monv"></span></label></section>
+<section><h2>Switches</h2><label class="c"><input type="checkbox" id="harmless"><span>Unseen monsters are harmless</span></label><label class="c"><input type="checkbox" id="shift"><span>Gaps move every time</span></label><label class="c"><input type="checkbox" id="pv"><span>Circle shows how far the next ping reaches</span></label><label class="c"><input type="checkbox" id="am"><span>Dots show where the skull flies</span></label><div class="bar"><button id="std">Defaults</button></div></section></div>
+</main><script>
+/*CODE*/
+</script></body></html>
