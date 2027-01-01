@@ -19,7 +19,7 @@ textarea{font:inherit;color:inherit;background:var(--slab);border:2px solid var(
 label{display:grid;grid-template-columns:11em 1fr 4em;gap:12px;align-items:center;min-height:42px}label.c{grid-template-columns:28px 1fr}input[type=range]{width:100%;accent-color:var(--red)}input[type=checkbox]{width:24px;height:24px;accent-color:var(--red)}
 @media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 </style></head><body><main>
-<div class="top"><h1>Colour bell</h1><p>Drain colours and ring the great bells with them. Go left to the golden ladder.</p></div>
+<div class="top"><h1>Colour bell</h1><p>Drain colours and ring the great bells with them. Go left to the golden ladder. If you fall, you land in the underworld.</p></div>
 <div id="stage"><canvas id="c" aria-label="Game picture"></canvas><p id="err" hidden>This browser has no WebGL 2.</p><div id="end" hidden><b>Back up!</b><span id="endt"></span><br>Space: new channel · R: the same one again</div><div id="era" aria-live="polite"></div></div>
 <div class="bar"><span id="mode">Loading</span><button id="snd" class="main">Sound on</button><button id="again">Same channel (R)</button><button id="new">New channel (N)</button><button id="full">Full screen (F)</button></div>
 <div class="cols"><section><h2>The time bell</h2>
@@ -27,6 +27,11 @@ label{display:grid;grid-template-columns:11em 1fr 4em;gap:12px;align-items:cente
 <ul><li style="--c:#ff6a4a"><b>Red: Then.</b> The stone bridge stands, monsters are still statues, there are no thorns. The gate is shut.</li>
 <li style="--c:#4dff86"><b>Green: Now.</b> The gate has rusted open. The bridge has collapsed, thorns grow.</li>
 <li style="--c:#7fa6ff"><b>Blue: Witching hour.</b> The dead carry you across the gap, monsters are faster. The gate is shut.</li></ul></section>
+<section><h2>Three layers</h2>
+<ul><li style="--c:#7fa6ff"><b>Below: the underworld.</b> Every fall leads here. It is always the witching hour, ghouls hunt you, sound fades faster. Die here and you stay below.</li>
+<li style="--c:#9fd9ff"><b>The way up</b> is on the right, where the lights rise: stand under the ring, W and K, then hold W until you stand on your skull, and jump twice.</li>
+<li style="--c:#4dff86"><b>The seed.</b> Green makes it sprout. Sown Now it withers; sown Then, a tree stands there later.</li>
+<li style="--c:#ffb13a"><b>Above: the snake.</b> On the cliff a bell strikes three times. Jump onto its back on the third stroke. It comes only once. Without it, the way goes on below.</li></ul></section>
 <section><h2>Your colours</h2>
 <p>One press of <b>L</b> at a lamp gives exactly 1 point. Choose with <b>Q</b> and <b>E</b>; white is always there.</p>
 <ul><li><b>J</b> rings your skull in the chosen colour, far and all around.</li><li><b>K</b> throws the colour with the skull, and it bursts where the skull hits.</li></ul>
