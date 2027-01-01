@@ -40,7 +40,7 @@ export function createHud(el) {
   const key = v => `${v.coins}|${v.goods}|${v.given}|${v.teeth}|${v.cap}`;
   function paint(v) {
     const part = (icon, n, cls = '') => `<span class="${cls}">${ICON[icon]}${n === undefined ? '' : `<b>${n}</b>`}</span>`;
-    el.innerHTML = [v.cap ? part('skull') : '', v.ever ? part('coin', v.coins) : '', ...['dentures', 'eye', 'shoe', 'peg', 'horseshoe', 'hobnails'].map(id => v.given.includes(id) ? part(id, undefined, 'gone') : v.goods.includes(id) ? part(id) : ''), v.teeth ? part('tooth', v.teeth) : ''].join('');
+    el.innerHTML = [v.cap ? part('skull') : '', v.ever || v.coins ? part('coin', v.coins) : '', ...['dentures', 'eye', 'shoe', 'peg', 'horseshoe', 'hobnails'].map(id => v.given.includes(id) ? part(id, undefined, 'gone') : v.goods.includes(id) ? part(id) : ''), v.teeth ? part('tooth', v.teeth) : ''].join('');
   }
   return {
     reset(G) { sig = key(read(G)); until = -1; el.classList.remove('on'); },

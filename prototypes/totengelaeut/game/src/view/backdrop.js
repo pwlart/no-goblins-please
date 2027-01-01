@@ -44,6 +44,10 @@ export function createBackdrop(R, A) {
       for (const p of [...LATER, ...WORKS_PLANES]) if (mine(p.n) && A.plane[p.n] && !far.some(q => q.n === p.n && q.x === p.x)) { const q = { ...p, h: p.w * 1153 / 2048 }; far.push({ ...q, id: R.addPlane({ image: A.plane[p.n], ...q }) }); }
       apply();
     },
+    // The town answers the fallen bell (view/shatter.js): its lit windows give more. levels: [cathedral, town, hills], or null.
+    flare(levels) {
+      for (const p of far) { const i = ['city-cathedral', 'city-low', 'hill-ruins'].indexOf(p.n); if (i >= 0) R.setPlane(p.id, { glow: p.glow * (1 + 1.3 * (levels?.[i] ?? 0)) }); }
+    },
     // Under ground there is no sky, no town and no mist of the open air.
     show(on) { if (on === shown) return; shown = on; apply(); },
     // base: height of the ground the camera is over, so that near mist lies on it

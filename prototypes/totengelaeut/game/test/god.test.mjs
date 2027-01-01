@@ -45,9 +45,12 @@ function at(x, y, { check = 0, god = true, keep = false } = {}) {
 // Recorded again for the bill: G.solids lists the two bars on the tower. With these left out all seven are the ones recorded before (plan/n3/proof-hashes.mjs).
 // Recorded again for the bigger chain moment (6.4 s in place of 4.8): only the two bot runs, which open the safe, differ;
 // with the old beat table in sim/gift.js all seven sums are still the old ones.
+// Recorded again for the two rings that bear weight: the lowered roof of the vault is now five solids with a room between
+// them, and two ledges. With that one block left out of the old solids and the seven new ones out of the new, all seven sums
+// are the same on both sides (plan/notes31/proof-rings.mjs).
 const clumsy = (G, n) => ({ l: false, r: n % 400 < 340, u: false, d: false, jump: n % 97 < 20, throw: n % 131 < 3 });
-const BEFORE = [['bot', 1, 0, '3427e8ca78f9d879'], ['bot', 4, 4, '7bde583cacc938f4'], ['clumsy', 7, 0, '53f9ef13a8f34bae'], ['clumsy', 7, 1, '0f75367df47d6323'],
-  ['clumsy', 7, 2, '805a26d8cc6a7fc7'], ['clumsy', 7, 3, 'f0f98dc85d420195'], ['clumsy', 7, 4, 'b092915adecba0aa']];
+const BEFORE = [['bot', 1, 0, '41f7f9066e64c94d'], ['bot', 4, 4, '19ed00c3d806f506'], ['clumsy', 7, 0, 'b1ab5d3464d53a8e'], ['clumsy', 7, 1, '9639759c7d310c0c'],
+  ['clumsy', 7, 2, '5382dca4a4dee9dd'], ['clumsy', 7, 3, '30375bb9ef5f2d4f'], ['clumsy', 7, 4, '1200c699cd387c31']];
 test('with the mode off every run is the same as before, state for state', () => {
   for (const [who, seed, check, want] of BEFORE) {
     const h = createHash('sha256'), G = create({ seed, check, grip: grip(1) }), max = who === 'bot' ? 60 * 420 : 3600;

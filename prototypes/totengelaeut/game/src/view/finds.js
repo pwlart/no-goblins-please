@@ -131,7 +131,7 @@ export function createFinds(A) {
     // Rings. With the chain in hand they catch the light now and then, so that old ground shows new ways.
     for (const r of L.RINGS) if (near(r.x, r.y)) {
       const mine = k.chain && !(G.s.st === 'bite' && G.s.ring === r), a = mine ? flash(r.x, r.y, 1.7, 14) : 0, em = mine ? .05 + .035 * Math.sin(t * 2.2 + r.x) + a * .12 : 0;
-      const off = c.jolt?.ring === r ? c.jolt : null, x = r.x + (off?.dx ?? 0), y = r.y + (off?.dy ?? 0); // jerking with what it holds
+      const off = c.jolt?.ring === r ? c.jolt : null, x = r.x + (off?.dx ?? 0), y = r.y + (off?.dy ?? 0) - (c.sag?.(r.id) ?? 0); // jerking with what it holds, giving under his weight
       if (!model('ring', x, y - .34, -.12, 1, ID, IRONY, em)) { add(TOR, [x, y, -.1, 4, ...PITCH(PI / 2), .62, .8, .62, .15, .62, .56, .40, 0]); box(r.x - .05, r.x + .05, r.y + .28, r.y + .7, -.15, -.05, COL.iron, 4, .02); }
       if (mine && a > .05) { const an = .8 + Math.floor((t * 1.7 + r.x * 3.7 + r.y) / (PI * 2)) * 2.4; star(r.x + Math.cos(an) * .27, r.y + Math.sin(an) * .27, .08, .34, a); } // one point of the rim catches the light, each time another
     }

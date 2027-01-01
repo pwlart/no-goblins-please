@@ -21,7 +21,8 @@ export const HIGH = [[-4.5, 6.2], [36.7, 10], [61, 7], [88.5, 13.2], [121, 13.8]
 // ?ground also throws from the ground of the cemetery, from every unit within reach of a ring.
 const ground = new URL(import.meta.url).searchParams.has('ground');
 const below = () => L.RINGS.filter(r => r.y > 0).flatMap(r => Array.from({ length: 19 }, (_, i) => r.x - 9 + i).map(x => [x, floorAt(G, x, 1)]).filter(([, y]) => y > -1));
-export const starts = () => [...(ground ? below() : []), ...HIGH, [366, -24], [420, -24], [448, -19], [460, -24], [468, -26.8], [490, -24], [518, -18.6], [511, -13.2], [519, -7.8]];
+export const starts = () => [...(ground ? below() : []), ...HIGH, [366, -24], [420, -24], [448, -19], [460, -24], [468, -26.8], [490, -24], [518, -18.6], [511, -13.2], [519, -7.8],
+  [436, -17.6], [484, -17.4], [481, -17.4], [478.8, -17.4]]; // the coffin out of the rack, the sill, the closet, behind its door
 // A grid twice as wide as the other case's: the throws from here reach far, so nearer places tell little new.
 export const cell = (x, y) => `${Math.round(x)},${Math.round(y * 10)}`;
 export const home = (x, y) => y < vault.y && Math.abs(y + 24) < .1 && x > 484 && x < 504;
@@ -31,6 +32,9 @@ function clean(x, y, f = 1) {
   Object.assign(G.p, { x, y, base: y, vx: 0, vy: 0, f, ground: true, on: null, coyote: 0, buf: 0, jHeld: false, tHeld: false, inv: 9, dead: 0, build: 0, freeze: 0, thr: 0, hang: false, onSkull: false, fling: false, slip: 0 });
   Object.assign(G.s, { st: 'home', x, y: y + 1.3, vx: 0, vy: 0, idle: 0, held: false, ring: null, len: 0, free: false, rise: 0, top: 0, next: null });
   G.check = L.CHECK.length - 1; G.phase = 'play'; G.en = []; delete G.s.last; delete G.s.wet; delete G.s.tie; as.reset();
+  // The two rings that bear weight have borne it (the ledge out, the slab up), the closet's door standing: the new ground.
+  delete G.half?.weights; (G.half ||= {}).weights = { hall: 1, bats: 1, tended: true };
+  for (const s of G.solids) if (s.weight) s.off = s.weight === 'bats'; else if (s.privy) s.off = false;
 }
 const tick = k => { step(G, { ...KEYS, ...as(k) }); G.en = []; return !G.p.dead; };
 const side = (d, k) => ({ l: d < 0, r: d > 0, ...k });

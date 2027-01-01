@@ -4,7 +4,7 @@
 // (the angel's ruler) is left to view.js. glows: further lights of the area. backdrop: the names of the painted pictures
 // (view/backdrop.js) that stand behind the area, or null for all. music: its track in audio.js (view.ears hands it on; a
 // boss fight takes the Splint's track instead). cues: what the rules mean for the sound there.
-import { cues, hush, worksCues } from './cues.js';
+import { cues, hush, worksCues, carried } from './cues.js';
 import { createKit } from './render/kit.js';
 import { LEVELS } from './sim/levels/index.js';
 import { enter } from './sim/sim.js';
@@ -34,6 +34,7 @@ export const AREA_KIT = {
     planes: ['works-far', 'works-racks', 'works-fore'],
     build: buildWorks, backdrop: ['works-far', 'works-racks', 'works-fore'], music: 'werke', cues: worksCues }, // the chase: 'jagd' (view.ears)
 };
+for (const kit of Object.values(AREA_KIT)) { const own = kit.cues; kit.cues = G => ({ ...own(G), ...carried(G) }); }
 export const kitOf = id => AREA_KIT[id] || AREA_KIT.cemetery; // the test level is dressed as the cemetery is
 
 // load(id): a promise for the area's own files. dress(id): its scenery takes the place of the last one's on the card; the

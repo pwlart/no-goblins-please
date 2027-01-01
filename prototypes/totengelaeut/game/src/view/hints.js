@@ -104,6 +104,7 @@ export function chaseLines() {
   const bill = G => {
     for (const e of G.ev) {
       if (e.type === 'encore' && e.gold) return { key: 'clapper', sec: 3.6 };
+      if (e.type === 'soulrise') return { key: 'resurrect', sec: 4.5 }; // the bell is down (sim/shatter.js)
       if (e.type === 'settled' || e.type === 'short') return { key: e.type, sec: 3.6 };
       if (e.type !== 'bailiff') continue;
       if (e.st === 'come') { owed = null; return { key: 'bailiff_come', sec: 3.6 }; }

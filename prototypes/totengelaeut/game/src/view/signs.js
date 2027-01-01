@@ -44,7 +44,7 @@ export const SECRET_SIGNS = [
 ];
 // The boards that the views of the roofs, the office and the cabin draw themselves (board and posts, at their own places):
 // only their lettering is made here, [name and text, width to height as those views size them].
-export const LETTERS = [['sign_basket', 2.5 / .62], ['sign_tiles', 2.6 / .62], ['sign_door', 2.35 / .62], ['sign_cabin', 1.7 / .42], ['sign_file', 2.5 / .44]];
+export const LETTERS = [['sign_basket', 2.5 / .62], ['sign_tiles', 2.6 / .62], ['sign_door', 2.35 / .62], ['sign_cabin', 1.7 / .42], ['sign_file', 2.5 / .44], ['sign_privy', 1.2 / .36]];
 // Once, and again when the language changes.
 export function secretLetters(R, A) {
   for (const [n, key, aspect] of [...SECRET_SIGNS, ...LETTERS.map(([n, aspect]) => [n, n, aspect])]) A.ids[n] = lettering(R, n, aspect, (g, W, H) => paintBoard(g, W, H, T(key), '#2a170b', '#ffe3a8'), 768);

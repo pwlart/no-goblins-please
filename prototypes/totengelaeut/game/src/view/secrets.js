@@ -10,10 +10,13 @@ import { createFigure } from './figure.js';
 import { createBlinds } from './blinds.js';
 import { createBailiff } from './bailiff.js';
 import { createBill } from './bill.js';
+import { createShatter } from './shatter.js';
+import { createWeights } from './weights.js';
 
 export function createSecrets(A) {
-  const parts = [createDeep(A), createHigh(A), createRoofs(A), createOffice(A), createCabin(A), createFigure(A), createBlinds(A)], tower = createBailiff(A), bill = createBill(A);
-  parts.push(tower, bill);
+  const parts = [createDeep(A), createHigh(A), createRoofs(A), createOffice(A), createCabin(A), createFigure(A), createBlinds(A)], tower = createBailiff(A), bill = createBill(A), shatter = createShatter(A);
+  const weights = createWeights(A); // the two rings that bear weight
+  parts.push(tower, bill, shatter, weights); // shatter.js: the great bell's fall
   return {
     indoors: () => parts[0].indoors(), // 0..1: how far the picture has gone into a closed room
     reset() { for (const p of parts) p.reset(); },
@@ -24,8 +27,10 @@ export function createSecrets(A) {
     // Above the clouds and in the office the light and the camera are the part's own; elsewhere null.
     air: (G, cam) => parts.reduce((o, p) => o || p.air?.(G, cam), null),
     camera: (G, asp) => parts.reduce((o, p) => o || p.camera?.(G, asp), null),
-    hush: () => tower.hush() * parts[0].hush(), tug: G => tower.tug(G), tremble: (G, t) => tower.tremble(G, t), // the magnet at his cloak, his breath at the bell
-    cloak: (G, neck, face, dt) => parts[5].cloak(G, neck, face, dt), lift: G => parts[5].lift(G), // the frieze's share of his own picture
+    hush: () => tower.hush() * parts[0].hush(), tug: G => tower.tug(G) ?? shatter.tug(G), tremble: (G, t) => tower.tremble(G, t), // the magnet at his cloak, his breath at the bell
+    cloak: (G, neck, face, dt) => parts[5].cloak(G, neck, face, dt), lift: G => parts[5].lift(G) - weights.dip(G), // the frieze's share of his own picture, and a ring giving under him
+    gone: G => shatter.gone(G), sky: G => shatter.sky(G), town: G => shatter.town(G), // the fifth encore: what view.js itself has to know
+    sag: id => weights.sag(id),
     fly: (x, y) => parts[2].fly(x, y), // the roofs' share: in the shroud he is drawn on his way (view/roofs.js)
   };
 }

@@ -4,6 +4,7 @@ import { loadModels, loadImage, greyBox } from '../render/glb.js';
 import { standIns } from '../render/standin.js';
 import { LEVELS } from '../render/tune.js';
 import { cutPolisher } from './polisher.js';
+import { cutBell } from './shatter.js';
 
 export const MODELS = ['skull', 'jaw', 'ribcage', 'breastplate', 'boot', 'femur', 'fist', 'candle', 'beetle', 'bat', 'pallbearer', 'coffin', 'gargoyle', 'angel', 'grave_a', 'celtic', 'mausoleum', 'tree', 'bell', 'giant', 'chapel', 'tooth', 'lychgate', 'ring', 'link', 'coin', 'dentures', 'glasseye', 'offerbox', 'postcoffin', 'weathercock', 'coffeeskeleton', 'ironboot'];
 export const PLANES = ['mountains', 'city-cathedral', 'city-low', 'hill-ruins', 'hill-path', 'treeline'];
@@ -28,8 +29,8 @@ export async function loadAssets(R) {
     Promise.all(TILES.map(async n => have.textures.includes(n + '.webp') ? loadImage(`assets/textures/${n}.webp`) : null)),
   ]);
   if (gone.length) console.warn(`Not made yet, drawn plainly: ${gone.join(', ')}`);
-  const ids = {}, size = {}; const add = (n, m) => {
-    if (!m || m.missing) return; ids[n] = R.addModel(n, m); cutPolisher(n, m, ids, R); cutTenant(n, m, ids, R);
+  const ids = {}, size = {}, cut = {}; const add = (n, m) => {
+    if (!m || m.missing) return; ids[n] = R.addModel(n, m); cutPolisher(n, m, ids, R); cutTenant(n, m, ids, R); cutBell(n, m, ids, R, cut);
     const e = [0, 0, 0]; for (let i = 0; i < m.position.length; i++) e[i % 3] = Math.max(e[i % 3], Math.abs(m.position[i])); size[n] = [e[0] * 2, e[1], e[2] * 2];
   };
   for (const n of MODELS) add(n, models[n]);
@@ -57,7 +58,7 @@ export async function loadAssets(R) {
     ...models.filter(n => ids[n] === undefined && have.models.includes(n)).map(n => once(n, async () => { const m = (await loadModels([n], lightly(R.at, [n], have.light) ? 'assets/models/light' : 'assets/models'))[n]; if (m.missing) throw Error('not loaded'); add(n, m); })),
     ...planes.filter(n => !plane[n] && have.planes.includes(n + '.webp')).map(n => once(`${n}.webp`, async () => { const pic = await loadImage(`assets/planes/${n}.webp`); if (!pic) throw Error('not loaded'); plane[n] = pic; })),
   ]);
-  return { ids, size, has: n => ids[n] !== undefined, plane, vault, secrets, more };
+  return { ids, size, has: n => ids[n] !== undefined, plane, vault, secrets, more, get shards() { return cut.shards; } };
 }
 
 // The lodger's cap gets a mesh of its own, so that it can be tinted (manifest.js, when the file has come).

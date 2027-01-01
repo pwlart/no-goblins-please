@@ -35,11 +35,12 @@ const EVENTS = [
   ['settled', {}], ['short', {}], ...['come', 'won', 'lost', 'gone', 'back'].map(st => ['bailiff', { st }]), ['bailiff', { st: 'lost', tired: true }],
   ...['stamp', 'magnet', 'call'].map(k => ['tool', { k }]), ['slam', {}], ['dun', {}], ['seal', { n: 1, dir: 1 }],
   ...['stamp', 'magnet', 'call'].map(why => ['spoilt', { why }]), ['billhit', { hp: 2 }], ['block', {}], ['coinkick', {}],
-  ...['clapper', 'bailiff', 'settled'].map(id => ['egg', { id }]),
+  ...['clapper', 'bailiff', 'settled', 'shatter'].map(id => ['egg', { id }]),
+  ['shatter', {}], ['bellcrash', {}], ['towncall', {}], ['soulrise', {}], ['tribute', {}], // the fifth encore (sim/shatter.js)
 ];
 
 test('every event the bell and the bailiff emit is in the list', () => {
-  const src = ['bill', 'bailiff'].map(n => readFileSync(new URL(`../src/sim/${n}.js`, import.meta.url), 'utf8')).join('');
+  const src = ['bill', 'bailiff', 'shatter'].map(n => readFileSync(new URL(`../src/sim/${n}.js`, import.meta.url), 'utf8')).join('');
   const types = [...src.matchAll(/emit\(G, '(\w+)'/g)].map(m => m[1]);
   assert.ok(types.length > 10);
   for (const t of types) assert.ok(EVENTS.some(e => e[0] === t), t);
@@ -60,12 +61,12 @@ for (const missing of [false, true]) test(`every event of N3 has a sound or a re
   } finally { r.done(); }
 });
 
-test('the encores: the great bell a third higher each time and back after five; five coins for a paid one', async () => {
+test('the encores: the great bell a third higher for each step of the rules; five coins for a paid one', async () => {
   const r = await rig();
   try {
     const rates = [], coins = [];
     for (let i = 0; i < 7; i++) {
-      r.C.currentTime += 3; const n = r.sources.length; r.a.play('encore', { x: 0, y: 1, paid: 5 }); const s = r.sources.slice(n);
+      r.C.currentTime += 3; const n = r.sources.length; r.a.play('encore', { x: 0, y: 1, paid: 5, n: i % 5 }); const s = r.sources.slice(n);
       rates.push(s.find(o => o.buffer?.name?.endsWith('bell/huggingface.mp3')).playbackRate.value); coins.push(r.played(n).filter(u => u.endsWith('coin.mp3')).length);
     }
     assert.deepEqual(coins, Array(7).fill(5));

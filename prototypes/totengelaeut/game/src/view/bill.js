@@ -7,6 +7,8 @@ import { T } from '../texts.js';
 import { lettering } from './manifest.js';
 import { paintBoard } from './signs.js';
 import { inOffice } from './office.js';
+import { fallen, cheap } from '../sim/shatter.js';
+import { BELL } from './shatter.js';
 
 const PI = Math.PI, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k;
 const ID = [0, 0, 0, 1], ROLL = a => Q.axis(0, 0, 1, a), PITCH = a => Q.axis(1, 0, 0, a), YAW = a => Q.axis(0, 1, 0, a);
@@ -82,10 +84,13 @@ export function createBill(A) {
   }
   const box = (put, p, size, col, mat = 6, q = ID, bev = .02, em = 0) => put(BOX, [...p, mat, ...q, ...size, bev, ...col, em]);
 
+  // From the moment the yoke gives, rope, board and golden clapper are drawn where they fall (shatter.js).
+  const down = G => fallen(G) && G.half.peal.t >= BELL.give;
+
   // ---- the tower
   function tower(G, c, lettered) {
     const B = G.L.MARKS.bell, sway = (A.bellSway || 0) * 4 + Math.sin(c.t * .7) * .03, z = -1.5;
-    if (hoist > .98) return; // drawn up right out of the picture
+    if (hoist > .98 || down(G)) return; // drawn up right out of the picture, or come down with the bell (shatter.js)
     const up = 11 * hoist * hoist * (3 - 2 * hoist), rx = B.x - 3, foot = 24.25 + up, at = y => [rx + sway * clamp((31.55 - y) / (31.55 - foot)), y, z];
     // the bell's rope
     for (let i = 0; i < 8; i++) rod(c.add, at(mix(31.55, foot, i / 8)), at(mix(31.55, foot, (i + 1) / 8)), .1, ROPE, 6, .12);
@@ -123,9 +128,9 @@ export function createBill(A) {
 
   // The golden clapper: from the moment all is found, hanging out of the bell for good.
   function clapper(G, c) {
-    if (!has(G, 'clapper')) return;
+    if (!has(G, 'clapper') || down(G)) return;
     const B = G.L.MARKS.bell, sw = A.bellSway || 0, swing = sw * 1.8 + Math.sin(c.t * 1.9) * .03, q = ROLL(swing), s = 1.75;
-    const loop = [B.x + Math.sin(sw) * 3.3, 31.75 - Math.cos(sw) * 3.3, .18], at = d => [loop[0] + Math.sin(swing) * d, loop[1] - Math.cos(swing) * d, loop[2]];
+    const loop = [B.x + Math.sin(sw) * 3.3, 31.75 - Math.cos(sw) * 3.3 + (cheap(G) ? .3 : 0), .18] /* the cheap bell is shorter */, at = d => [loop[0] + Math.sin(swing) * d, loop[1] - Math.cos(swing) * d, loop[2]];
     const id = A.ids.clapper;
     if (id !== undefined) c.late(id, [...at(s), 10, ...q, s, s, s, 0, ...GOLD, .42]);
     else { rod(c.late, loop, at(s * .7), .1, BRASS, 4, .5); c.late(SPH, [...at(s * .82), 4, ...ID, .42, .46, .42, 0, 1.0, .74, .22, .7]); }

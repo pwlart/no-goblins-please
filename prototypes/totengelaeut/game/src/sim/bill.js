@@ -7,16 +7,17 @@ import { DT, emit } from './core.js';
 import { ASK, HEAR, purse, tally } from './collect.js';
 import { has, find } from './secrets.js';
 import { summonBailiff, helmet } from './bailiff.js';
+import { peal, fallen } from './shatter.js';
 
 export const TOLL = { price: 5, all: 100, hold: .35 }; // hold: seconds of up at the counter, as long as at a post
 export const everything = G => tally(G.keep, G.L).coins >= tally(G.keep, G.L).of.coins; // ever found; spent ones count
 
 // The thrown head at the bell that has been struck before (sim.js ringBell). Once a throw.
 export function struck(G, b) {
-  const s = G.s; if (G.phase !== 'play' || s.rung || Math.hypot(s.x - b.x, s.y - b.y) > G.L.BELL_R + s.r || s.vy < 0 && s.y > b.y + .4) return;
+  const s = G.s; if (G.phase !== 'play' || fallen(G) || s.rung || Math.hypot(s.x - b.x, s.y - b.y) > G.L.BELL_R + s.r || s.vy < 0 && s.y > b.y + .4) return;
   s.rung = true; s.vx *= -.4; s.vy = -2;
   if (G.due) { helmet(G, b); return; } // during the fight it costs nothing
-  const encore = how => { delete G.tab; emit(G, 'encore', b.x, b.y, how); };
+  const encore = how => { delete G.tab; peal(G, b, how); }; // a step, and the fifth brings it down
   // All coins ever found: the golden clapper, once and for nothing. Whoever has beaten the bailiff rings for nothing for good.
   if (!has(G, 'clapper') && everything(G)) { find(G, 'clapper', b.x, b.y); return encore({ gold: true }); }
   if (has(G, 'bailiff')) return encore({ free: true });
@@ -25,7 +26,7 @@ export function struck(G, b) {
   if (credit && !(p.x > A.x0 && p.x < A.x1 && p.y > A.y - .1 && p.y < A.y + 3)) yes = false;
   if (!yes) { G.tab = { t: ASK, wait: HEAR, credit }; return emit(G, 'price', b.x, b.y, { credit }); }
   if (credit) { delete G.tab; return summonBailiff(G); }
-  G.keep.spent += TOLL.price; encore({ paid: TOLL.price }); G.tab = { t: ASK, wait: HEAR, credit };
+  G.keep.spent += TOLL.price; encore({ paid: TOLL.price }); if (!fallen(G)) G.tab = { t: ASK, wait: HEAR, credit };
 }
 
 // A new life, or the test mode comes or goes: no question stands, and the bailiff has never been here.

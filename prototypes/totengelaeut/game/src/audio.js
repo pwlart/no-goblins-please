@@ -62,7 +62,7 @@ export const SILENCE = 1; // seconds of nothing before the great bell is struck
 // own, which a new life and leaving cut off. SMALL: the little bell's rate and, after it, the seconds and gains of its echoes.
 const ROOM = deep.DEEP.tomb.room, FILL = deep.DEEP.fill, FRAME = high.HIGH.frame, FRIEZE = (others.FIGURE.x0 + others.FIGURE.x1) / 2;
 const HIDDEN = new Set(['knell', 'curtain', 'flash', 'shut', 'tip', 'mercy', 'latch', 'free', 'gutter', 'board', 'niche', 'egg',
-  'turn', 'inside', 'basket', 'shroud', 'tile', 'crunch', 'wage', 'gilded', 'cloak', 'boarded', 'landed', 'peep']);
+  'turn', 'inside', 'basket', 'shroud', 'tile', 'crunch', 'wage', 'gilded', 'cloak', 'boarded', 'landed', 'peep', 'weighed', 'valet', 'privy']);
 // The eggs that have a sound on that bus, and the events that tell where he has just been put, before the ears are there:
 // they are heard where he is.
 const BAILIFF = new Set(['bailiff', 'seal', 'billhit', 'spoilt', 'block', 'coinkick', 'dun']);
@@ -71,13 +71,21 @@ const HUSHED = new Set(['visor', 'tenant', 'boards', 'blinds']), ARRIVES = new S
 export const SILENT = {
   'egg office': 'the door and its stamp far off are heard as he comes in', 'egg roofer': 'the wage sounds in the same tick',
   'egg rowed': 'the landing is heard', 'egg rowed2': 'the landing is heard', 'egg ticket': 'the landing is heard',
-  'egg clapper': 'the golden chord sounds with the encore', 'egg settled': 'the stamp and the grille are heard', 'egg bailiff': 'his late cuckoo is heard',
+  'egg clapper': 'the golden chord sounds with the encore', 'egg shatter': 'the splinter rings as it is laid down (tribute)', 'egg settled': 'the stamp and the grille are heard', 'egg bailiff': 'his late cuckoo is heard',
   'bailiff gone': 'the bars were heard as the fight ended', 'bailiff back': 'the bars were heard as the fight ended',
   mine: 'his own skull flies home, and its catch is heard', 'egg collector': 'the catch of the skull is heard', 'egg wake': 'the sigh follows the lid',
+  'egg cloak': 'the brush is heard in the same tick', 'egg closet': 'the coins of the purse are heard',
 };
-// The bell and the bailiff (package N3). ENCORE: the great bell short, each a third higher (D minor, in semitones), and back after
-// the fifth. MARCH: the procession while he fights, one half faster.
+// The bell and the bailiff (package N3). ENCORE: the great bell short, each a third higher (D minor, in semitones); the step comes
+// with the event, since the fifth brings the bell down (sim/shatter.js). MARCH: the procession while he fights, one half faster.
 export const ENCORE = { steps: [0, 3, 7, 10, 14], dur: 2.2, v: .34 };
+// The town answers the fallen bell, all of it from the great bell's one file. voices: [semitones, s after towncall, level, side,
+// lowpass: low is far]; then, at chord s, all of the chord [semitones, level] at once, the third raised. ring: his skull after it.
+export const TOWN = {
+  voices: [[-12, 0, .24, -.2, 1600], [0, .42, .21, .6, 6000], [-5, .78, .16, -.75, 900], [7, 1.08, .18, .35, 4200], [3, 1.34, .14, -.5, 1300], [12, 1.55, .15, .8, 5200], [19, 1.72, .1, -.85, 1500], [15, 1.86, .1, .15, 1100]],
+  chord: [[-12, .3], [-5, .2], [0, .25], [4, .17], [7, .17], [12, .13], [16, .09]], at: 2.15, long: 6.5,
+};
+export const HITS = new Set(['kill', 'pallhit', 'polhit', 'bosshit', 'billhit']), RING = { semis: 36, v: .1 }; // the splinter's soft ring on every hit
 export const MARCH = 1.5;
 // Above the clouds: the melody of the score turned into the major (F, B flat, C and E flat raised), one thin voice.
 const UP = { 0: 1, 3: 4, 5: 6, 8: 9, 10: 11 };
@@ -101,7 +109,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
   let vaultG, vaultAsked = false, roofG, splintG, roofAsked = false, splint = null, boss = false, werkeG, jagdG, beltG, spinG, worksAsked = false, jagd = null, chasing = false, inWorks = false, winding = new Set(), spun = new Set(), wheelSt = null, gatesWas = new Map(), coinRun = 0, coinAt = -9, rattleAt = -9, rattled = 0, listenerY = null;
   let hidden = null, giftBus = null, moment = false, shutIn = false, clothAsked = false;
   // the bailiff: his sounds and those of the act he is in, the fight as the events and the state tell it, his music and the seals
-  let dueG = null, marchG = null, march = null, dueBus = null, actBus = null, actK = null, fighting = false, heard = false, encores = 0, sealed = 0;
+  let dueG = null, marchG = null, march = null, dueBus = null, actBus = null, actK = null, fighting = false, heard = false, sealed = 0, pealBus = null, pealHeard = false, splinter = false;
   let sky = null, skyAt = 0, skyStep = 0, boatG = null, oar = -1, snorted = false, stride = null, shut = null;
   let next = 0, stp = 0, listener = 0, danger = 0, rainAmount = 0, tollAt = -1, nextThunder = 0, bellNodes = [], choirG, choirLp, choirSend, knellG, knellLp, strokes = [], nextStroke = 0, laughG = null, hallG;
   let stones = null, rolling = null, snoreG = null, heartG = null, nextDrip = 0, nextSnore = 0, nextBeat = 0, nextBubble = 0, waded = false, down = false;
@@ -189,6 +197,8 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0004, t + dur); n.connect(b).connect(g).connect(to); n.start(t, Math.random()); n.stop(t + dur); return n;
   }
   const chime = (t, f, v, d, to) => { for (const [k, a, l] of [[.5, .6, 1], [1, 1, .8], [1.19, .55, .6], [1.5, .4, .5], [2, .5, .45], [2.74, .25, .3], [3.76, .15, .2]]) { tone(t, f * k, d * l, v * a, 'sine', to); tone(t, f * k * 1.003, d * l, v * a * .5, 'sine', to); } };
+  const ofPeal = () => pealBus ||= gain(1, bellBus);
+  const ringSmall = (to, t, v) => { const rate = 2 ** (RING.semis / 12); slice('bell', to, v, t, rate, BELL.skip, .9, at => chime(at, BELL.f * rate, v * .3, .8, to)); };
   const clack = (to, t, n, a, g = .035) => { for (let i = 0; i < n; i++) { const q = t + i * g * (1 + Math.random()); tone(q, 500 + Math.random() * 1300, .06, a, 'triangle', to); hiss(q, .02, a * .6, 3000, 2, 'bandpass', to); } };
   const xylo = (t, m, v) => { tone(t, hz(m), .22, v, 'triangle', fallG); tone(t, hz(m) * 3.9, .05, v * .5, 'sine', fallG); };
   const pluck = (t, m, v) => { tone(t, hz(m), .5, v, 'sawtooth', fallG); tone(t, hz(m) * 2, .25, v * .5, 'square', fallG); };
@@ -337,7 +347,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
   function slice(key, to, v, t, rate, offset, dur, fallback) {
     if (!buf[key]) { fallback?.(t, to); return; }
     const n = A.createBufferSource(), g = gain(v, to); n.buffer = buf[key]; n.playbackRate.value = rate;
-    g.gain.setValueAtTime(v, t + dur * .7); g.gain.linearRampToValueAtTime(0, t + dur); n.connect(g); n.start(t, offset); n.stop(t + dur + .02);
+    g.gain.setValueAtTime(v, t + dur * .7); g.gain.linearRampToValueAtTime(0, t + dur); n.connect(g); n.start(t, offset); n.stop(t + dur + .02); return n;
   }
   const boom = (to, t, v, f = 62, dur = .9) => tone(t, f, dur, v, 'sine', to, f * .45);
   const knockWood = (to, t, v, rate) => sample('floorKnock', to, v, { t, rate }, at => { tone(at, 210 * rate, .12, v * .35, 'triangle', to, 110 * rate); hiss(at, .05, v * .25, 900, 2, 'bandpass', to); });
@@ -493,7 +503,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     price: (to, t) => { creak(to, t, .45, 1.7); knockWood(to, t + .02, .55, 1.3); knockWood(to, t + .3, .75, 1); },
     // A blow that is paid for, free or golden: the great bell, short, higher each time.
     encore: (to, t, e) => {
-      const rate = 2 ** (ENCORE.steps[encores++ % ENCORE.steps.length] / 12);
+      const rate = 2 ** (ENCORE.steps[e.n ?? 0] / 12);
       slice('bell', to, ENCORE.v, t, rate, BELL.skip, ENCORE.dur, at => chime(at, BELL.f * rate, .08, 1.8, to));
       if (e.paid) coins(to, t + .15);
       if (e.gold) { jingle(to, t + .25, [62, 66, 69, 74], 0, 1.8, .07); jingle(to, t + .55, [86, 90, 93], .1, 1.1, .08); }
@@ -528,6 +538,42 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     },
     seal: (to, t) => { boom(to, t, .3, 80, .3); hiss(t, .09, .35, 700, 1, 'lowpass', to); knockWood(to, t + .02, .55, .8); hiss(t + .14, .12, .15, 2200, 2, 'bandpass', to); },
     billhit: (to, t) => { knockWood(to, t, .75, .9); clack(to, t, 2, .1); spring(to, t + .06, .2); if (sealed > 0) { sealed--; tear(to, t + .25); } },
+    // The fifth encore. The highest note stands and climbs on while the yoke gives way; the sounds of this have no place: they fill it.
+    shatter: (_, t) => {
+      const to = ofPeal(), from = 2 ** (ENCORE.steps.at(-1) / 12);
+      for (const [k, v] of [[1, .15], [1.006, .1]]) {
+        const src = slice('bell', to, v, t + .12, from * k, BELL.skip, .9, at => tone(at, BELL.f * from * 2 * k, .9, v * .5, 'sine', to, BELL.f * from * 3, .2));
+        src?.playbackRate.setValueAtTime(from * k, t + .2); src?.playbackRate.exponentialRampToValueAtTime(from * k * 2 ** (6 / 12), t + 1);
+      }
+      for (const [at, v, r] of [[.04, .5, .8], [.3, .35, 1.1], [.52, .6, .7]]) knockWood(to, t + at, v, r);
+      creak(to, t + .05, .5, .75); creak(to, t + .45, .4, 1.3); clack(to, t + .3, 5, .06, .07);
+    },
+    // It hits the floor and bursts: the weight of it, the crunch, and clangs that belong to no chord.
+    bellcrash: (_, t) => {
+      const to = ofPeal();
+      boom(to, t, .55, 58, 1.5); hiss(t, .9, .4, 1100, .5, 'lowpass', to, 70); hiss(t, .25, .19, 3400, .8, 'bandpass', to);
+      for (const [rate, at, v] of [[.53, 0, .29], [.71, .03, .2], [1.37, .07, .12], [.94, .17, .13], [1.93, .29, .08], [.62, .46, .1]]) slice('bell', to, v, t + at, rate, BELL.skip, 1.1, when => chime(when, BELL.f * rate, v * .2, 1, to));
+      knockWood(to, t + .02, .6, .55); clack(to, t + .12, 9, .06, .06); for (let i = 0; i < 6; i++) tone(t + .3 + i * .13 + Math.random() * .08, 1200 + Math.random() * 1500, .12, .025 * (1 - i / 8), 'triangle', to);
+    },
+    // Every bell of the town, near and far, one after another; then all of them at once.
+    towncall: (_, t) => {
+      const to = ofPeal(), one = (semis, at, v, side, low, long) => {
+        const rate = 2 ** (semis / 12), f = filter('lowpass', low, .5, to);
+        const into = A.createStereoPanner ? A.createStereoPanner() : f; if (into !== f) { into.pan.value = side; into.connect(f); }
+        slice('bell', into, v, at, rate, BELL.skip, long, when => chime(when, BELL.f * rate, v * .2, Math.min(3, long), into));
+      };
+      for (const [semis, at, v, side, low] of TOWN.voices) one(semis, t + at, v, side, low, 3.2);
+      TOWN.chord.forEach(([semis, v], i) => one(semis, t + TOWN.at, v, (i % 2 ? -1 : 1) * i * .11, 9000, TOWN.long));
+      boom(to, t + TOWN.at, .28, 70, 2.2);
+    },
+    // Out of the cemetery: air, and many small high voices that glide upwards.
+    soulrise: (_, t) => {
+      const to = ofPeal();
+      breath(to, t, 3.6, .045, 500, .8, 'bandpass', 2600); breath(to, t + 1.2, 2.8, .03, 900, 1.2, 'bandpass', 3400);
+      for (let i = 0; i < 14; i++) { const f = BELL.f * 2 ** ((36 + [0, 4, 7, 12, 16][i * 3 % 5]) / 12) / 2; tone(t + i * .22 + Math.random() * .12, f, 1.3, .012, 'sine', to, f * 1.16, .5); }
+    },
+    // The largest one lays the splinter down: bronze on stone, then the small bell it will be from now on.
+    tribute: (to, t) => { tone(t, 620, .07, .12, 'triangle', to); hiss(t, .03, .12, 3000, 2, 'bandpass', to); ringSmall(to, t + .35, .2); ringSmall(to, t + .62, .11); },
     // The little bell over the gallery, with its echo; then bones stir somewhere below, quieter.
     knell: (to, t) => {
       for (const [at, v] of SMALL.strokes) slice('bell', to, v, t + at, SMALL.rate, BELL.skip, 1.7, when => chime(when, BELL.f * SMALL.rate, v * .18, 1.6, to));
@@ -682,6 +728,30 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
     boarded: (to, t) => { knockWood(to, t, .8, .7); plunge(to, t + .05, .3); creak(to, t + .25, .4, .9); },
     landed: (to, t) => { breath(to, t, .4, .2, 600, 1.2, 'bandpass', 1900); knockWood(to, t, .5, 1.1); plunge(to, t + .45, .22); },
     peep: (to, t) => { creak(to, t, .5, 1.9); grumble(to, t + .25, .09, [[0, .14, 190, 210], [.2, .32, 220, 330]]); }, // hm?
+    // The vault's rings that bear weight (sim/weights.js): the thin chain runs over its pulleys, and what it moves.
+    weighed: (to, t, e) => {
+      for (let i = 0; i < 9; i++) slice('rattle2', to, .5, t + i * .07, 1.5 + (i % 3) * .08, .47, .06, at => clack(to, at, 1, .08));
+      if (e.id === 'hall') { stoneSlide(to, t + .05, .45, 1.5, .55); knockWood(to, t + .6, .9, .8); boom(to, t + .6, .25, 90, .4); }
+      else { stoneSlide(to, t + .05, .9, .7, .9); boom(to, t + .65, .4, 58, .8); }
+    },
+    // The attendant: his lid, a small cough before he speaks, the brush, the armour, the lid again.
+    valet: (to, t, e) => {
+      if (e.st === 'lid') { creak(to, t, .7, 1.2); knockWood(to, t + .42, .45, 1.5); }
+      else if (e.st === 'up') grumble(to, t, .12, [[0, .12, 150, 165], [.18, .24, 170, 130]]); // ahem
+      else if (e.st === 'brush') for (let i = 0; i < 11; i++) hiss(t + .05 + i * .383, .2, i % 2 ? .16 : .24, i % 2 ? 3400 : 2600, 1.1, 'bandpass', to, i % 2 ? 2200 : 4200);
+      else if (e.st === 'armour') { metal(to, t, .07, .4, [330, 560, 910, 1370]); sample('plate', to, VOL.plate * .7, { t: t + .07, rate: 1.05 }); }
+      else if (e.st === 'down') breath(to, t, .9, .09, 900, .9, 'bandpass', 350); // a sigh
+      else { creak(to, t - .3, .35, 1.6); knockWood(to, t, .9, 1); boom(to, t, .25, 100, .3); }
+    },
+    // Whoever is in the closet: a cough, his word for it, the door's fall; the purse is coins.
+    privy: (to, t, e) => {
+      if (e.st === 'cough') { for (const [at, v] of [[.22, .5], [.46, .34]]) { hiss(t + at, .11, v, 750, 1.4, 'bandpass', to, 420); grumble(to, t + at, v * .3, [[0, .11, 135, 90]]); } knockWood(to, t + .02, .5, 1.4); }
+      else if (e.st === 'busy') { for (let i = 0; i < 4; i++) knockWood(to, t + i * .07, .5 - i * .07, 1.7 - (i % 2) * .2); grumble(to, t + .2, .34, [[0, .1, 190, 215], [.14, .2, 265, 250], [.38, .2, 215, 150]]); }
+      else if (e.st === 'fall') {
+        creak(to, t, .8, 1.5); knockWood(to, t + .42, 1, .6); boom(to, t + .44, .6, 80, .6); hiss(t + .44, .25, .3, 900, .7, 'lowpass', to);
+        knockWood(to, t + 1, 1, .45); boom(to, t + 1, .7, 60, 1); for (const [at, v, r] of [[1.08, .5, 1.2], [1.2, .3, 1.5]]) knockWood(to, t + at, v, r);
+      } else for (let i = 0; i < 10; i++) sample('coin', to, VOL.coin * .7, { t: t + i * .07 + .55, rate: .9 + i * .045 }, at => tone(at, 1500 + 110 * i, .1, .08, 'sine', to));
+    },
     egg: (to, t, e) => {
       if (e.id === 'hen') squeak(to, t + .1);
       else if (e.id === 'boards') { // the boards splinter
@@ -782,6 +852,8 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       lasting(state, now);
       // He can also be gone without a word: loaded, the test mode, a new life. Then what he still had to say goes with him.
       if (state.bailiff) heard = true; else if (heard) { heard = false; cut(dueBus, now); dueBus = actBus = null; }
+      // The same for the pieces of the bell and what rang after them.
+      splinter = !!state.splinter; if (state.peal) pealHeard = true; else if (pealHeard) { pealHeard = false; cut(pealBus, now); pealBus = null; }
       fighting = state.bailiff === 'fight' && !state.title && tollAt < 0;
       if (fighting && !march && buf.danger) { march = A.createBufferSource(); march.buffer = buf.danger; march.loop = true; march.playbackRate.value = MARCH; march.loopStart = PAD; march.loopEnd = PAD + LOOP.danger; march.connect(marchG); march.start(now, PAD); }
       else if (!fighting && march) { march.stop(now + 2); march = null; }
@@ -812,7 +884,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       lp.frequency.setTargetAtTime(state.away ? 420 : shutIn ? 650 : state.below ? 900 : 16000, now, state.away ? .12 : .05);
       revSend.gain.setTargetAtTime(state.roof || state.below || shutIn ? .5 : .06, now, .25);
       const r = rainAmount * (state.roof ? .3 : 1) * (shutIn ? .5 : 1) * (moment ? .3 : 1) * (state.aloft ? 0 : 1);
-      rainG.gain.setTargetAtTime(r * .7, now, .4); synthRainG.gain.setTargetAtTime(r * .075, now, .4);
+      rainG.gain.setTargetAtTime(r * (state.breath ? .2 : .7), now, state.breath ? .15 : .4); synthRainG.gain.setTargetAtTime(r * (state.breath ? .02 : .075), now, .4); // (a breath after the crash)
       rainLp.frequency.setTargetAtTime(shutIn ? 500 : state.roof ? 900 : 12000, now, .25);
       if (rainAmount > .5 && !state.aloft && tollAt < 0) { if (!nextThunder) nextThunder = now + 8 + Math.random() * 10; else if (now > nextThunder) { thunder(sfx, now, true); nextThunder = now + 18 + Math.random() * 18; } } else nextThunder = 0;
       if (tollAt < 0) sequence(now);
@@ -821,7 +893,7 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       if (!A) return;
       if (type === 'toll') return toll();
       if (type === 'end') { if (tollAt >= 0) { const to = gain(1, bellBus); bellNodes.push(to); jingle(to, A.currentTime + SILENCE + 6, [62, 69, 74, 77, 81], .4, 3.5, .035); } return; }
-      if (type === 'respawn') { release(); cut(hidden, A.currentTime); hidden = null; }
+      if (type === 'respawn') { release(); cut(hidden, A.currentTime); hidden = null; cut(pealBus, A.currentTime); pealBus = null; }
       if (type === 'lid' || type === 'mine') voiceOff(A.currentTime); // the sob and the counting stop there and then
       if (type === 'shut') shutIn = true; else if (type === 'free' || type === 'respawn') shutIn = false;
       if (type === 'gift') return gift(ev.k, A.currentTime); // at him, wherever that is
@@ -833,10 +905,11 @@ export function createAudio({ base = 'assets/audio/', context = null } = {}) {
       // A coffin post ride is told where he arrives, before the ears have moved there: it is heard where he is.
       const into = HIDDEN.has(type) && !(type === 'egg' && !HUSHED.has(ev.id)) ? hidden ||= gain(1, street) : sfx;
       const bus = type === 'tool' || type === 'slam' ? act(A.currentTime) : BAILIFF.has(type) && (fighting || type !== 'block') ? dueBus ||= gain(1, street) : into;
-      SOUNDS[type](type === 'post' && ev.ok ? sfx : ARRIVES.has(type) ? into : place(ev.x, ev.y, bus), A.currentTime, ev);
+      const at = type === 'post' && ev.ok ? sfx : ARRIVES.has(type) ? into : place(ev.x, ev.y, bus);
+      SOUNDS[type](at, A.currentTime, ev); if (splinter && HITS.has(type)) ringSmall(at, A.currentTime + .03, RING.v);
     }),
     /** Leaves the ending: bell, hum and jingle fade at once, also those still to come. */
-    leave: safe(() => { if (!A) return; release(true); heaving(null, A.currentTime); voiceOff(A.currentTime); shutIn = false; hidden = giftBus = null; aloftOff(A.currentTime); dueBus = actBus = null; fighting = heard = false; encores = sealed = 0; march?.stop(); march = null; marchG.gain.setTargetAtTime(0, A.currentTime, .05); boatG = null; oar = -1; stride = shut = null; if (moment) duckFor(false, A.currentTime); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
+    leave: safe(() => { if (!A) return; release(true); heaving(null, A.currentTime); voiceOff(A.currentTime); shutIn = false; hidden = giftBus = null; aloftOff(A.currentTime); dueBus = actBus = null; cut(pealBus, A.currentTime); pealBus = null; fighting = heard = pealHeard = false; sealed = 0; march?.stop(); march = null; marchG.gain.setTargetAtTime(0, A.currentTime, .05); boatG = null; oar = -1; stride = shut = null; if (moment) duckFor(false, A.currentTime); wheelSt = null; gatesWas = new Map(); spun = new Set(); street.gain.setTargetAtTime(0, A.currentTime, .05); street = gain(1, sfx); }),
     /** Hidden tab: no sound and no work. */
     sleep: safe(on => { if (A) (on ? A.suspend?.() : A.resume?.())?.catch?.(() => {}); }),
     mute: safe(() => { muted = !muted; if (A) master.gain.setTargetAtTime(muted ? 0 : 1, A.currentTime, .05); return muted; }),
