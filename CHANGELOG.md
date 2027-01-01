@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Colour bell](prototypes/colour-bell/README.md) is the echo sampler we keep: drain colours, throw your skull, and ring great bells to move a dark channel between three ages.
+
 - [Echo sampler, round 2](prototypes/echo-sampler-2/README.md) plays the dark channel again with the thrown skull, chain and force from Totengeläut, and five new ways to ring the bell.
 
 - [Echo sampler](prototypes/echo-sampler/README.md) is one dark channel in one HTML file, with five ways to play an echo that costs energy and shows only what it touches.

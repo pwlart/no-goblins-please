@@ -1,0 +1,49 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Colour bell</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#0b0a0e;--slab:#191720;--line:#3a3544;--ink:#ece9e2;--dim:#b4aebd;--red:#ff4a35;--teal:#5fe6d8}
+*{box-sizing:border-box;min-width:0}html,body{margin:0}[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:19px/1.5 "Hanken Grotesk","Segoe UI",system-ui,sans-serif}
+main{width:min(1400px,100% - 32px);margin-inline:auto;padding-block:14px 48px}
+h1{font:600 30px/1.1 Georgia,serif;margin:0}h2{font-size:30px;line-height:1.15;margin:0}p{margin:0;max-width:72ch}
+.top{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;padding-bottom:12px}.top p,#mode{color:var(--dim)}
+#stage{position:relative;width:100%;aspect-ratio:16/7;max-height:68vh;background:#000;display:grid;place-items:center;overflow:hidden}#stage:fullscreen{max-height:none;aspect-ratio:auto}canvas{display:block}
+#end{position:absolute;inset:auto 0 12%;margin:auto;width:fit-content;max-width:92%;background:#0b0a0ee0;border:2px solid #ffb13a;border-radius:6px;padding:16px 26px;text-align:center;font-size:22px}#end b{font-size:34px;display:block}
+button{font:inherit;color:inherit;background:var(--slab);border:2px solid var(--line);border-radius:5px;min-height:48px;padding:8px 18px;cursor:pointer}button:hover{border-color:var(--dim)}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+[aria-pressed=true]{border-color:var(--red)}.main{background:var(--red);border-color:var(--red);color:#160402;font-weight:600}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-block:12px}#mode{margin-right:auto}
+#era{position:absolute;top:3.5%;right:7.5%;text-align:right;pointer-events:none;text-shadow:0 0 12px #000,0 0 4px #000}#era b{font:600 30px/1.1 Georgia,serif;display:block}#era span{display:block;margin-top:6px;font-size:18px;opacity:0}#era.new b{animation:era 1.1s ease-out}#era.new span{animation:say 6s}@keyframes era{0%{transform:scale(1.35);transform-origin:100% 0}100%{transform:none;transform-origin:100% 0}}@keyframes say{0%,80%{opacity:1}100%{opacity:0}}
+ul{margin:10px 0;padding:0;list-style:none}li{border-left:4px solid var(--c,var(--line));padding:3px 0 3px 14px;margin-block:8px}section h2{margin-bottom:8px}
+.cols{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:28px 44px;padding-top:14px}.keys{color:var(--dim);margin-top:12px}
+textarea{font:inherit;color:inherit;background:var(--slab);border:2px solid var(--line);border-radius:5px;width:100%;min-height:84px;padding:10px;resize:vertical}
+label{display:grid;grid-template-columns:11em 1fr 4em;gap:12px;align-items:center;min-height:42px}label.c{grid-template-columns:28px 1fr}input[type=range]{width:100%;accent-color:var(--red)}input[type=checkbox]{width:24px;height:24px;accent-color:var(--red)}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><main>
+<div class="top"><h1>Colour bell</h1><p>Drain colours and ring the great bells with them. Go left to the golden ladder.</p></div>
+<div id="stage"><canvas id="c" aria-label="Game picture"></canvas><p id="err" hidden>This browser has no WebGL 2.</p><div id="end" hidden><b>Back up!</b><span id="endt"></span><br>Space: new channel · R: the same one again</div><div id="era" aria-live="polite"></div></div>
+<div class="bar"><span id="mode">Loading</span><button id="snd" class="main">Sound on</button><button id="again">Same channel (R)</button><button id="new">New channel (N)</button><button id="full">Full screen (F)</button></div>
+<div class="cols"><section><h2>The time bell</h2>
+<p>Let a colour reach a great bell, and the whole channel changes its time.</p>
+<ul><li style="--c:#ff6a4a"><b>Red: Then.</b> The stone bridge stands, monsters are still statues, there are no thorns. The gate is shut.</li>
+<li style="--c:#4dff86"><b>Green: Now.</b> The gate has rusted open. The bridge has collapsed, thorns grow.</li>
+<li style="--c:#7fa6ff"><b>Blue: Witching hour.</b> The dead carry you across the gap, monsters are faster. The gate is shut.</li></ul></section>
+<section><h2>Your colours</h2>
+<p>One press of <b>L</b> at a lamp gives exactly 1 point. Choose with <b>Q</b> and <b>E</b>; white is always there.</p>
+<ul><li><b>J</b> rings your skull in the chosen colour, far and all around.</li><li><b>K</b> throws the colour with the skull, and it bursts where the skull hits.</li></ul>
+<p>Red burns thorns, and monsters too when thrown. Green grows a vine across the gap. Blue freezes the axe and monsters.</p></section>
+<section><h2>Keys</h2>
+<p class="keys"><b>A D</b> run · <b>Space</b> jump · <b>W S</b> aim · <b>J</b> ring · <b>K</b> throw and recall the skull · <b>L</b> drain and pull · <b>Q E</b> colour · P pause</p>
+<p class="keys"><b>On the chain:</b> K at a ring, then W S climb, A D swing, Space jump off. A bridge hangs from the red ring: throw the skull in, stand still, then K or L again.</p>
+<p class="keys">The radius follows from your energy. Unseen monsters are harmless, lit ones are dangerous. Standing still recharges up to 3.</p></section>
+<section><h2>Notes</h2><textarea id="note" aria-label="Notes on the colour bell" placeholder="What do you like, what annoys you, what is missing?"></textarea>
+<div class="bar"><button id="copy" class="main">Copy notes</button></div><textarea id="out" hidden aria-label="Notes to copy"></textarea></section>
+<section><h2>Settings</h2>
+<label>Tank size<input type="range" id="tank" min="1" max="6" step="1"><span id="tankv"></span></label>
+<label>Reach<input type="range" id="reach" min=".4" max="1.8" step=".1"><span id="reachv"></span></label>
+<label>Visible for<input type="range" id="dur" min="1.2" max="6" step=".2"><span id="durv"></span></label>
+<label>Cost per ping<input type="range" id="cost" min="0" max="2" step=".1"><span id="costv"></span></label>
+<label>Monster speed<input type="range" id="mon" min=".4" max="2.4" step=".1"><span id="monv"></span></label></section>
+<section><h2>Switches</h2><label class="c"><input type="checkbox" id="harmless"><span>Unseen monsters are harmless</span></label><label class="c"><input type="checkbox" id="shift"><span>Gaps move every time</span></label><label class="c"><input type="checkbox" id="pv"><span>Circle shows how far the next ping reaches</span></label><label class="c"><input type="checkbox" id="am"><span>Dots show where the skull flies</span></label><div class="bar"><button id="std">Defaults</button></div></section></div>
+</main><script>
+/*CODE*/
+</script></body></html>
