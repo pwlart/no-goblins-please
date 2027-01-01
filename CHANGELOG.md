@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Laser show studies](prototypes/laser-studies/README.md) are eight playable mockups in one HTML file: lasers draw Sir Klapper, a giant reaper, a snake and more onto old walls, burn marks and fog included.
+
 - [Kopflos](prototypes/kopflos/README.md) is a new 2.5D prototype in one offline HTML file. Sir Klapper throws his own glowing skull, and the light goes with it. Chase Nib with a rubber chicken to get it back, then fight the Bell Warden on the tower.
 
 - The vector crossing has a [level builder](docs/concept/demos/vesper-lines/README.md#build-a-level). Draw ground, shelves and blocks, place candles, badges, lanterns and a finish bell, and hang bronze ring markers (a target marker only for now: nothing reacts to a throw at it yet), and play on the level while you edit it. A jump overlay shows what the courier can reach and a level check lists problems. Start from the crossing or from a new [practice yard](docs/concept/demos/vesper-lines/README.md#try-the-practice-yard) that teaches the jumps, the crouch, the candle watch, the spear step and the bell in one short course. The offline copy includes the builder.
