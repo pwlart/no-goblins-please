@@ -4,6 +4,8 @@
 
 - [Echo sampler](prototypes/echo-sampler/README.md) is one dark channel in one HTML file, with five ways to play an echo that costs energy and shows only what it touches.
 
+- [Echo sampler, round 3](prototypes/echo-sampler-3/README.md) lets you drain colours from lamps and monsters, switch them with Q and E, and compare five ways to spend them.
+
 - [Laser show studies](prototypes/laser-studies/README.md) are eight playable mockups in one HTML file: lasers draw Sir Klapper, a giant reaper, a snake and more onto old walls, burn marks and fog included.
 
 - [Kopflos](prototypes/kopflos/README.md) is a new 2.5D prototype in one offline HTML file. Sir Klapper throws his own glowing skull, and the light goes with it. Chase Nib with a rubber chicken to get it back, then fight the Bell Warden on the tower.
