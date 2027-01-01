@@ -98,10 +98,12 @@ test('the boards and lines, word for word, and each board fits', () => {
     basketDown: ['Runter halten: Korb.', 'Hold down: basket.'], noEars: ['Schwindelfrei. Mangels Ohren.', 'No vertigo. No ears.'],
     ferry1: ['Zu leicht. Bitte aussteigen.', 'Too light. Please get off.'], ferry2: ['Schon wieder Sie.', 'You again.'], ferry3: ['Na gut. Einfache Fahrt.', 'Very well. One way.'],
     staffOnly: ['Nur für Personal.', 'Staff only.'], cloakMine: ['Steht mir besser.', 'Looks better on me.'],
+    sign_privy: ['Besetzt', 'Occupied'], cloakroom: ['Garderobe. Bitte nichts liegen lassen.', 'Cloakroom. Please leave nothing lying about.'],
+    closetBusy: ['Besetzt!', 'Occupied!'], hushMoney: ['Schweigegeld. Wir haben uns nie gesehen.', 'Hush money. We never met.'],
   };
   for (const [key, words] of Object.entries(WORDS)) assert.deepEqual(said(key), words, key);
   const boards = [...LETTERS, ...SECRET_SIGNS.filter(s => s[0] === 'sign_blinds').map(s => [s[0], s[2]])];
-  assert.deepEqual(boards.map(b => b[0]), ['sign_basket', 'sign_tiles', 'sign_door', 'sign_cabin', 'sign_file', 'sign_blinds']);
+  assert.deepEqual(boards.map(b => b[0]), ['sign_basket', 'sign_tiles', 'sign_door', 'sign_cabin', 'sign_file', 'sign_privy', 'sign_blinds']);
   // paintBoard shrinks a line to its board; about half the height a letter must stay: at most 3.6 letters to a height of width
   for (const [key, aspect] of boards) for (const lines of TX[key]) for (const line of lines) assert.ok(line.length <= aspect * 7, `${key}: ${line}`);
   assert.ok(!SECRET_SIGNS.some(s => LETTERS.some(l => l[0] === s[0])), 'no second board');

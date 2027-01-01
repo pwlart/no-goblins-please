@@ -98,9 +98,25 @@ export const rooftops = {
 export const billing = {
   SOLIDS: [box(327.5, 328.1, 22.4, 32, 'bars', { due: true }), box(356.4, 357, 22.4, 32, 'bars', { due: true })],
   // own: their rules find them, eggs.js only counts them for the card. The receipt (settled) is not counted.
-  EGGS: [egg('clapper', 'own', 354, 28.2, 0), egg('bailiff', 'own', 342, 22.4, 0)],
+  EGGS: [egg('clapper', 'own', 354, 28.2, 0), egg('bailiff', 'own', 342, 22.4, 0), egg('shatter', 'own', 354, 22.4, 0)],
   // call: where he shouts. back: where he puts down whom he has seized. coins: the three under seal.
   DUE: { arena: { x0: 328.1, x1: 356.4, y: 22.4, call: 341 }, back: 346, coins: [334, 341, 348], counter: { x: 565, y: 50 } },
+};
+
+// The vault's two rings that bear weight (sim/weights.js): standing on the skull there draws something out or up. hall: a
+// coffin out of the rack right of the ring, a ledge. bats: the slab before the closet under the lowered roof, whose hollow
+// replaces the block above its underside; the underside, -18.2, is as it was. weight: the ring that moves it; privy: the
+// closet's wooden door. Heights by search (test/weights.test.mjs).
+export const weights = {
+  HOLLOW: [box(466, 482, -18.2, -14, 'ceil')],
+  SOLIDS: [
+    box(466, 482, -18.2, -17.4, 'ceil'), box(466, 477.8, -17.4, -14, 'ceil'), box(481.6, 482, -14.4, -14, 'ceil'),
+    box(481.6, 482, -17.4, -14.4, 'ceil', { weight: 'bats' }), box(479.6, 479.9, -17.4, -14, 'ceil', { privy: true }),
+    ledge(482, 485.6, -17.4), ledge(434.6, 437.4, -17.6, { weight: 'hall', off: true }),
+  ],
+  // own: sim/weights.js finds them, here they are only counted for the card.
+  EGGS: [egg('cloak', 'own', 436, -17.6, 0), egg('closet', 'own', 479, -17.4, 0)],
+  WEIGHTS: { ledge: { x0: 434.6, x1: 437.4, y: -17.6 }, closet: { x0: 477.8, x1: 482, y0: -17.4, y1: -14, door: 479.9 } },
 };
 
 // hid: true marks what came in this way, so that the picture leaves these solids to view/secrets.js. Lists of the level grow,

@@ -233,7 +233,7 @@ export function createRenderer(canvas, tierName = 'high') {
     const pools = (f.water || []).slice(0, S.POOLS), pool = new Float32Array(S.POOLS * 4); pools.forEach((w, i) => pool.set(w.slice(0, 4), i * 4));
     const U = {
       uVP: VP, uIVP: IVP, uSVP: SB, uPVP: last || VP, uSSR: tier.ssr && last ? 1 : 0, uEye: f.eye, uT: f.t, uSk: sk, uSkC: f.skC, uSkD: skD, uSkR: f.skR ?? 99, uSkS: f.skS ?? .3, uNight: f.night ?? 0, uMoonD: md, uMoonV: V.norm(f.moonAt || [.215, .205, -1]), uMoonC: f.moon,
-      uLP: lp, uLC: lc, uLN: ln, uFlash: f.flash || 0, uDawn: f.dawn || 0, uWet: f.wet ?? (rain > 0 ? 1 : .4), uRing: ring, uRain: rain, uC: f.at, uSt: tier.steps, uDark: f.dark || 0, uToll: f.toll || 0, uBolt: [bolt.x, bolt.y ?? 34, bolt.k, 0],
+      uLP: lp, uLC: lc, uLN: ln, uFlash: f.flash || 0, uPart: f.part || 0, uDawn: f.dawn || 0, uWet: f.wet ?? (rain > 0 ? 1 : .4), uRing: ring, uRain: rain, uC: f.at, uSt: tier.steps, uDark: f.dark || 0, uToll: f.toll || 0, uBolt: [bolt.x, bolt.y ?? 34, bolt.k, 0],
       uRoof: ru, uRoofN: rf.length, uFogY: f.fogY ?? f.at[1] - 2, uAO: tier.ao, uTM: tileMean, uTS: tileScale, uDof: tier.dof, uFoc: [f.eye[2] - foc[1], f.eye[2] - foc[0], 1], uRad: H * .5 * .017, uPool: pool, uPoolN: pools.length, uFr: (pictures++ * .6180339887) % 1,
     };
     dyn.forEach((d, i) => { const a = f.lists && f.lists[i]; d.n = a ? a.length / 16 : 0; if (!d.n) return; gl.bindBuffer(gl.ARRAY_BUFFER, d.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.DYNAMIC_DRAW); });

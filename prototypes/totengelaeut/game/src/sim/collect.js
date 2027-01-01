@@ -15,7 +15,9 @@ export const MAGNET = 2.2;
 export const SHOVE = { reach: 4, v: 14, t: .3 };
 const BOX = { w: .4, h: 1.5 };
 
-export const purse = keep => keep.coins.length - keep.spent;
+// The hush money of the closet (sim/weights.js) comes with its egg: money back, no coin of the hundred, nothing in the save.
+export const HUSH = 10;
+export const purse = keep => keep.coins.length - keep.spent + (keep.eggs?.includes('closet') ? HUSH : 0);
 const has = (G, perk) => G.keep.perks.includes(perk);
 // Gold: the second layer the box lays on armour that is whole (p.armour 2). The perk `gold` is in the keep exactly as long as
 // the layer is on, so that it lasts into the save and into every new area; it is no find. layers: what a hero who gets up wears.

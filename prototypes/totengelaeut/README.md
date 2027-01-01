@@ -31,6 +31,7 @@ Press **G** for the test mode (nothing kills you), then **N** where something st
 - Fourteen sounds, such as steps, throw and laugh, are synthesised stand-ins in this copy. Their recordings may not be passed on. The browser console lists them as missing; that is expected.
 - Since 27 December the chain finds the nearest ring by itself. Since 31 December Sir Klapper hauls hung-up things down with his hand, with or without the chain. The new low note has not been judged by ear yet.
 - New on 31 December: missing a roof in the Quarter is no longer always the end. The moment the chain is found has become a big one, and the picture is about a quarter darker, with richer colours. Nobody has judged the new sounds by ear yet.
+- New on 1 January: two more things in the cemetery and its vault answer when you try them. Nobody has judged their sounds by ear yet.
 - The cemetery hides more than before. If you know where something is, please keep it to yourself: it is meant to be found. A second and a third round were added on 27 December. Nobody has heard the new sounds yet.
 - Not checked yet: macOS, Linux, gamepads and phones.
 

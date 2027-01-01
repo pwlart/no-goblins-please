@@ -193,11 +193,18 @@ export const TX = {
   ferry3: ['Na gut. Einfache Fahrt.', 'Very well. One way.'],
   staffOnly: ['Nur für Personal.', 'Staff only.'],
   cloakMine: ['Steht mir besser.', 'Looks better on me.'],
+  // The vault's rings that bear weight (view/weights.js): the attendant, whoever is in the closet, and its door's board.
+  cloakroom: ['Garderobe. Bitte nichts liegen lassen.', 'Cloakroom. Please leave nothing lying about.'],
+  closetBusy: ['Besetzt!', 'Occupied!'],
+  hushMoney: ['Schweigegeld. Wir haben uns nie gesehen.', 'Hush money. We never met.'],
+  sign_privy: [['Besetzt'], ['Occupied']],
   // The bell's price, the counter and the bailiff (N3): the lines and the hint after three defeats (view/hints.js), and the
   // counter's board. How a tool of his is spoilt is said nowhere.
   price: ['Zugabe: 5 Münzen. Noch einmal läuten = einverstanden.', 'Encore: 5 coins. Ringing again = agreed.'],
   credit: ['Kein Geld? Auf Pump: noch einmal läuten. Wir kommen dann vorbei.', 'No money? On credit: ring again. We will call on you.'],
   clapper: ['Alles gefunden. Einmal gratis.', 'All found. One on the house.'],
+  resurrect: ['Massenauferstehung. Die Rechnungen gehen retour.', 'Mass resurrection. All invoices returned.'],
+  bell_label: ['Ersatzglocke. ZERBRECHLICH.', 'Spare bell. FRAGILE.'],
   sign_counter: [['Läuten: 5.', 'Hoch halten.'], ['Bell toll: 5.', 'Hold up.']],
   settled: ['Bezahlt. Quittung folgt nicht.', 'Paid. No receipt will follow.'],
   short: ['Zu wenig. Der Schalter wartet. Er hat Zeit.', 'Not enough. The counter waits. It has time.'],

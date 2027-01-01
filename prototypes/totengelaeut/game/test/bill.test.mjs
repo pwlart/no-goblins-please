@@ -9,6 +9,7 @@ import { newKeep, pack, unpack, toSave } from '../src/sim/keep.js';
 import { setGod } from '../src/sim/spot.js';
 import { purse, tally, PRICE } from '../src/sim/collect.js';
 import { TOLL } from '../src/sim/bill.js';
+import { fallen } from '../src/sim/shatter.js';
 import { bot } from '../src/sim/bot.js';
 import { play } from './golden.mjs';
 
@@ -72,7 +73,10 @@ both('100 coins with the golden clapper behind him: exactly 20 encores, then cre
   const G = atBell(purseKeep(100, { eggs: ['toll', 'clapper'] }), chain);
   ring(G);
   let n = 0, ev;
-  for (; n < 30; n++) { ev = ring(G); if (!of(ev, 'encore').length) break; }
+  for (; n < 30; n++) {
+    if (fallen(G)) { put(G, 200, 30); run(G, 1); ev = ring(G); assert.equal(of(ev, 'price').length, 1); if (of(ev, 'price')[0].credit) break; } // every fifth brings the bell down (shatter.js): off, back, ask anew
+    ev = ring(G); if (!of(ev, 'encore').length) break;
+  }
   assert.equal(n, 20); assert.equal(purse(G.keep), 0); assert.equal(G.keep.spent, 100);
   assert.equal(of(ev, 'price')[0]?.credit, true); assert.ok(!G.due && !came(ev));
 });
@@ -220,7 +224,7 @@ test('the bot and the demo never ring twice', () => {
 
 test('who rings until nothing is left has 0 coins, and the way on needs none', () => {
   const G = atBell(purseKeep(100, { eggs: ['toll', 'clapper'] }), false);
-  ring(G); for (let i = 0; i < 20; i++) ring(G);
+  ring(G); for (let i = 0; i < 30 && purse(G.keep); i++) { if (fallen(G)) { put(G, 200, 30); run(G, 1); ring(G); } ring(G); } // the bell falls on every fifth
   assert.equal(purse(G.keep), 0);
   // All that sells: the box (PRICE), the stall's wares, the bell and the counter (TOLL). No door, gate or step among them.
   assert.deepEqual([PRICE, TOLL.price, ...LEVELS.quarter.WARES.map(w => w.price)], [15, 5, 15, 30]);

@@ -12,6 +12,8 @@ import { figure, forgetFigure } from './figure.js';
 import { blinds, forgetBlinds } from './blinds.js';
 import { bill, forgetBill } from './bill.js';
 import { bailiff } from './bailiff.js';
+import { shatter } from './shatter.js';
+import { weights } from './weights.js';
 
 export const has = (G, id) => G.keep.eggs.includes(id);
 export function find(G, id, x, y, gives) { if (!has(G, id)) { G.keep.eggs.push(id); emit(G, 'egg', x, y, { id, ...(gives && { gives }) }); } }
@@ -25,7 +27,8 @@ export function secrets(G, inp, press) {
   if (G.L.OFFICE) office(G, inp);
   if (G.L.BLINDS) blinds(G, inp);
   if (G.L.ROOFTOPS) roofs(G, inp);
-  if (G.L.DUE) { bill(G, press, inp); bailiff(G, inp); }
+  if (G.L.DUE) { bill(G, press, inp); bailiff(G, inp); shatter(G); }
+  if (G.L.WEIGHTS) weights(G);
 }
 // A new life, or the test mode comes or goes: nothing is half done.
 export function forgetHalf(G) { forgetHigh(G); forgetDeep(G); forgetGift(G); forgetFigure(G); forgetOffice(G); forgetBlinds(G); forgetRoofs(G); forgetBill(G); delete G.half; }

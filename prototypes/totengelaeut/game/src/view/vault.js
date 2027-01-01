@@ -89,8 +89,10 @@ export function buildVault(k, A, level) {
     for (const x of [446.6, 449.4]) { box(x - .6, x + .6, F + 1.4, F + 3.3, 2.06, 2.14, [.03, .026, .022], 0, .04); k.arch(x, 1.2, F + 3.3, .7, 2.16, .2, .2, LIT, 5); box(x - .75, x + .75, F + 1.24, F + 1.4, 2, 2.4, LIT, 1, .04); k.model('skull', x, F + 1.4, 2.3, .62, rr(-.4, .4), rr(-.15, .15), [.95, .9, .8]); candles(x + .42, F + 1.4, 2.3, 1, false); }
     lamp(448, -20.4, 3.4, 5, .9); }
   { const x0 = 466, x1 = 482, low = -18.2;
-    box(x0 + .05, x1 - .05, low + .3, -13.9, -3.2, 2.3, V.mul(COL.warm, .72), 12, .08); lid(x0, x1, low + .3, -3.3, 2.5, .3, V.mul(LIT, .85));
-    for (let x = x0 + .6; x < x1; x += 1.6) { box(x - .2, x + .2, low + .3, low + 1.0, 2.2, 2.5, tint(ST, .1), 1, .06); }
+    // Its right end hides the closet (WEIGHTS): the face is open there, and view/weights.js draws what closes it.
+    const C = level.WEIGHTS?.closet, cx = C?.x0 ?? x1 - .05, tone = V.mul(COL.warm, .72);
+    box(x0 + .05, cx, low + .3, -13.9, -3.2, 2.3, tone, 12, .08); lid(x0, x1, low + .3, -3.3, 2.5, .3, V.mul(LIT, .85));
+    for (let x = x0 + .6; x < cx - .1; x += 1.6) { box(x - .2, x + .2, low + .3, low + 1.0, 2.2, 2.5, tint(ST, .1), 1, .06); }
     for (let x = x0 + 1.4; x < x1 - 1; x += rr(1.7, 3.4)) { const n = 3 + R() * 6 | 0; for (let i = 0; i < n; i++) put(TOR, x, low - .05 - i * .17, -2.6, .14, .4, .2, [.14, .14, .16], 4, Q.mul(YAW(i % 2 * PI / 2), Q.axis(1, 0, 0, PI / 2)), .16); } }
 
   // ---- the arches along the back: piers, vault ribs, candles on every other one
@@ -152,5 +154,30 @@ export function buildVault(k, A, level) {
   box(sx1 + STEP, 505, -14, -12, -6, FACE, V.mul(COL.warm, .7), 12, .08); box(sx1, sx1 + STEP, -14, -12, -6, RECESS, V.mul(COL.warm, .7), 12, .08); lid(sx1 + STEP, 505, -13.9, FACE - .4, FACE + .1, .3, V.mul(LIT, .7)); box(400, 505, -12, -3, -7, FACE - .3, V.mul(DK, .7), 12, .06);
   for (let x = 364; x < 504; x += rr(3, 6)) if (x < 465 || x > 483) box(x - .3, x + .3, -14.8, -13.9, FACE - .8, FACE - .1, tint(ST, .15), 1, .08);
   box(340, 560, -40, -5, -14.8, -14.4, [.012, .016, .028], 0, .01);
+  if (level.WEIGHTS) { closet(level.WEIGHTS.closet, -18.2, V.mul(COL.warm, .72)); rack(level.WEIGHTS.ledge); } // last, so that the dice above fall as before
   return { flames, lamps };
+
+  // The closet's room and what carries the sill before it (WEIGHTS).
+  function closet({ x0, x1, y0, y1 }, low, tone) {
+    box(x0, x1 - .05, low + .3, y0 - .06, -3.2, 2.3, tone, 12, .08); box(x0, x1 - .05, y1, -13.9, -3.2, 2.3, tone, 12, .06); // under its floor and over it
+    box(x0, x1, y0, y1, -1.7, -1.35, V.mul(COL.warm, .55), 12, .04); lid(x0, x1, y0 + .005, -1.4, 2.35, .14, PALE);
+    for (let y = y0; y < y1 - .1; y += .55) box(x0 - .14, x0 + .1, y + .02, Math.min(y + .55, y1) - .02, -1.4, 2.42, tint(LIT, .12), 1, .05); // the left jamb
+    for (let x = x0 - .1; x < x1 - .1; x += .72) box(x + .02, Math.min(x + .72, x1) - .02, y1 - .02, y1 + .2, 2.0, 2.46, tint(LIT, .12), 1, .05);
+    for (let i = 0; i < 9; i++) box(x0 + .25 + i * .4, x0 + .27 + i * .4, y0, y0 + rr(.4, 1.2), -1.36, -1.33, [.04, .03, .028], 0, .004); // damp
+    lamp(x0 + 2.6, y1 - .5, .9, 3.4, .75);
+    // The sill: a stone tongue out of the wall, its far end on a chain.
+    lid(x1, x1 + 3.6, y0, -1.0, 1.25, .3, PALE); box(x1 - .1, x1 + .9, y0 - .62, y0 - .3, -.9, 1.0, tint(ST, .1), 1, .1);
+    for (let y = y0 + .1; y < -13.9; y += .17) put(TOR, x1 + 3.3, y, -.85, .14, .4, .2, [.14, .14, .16], 4, Q.mul(YAW(Math.round(y / .17) % 2 * PI / 2), Q.axis(1, 0, 0, PI / 2)), .16);
+    box(x1 + 3.2, x1 + 3.4, y0 - .12, y0 + .02, -1.05, -.75, COL.iron, 4, .02);
+  }
+  // The coffin rack right of the ring `hall`: iron uprights behind the play plane, coffins on the lower boards, and the
+  // top board reaching forward under the one that comes out.
+  function rack(L) {
+    const a = L.x1 - .25, b = L.x1 + 2.6;
+    for (const x of [a, b]) { box(x - .07, x + .07, F, -16.2, -1.72, -1.54, COL.iron, 4, .02); box(x - .2, x + .2, F, F + .14, -1.8, -1.4, COL.iron, 4, .03); k.seg([x, L.y - 1.5, -1.6], [x, L.y - .7, .1], .09, .09, COL.iron, 4); }
+    for (const y of [F + 1.15, F + 3.15]) box(a - .15, b + .25, y - .14, y, -1.75, -.62, COL.wood, 6, .03);
+    box(a - .15, b + .25, L.y - .71, L.y - .57, -1.75, .42, COL.wood, 6, .03);
+    for (const [y, dx] of [[F, .05], [F + 1.15, -.05], [F + 3.15, .1]]) { if (!k.model('coffin', L.x1 + 1.3 + dx, y, -1.2, .9, 0, 0, [.95, .85, .75])) box(a, b, y, y + .55, -1.6, -.75, COL.wood, 6, .1); }
+    box(a - .2, b + .3, -16.2, -16.02, -1.8, -1.4, COL.wood, 6, .03); candles(b - .1, -16.02, -1.6, 2, false); lamp(L.x0 + 2.2, -16.4, 1.6, 4.2, .8);
+  }
 }

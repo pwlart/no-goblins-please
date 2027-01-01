@@ -259,7 +259,7 @@ export const vsFull = `#version 300 es
 void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,1.,1.);}`;
 
 export const fsSky = HEAD + NOISE + AIR + `
-out vec4 o;uniform mat4 uIVP;uniform vec2 uRes;uniform float uT,uFlash,uDawn;
+out vec4 o;uniform mat4 uIVP;uniform vec2 uRes;uniform float uT,uFlash,uDawn,uPart;
 float dens(vec2 p){vec3 q=vec3(p,uT*.012);float w=vn(q*1.1+4.);q.xy+=w*.55;return vn(q*1.3)*.48+vn(q*2.9+1.)*.27+vn(q*6.1+2.)*.15+vn(q*13.+5.)*.075+vn(q*27.+8.)*.035;}
 void main(){vec4 q=uIVP*vec4(gl_FragCoord.xy/uRes*2.-1.,1.,1.);vec3 d=normalize(q.xyz/q.w-uEye);
  float h=clamp(d.y*2.2+.1,0.,1.);vec3 c=mix(vec3(.044,.064,.106),vec3(.009,.014,.028),sqrt(h));
@@ -272,11 +272,17 @@ void main(){vec4 q=uIVP*vec4(gl_FragCoord.xy/uRes*2.-1.,1.,1.);vec3 d=normalize(
  c+=vec3(.25,.35,.55)*(exp(-r*8.)*.22+exp(-r*26.)*.5);
  // Clouds: brighter where the way to the moon is thinner. That gives silver edges without marching.
  vec2 cp=vec2(d.x*3.2+uEye.x*.0035+uT*.010,d.y*7.5+.3);float e=dens(cp),cl=smoothstep(.40,.66,e+.10*smoothstep(.25,-.05,d.y));
+ // uPart: the sky gathers, then the clouds draw back from the moon and leave a clear hole with a bright torn edge (the fallen bell)
+ float open=.56*smoothstep(.2,1.,uPart),rim=r+(e-.5)*.24;
+ if(uPart>0.){cl=max(cl,smoothstep(0.,.22,uPart)*smoothstep(.20,.52,e)*.95);if(open>0.)cl*=smoothstep(open*.6,open+.05,rim);}
  vec2 to=normalize(vec2(uMoonV.x-d.x,uMoonV.y-d.y)+1e-4);float e2=dens(cp+to*vec2(.16,.30)),li=clamp((e-e2)*4.+.38,0.,1.6);
  vec3 bd=boltDir();float b=max(dot(d,bd),0.);
  vec3 cc=mix(vec3(.013,.019,.032),vec3(.064,.086,.130),li*(.35+.65*h))+vec3(.30,.39,.60)*exp(-r*5.5)*li*(1.-.55*cl)*.9;
  cc+=uFlash*vec3(.5,.6,.95)*(.15+li*.6)+uBolt.z*vec3(1.6,1.9,2.8)*(pow(b,60.)+pow(b,9.)*.35)*(.25+li);
+ if(uPart>0.)cc+=vec3(.42,.53,.82)*exp(-abs(rim-open)*11.)*smoothstep(.22,.6,uPart)*.42;
  c=mix(c,cc,cl*.93);
+ if(open>0.){vec2 way=(vec2(dot(d,mx),dot(d,my)))/max(r,1e-3);float ray=pow(vn(vec3(way*6.5,uT*.14)),3.);
+  c+=(vec3(.15,.21,.38)*ray*exp(-r*2.6)*smoothstep(R*1.3,R*3.,r)+vec3(.2,.28,.46)*exp(-r*5.)*.3)*smoothstep(.45,1.,uPart);}
  c=mix(c,mix(vec3(.95,.4,.2),vec3(.16,.2,.4),smoothstep(-.05,.45,d.y))*(1.-.35*cl)+vec3(1.6,.8,.3)*exp(-r*7.),uDawn);
  c=mix(c,hazeCol(d,uFlash,uDawn),smoothstep(.10,-.06,d.y)*.85);
  float rp=(r*3.-uRing.z*.02+1.2)*2.;o=vec4(c+uRing.w*exp(-rp*rp)*vec3(.5,.3,.1),1);}`;

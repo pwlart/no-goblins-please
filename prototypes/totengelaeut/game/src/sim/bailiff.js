@@ -7,6 +7,7 @@ import { DT, clamp, sgn, emit, hitBox } from './core.js';
 import { find } from './secrets.js';
 import { bootOn } from './boot.js';
 import { letGo } from './chain.js';
+import { peal } from './shatter.js';
 
 // Seconds, units, units a second. shift: after so long he gives up the next time he rests; else someone who neither wins nor loses (the
 // test mode, or always in the air) would never be rid of him. With the longest that can still come before that rest (test/bailiff.test.mjs
@@ -25,7 +26,7 @@ export function summonBailiff(G) {
 const to = (b, act) => { b.act = act; b.at = 0; };
 const open = (G, b, why) => { to(b, 'open'); b.why = why; delete b.wave; emit(G, 'spoilt', b.x, G.L.DUE.arena.y + 1, { why }); };
 // The bell has been struck during the fight.
-export function helmet(G, bell) { const b = G.due; emit(G, 'encore', bell.x, bell.y, { free: true, fight: true }); if (b.st === 'fight' && b.act === 'breath') open(G, b, 'call'); }
+export function helmet(G, bell) { const b = G.due; peal(G, bell, { free: true, fight: true }); if (b.st === 'fight' && b.act === 'breath') open(G, b, 'call'); }
 
 function seal(G, b, dir) {
   const p = G.p; if (G.god || p.inv > 0 || b.st !== 'fight') return;
