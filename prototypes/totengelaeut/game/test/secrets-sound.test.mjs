@@ -17,8 +17,8 @@ function context() {
   const C = node(); C.currentTime = 0; C.sampleRate = 8000; C.createBuffer = (n, len) => ({ getChannelData: () => new Float32Array(len) });
   const to = n => { n.out = null; n.connect = x => ((n.out = x), x); return n; };
   C.createGain = () => { const g = to(node()), p = node(); p.value = 0; p.setValueAtTime = v => { p.value = v; }; p.setTargetAtTime = (v, at, tau) => { p.value = v; if (!v && tau === .05) p.cut = true; }; /* .05: how leave() fades what lasts */ p.linearRampToValueAtTime = (v, at) => { p.value = v; if (!v && Math.abs(at - C.currentTime - MOMENT.fade) < 1e-9) p.cut = true; }; g.gain = p; gains.push(g); return g; };
-  C.createBiquadFilter = () => to(node()); C.createStereoPanner = () => to(node()); C.createWaveShaper = () => to(node()); C.createConvolver = () => to(node()); C.destination = to(node());
-  for (const make of ['createBufferSource', 'createOscillator']) C[make] = () => { const s = to(node()); s.buffer = null; s.start = () => sources.push(s); s.stop = () => {}; return s; };
+  C.createBiquadFilter = () => to(node()); C.createStereoPanner = () => to(node()); C.createWaveShaper = () => to(node()); C.createDynamicsCompressor = () => to(node()); C.createConvolver = () => to(node()); C.destination = to(node());
+  for (const make of ['createBufferSource', 'createOscillator']) C[make] = () => { const s = to(node()); s.buffer = null; s.start = at => { s.at = at; sources.push(s); }; s.stop = () => {}; return s; };
   C.decodeAudioData = async url => ({ name: url, duration: 200 });
   // silent: somewhere on its way out this source meets a bus that was faded out
   const silent = s => { for (let n = s.out; n; n = n.out) if (n.gain?.cut === true) return true; return false; };
@@ -69,18 +69,31 @@ test('the music makes way for the chain moment and comes back; an early end cuts
     const music = () => r.sources.find(s => s.buffer?.name?.endsWith('cemetery.mp3'));
     const mus = () => music().out.out.gain.value; // source, its own track's gain, the music's gain
     await r.tick({ phase: 'gift' }); const full = .85;
-    let n = r.sources.length; r.a.play('gift', { x: 0, y: 1, k: 'klonk' }); r.a.play('gift', { x: 0, y: 1, k: 'pile' });
+    let n = r.sources.length; r.a.play('gift', { x: 0, y: 1, k: 'klonk' }); r.a.play('gift', { x: 0, y: 1, k: 'burst' });
     const show = r.since(n); assert.ok(show.every(s => !r.silent(s)));
     assert.ok(Math.abs(mus() - full * MOMENT.duck) < 1e-9, `${mus()}`);
     n = r.sources.length; r.a.play('gift', { x: 0, y: 1, k: 'done' });
     assert.ok(show.every(r.silent), 'all of the moment so far is cut'); assert.ok(r.since(n).length && r.since(n).every(s => !r.silent(s)), 'the last links still settle');
     assert.equal(mus(), full);
     // gone without an event (forgetGift): the next tick of play sees it
-    r.a.play('gift', { k: 'klonk' }); n = r.sources.length; r.a.play('gift', { k: 'whirl' }); const left = r.since(n); await r.tick({ phase: 'play' });
+    r.a.play('gift', { k: 'klonk' }); n = r.sources.length; r.a.play('gift', { k: 'rise' }); const left = r.since(n); await r.tick({ phase: 'play' });
     assert.ok(left.every(r.silent)); assert.equal(mus(), full);
     // leaving
-    r.a.play('gift', { k: 'klonk' }); n = r.sources.length; r.a.play('gift', { k: 'pile' }); r.a.play('gutter', { x: 0, y: 1, n: 2 }); const gone = r.since(n); r.a.leave();
+    r.a.play('gift', { k: 'klonk' }); n = r.sources.length; r.a.play('gift', { k: 'crown' }); r.a.play('gutter', { x: 0, y: 1, n: 2 }); const gone = r.since(n); r.a.leave();
     assert.ok(gone.every(r.silent)); assert.equal(mus(), full);
+  } finally { r.done(); }
+});
+
+test('the chain rattles big: many links at several pitches, closer as it goes, and nothing new starts just before the crown', async () => {
+  const r = await rig();
+  try {
+    const at = Object.fromEntries(GIFT), beat = k => { r.C.currentTime = 10 + at[k]; const n = r.sources.length; r.a.play('gift', { k }); return r.since(n); };
+    for (const k of ['burst', 'rise']) {
+      const t = 10 + at[k], links = beat(k).filter(s => /rattle/.test(s.buffer?.name)), half = t + .45;
+      assert.ok(links.length >= 20 && new Set(links.map(s => s.playbackRate.value.toFixed(1))).size >= 5, `${k}: ${links.length}`);
+      assert.ok(links.filter(s => s.at >= half).length > links.filter(s => s.at < half).length, `${k} gets denser`);
+    }
+    assert.ok(beat('rise').every(s => s.at < 10 + at.crown - .12), 'a breath before the crown');
   } finally { r.done(); }
 });
 
@@ -117,12 +130,14 @@ test('the boards and the line of the moment, word for word in both languages', (
   setLang(false); assert.equal(T('bound'), 'Bound for life.'); setLang(true);
 });
 
-test('the line comes as the chain snaps to him and stays a moment past the end, also when a key ends it early', () => {
-  const lines = chaseLines(), G = { phase: 'gift', p: { dead: 0 }, ev: [], t: 0 }, at = k => { G.ev = [{ type: 'gift', k }]; return lines(G); };
-  assert.equal(at('klonk').key, 'nothing'); assert.equal(at('pile'), null); assert.deepEqual(at('snap'), { key: 'bound', sec: 3.2 });
-  const t = Object.fromEntries(GIFT); assert.ok(3.2 > t.done - t.snap);
-  G.phase = 'play'; assert.deepEqual(at('done'), { key: 'bound', sec: 1 });
-  G.phase = 'gift'; at('klonk'); G.phase = 'play'; assert.deepEqual(at('done'), { key: 'bound', sec: 2.2 });
+test('the big lettering says it; only a moment a key ended before it stood a second gets the small line', () => {
+  const lines = chaseLines(), G = { phase: 'gift', p: { dead: 0 }, ev: [], t: 0 }, at = (k, t) => { G.ev = [{ type: 'gift', k, t }]; return lines(G); }, T0 = Object.fromEntries(GIFT);
+  const again = () => { G.phase = 'gift'; at('klonk', 0); G.phase = 'play'; };
+  assert.equal(at('klonk', 0).key, 'nothing'); assert.equal(at('burst', T0.burst), null); assert.equal(at('crown', T0.crown), null);
+  G.phase = 'play'; assert.equal(at('done', T0.done), null, 'it stood big over him');
+  again(); assert.equal(at('done', T0.crown + 1), null);
+  again(); assert.deepEqual(at('done', T0.crown + .9), { key: 'bound', sec: 2.2 });
+  again(); assert.deepEqual(at('done', 1.2), { key: 'bound', sec: 2.2 });
 });
 
 test('the boards hang in the cemetery, the one under the frame only with the likeness in it', () => {

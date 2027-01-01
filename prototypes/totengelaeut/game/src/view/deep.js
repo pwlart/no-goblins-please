@@ -318,5 +318,5 @@ export function createDeep(A) {
     c.lights.push({ x: x - .2, y: y + 1.9, z: .4, r: 3, c: [.42, .5, .68] });
   }
 
-  return { reset, update, events, draw, indoors: () => clamp(fade ?? 0, 0, 1) };
+  return { reset, update, events, draw, indoors: () => clamp(fade ?? 0, 0, 1), hush: gift.hush };
 }

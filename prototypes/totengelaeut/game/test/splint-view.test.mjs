@@ -204,3 +204,9 @@ test('the lamps of a crossing keep their beat while the team crosses', () => {
     assert.ok(Math.abs(beats[first].v - beats[first - 1].v) < .18, 'and passes over without a break');
   }
 });
+
+test('the pin sits on the side of him that is seen: the side he is turned to, not the one he walked', () => {
+  const splint = createSplint(A), G = create({ area: 'quarter', keep: { ...newKeep(), area: 'quarter', eggs: ['pin'] } });
+  G.p.armour = 1; G.p.f = 1;
+  for (const f of [-1, 1]) { const z = []; splint.pin(G, { part: (mesh, p) => z.push(p[2]) }, [0, 1], f); assert.ok(z.length && z.every(v => Math.sign(v) === f), `turned ${f}: ${z}`); }
+});

@@ -51,7 +51,7 @@ async function boot(area) {
   Object.assign(globalThis, {
     window: { close() {} }, addEventListener() {}, localStorage: store(), sessionStorage: store(), location: { search: `?bot&area=${area}`, hostname: 'localhost', reload() {} },
     requestAnimationFrame: f => queue.push(f), innerWidth: 1280, innerHeight: 720, matchMedia: () => ({ matches: false }),
-    document: { getElementById: $, createElement: part, body: part(), documentElement: part(), addEventListener() {}, hasFocus: () => true, title: '', hidden: false },
+    document: { getElementById: $, createElement: part, head: part(), body: part(), documentElement: part(), addEventListener() {}, hasFocus: () => true, title: '', hidden: false },
   });
   Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true });
   await import(`../src/main.js?pictures=${++pages}`);

@@ -13,7 +13,7 @@ export const RANGE = 15;    // reach of the skull light and far plane of its cub
 export const POOLS = 3;     // waters per picture
 export const WAVES = 120;   // steps of a water's edge
 // The look of the finished picture (fsFinal); the test mode has sliders for these numbers (look.js).
-export const LOOK = { exposure: 1.18, saturation: 1.06, bloom: .17, vignette: .62, shadows: -1, lights: 1 };
+export const LOOK = { exposure: .7, saturation: 1.28, bloom: .26, vignette: .62, shadows: -.5, lights: .2 };
 export const ROOFS = 4;     // roofed places considered per picture
 
 const HEAD = `#version 300 es

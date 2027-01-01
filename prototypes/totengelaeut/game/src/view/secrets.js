@@ -24,7 +24,7 @@ export function createSecrets(A) {
     // Above the clouds and in the office the light and the camera are the part's own; elsewhere null.
     air: (G, cam) => parts.reduce((o, p) => o || p.air?.(G, cam), null),
     camera: (G, asp) => parts.reduce((o, p) => o || p.camera?.(G, asp), null),
-    hush: () => tower.hush(), tug: G => tower.tug(G), tremble: (G, t) => tower.tremble(G, t), // the magnet at his cloak, his breath at the bell
+    hush: () => tower.hush() * parts[0].hush(), tug: G => tower.tug(G), tremble: (G, t) => tower.tremble(G, t), // the magnet at his cloak, his breath at the bell
     cloak: (G, neck, face, dt) => parts[5].cloak(G, neck, face, dt), lift: G => parts[5].lift(G), // the frieze's share of his own picture
     fly: (x, y) => parts[2].fly(x, y), // the roofs' share: in the shroud he is drawn on his way (view/roofs.js)
   };

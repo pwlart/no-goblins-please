@@ -34,6 +34,7 @@ export function buildBelow(k, A, L) {
   // The pale worn edge, stone by stone, along what carries him.
   const lip = (x0, x1, y) => { box(x0, x1, y - .14, y - .004, -1.9, .98, V.mul(LIT, .17), 11, .01); for (let x = x0; x < x1 - .05;) { let w = rr(.8, 1.5); if (x1 - x - w < .6) w = x1 - x; box(x + .006, x + w - .006, y - .17, y + .012, .96, 1.36, own.tint(LIT, .10), 1, .035, EDGE); x += w; } };
   for (const b of L.BELOW) {
+    if (b.flat) continue; // the flats under the quarter dress their own (flats.js)
     const x0 = b.x0 - 7, x1 = b.x1 + 7, solids = L.SOLIDS.filter(s => belongs(L, s)), waters = L.WATERS.filter(w => w.x0 >= b.x0 && w.x1 <= b.x1);
     box(x0, x1, b.y0 - 1.5, b.y1 + 1.2, -2.75, -2.16, V.mul(BRICK, .22), 12, .06); // the wall behind everything: dark, he has to stand out against it
     box(x0, b.x0 + .02, b.y0 - .5, b.y1 + 1.2, -2.2, 1.28, MORTAR); box(b.x1 - .02, x1, b.y0 - .5, b.y1 + 1.2, -2.2, 1.28, MORTAR);
@@ -99,6 +100,7 @@ export function createBelow(A) {
     const line = (sink, u, v, d, c, em) => { const w = V.sub(v, u), l = V.len(w) || .01; sink(CYL, [...V.mul(V.add(u, v), .5), 5, ...Q.fromY(V.mul(w, 1 / l)), d, l, d, 1, ...c, em]); };
 
     for (const b of L.BELOW) {
+      if (b.flat) continue;
       if (b.x0 - 8 > cam.x + cam.z * 1.4 || b.x1 + 8 < cam.x - cam.z * 1.4) continue;
       const here = G.below?.id === b.id ? G.below : null, seen = cam.y - cam.z * .9 < b.y1;
       pitWater(b);

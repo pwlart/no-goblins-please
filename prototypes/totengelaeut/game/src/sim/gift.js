@@ -4,11 +4,11 @@ import { DT, GRAV, emit, move } from './core.js';
 import { bootOn } from './boot.js';
 
 // What happens when, in seconds: a `gift` event each. After SKIP seconds a new press ends it.
-export const GIFT = [['klonk', 0], ['pile', .6], ['whirl', 1.5], ['snap', 2.6], ['drag', 3.4], ['home', 4.2], ['done', 4.8]];
+export const GIFT = [['klonk', 0], ['burst', .35], ['rise', 1.25], ['crown', 2.25], ['bind', 3.65], ['throw', 4.15], ['taut', 4.5], ['home', 5.2], ['done', 6.4]];
 const SKIP = 1, FALL = 3, KEYS = ['l', 'r', 'u', 'd', 'jump', 'throw', 'plain'];
 
 const wear = G => Object.assign(G.s, { st: 'home', x: G.p.x + G.p.f * .05, y: G.p.y + 1.3, vx: 0, vy: 0, a: 0 });
-const say = (G, k) => emit(G, 'gift', G.p.x, G.p.y + 1.3, { k });
+const say = (G, k) => emit(G, 'gift', G.p.x, G.p.y + 1.3, { k, t: G.gift.t });
 function end(G) { say(G, 'done'); forgetGift(G); }
 
 // x: the middle of the safe. G.gift: t, seconds into the moment; x; f, which way the safe lies from him.

@@ -114,7 +114,7 @@ function safes(G) {
     delete G.knocking;
     if (open) { G.keep.chain = true; Object.assign(G.p, { hang: false, onSkull: false, fling: false }); }
     emit(G, 'safe', (f.x0 + f.x1) / 2, f.y1, { open });
-    if (open && !G.god) giveGift(G, (f.x0 + f.x1) / 2); // in test mode the safe just opens
+    if (open) giveGift(G, (f.x0 + f.x1) / 2); // in the test mode too
   }
   G.L.SAFES.forEach((f, i) => {
     if (s.knocked || safeOpen(G.keep, f)) return;

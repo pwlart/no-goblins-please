@@ -12,6 +12,7 @@ import { kick, boot, bootOn, dazed } from './boot.js';
 import { collect, safeSolids, safeAt, boxAt, rubble, iron, smash, broke, shoved, layers, ungild, mend } from './collect.js';
 import { eggs, eggAt } from './eggs.js';
 import { secrets, forgetHalf } from './secrets.js';
+import { flats, forgetFlat } from './flats.js';
 import { gutterAt } from './deep.js';
 import { gifted } from './gift.js';
 import { struck } from './bill.js';
@@ -115,7 +116,7 @@ export function reset(G) {
   // Once struck the bell stays struck, over a death and in the save.
   G.bell = G.keep.eggs.includes('toll') ? { st: 'struck', t: TOLL } : { st: 'wait', t: 0 };
   G.relief = { hist: [], pose: null };
-  G.phase = 'play'; forgetHalf(G);
+  G.phase = 'play'; forgetHalf(G); forgetFlat(G);
   if (G.gate.lever) G.gate.open = 1;
   if (G.wall.hits >= 3) G.wall.open = 1;
   // The big coffin waits at the bottom again and every step is back.
@@ -729,7 +730,11 @@ export function step(G, inp) {
       reset(G); emit(G, 'respawn', G.p.x, G.p.y);
       if (shut) emit(G, 'gate', G.L.MARKS.arena.x0, G.L.FORM.y, { open: true });
     }
-  } else { lifts(G); shutters(G); wheels(G); if (!p.dead && !hold(G)) die(G, 'hit'); if (!p.dead) { if (p.build <= 0 && !p.freeze) belts(G, inp); hero(G, inp, press); teeth(G, hurt); } }
+  } else {
+    lifts(G); shutters(G); wheels(G);
+    // On the clothes line (flats.js) he is carried: nothing holds, moves or hurts him there.
+    if (G.phase !== 'line') { if (!p.dead && !hold(G)) die(G, 'hit'); if (!p.dead) { if (p.build <= 0 && !p.freeze) belts(G, inp); hero(G, inp, press); teeth(G, hurt); } }
+  }
   if (p.dead) { shutters(G); wheels(G); }
   // While he lies in pieces the coffins keep their rounds.
   if (p.dead) for (const l of G.lifts) if (!l.ride && !l.sink) { l.y1 = liftHeight(l, G.t, G.L.LIFT); l.y0 = l.y1 - .5; }
@@ -740,6 +745,7 @@ export function step(G, inp) {
   if (G.phase === 'play' && !p.dead) posts(G, inp);
   // Back down in the vault, by whatever coffin: no longer away.
   if (G.away && G.p.ground && inVault(G.L, G.p)) G.away = null;
+  if (G.L.NETS.length) flats(G, inp, press, hurt);
   if (G.L.BELOW.length) below(G, inp);
   if (G.phase === 'play') { formation(G); enemies(G); nails(G); hearse(G); splint(G); surprises(G); }
   if (G.gate.lever && G.gate.open < 1) G.gate.open = Math.min(1, G.gate.open + DT);

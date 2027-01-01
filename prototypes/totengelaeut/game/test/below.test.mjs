@@ -137,6 +137,14 @@ test('the beam points up from a wet head, else where he looks, and reaches 3 in 
   assert.ok(lit(E, e), 'five units ahead is lit'); assert.ok(!lit(D, e), 'and not in a draught');
 });
 
+test('rinsed out of the water he loses the hold of a biting head, and it comes home', () => {
+  const G = sunk(); called(G); Object.assign(G.keep, { chain: true }); G.p.x = 27; G.p.y = G.p.base = -20; G.p.ground = false;
+  Object.assign(G.s, { st: 'bite', ring: { id: 'over', x: 27, y: -17, reach: .9 }, x: 27, y: -17, len: 2, free: false });
+  const ev = run(G, 1); assert.equal(of(ev, 'rinse').length, 1);
+  assert.deepEqual([G.s.st, G.s.ring, G.p.hang, G.p.onSkull, of(ev, 'recall').length], ['back', null, false, false, 1]);
+  run(G, 90); assert.equal(G.s.st, 'home');
+});
+
 test('the black water does not solve itself: with the head never thrown nobody gets over it', () => {
   const over = (G, gen, secs = 40) => { let got = false; drive(G, gen, secs, g => { got ||= g.p.x < 21.4 && g.p.ground; }); return got; };
   const porterless = [

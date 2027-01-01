@@ -55,6 +55,7 @@ export const TX = {
   // The test mode ended where one cannot do without the chain (spot.js bequeath).
   keepChain: ['Die Kette darfst du behalten. Der Rest war nur Test.', 'Keep the chain. The rest was only a test.'],
   lentChain: ['Die Kette ist nur geliehen. Der Rest war nur Test.', 'The chain is only on loan. The rest was only a test.'],
+  loanBack: ['Die geliehene Kette liegt wieder im Safe.', 'The borrowed chain is back in the safe.'],
   // The dark under the cemetery: three hints (view/hints.js), the ladder, and what its boards say (lines, as other signs).
   look: ['Hoch / Runter: Blick neigen', 'Up / Down: tilt your gaze'], sink: ['Der Kopf leuchtet auch unter Wasser.', 'The head shines under water too.'],
   leave: ['Genug gebadet? Esc, dann weiter ab der letzten Laterne.', 'Bathed enough? Esc, then on from the last lantern.'],
@@ -207,6 +208,9 @@ export const TX = {
   hint_stamp: ['Er hängt an seinem Stempel.', 'He is attached to his stamp.'],
   hint_magnet: ['Er nimmt alles, was aus Metall ist.', 'He takes anything made of metal.'],
   hint_call: ['Beim Luftholen hört er schlecht.', 'He hears badly while drawing breath.'],
+  // The two flats (cues.js, flatLines).
+  flatCount: ['Hundert. Und eins.', 'One hundred. And one.'], flatLoan: ['Leihgabe beendet.', 'Loan returned.'],
+  flatRestless: ['Er war schon immer unruhig.', 'He never could lie still.'], flatStay: ['Jetzt bleibst du liegen, Herbert.', 'Now stay put, Herbert.'],
   // Carved into the masonry.
   blank: [['DIESE WAND', 'WURDE ABSICHTLICH', 'LEER GELASSEN'], ['THIS WALL', 'INTENTIONALLY', 'LEFT BLANK']],
   graveK: [['HIER LIEGT', 'KLAPPER', 'meistens'], ['HERE LIES', 'KLAPPER', 'mostly']],
@@ -216,6 +220,7 @@ export const TX = {
   // the quarter's own signs
   q_workshop: [['Maßarbeit.', 'Umtausch ausgeschlossen.'], ['Made to measure.', 'No returns.']],
   q_cellar: [['Lager. Bitte', 'nicht probeliegen.'], ['Storage. Please', 'do not try them on.']],
+  q_onloan: [['101', '(verliehen)'], ['101', '(on loan)']], // the collector's empty place
   q_washing: [['Die Witwe wäscht.', 'Er tropft noch.'], ['The widow does her washing.', 'He is still dripping.']],
   q_break: [['Nachtschicht.', 'Pause seit 1743.'], ['Night shift.', 'On break since 1743.']],
   q_grave: [['Parken verboten.', 'Beerdigen erlaubt.'], ['No parking.', 'Burials permitted.']],

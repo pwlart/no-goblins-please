@@ -10,7 +10,18 @@ import { grip } from '../src/sim/grip.js';
 
 // The pit that is open now: with spikes he dies under -2.1, so there a run ends for the old rules and the new ones alike.
 const PIT = { x0: 40, x1: 42.6, y: -2.1 };
-const pure = G => JSON.stringify({ p: { ...G.p, on: 0 }, s: G.s, en: G.en, r: G.r, t: G.t, keep: G.keep, check: G.check, deaths: G.deaths, form: G.form });
+// In two gaps of the quarter a clothes line catches him now (sim/flats.js): there a run ends at its first `line` event. The old
+// rules know no such event, so the place and the height are written down here, the same for both.
+const NETS = [{ x0: 166, x1: 180, y: 7.4 }, { x0: 206, x1: 226.5, y: 7.4 }];
+// A foe remembers the block it stands on. Two houses of the quarter are shells now (flats.js) and their roofs are pieces of
+// their own, the same floor: those are hashed as the house they were part of.
+const SHELLS = [[180, 206], [226.5, 252]];
+function asBefore(o) {
+  const h = o.hid && o.y0 === 10 && o.y1 === 12.6 && SHELLS.find(([a, b]) => o.x0 >= a && o.x1 <= b);
+  return h ? { x0: h[0], x1: h[1], y0: -14, y1: 12.6, kind: 'house' } : o;
+}
+const foes = G => (G.L.id === 'quarter' ? G.en.map(e => (e.on ? { ...e, on: asBefore(e.on) } : e)) : G.en);
+const pure = G => JSON.stringify({ p: { ...G.p, on: 0 }, s: G.s, en: foes(G), r: G.r, t: G.t, keep: G.keep, check: G.check, deaths: G.deaths, form: G.form });
 
 export function wild({ create, step }, area) {
   const out = {};
@@ -21,6 +32,7 @@ export function wild({ create, step }, area) {
       if (left-- <= 0) { left = rand() * 30; const d = rand(); k = { l: d > .75, r: d < .55, u: rand() < .3, d: rand() < .2, jump: rand() < .4, throw: rand() < .5 }; }
       step(G, k); n++;
       if (area === 'cemetery' && G.p.x > PIT.x0 && G.p.x < PIT.x1 && G.p.y < PIT.y) break;
+      if (area === 'quarter' && NETS.some(a => G.p.x > a.x0 && G.p.x < a.x1 && G.p.y < a.y)) break;
       h.update(pure(G));
     }
     out[`${area} ${c} ${seed}`] = [h.digest('hex').slice(0, 16), n];

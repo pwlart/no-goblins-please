@@ -14,11 +14,13 @@ import { lessons } from '../src/view/hints.js';
 import { T, setLang, forTouch } from '../src/texts.js';
 import { check as checkNote } from '../notes.mjs';
 
-const L = LEVELS.quarter, MASONRY = [...L.SOLIDS, ...L.CRUMBLES], KEYS = { l: false, r: false, u: false, d: false, jump: false, throw: false };
+// What is hollow is only drawn (flats.js).
+const L = LEVELS.quarter, MASONRY = [...L.SOLIDS.filter(s => !s.hollow), ...L.CRUMBLES], KEYS = { l: false, r: false, u: false, d: false, jump: false, throw: false };
 const tick = (G, k) => { step(G, { ...KEYS, ...k }); return G.ev; };
 const chained = o => ({ ...newKeep(), area: 'quarter', chain: true, ...o });
 const sgn = v => (v < 0 ? -1 : 1), side = d => ({ l: d < 0, r: d > 0 });
 const overSpikes = (x, y) => L.SPIKES.some(s => x >= s.x0 - .01 && x <= s.x1 + .01 && s.y < y);
+const overNet = (x, y) => L.NETS.some(n => x >= n.x0 - .01 && x <= n.x1 + .01 && n.y < y); // a clothes line catches him there
 // The highest masonry under a place, as wide as his feet or thinner. What an egg switches does not count.
 const floorUnder = (x, y, w = .3) => Math.max(-Infinity, ...MASONRY.filter(s => s.kind !== 'void' && s.kind !== 'ceil' && !s.door && !s.grows && x + w > s.x0 && x - w < s.x1 && s.y1 <= y + .01).map(s => s.y1));
 const standsOn = (x, y, w = 0) => MASONRY.some(s => !s.grows && Math.abs(s.y1 - y) < .01 && x - w >= s.x0 - .01 && x + w <= s.x1 + .01);
@@ -35,11 +37,12 @@ test('every goal of the quarter is reachable, from nowhere there is no way out, 
     assert.ok(places(r, 595.5, 606.5, -3.3, -3.1) > 3, `${name}: the break room is reached from the front door, and by the line above has its way out`);
   }
   const without = r => want.filter(w => !r.got.has(w)).sort();
-  // Found already, the flap's counterweight and the ruler have nothing more to say.
-  assert.deepEqual(without(open), ['egg:hatch', 'egg:ruler']);
-  assert.deepEqual(without(peg), ['egg:hatch', 'egg:ruler']);
-  assert.deepEqual(without(boot), ['egg:hatch', 'egg:ruler']);
-  assert.deepEqual(without(shut), ['coin:coin-q-made-7', 'coin:coin-q-made-8', 'egg:angel', 'egg:cellar', 'tooth:quarter-1', 'tooth:quarter-2']);
+  // Found already, the flap's counterweight and the ruler have nothing more to say, nor have the two flats.
+  const found = ['egg:collector', 'egg:hatch', 'egg:ruler', 'egg:wake'];
+  assert.deepEqual(without(open), found);
+  assert.deepEqual(without(peg), found);
+  assert.deepEqual(without(boot), found);
+  assert.deepEqual(without(shut), ['coin:coin-q-made-7', 'coin:coin-q-made-8', 'egg:angel', 'egg:cellar', 'egg:collector', 'egg:wake', 'tooth:quarter-1', 'tooth:quarter-2']);
   const cellar = r => places(r, 82, 100, -14, -4), niche = r => places(r, 436, 440, 12.3, 12.5);
   assert.deepEqual([cellar(shut), niche(shut)], [0, 0], 'cellar and niche before their eggs');
   assert.ok(cellar(open) > 5 && niche(open) > 2, `cellar ${cellar(open)}, niche ${niche(open)}`);
@@ -47,14 +50,14 @@ test('every goal of the quarter is reachable, from nowhere there is no way out, 
 
 // A pit is where nothing fills the depth: a ledge, a crumbling step or the bridge over it is no floor. Every other low
 // stretch has a floor he walks on (the flood proves he gets out).
-test('every pit deeper than 3 has spikes', () => {
+test('every pit deeper than 3 has spikes or a clothes line', () => {
   let pits = 0, was = false;
   for (let x = -3.95; x < 735.9; x += .1) {
     const empty = !MASONRY.some(s => s.kind !== 'void' && s.y0 <= -14 && x > s.x0 && x < s.x1);
-    if (empty) assert.ok(overSpikes(x, Infinity), `no spikes at x ${x.toFixed(2)}`);
+    if (empty) assert.ok(overSpikes(x, Infinity) || overNet(x, Infinity), `no spikes at x ${x.toFixed(2)}`);
     if (empty && !was) pits++; was = empty;
   }
-  assert.equal(pits, L.SPIKES.length);
+  assert.equal(pits, L.SPIKES.length + 1); // the first netted gap; under the second lies the laundry cellar
 });
 
 // What the plan calls a blind drop, read as: no way on, and no way down into a room, falls more than 6 onto ground that could
@@ -64,12 +67,13 @@ test('no drop on the way is deeper than 6', () => {
   for (const s of MASONRY) {
     if (s.kind === 'void' || s.kind === 'ceil' || s.kind === 'ledge' || s.door || s.grows || (s.x0 === 64 && s.y1 === 6.4)) continue;
     for (const [x, d] of [[s.x0 - .35, -1], [s.x1 + .35, 1]]) {
-      if (x < -4 || x > 736 || MASONRY.some(o => x + .3 > o.x0 && x - .3 < o.x1 && o.y0 < s.y1 + 1.5 && o.y1 > s.y1 - .01) || overSpikes(x, s.y1)) continue;
+      if (x < -4 || x > 736 || MASONRY.some(o => x + .3 > o.x0 && x - .3 < o.x1 && o.y0 < s.y1 + 1.5 && o.y1 > s.y1 - .01) || overSpikes(x, s.y1) || overNet(x, s.y1)) continue;
       const fall = s.y1 - floorUnder(x, s.y1); if (fall > 6) deep.push(`${d > 0 ? 'on' : 'back'} at ${d > 0 ? s.x1 : s.x0}: ${+fall.toFixed(1)}`);
     }
   }
-  // Both lead back to ground he has just climbed from.
-  assert.deepEqual(deep.sort(), ['back at 117: 8', 'back at 152: 7.6']);
+  // The first two lead back to ground he has just climbed from; the last is the shaft from the collector's flat down into the
+  // laundry cellar, which has its own steps up.
+  assert.deepEqual(deep.sort(), ['back at 117: 8', 'back at 152: 7.6', 'on at 201.6: 8']);
   // The rooms below: the cellar under the hatch, the break room under the bridge.
   assert.ok(0 - floorUnder(89.5, -1) <= 6 && 2.6 - floorUnder(601, 1) <= 6);
 });
@@ -215,10 +219,11 @@ function wander(o, seed, seen) {
     if (p.hang && Math.abs(p.vx) > 3 && !swung) { seen.swings++; swung = true; } else if (!p.hang) swung = false;
     // A death ends a run at a ring: at a checkpoint there is nothing to aim at.
     if (ring && p.dead) break;
-    if (dead || p.dead || ev.some(e => e.type === 'rescue' || e.type === 'respawn')) continue;
+    if (dead || p.dead || ev.some(e => e.type === 'rescue' || e.type === 'respawn' || e.type === 'rinse')) continue; // black water carries him back
     if (Math.abs(p.x - x) > LIMIT || Math.abs(p.y - y) > LIMIT) return `a jump: ${at()}`;
     if (p.x < -4.01 || p.x > 736.01 || p.y < L.deathY - 1 || p.y > 40) return `out of the level: ${at()}`;
-    const s = G.solids.find(s => !s.off && !ONE_WAY.includes(s.kind) && Math.min(p.x + p.w - s.x0, s.x1 - p.x + p.w, p.y + p.h - s.y0, s.y1 - p.y) > .02);
+    // Off the clothes line he is thrown into the flat through its window.
+    const s = G.phase !== 'line' && G.solids.find(s => !s.off && !ONE_WAY.includes(s.kind) && Math.min(p.x + p.w - s.x0, s.x1 - p.x + p.w, p.y + p.h - s.y0, s.y1 - p.y) > .02);
     if (s) return `in a ${s.kind} at ${s.x0}: ${at()}`;
     if (G.phase === 'end') break;
   }

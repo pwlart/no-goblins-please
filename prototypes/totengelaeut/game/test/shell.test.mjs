@@ -139,6 +139,16 @@ test('switched off behind the safe: chain, the old checkpoint, and the next one 
   near(where(page.kept), ['cemetery', at('chain'), 101, false]); assert.equal(page.kept.lent, undefined);
 });
 
+test('a save whose loan is taken back says so, once; nothing without a loan', async () => {
+  for (const lang of ['de', 'en']) {
+    const page = await boot({ save: { ...real(), chain: true, lent: true }, lang }), said = () => { page.TG.run(1, {}); return page.$('say').textContent; };
+    page.key('Enter'); assert.equal(said(), lang === 'de' ? 'Die geliehene Kette liegt wieder im Safe.' : 'The borrowed chain is back in the safe.');
+    assert.deepEqual([page.kept.chain, page.kept.lent], [false, undefined]);
+    const next = await boot({ local: page.local, lang }); next.key('Enter'); next.TG.run(1, {}); assert.ok(!/Safe|safe/.test(next.$('say').textContent), 'once');
+  }
+  const none = await boot({ save: real() }); none.key('Enter'); none.TG.run(1, {}); assert.ok(!/safe/.test(none.$('say').textContent), 'no loan');
+});
+
 test('behind the safe and away with the mode still on: chain and the old checkpoint', async () => {
   const page = await boot({ save: { ...real(), check: at('vault') } });
   page.key('Enter'); page.G.en = []; page.key('KeyG');

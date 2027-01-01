@@ -14,8 +14,9 @@ import { airOf, wander } from './flood-air.mjs';
 
 // ?way=1 flies it with the trainer's way 1.
 const variant = new URL(import.meta.url).search.slice(1).split('&')[0].replace(/^way=.*/, '') || 'open';
-// Splint counts as buried, so that her arena stays quiet.
-const EGGS = ['toll', 'splint', ...(variant === 'shut' ? [] : ['hatch', 'ruler'])], PERKS = variant === 'peg' || variant === 'boot' ? [variant] : [];
+// Splint counts as buried, so that her arena stays quiet. The two flats under the gaps (flats.js) count as opened in every
+// variant: whoever falls into a shut one waits for those who live there, which flood-flats.mjs looks at.
+const EGGS = ['toll', 'splint', 'collector', 'wake', ...(variant === 'shut' ? [] : ['hatch', 'ruler'])], PERKS = variant === 'peg' || variant === 'boot' ? [variant] : [];
 const L = { ...LEVELS.quarter, SPAWN: [], CROSSINGS: [], FORM: null, COINS: [] }, KEYS = { l: false, r: false, u: false, d: false, jump: false, throw: false };
 const keep = { ...newKeep(), area: 'quarter', chain: true, eggs: [...EGGS], perks: [...PERKS] };
 const G = create({ area: L, keep, grip: grip(wayOf(import.meta.url)) }), as = hand(G);
@@ -31,7 +32,7 @@ const sgn = v => (v < 0 ? -1 : 1), side = (d, k) => ({ l: d < 0, r: d > 0, ...k 
 function clean(x, y, f = 1) {
   for (const k of ['coins', 'teeth', 'goods', 'given']) keep[k].length = 0;
   keep.eggs.splice(0, keep.eggs.length, ...EGGS); keep.perks.splice(0, keep.perks.length, ...PERKS);
-  delete G.tally; delete G.visit; delete G.grave;
+  delete G.tally; delete G.visit; delete G.grave; delete G.flat; delete G.below;
   G.solids = SOLIDS.filter(s => s.x1 > x - FAR && s.x0 < x + FAR); sync(G);
   L.COINS.length = 0; for (const c of LEVELS.quarter.COINS) if (Math.abs(c.x - x) < FAR) L.COINS.push(c);
   Object.assign(G.p, { x, y, base: y, vx: 0, vy: 0, f, ground: true, on: null, coyote: 0, buf: 0, jHeld: false, tHeld: false, inv: 9, dead: 0, build: 0, freeze: 0, thr: 0, hang: false, onSkull: false, fling: false, slip: 0 });

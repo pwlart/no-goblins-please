@@ -1,5 +1,6 @@
 // For testing the game: which area a place is in, safe ground near it, a run that starts there. Pure, like the rules.
 import { forgetHalf } from './secrets.js';
+import { forgetFlat, unshut, CATCH } from './flats.js';
 import { needsChain } from './keep.js';
 import { reboard } from './cabin.js';
 import { LEVELS, levelOf } from './levels/index.js';
@@ -26,7 +27,7 @@ export function safeGround(G, x, y) {
   const inside = (x, y) => walls.some(s => x + .3 > s.x0 && x - .3 < s.x1 && y + 1.5 > s.y0 && y < s.y1 - .001), buried = inside(x, y), dark = !!stretchAt(G.L, { x, y });
   for (let i = 0; i <= 400; i++) {
     const X = Math.round((x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .1) * 1000) / 1000;
-    const tops = floors.filter(s => X >= s.x0 + .3 && X <= s.x1 - .3).map(s => s.y1).filter(t => (!buried || !!stretchAt(G.L, { x: X, y: t }) === dark) && !inside(X, t) && !G.L.SPIKES.some(k => X > k.x0 && X < k.x1 && t < k.y + .9)).sort((a, b) => b - a);
+    const tops = floors.filter(s => X >= s.x0 + .3 && X <= s.x1 - .3).map(s => s.y1).filter(t => (!buried || !!stretchAt(G.L, { x: X, y: t }) === dark) && !inside(X, t) && !G.L.SPIKES.some(k => X > k.x0 && X < k.x1 && t < k.y + .9) && !G.L.NETS.some(n => X > n.x0 && X < n.x1 && t < n.y && y > n.y - CATCH)).sort((a, b) => b - a);
     const top = tops.find(t => t <= y + .05) ?? (buried ? tops.at(-1) : undefined);
     if (top !== undefined) return { x: X, y: top };
   }
@@ -108,7 +109,7 @@ function unwon(G) {
 // (G.own) is back, with the chain where bequeath() says so, which is also what is returned; what was half counted (knocks on
 // the safe, an egg) starts over, or its end would be written into that keep.
 export function setGod(G, on, spot) {
-  forgetHalf(G); delete G.ask; // a question of the box does not cross over, either way
+  forgetHalf(G); forgetFlat(G); delete G.ask; // a question of the box does not cross over, either way
   if (!on) {
     const tried = !!G.god; if (tried) forget(G);
     if (G.below) G.below.gaze = 0; // a look half counted, like the knocks below
@@ -116,11 +117,14 @@ export function setGod(G, on, spot) {
     if (G.own) { G.keep = G.own; G.teeth = G.keep.teeth; G.own = null; delete G.knocking; delete G.tally; }
     if (got) Object.assign(G.p, { hang: false, onSkull: false, fling: false });
     if (G.god) { G.p.armour = G.god.armour; worn(G); }
-    // What only the tester's chain has torn down hangs again, or it would be a way up for one without the chain.
-    if (tried && G.pulls && !G.keep.chain && !G.drill) { if (G.pulls.includes(G.p.on)) G.p.on = null; rewind(G); }
-    delete G.god; if (tried) unwon(G); reboard(G); sync(G); const w = safeGround(G, G.p.x, G.p.y); if (w && G.solids.some(s => !s.off && !['ledge', 'crumble', 'lift', 'shutter'].includes(s.kind) && G.p.x + .3 > s.x0 && G.p.x - .3 < s.x1 && G.p.y + 1.5 > s.y0 && G.p.y < s.y1 - .05)) Object.assign(G.p, w, { base: w.y, vx: 0, vy: 0 }); return got;
+    // Without the chain, what came down while the mode was on hangs again; what he pulled down before stays down (G.downed).
+    if (tried && G.pulls && !G.keep.chain && !G.drill) { const up = G.pulls.filter(o => !G.downed?.includes(o.id)); if (up.includes(G.p.on)) G.p.on = null; rewind(G, up.map(o => o.id)); }
+    delete G.god; delete G.downed; if (tried) unwon(G); reboard(G); sync(G); unshut(G); const w = safeGround(G, G.p.x, G.p.y); if (w && G.solids.some(s => !s.off && !['ledge', 'crumble', 'lift', 'shutter'].includes(s.kind) && G.p.x + .3 > s.x0 && G.p.x - .3 < s.x1 && G.p.y + 1.5 > s.y0 && G.p.y < s.y1 - .05)) Object.assign(G.p, w, { base: w.y, vx: 0, vy: 0 }); return got;
   }
-  if (!G.own) { G.own = G.keep; G.keep = structuredClone(G.own); G.teeth = G.keep.teeth; G.held ||= { area: G.L.id, check: G.check }; }
+  if (!G.own) {
+    G.own = G.keep; G.keep = structuredClone(G.own); G.teeth = G.keep.teeth; G.held ||= { area: G.L.id, check: G.check };
+    const down = G.pulls?.filter(o => o.st !== 'up'); if (down?.length) G.downed = down.map(o => o.id); // his own, from before the mode
+  }
   const { x, y } = spot || standing(G) || safeGround(G, G.p.x, G.p.base) || G.L.CHECK[G.check];
   G.god = { x, y, armour: G.god?.armour ?? G.p.armour, t: G.god?.t ?? G.t, away: G.god ? G.god.away : G.away };
 }

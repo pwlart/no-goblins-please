@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { create, step, standing, target, path, DT } from '../src/sim/sim.js';
 import { grip } from '../src/sim/grip.js';
-import { rewind, pulling, LOOSE, FORCE } from '../src/sim/pull.js';
+import { rewind, tear, pulling, LOOSE, FORCE } from '../src/sim/pull.js';
 import { setGod } from '../src/sim/spot.js';
 import { newKeep } from '../src/sim/keep.js';
 import { LEVELS } from '../src/sim/levels/index.js';
@@ -488,4 +488,15 @@ test('while the head flies to the ring a second press calls it back and pulls no
     const G = at(room(), -5, { way, chain }); run(G, 1, { u: true, throw: true }); run(G, 5); assert.equal(G.s.st, 'fly');
     const seen = run(G, 90, i => ({ throw: !i })); assert.ok(!pulled(seen) && G.s.st === 'home' && G.pulls[0].st === 'up', `way ${way}`);
   }
+});
+
+test('the test mode switched off takes back only what came down while it was on', () => {
+  const two = () => room([THING, { ...THING, id: 'u', ring: 'b', x0: 13, x1: 15 }], [], { RINGS: [{ id: 'a', x: 0, y: 5 }, { id: 'b', x: 10, y: 5 }] });
+  const states = G => G.pulls.map(o => [o.st, o.y1]);
+  const G = winding(2, -5, 1, { area: two(), chain: false }); run(G, 120); assert.equal(G.pulls[0].st, 'down', 'pulled by hand');
+  setGod(G, true); setGod(G, false); assert.deepEqual(states(G), [['down', 2.2], ['up', 6.2]], 'on and off');
+  setGod(G, true); setGod(G, true); tear(G, G.L.RINGS[1]); run(G, 120); assert.equal(G.pulls[1].st, 'down');
+  setGod(G, false); assert.deepEqual(states(G), [['down', 2.2], ['up', 6.2]], 'pulled with the mode on');
+  // What the mode saw come down is forgotten with it: pulled by hand afterwards, it is his.
+  tear(G, G.L.RINGS[1]); run(G, 120); setGod(G, true); setGod(G, false); assert.deepEqual(states(G), [['down', 2.2], ['down', 2.2]]);
 });
