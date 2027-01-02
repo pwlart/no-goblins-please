@@ -1,5 +1,5 @@
 'use strict';
-// The picture. A cloud of points that only a ping makes visible; the ring starts at the head.
+// Throwaway, round 4: the picture. A cloud of points that only a ping makes visible; the ring starts at the head.
 const LOOK={decay:.8,zoom:1,trail:.25,bloom:.6,bg0:[.001,.002,.008],bg1:[.001,.001,.008],amb:[0,0,0],fog:[0,0,0]};
 const PINGC=[[.55,1,1],[1,.16,.08],[.15,1,.3],[.25,.55,1]],FOC=520,GYY=RULES.GY,IRON=[.75,.85,1],LIGHT=[.6,1,1];
 // how each time looks: floor, near bricks and flagstones, back wall, arches, beams
@@ -43,9 +43,10 @@ function shaft(x,y,c,i){cone(x,-280,PI/2,y+300,10,64,c,i,.1);for(let k=0;k<7;k++
 const floorAt=(w,x)=>{const q=w.ground.find(q=>x>=q.x0&&x<=q.x1);return q?q.y0:GYY};
 const see=(x,y)=>abs(x-cam.x-640)<780&&y>cam.y-120&&y<cam.y+VH+150;
 function drawWorld(w,set,I){const h=w.h,s=w.s,ox=cam.x+640,pull=w.suck;
+ drawWall(w,fast?1/60:fdt/60);
  for(const r of w.rings)r.k=r.c?PINGC[r.c]:null;const VR=w.rings.map(r=>({r,R:r.R,k:r.sk>0?1-r.sk:1}));
- const WV=w.waves,glow=(x,y,z)=>{let b=0,f=0,k=null;const la=RULES.layer(y);for(const{r,R,k:sk}of VR){if(r.lay!==la)continue;const dur=r.dur,d=hypot(x-r.x,y-r.y,z*.5);if(d>R)continue;const a=r.t-d/RULES.SPD;if(a<0||a>dur)continue;let v=(.42+.58*exp(-a*1.6))*(1-ss(dur-.9,dur,a))*(1-ss(R*.8,R,d)*.7)*(r.mini?.7:1);if(sk<1){const q=d/(R*sk+1);if(q>1)continue;if(q>.93)f=1}if(v>b)b=v;if(a<.07)f=1;if(r.k&&a<.8)k=r.k}if(la<1)for(const q of WV){const d=q.r-hypot(x-q.x,y-q.y,z*.5);if(d>0&&d<900){const v=exp(-d/330);if(v>b)b=v;if(d<50)f=1}}return[b,f,k]};
- if(w.rings.length||WV.length)for(let i=0;i<CL.length;i+=4){const x=CL[i],z=CL[i+2],q=FOC/(FOC+z),sx=ox+(x-ox)*q;if(sx<cam.x-10||sx>cam.x+VW+10)continue;const y=CL[i+1];if(y>cam.y+VH+140||y<cam.y-140)continue;const vp=y>600?870:230;const k=CL[i+3],e=RULES.eraAt(w,x,y);if(k===4&&e===1||k===8&&e!==1||k===9&&e!==2||k===10&&e!==3)continue;const [b,f,kc]=glow(x,y,z);if(b<.03)continue;const P=TIME[e].p;
+ const WV=w.waves,glow=(x,y,z)=>{const la=RULES.layer(y);let b=la===0&&y<620?LY*.62:0,f=0,k=null;for(const{r,R,k:sk}of VR){if(r.lay!==la)continue;const dur=r.dur,d=hypot(x-r.x,y-r.y,z*.5);if(d>R)continue;const a=r.t-d/RULES.SPD;if(a<0||a>dur)continue;let v=(.42+.58*exp(-a*1.6))*(1-ss(dur-.9,dur,a))*(1-ss(R*.8,R,d)*.7)*(r.mini?.7:1);if(sk<1){const q=d/(R*sk+1);if(q>1)continue;if(q>.93)f=1}if(v>b)b=v;if(a<.07)f=1;if(r.k&&a<.8)k=r.k}if(la<1)for(const q of WV){const d=q.r-hypot(x-q.x,y-q.y,z*.5);if(d>0&&d<900){const v=exp(-d/330);if(v>b)b=v;if(d<50)f=1}}return[b,f,k]};
+ if(w.rings.length||WV.length)for(let i=0;i<CL.length;i+=4){const x=CL[i],z=CL[i+2],q=FOC/(FOC+z),sx=ox+(x-ox)*q;if(sx<cam.x-10||sx>cam.x+VW+10)continue;const y=CL[i+1];if(y>cam.y+VH+140||y<cam.y-140||LY>.4&&y<620)continue;const vp=y>600?870:230;const k=CL[i+3],e=RULES.eraAt(w,x,y);if(k===4&&e===1||k===8&&e!==1||k===9&&e!==2||k===10&&e!==3)continue;const [b,f,kc]=glow(x,y,z);if(b<.03)continue;const P=TIME[e].p;
   dot(sx,vp+(y-vp)*q,(k===0?1.35:k===7?1.5:.95)*(.65+q*.5)*(f?1.6:1),f?[.8,1,1]:kc||(k===7?IRON:k===8?C(38):k===9?C(112):k===11?C(262):k===12?[.9,.84,.66]:k===10?[.5,.8,1]:k===4?(e===3?C(205):C(60)):P[PAL[k]]),b*(k===0?1.5:k===7?1.6:k===10?2.2:k===12?1.15:k===11?.6:k===4||k>7?1:k===3?.55:.62)*(f?1.7:1),5)}
  if(cam.y<-200)drawSky(w);if(cam.y<430)drawAmbience(w,ox);if(cam.y>60)drawDeep(w);drawTree(w,glow);
  shaft(w.start,GYY,[.5,.6,.9],.16);w.cps.forEach((c,i)=>{if(i)shaft(c,floorAt(w,c),w.cp>=i?[.3,.9,.7]:[.5,.55,.8],w.cp>=i?.16:.09)});
@@ -56,24 +57,25 @@ function drawWorld(w,set,I){const h=w.h,s=w.s,ox=cam.x+640,pull=w.suck;
  {const b=w.bridge,sh=b.st==='fall'&&b.t<.15||s.force&&s.force.t>=0?rnd(-2,2):0;for(const[x,y]of BRC){const[g,f]=glow(x,b.y0+y,0),v=max(g,b.st==='fall'?.9:s.force&&s.force.t>=0?.35:0);if(v>.03)dot(x+sh,b.y0+y+sh*.5,1.5,f?[.8,1,1]:[1,.66,.34],v*1.3,6)}}
  for(const q of w.sparks)if(q.on&&see(q.x,q.y)){const y=q.y+sin(T*3+q.x)*4,n=q.n>3?1.7:1;circ(q.x,y,(9+sin(T*4+q.x)*1.5)*n,1,GOLD,.8,12);dot(q.x,y,3.4*n,[1,.95,.7],1.7,13)}
  const LA=RULES.lampAt(w);for(const l of w.lamps){if(!see(l.x,l.y))continue;const c=PINGC[l.c],f=l.f;if(l===LA)for(let i=0;i<12;i++){const a=i/12*TAU+T*.8;circ(l.x,l.y-2,34,1.2,c,.9,2,a,a+.28)}pl([[l.x,l.y>660?624:-280],[l.x,l.y-26]],1,c,.3,7);pl([[l.x-15,l.y-22],[l.x+15,l.y-22],[l.x+19,l.y+18],[l.x-19,l.y+18]],1.4,c,.35+.6*f,9,true);if(f>.05){dot(l.x,l.y,4+f*5+sin(T*9+l.x),c,1.6*f,15);for(let i=0;i<3;i++)circ(l.x,l.y,f*(10+i*4+sin(T*5+i)*2),.8,c,.4*f,14)}}
- for(const m of w.mon){if(!see(m.x,m.y))continue;const bob=m.lure>0?abs(sin(T*12))*4:0,fl=m.lit>=0&&!m.solid&&!m.stone?(random()<.55?.35:.9):1,dr=m.drain/RULES.SUCK.kill,sq=1-dr*.45,jx=dr>0?rnd(-3,3)*dr:0;if(m.lit>=0||dr>0)for(const q of GARG){if(dr>0&&hsh(q[0],q[1])<dr*.8)continue;const px=m.x+q[0]*sq+jx,py=m.y+q[1]*sq,[b,f]=glow(px,py,0);if(b>.03||dr>0)dot(px,py-bob,m.solid?1.5:1.1,m.stone?[.62,.6,.56]:m.ice?[.7,.9,1]:f?[1,.8,.8]:m.c&&hsh(q[1],q[0])<.6?PINGC[m.c]:m.solid?C(352):C(300),max(b,dr*.8)*fl*(m.solid?1.7:.9),6)}
+ for(const m of w.mon){if(!see(m.x,m.y))continue;const bob=m.lure>0?abs(sin(T*12))*4:0,fl=m.lit>=0&&!m.solid&&!m.stone?(random()<.55?.35:.9):1,dr=m.drain/RULES.SUCK.kill,sq=1-dr*.45,jx=dr>0?rnd(-3,3)*dr:0;if(!m.low&&LY>.05)drawBeast(w,m);else if(m.lit>=0||dr>0)for(const q of GARG){if(dr>0&&hsh(q[0],q[1])<dr*.8)continue;const px=m.x+q[0]*sq+jx,py=m.y+q[1]*sq,[b,f]=glow(px,py,0);if(b>.03||dr>0)dot(px,py-bob,m.solid?1.5:1.1,m.stone?[.62,.6,.56]:m.ice?[.7,.9,1]:f?[1,.8,.8]:m.c&&hsh(q[1],q[0])<.6?PINGC[m.c]:m.solid?C(352):C(300),max(b,dr*.8)*fl*(m.solid?1.7:.9),6)}
   if(dr>0&&random()<.9){const q=GARG[floor(random()*GARG.length)];flow(m.x+q[0],m.y+q[1],m.c?PINGC[m.c]:C(352),2,4)}
   if(m.ice){const q=.5+.5*min(1,m.ice);pl([[m.x-40,m.y],[m.x-46,m.y-50],[m.x-18,m.y-84],[m.x+22,m.y-82],[m.x+46,m.y-44],[m.x+38,m.y]],1.2,PINGC[3],q*(m.ice<1&&floor(T*9)%2?.4:1),8,true)}
   if(m.lit<0&&RULES.eraAt(w,m.x,m.y-30)===3&&sin(T*1.3+m.id*2)>-.5)for(const e of[-6,6])dot(m.x+e+m.dir*3,m.y-56,1.7,TIME[3].c,.8,8) // awake, but harmless until seen
   if(!m.stone&&(m.solid||!w.P.harmless&&m.lure>0)){const o=m.dir*3;dot(m.x-6+o,m.y-56-bob,2.6,RED,2.2,11);dot(m.x+6+o,m.y-56-bob,2.6,RED,2.2,11)}}
- for(const l of w.las){if(!see(l.x,l.y))continue;const p=place(l.k,l.x,l.k==='raven'?l.y+46:l.y,l.k==='raven'?92:112,l.c?PINGC[l.c]:[1,.45,.08],l.f);galvo('l'+l.id,p,{rate:4,from:[l.x+120,l.low?640:-40],beam:.45})}
+ for(const l of w.las){if(!see(l.x,l.y))continue;const p=place(l.k,l.x,l.k==='raven'?l.y+46:l.y,l.k==='raven'?92:112,l.c?PINGC[l.c]:[1,.45,.08],l.f);galvo('l'+l.id,p,{rate:4,from:[l.x+120,l.low?640:cam.y-40],beam:.45,burn:l.low?0:.4*LY,char:.12})}
+ drawMarks(w);drawDoom(w);
  if(cam.y<VH){drawColours(w);drawTime(w,glow)}drawSnake(w,glow);
  for(const{r,k}of VR){const c=r.k||C(185);if(r.sk>0){for(let i=0;i<3;i++){const q=r.R*(k**1.4)*(1-i*.09);circ(r.x,r.y,q,1.8-i*.5,c,(1-i*.3)*1.1,72)}if(random()<.95)for(let i=0;i<4;i++){const a=random()*TAU,q=r.R*k;flow(r.x+cos(a)*q,clamp(r.y+sin(a)*q,cam.y-20,cam.y+540),c,1,6)}continue}
   const q=r.t*RULES.SPD,m=r.mini?.5:1;if(q<r.R){const i=(1-.6*q/r.R)*m;circ(r.x,r.y,q,1.5,c,i,72);circ(r.x,r.y,q*.97,.7,c,.35*i,72)}else{const a=q/r.R-1;if(a<.5)circ(r.x,r.y,r.R,1,c,.4*(1-a*2)*m,72)}}
  // the next ping: a dashed circle around the head, and the way the next throw takes
  const col=w.col?PINGC[w.col]:C(185);
- if(set.preview){const R=RULES.reachOf(w),n=max(24,floor(R/9)),ok=w.en>=RULES.costOf(w)-1e-6;for(let i=0;i<n;i+=2){const a=i/n*TAU,b=(i+1)/n*TAU;line(s.x+cos(a)*R,s.y+sin(a)*R,s.x+cos(b)*R,s.y+sin(b)*R,.9,ok?col:RED,.2,6)}}
+ if(set.preview&&RULES.callR(w)>0){const R=RULES.callR(w),n=max(24,floor(R/9)),ok=RULES.light(w)||w.en>=RULES.costOf(w)-1e-6;for(let i=0;i<n;i+=2){const a=i/n*TAU,b=(i+1)/n*TAU;line(s.x+cos(a)*R,s.y+sin(a)*R,s.x+cos(b)*R,s.y+sin(b)*R,.9,ok?col:RED,.2,6)}}
  if(set.aim&&s.st==='home'&&I){const f=RULES.aim(w,I),n=f.pts.length;f.pts.forEach((p,i)=>{if(i%2===0&&i<26)dot(p[0],p[1],1.5,f.foe?RED:f.ring||f.bell?GOLD:BONE,.7*(1-i/30),6)});if(f.ring)circ(f.ring.x,f.ring.y+17,23,1.3,GOLD,.9,20);else if(f.bell)circ(f.bell.x,f.bell.y-40,92,1.3,w.col?PINGC[w.col]:GOLD,.7,32);else if(f.foe&&n)circ(f.pts[n-1][0],f.pts[n-1][1],20,1.3,RED,.8,18)}
  if(pull>.05){const[mx,my]=mouth();for(let i=0;i<4;i++){const q=(1-((T*1.7+i/4)%1))*RULES.SUCK.reach;circ(mx,my,q,1,col,.32*pull*(1-q/RULES.SUCK.reach)+.05,48)}}
  // he, his chain, his head
  const e=w.en/RULES.MAX,blink=w.inv>0&&floor(T*14)%2,bc=w.col?PINGC[w.col].map((v,i)=>lerp(v,BONE[i],.3)):BONE,F=klapper(h,{head:s.st==='home',cape:!!w.arm,c:bc});
- galvo('h',F,{rate:6,i:(blink?.35:1)*(.6+.55*e)});dot(h.x,h.y-62,3+e*5,C(185),.35+e*1.1,14);
- if(s.st!=='home'){galvo('sk',skull([s.x,s.y,s.st==='bite'?-.5*h.dir:s.a],15.5*KS,s.st==='bite'?h.dir:sign(s.vx)||1,bc),{rate:9,i:1.1});
+ galvo('h',F,{rate:6,i:(blink?.35:1)*max(.6+.55*e,LY),from:LY>.3?[h.x+150,cam.y-30]:null,beam:.8*LY,burn:.14*LY});dot(h.x,h.y-62,(3+e*5)*(1-LY*.55),C(185),(.35+e*1.1)*(1-LY*.7),14-LY*5);
+ if(s.st!=='home'){galvo('sk',skull([s.x,s.y,s.st==='bite'?-.5*h.dir:s.a],15.5*KS,s.st==='bite'?h.dir:sign(s.vx)||1,bc),{rate:9,i:1.1,burn:.8*LY});
   if(s.st==='fly')line(s.x,s.y,s.x-s.vx*.05,s.y-s.vy*.05,2.2,GOLD,.5,9);
   if(s.st==='bite'){const nx=h.x,ny=h.y-NECKY,d=hypot(nx-s.x,ny-s.y),n=max(3,round(d/15)),sl=s.force?0:max(0,s.len-d)*.5,tx=s.force&&s.force.t>=0?rnd(-2,2):0;let px=s.x,py=s.y;for(let i=1;i<=n;i++){const u=i/n,x=lerp(s.x,nx,u)+tx*sin(u*PI),y=lerp(s.y,ny,u)+sin(u*PI)*sl;if(s.force){if(i%2)line(px,py,x,y,1.4,LIGHT,s.force.t>=0?1.3:.35,8)}else{const a=atan2(y-py,x-px),cx=(x+px)/2,cy=(y+py)/2,l=hypot(x-px,y-py)*.5+1.5,wd=i%2?3.6:1;const A=[cos(a)*l,sin(a)*l],B=[-sin(a)*wd,cos(a)*wd];pl([[cx-A[0],cy-A[1]],[cx+B[0],cy+B[1]],[cx+A[0],cy+A[1]],[cx-B[0],cy-B[1]]],1.1,IRON,1,7,true)}px=x;py=y}
    if(s.force&&s.force.t>=0){const k=s.force.t/RULES.FORCE.wind;circ(s.x,s.y+6,40-26*k,1.6,LIGHT,.5+k,24);flow(s.x+rnd(-40,40),s.y+rnd(-30,50),LIGHT,1,8)}}}
@@ -86,8 +88,11 @@ function drawColours(w){const n=w.vine,a=w.axe;
  for(const x of[n.a,n.b])for(let i=0;i<3;i++){const s=x===n.a?1:-1;pl([[x,GYY],[x+s*(8+i*7),GYY+10-i*12+sin(T*2+i)*3],[x+s*(18+i*8),GYY+4-i*16+sin(T*2+i)*4]],1.2,PINGC[2],.9,8)}
  if(n.g>0)for(let j=0;j<4;j++){const p=[],c=n.t>0&&n.t<2&&floor(T*9)%2?[.5,.6,.2]:PINGC[2],m=floor(34*n.g);for(let i=0;i<=m;i++){const v=i/34;p.push([n.b+8-v*(n.b-n.a+16),GYY+4+sin(v*PI)*8+sin(v*19+j*1.7+T)*6*(j?1:.15)])}pl(p,j?1.1:2,c,j?.8:1.4,9)}
  const E=(r,s)=>[a.x+sin(a.a)*r+cos(a.a)*s,-10+cos(a.a)*r-sin(a.a)*s],c=a.frz>0?a.frz<1.5&&floor(T*9)%2?[1,.75,.5]:PINGC[3]:[1,.6,.3];pl([[a.x,-10],E(350,0)],1.5,c,.9);const B=[E(330,-8),E(352,-52),E(400,-66),E(432,-34),E(440,0),E(432,34),E(400,66),E(352,52),E(330,8)];galvo('axe',[{p:[...B,B[0]],c}],{rate:4})}
-function hud(w){const x0=cam.x+34,y=cam.y+34,use=RULES.costOf(w);
- for(let i=0;i<RULES.MAX;i++){const f=clamp(w.en-i,0,1),x=x0+i*24,hot=w.en-i<=use&&w.en>i,c=hot?[1,1,1]:w.en<3?RED:C(185);pl([[x,y-11],[x+17,y-11],[x+17,y+11],[x,y+11]],1,C(200),.35,6,true);if(f>.05)for(let k=0;k<3;k++)line(x+3,y-6+k*6,x+3+11*f,y-6+k*6,2.1,c,1.1,6)}
+function hud(w){const x0=cam.x+34,y=cam.y+34,use=RULES.callCost(w),L=RULES.light(w),poor=use>w.en+1e-6||!L&&w.en<3;
+ for(let i=0;i<RULES.MAX;i++){const f=clamp(w.en-i,0,1),x=x0+i*24,hot=w.en-i<=use&&w.en>i,c=hot?[1,1,1]:poor?RED:C(185);pl([[x,y-11],[x+17,y-11],[x+17,y+11],[x,y+11]],1,C(200),.35,6,true);if(f>.05)for(let k=0;k<3;k++)line(x+3,y-6+k*6,x+3+11*f,y-6+k*6,2.1,c,1.1,6)}
+ // below the bar: the marks that wait for J, or the bell that J would ring; and how often the reaper still has to be hit
+ {const y2=y+32;if(['come','here'].includes(w.doom.st)){}else if(L&&RULES.bellNear(w)){const c=w.col?PINGC[w.col]:IRON;pl([[x0+5,y2-9],[x0+1,y2+6],[x0+21,y2+6],[x0+17,y2-9],[x0+5,y2-9]],1.5,c,1.2,8);dot(x0+11,y2+10,2.4,c,1.2,8)}else if(L&&!w.P.stock)for(let i=0;i<RULES.MARK.n;i++){const m=w.marks[i],x=x0+9+i*24,c=w.col?PINGC[w.col]:[1,.5,.12];if(m)skull([x,y2,0],8,-1,c).forEach(q=>pl(q.p,1.3,q.c===GOLD?c:q.c,poor?.4:1.2,7));else circ(x,y2,7,.9,C(200),.3,12)}
+  const d=w.doom;if(d.st==='come'||d.st==='here')for(let i=0;i<RULES.DOOM.hp;i++)skull([x0+11+i*32,y+36,0],11,-1,i<d.hp?BLOOD:C(260)).forEach(q=>pl(q.p,1.4,i<d.hp?BLOOD:C(260),i<d.hp?1.3:.25,8))}
  const cap=w.cap,wd=cap*17+13;for(let c=1;c<4;c++){const x=x0+322+(c-1)*(wd+14),on=c===w.col,k=PINGC[c];pl([[x,y-13],[x+wd,y-13],[x+wd,y+13],[x,y+13]],on?2:1,k,on?1.3:.35,on?9:6,true);for(let i=0;i<cap;i++){const q=x+15+i*17;if(i<w.tank[c]){circ(q,y,5,1,k,1,12);dot(q,y,3.2,k,on?1.7:1,9)}else dot(q,y,1,k,.35,6)}if(on)pl([[x+wd/2-6,y+25],[x+wd/2,y+18],[x+wd/2+6,y+25]],1.5,k,1.2,8)}
  const s=w.arm?1:.18;pl([[cam.x+VW-58,y-14],[cam.x+VW-34,y-14],[cam.x+VW-34,y+2],[cam.x+VW-46,y+15],[cam.x+VW-58,y+2]],1.4,BLOOD,s,8,true)}
 

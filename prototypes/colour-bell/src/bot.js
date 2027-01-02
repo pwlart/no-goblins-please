@@ -3,7 +3,7 @@
 const BOT=(()=>{const R=typeof RULES!=='undefined'?RULES:require('./rules.js'),{abs,sign,hypot,max,min}=Math,GY=R.GY;
 // w.plan: {snake:false} lets the snake pass, {dive:[gap numbers]} falls into these gaps on purpose, once each
 return function bot(w){const h=w.h,s=w.s,d=w.bot||(w.bot={p:.5,c:0,say:''}),i={mv:-1,jump:false,ping:false,throw:false,pull:false,pullPress:false,up:false,down:false,sel:0};d.p-=1/60;d.c-=1/60;
- const [g1,g2,g3,g4,g5]=w.gaps,click=(k,t=.35)=>{if(d.c<=0){i[k]=true;d.c=t}},bite=s.st==='bite',home=s.st==='home',sees=w.rings.some(r=>!r.mini),vine=w.vine.g>.96;
+ const [g1,g2,g3,g4,g5]=w.gaps,click=(k,t=.35)=>{if(d.c<=0){i[k]=true;d.c=t}},bite=s.st==='bite',home=s.st==='home',sees=R.light(w)||w.rings.some(r=>!r.mini&&r.cost),vine=w.vine.g>.96;
  if(h.frz>0){i.mv=0;return i}
  const sel=c=>{d.s=!d.s;if(d.s&&w.col!==c)i.sel=1},plan=w.plan||(w.plan={snake:w.seed%4!==0}),sn=w.snake;
  if(w.glide){i.mv=0;return i}
@@ -12,7 +12,7 @@ return function bot(w){const h=w.h,s=w.s,d=w.bot||(w.bot={p:.5,c:0,say:''}),i={m
   if(bite){if(s.ring.low){i.mv=0;if(h.on&&h.on.skull)i.jump=true;else i.up=true}else i.throw=true;return i}
   if(!h.ground){i.mv=h.y<1000&&abs(dx)<70?0:d.air||0;return i}
   d.air=0;if(h.y<600){i.mv=0;i.jump=true;return i}
-  const f=[...w.mon.filter(m=>m.low&&m.lit>=0),...w.las.filter(l=>l.low)].filter(m=>abs(m.y-h.y)<100&&abs(m.x-h.x)<330&&!(h.y>R.UY-40&&w.heaps.some(q=>(q.x0-m.x)*(q.x0-h.x)<0))).sort((a,b)=>abs(a.x-h.x)-abs(b.x-h.x))[0];
+  const f=[...w.mon.filter(m=>m.low&&m.lit>=0&&abs(m.x-h.x)<298),...w.las.filter(l=>l.low)].filter(m=>abs(m.y-h.y)<100&&abs(m.x-h.x)<330&&!(h.y>R.UY-40&&w.heaps.some(q=>(q.x0-m.x)*(q.x0-h.x)<0))).sort((a,b)=>abs(a.x-h.x)-abs(b.x-h.x))[0];
   if(f){const q=f.x-h.x,l=abs(q);
    if(f.lit>=0&&l<300&&(l>75||f.drain>.3)){i.mv=0;i.pull=true;return i}
    if(home){if(sign(q)!==h.dir)i.mv=sign(q);else{const low=f.y>h.y+40;i.mv=l<110&&!low?-sign(q):0;i.down=low;click('throw',.2)}return i}
@@ -42,6 +42,8 @@ return function bot(w){const h=w.h,s=w.s,d=w.bot||(w.bot={p:.5,c:0,say:''}),i={m
   if(s.len>want)i.up=true;i.mv=abs(h.vx)<40?sign(s.x-h.x)||-1:sign(h.vx);if(h.hang&&h.vx<-120&&h.x<s.x-80&&h.vy<-40&&s.len<=want+8||h.hang&&h.x<g[0]+40&&h.vx<0&&h.y<GY-70)i.jump=true;return i}
  if(!h.ground){if(h.x>C.x1&&h.x<w.tree.x+112&&h.y>C.y0&&h.x>w.tree.x+30&&h.y>w.tree.steps[0].y0-60&&d.hop){i.mv=0;return i}d.hop=0;if(h.x<w.wall[0]-45&&h.x>g5[1]+30&&d.top)i.mv=0;if(h.fling&&d.land&&h.x+h.vx*.25<d.land)i.mv=h.vx<-60?1:0;return i}
  if(plan.dive&&h.ground)for(const k of plan.dive){const g=[...w.gaps,...w.spans.map(q=>[q.a,q.b])][k];if(h.x<g[1]+170&&h.x>g[0]&&!d['did'+k]){if(h.x<g[1]-10)d['did'+k]=1;i.mv=-1;return i}}
+ // --- the reaper: out of the way of a low cut, and the head into his face as soon as a ring shows him
+ const D=w.doom;if(D.cut&&D.cut.low&&D.pt>R.DOOM.warn-.22&&h.ground){i.mv=0;i.jump=true;return i}
  // --- what lives here
  const foes=[...w.mon.filter(m=>!m.low&&!m.stone&&(m.lit>=0||!w.P.harmless)&&!R.blocks(w).some(g=>(g.x-m.x)*(g.x-h.x)<0)),...w.las.filter(l=>l.k==='ghoul'&&!l.low)].filter(m=>abs(m.y-h.y)<70&&abs(m.x-h.x)<330&&!((m.x-w.wall[0])*(h.x-w.wall[0])<0&&h.y>220)).sort((a,b)=>abs(a.x-h.x)-abs(b.x-h.x)),f=foes[0],cur=w.ground.find(q=>h.x>=q.x0-8&&h.x<=q.x1+8&&abs(q.y0-h.y)<3);
  if(f){const dx=f.x-h.x,dist=abs(dx),room=cur?(dx<0?cur.x1-h.x:h.x-cur.x0):0;
@@ -49,6 +51,9 @@ return function bot(w){const h=w.h,s=w.s,d=w.bot||(w.bot={p:.5,c:0,say:''}),i={m
   if(home){if(sign(dx)!==h.dir)i.mv=sign(dx);else{i.mv=dist<80&&room>40?-sign(dx):0;if(h.dir===sign(dx))click('throw',.2)}return i}
   if(s.st==='fly'&&s.idle>.55)click('throw');i.mv=dist<190&&room>50?-sign(dx):0;return i}
  if(!home){if(s.st==='fly'&&s.idle>.6)click('throw');i.mv=0;return i}
+ if(D.st==='here'&&plan.fight!==false){i.mv=0;if(w.col){sel(0);return i}if(D.lit<0||D.hide){if(!sees&&w.en>=3&&d.p<0){i.ping=true;d.p=.5}return i}if(sign(D.x-h.x)!==h.dir)i.mv=sign(D.x-h.x);else click('throw',.3);return i}
+ // his burn marks strike for him when something walks into them
+ if(R.light(w)&&!w.P.stock&&!w.col&&w.en>=6&&d.p<0&&!R.bellNear(w)&&w.marks.some(m=>m.t===null&&R.onPath(w,m).length)){i.ping=true;d.p=1;return i}
  // --- bell: a white look around
  if(!sees&&w.en>=R.costOf(w)&&d.p<0&&!w.col){i.ping=true;d.p=3}
  // --- the next thing in the way, and the colour it asks for
@@ -66,7 +71,8 @@ return function bot(w){const h=w.h,s=w.s,d=w.bot||(w.bot={p:.5,c:0,say:''}),i={m
    if(!w.tank[want])d.get=want;
    else{d.get=0;if(w.col!==want){sel(want);return i}
     if(G){const b=w.bells.filter(b=>b.x>G.x-400).sort((p,q)=>abs(p.x-G.x)-abs(q.x-G.x))[0],dx=b.x-h.x;
-     if(w.seed%2){const far=hypot(b.x-s.x,b.y-s.y);if(R.reachOf(w)>far+4){if(w.en>=R.costOf(w)&&d.p<0){i.ping=true;d.p=.8}return i}if(w.en<2.9)return i} // ring it from where he stands, or come closer
+     if(w.seed%2&&R.light(w)){if(R.bellNear(w)===b){if(d.p<0){i.ping=true;d.p=.8}return i}}
+     else if(w.seed%2){const far=hypot(b.x-s.x,b.y-s.y);if(R.reachOf(w)>far+4){if(w.en>=R.costOf(w)&&d.p<0){i.ping=true;d.p=.8}return i}if(w.en<2.9)return i} // ring it from where he stands, or come closer
      if(abs(dx)>230){i.mv=sign(dx);return i}if(sign(dx)!==h.dir){i.mv=sign(dx);return i}if(d.p<0){i.throw=true;d.p=.6}return i}
     if(sow&&h.x>tr.x+150){i.mv=-1;return i}
     if(h.dir>0){i.mv=-1;return i}if(d.p<0){i.throw=true;i.down=want===2;d.p=.6}return i}}

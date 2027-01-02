@@ -19,14 +19,20 @@ textarea{font:inherit;color:inherit;background:var(--slab);border:2px solid var(
 label{display:grid;grid-template-columns:11em 1fr 4em;gap:12px;align-items:center;min-height:42px}label.c{grid-template-columns:28px 1fr}input[type=range]{width:100%;accent-color:var(--red)}input[type=checkbox]{width:24px;height:24px;accent-color:var(--red)}
 @media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 </style></head><body><main>
-<div class="top"><h1>Colour bell</h1><p>Drain colours and ring the great bells with them. Go left to the golden ladder. If you fall, you land in the underworld.</p></div>
+<div class="top"><h1>Colour bell</h1><p>Lasers burn the channel into the wall. Drain colours, ring the great bells and go left to the golden ladder.</p></div>
 <div id="stage"><canvas id="c" aria-label="Game picture"></canvas><p id="err" hidden>This browser has no WebGL 2.</p><div id="end" hidden><b>Back up!</b><span id="endt"></span><br>Space: new channel · R: the same one again</div><div id="era" aria-live="polite"></div></div>
-<div class="bar"><span id="mode">Loading</span><button id="snd" class="main">Sound on</button><button id="again">Same channel (R)</button><button id="new">New channel (N)</button><button id="full">Full screen (F)</button></div>
+<div class="bar"><span id="mode">Loading</span><button id="snd" class="main">Sound on</button><button id="again">Same channel (R)</button><button id="new">New channel (N)</button><button id="reaper">Call the Reaper (T)</button><button id="full">Full screen (F)</button></div>
 <div class="cols"><section><h2>The time bell</h2>
 <p>Let a colour reach a great bell, and the whole channel changes its time.</p>
 <ul><li style="--c:#ff6a4a"><b>Red: Then.</b> The stone bridge stands, monsters are still statues, there are no thorns. The gate is shut.</li>
 <li style="--c:#4dff86"><b>Green: Now.</b> The gate has rusted open. The bridge has collapsed, thorns grow.</li>
 <li style="--c:#7fa6ff"><b>Blue: Witching hour.</b> The dead carry you across the gap, monsters are faster. The gate is shut.</li></ul></section>
+<section><h2>Burn marks</h2>
+<p>Up here you see everything, and everything sees you. Every throw burns your pose into the wall; the last three stay live.</p>
+<ul><li style="--c:#ffb13a"><b>J makes them strike again.</b> It costs 3 energy. The dots above them show the order, red corners show who gets hit.</li>
+<li style="--c:#9fd9ff"><b>Walking gives energy.</b> Only new ground counts: the bright dashes. Running back and forth gives nothing.</li>
+<li style="--c:#8f6bff"><b>At a great bell</b> J rings as before and costs nothing.</li>
+<li style="--c:#ff4a35"><b>The Reaper</b> sometimes cuts the lasers. Then the rules from below apply up here: J shows what is around you and costs energy. Three hits with the skull bring the light back. Golden arrows: jump. Blue arrows: stay down.</li></ul></section>
 <section><h2>Three layers</h2>
 <ul><li style="--c:#7fa6ff"><b>Below: the underworld.</b> Every fall leads here. It is always the witching hour, ghouls hunt you, sound fades faster. Die here and you stay below.</li>
 <li style="--c:#9fd9ff"><b>The way up</b> is on the right, where the lights rise: stand under the ring, W and K, then hold W until you stand on your skull, and jump twice.</li>
@@ -34,12 +40,12 @@ label{display:grid;grid-template-columns:11em 1fr 4em;gap:12px;align-items:cente
 <li style="--c:#ffb13a"><b>Above: the snake.</b> On the cliff a bell strikes three times. Jump onto its back on the third stroke. It comes only once. Without it, the way goes on below.</li></ul></section>
 <section><h2>Your colours</h2>
 <p>One press of <b>L</b> at a lamp gives exactly 1 point. Choose with <b>Q</b> and <b>E</b>; white is always there.</p>
-<ul><li><b>J</b> rings your skull in the chosen colour, far and all around.</li><li><b>K</b> throws the colour with the skull, and it bursts where the skull hits.</li></ul>
+<ul><li><b>J</b> rings your skull in the chosen colour all around and tints your burn marks.</li><li><b>K</b> throws the colour with the skull, and it bursts where the skull hits.</li></ul>
 <p>Red burns thorns, and monsters too when thrown. Green grows a vine across the gap. Blue freezes the axe and monsters.</p></section>
 <section><h2>Keys</h2>
-<p class="keys"><b>A D</b> run · <b>Space</b> jump · <b>W S</b> aim · <b>J</b> ring · <b>K</b> throw and recall the skull · <b>L</b> drain and pull · <b>Q E</b> colour · P pause</p>
+<p class="keys"><b>A D</b> run · <b>Space</b> jump · <b>W S</b> aim · <b>J</b> ring or call burn marks · <b>K</b> throw and recall the skull · <b>L</b> drain and pull · <b>Q E</b> colour · P pause</p>
 <p class="keys"><b>On the chain:</b> K at a ring, then W S climb, A D swing, Space jump off. A bridge hangs from the red ring: throw the skull in, stand still, then K or L again.</p>
-<p class="keys">The radius follows from your energy. Unseen monsters are harmless, lit ones are dangerous. Standing still recharges up to 3.</p></section>
+<p class="keys">In the dark the radius follows from your energy, unseen monsters are harmless, and standing still recharges up to 3.</p></section>
 <section><h2>Notes</h2><textarea id="note" aria-label="Notes on the colour bell" placeholder="What do you like, what annoys you, what is missing?"></textarea>
 <div class="bar"><button id="copy" class="main">Copy notes</button></div><textarea id="out" hidden aria-label="Notes to copy"></textarea></section>
 <section><h2>Settings</h2>
@@ -48,7 +54,7 @@ label{display:grid;grid-template-columns:11em 1fr 4em;gap:12px;align-items:cente
 <label>Visible for<input type="range" id="dur" min="1.2" max="6" step=".2"><span id="durv"></span></label>
 <label>Cost per ping<input type="range" id="cost" min="0" max="2" step=".1"><span id="costv"></span></label>
 <label>Monster speed<input type="range" id="mon" min=".4" max="2.4" step=".1"><span id="monv"></span></label></section>
-<section><h2>Switches</h2><label class="c"><input type="checkbox" id="harmless"><span>Unseen monsters are harmless</span></label><label class="c"><input type="checkbox" id="shift"><span>Gaps move every time</span></label><label class="c"><input type="checkbox" id="pv"><span>Circle shows how far the next ping reaches</span></label><label class="c"><input type="checkbox" id="am"><span>Dots show where the skull flies</span></label><div class="bar"><button id="std">Defaults</button></div></section></div>
+<section><h2>Switches</h2><label class="c"><input type="checkbox" id="stock"><span>Above, energy is only a reserve for the dark (J calls no burn marks)</span></label><label class="c"><input type="checkbox" id="harmless"><span>In the dark, unseen monsters are harmless</span></label><label class="c"><input type="checkbox" id="shift"><span>Gaps move every time</span></label><label class="c"><input type="checkbox" id="pv"><span>Circle shows how far the next ring reaches</span></label><label class="c"><input type="checkbox" id="am"><span>Dots show where the skull flies</span></label><div class="bar"><button id="std">Defaults</button></div></section></div>
 </main><script>
 /*CODE*/
 </script></body></html>
