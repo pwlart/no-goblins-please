@@ -34,7 +34,7 @@ float lum(vec2 u){return dot(texture(BG,u).rgb,vec3(.33));}
 void main(){vec2 px=vec2(uv.x*1280.,(1.-uv.y)*560.);vec2 e=vec2(2.2/1280.,2.2/560.);vec4 s=texture(A,uv);vec3 bl=texture(B,uv).rgb;
 vec3 al=pow(texture(BG,uv).rgb,vec3(2.1));float bump=Q.x;
 vec2 g=vec2(lum(uv+vec2(e.x,0))-lum(uv-vec2(e.x,0)),lum(uv-vec2(0,e.y))-lum(uv+vec2(0,e.y)))*bump;
-vec2 bu=vec2(fract((px.x+Q.y)/2560.),uv.y),be=vec2(1.3/2560.,1.3/560.);vec4 b=texture(BU,bu);float ch=clamp(b.a,0.,1.);
+vec2 bu=vec2(fract((px.x+Q.y)/2560.),1.-(px.y+Q.z+280.)/840.),be=vec2(1.3/2560.,1.3/840.);vec4 b=texture(BU,bu)*step(0.,bu.y)*step(bu.y,1.);float ch=clamp(b.a,0.,1.);
 g+=vec2(texture(BU,bu+vec2(be.x,0)).a-texture(BU,bu-vec2(be.x,0)).a,texture(BU,bu-vec2(0,be.y)).a-texture(BU,bu+vec2(0,be.y)).a)*-1.1*min(bump,1.);
 vec3 Lt=amb,Lf=amb*1.5;for(int i=0;i<8;i++){vec2 d=LP[i].xy-px;float r=LP[i].z;if(r<1.)continue;float q=dot(d,d)/(r*r);float a=exp(-q*1.5);Lt+=LC[i]*a*max(0.,1.+dot(g,normalize(d+1e-3))*4.5);Lf+=LC[i]*a*.85;}
 vec2 bg=vec2(dot(textureLod(B,uv+vec2(.012,0),0.).rgb-textureLod(B,uv-vec2(.012,0),0.).rgb,vec3(1)),dot(textureLod(B,uv-vec2(0,.026),0.).rgb-textureLod(B,uv+vec2(0,.026),0.).rgb,vec3(1)));
@@ -44,9 +44,10 @@ float n=h(floor(px*1.3)+Q.y);vec3 em=b.rgb*(.55+.75*n);c+=em*(1.-s.a);
 float f=texture(FG,uv).r;c*=1.-min(.6,f*.3);c+=f*(fogc*Lf+bl*P.w*1.7+em*.3)*(1.-s.a*.7);
 c+=s.rgb+texture(D,uv).rgb*P.x*(1.-s.a*.9)+bl*P.y;
 c+=mix(bg0,bg1,uv.y)*(1.-s.a);vec2 d=uv-.5;c*=1.-dot(d,d)*.9;c=1.-exp(-c*1.25);c=pow(c,vec3(.92));o=vec4(c+(h(gl_FragCoord.xy+T)-.5)*.014,1);}`);
-// what the laser burns into the wall: rgb = heat, a = char. World-wide, wraps every 2560 px
+// what the laser burns into the wall: rgb = heat, a = char. World-wide, wraps every 2560 px; from world height BY down, BH high, so that it stays put when the view rises
+const BH=840,BY=-280;
 const pBurn=prog(`layout(location=0)in vec4 ab;layout(location=1)in vec4 c;layout(location=2)in vec2 w;out vec2 q;flat out vec4 col;flat out vec2 k;flat out float L;
-void main(){vec2 u=vec2(gl_VertexID&1,gl_VertexID>>1),d=ab.zw-ab.xy;L=length(d);vec2 t=L>1e-3?d/L:vec2(1,0),n=vec2(-t.y,t.x);float p=w.x*5.;float a=mix(-p,L+p,u.x),b=(u.y*2.-1.)*p;q=vec2(a,b);col=c;k=w;vec2 z=ab.xy+t*a+n*b;gl_Position=vec4(z.x/1280.-1.,1.-z.y/280.,0,1);}`,
+void main(){vec2 u=vec2(gl_VertexID&1,gl_VertexID>>1),d=ab.zw-ab.xy;L=length(d);vec2 t=L>1e-3?d/L:vec2(1,0),n=vec2(-t.y,t.x);float p=w.x*5.;float a=mix(-p,L+p,u.x),b=(u.y*2.-1.)*p;q=vec2(a,b);col=c;k=w;vec2 z=ab.xy+t*a+n*b;gl_Position=vec4(z.x/1280.-1.,1.-(z.y+280.)/420.,0,1);}`,
 `in vec2 q;flat in vec4 col;flat in vec2 k;flat in float L;out vec4 o;void main(){float d=length(vec2(q.x-clamp(q.x,0.,L),q.y));float c=1.-smoothstep(k.x*.5,k.x*1.3,d),s=pow(max(0.,1.-d/(k.x*5.)),2.5);o=vec4(col.rgb*(c+s*.12),col.a*(c+s*.42));}`);
 const pFade=prog(VQ,`uniform vec4 P;out vec4 o;void main(){o=P;}`);
 const pImg=prog(`layout(location=0)in vec2 z;uniform vec4 R,S;out vec2 t;out vec2 p;void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1);p=R.xy+c*R.zw;t=mix(S.xy,S.zw,c);gl_Position=vec4(p.x/640.-1.,1.-p.y/280.,0,1);}`,
@@ -76,7 +77,8 @@ const light=(x,y,r,c,i=1)=>{if(lights.length<8)lights.push([X(x),Y(y),r,c[0]*i,c
 const push=(x,y,vx,vy,r)=>{if(pushes.length<12)pushes.push([X(x),Y(y),vx,vy,r])};
 const TX={};function loadImg(n,src,rep){const t=gl.createTexture(),im=new Image();TX[n]={t,w:1,h:1,ok:false};im.onload=()=>{gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);gl.generateMipmap(gl.TEXTURE_2D);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,rep||gl.MIRRORED_REPEAT],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);TX[n].w=im.width;TX[n].h=im.height;TX[n].ok=true};im.src=src}
 // picture strip across the whole view: par 1 = moves with the world, 0 = fixed
-const strip=(n,y,h,par,c=[1,1,1],a=1,m=null)=>layers.push({n,y,h,par,c,a,m});
+// f = upside down, to go on above; m = [x,y,r]: only inside this ragged circle of the world
+const strip=(n,y,h,par,c=[1,1,1],a=1,m=null,f=false)=>layers.push({n,y,h,par,c,a,m,f});
 // --- drawing lists
 const MG=60000,MP=60000,GD=new Float32Array(MG*12),PD=new Float32Array(MP*6);let ng=0,np=0,bt=[];
 const vaoG=gl.createVertexArray(),bG=gl.createBuffer(),vaoP=gl.createVertexArray(),bP=gl.createBuffer(),vaoE=gl.createVertexArray();
@@ -100,13 +102,13 @@ let look={decay:.86,zoom:1,dx:0,dy:0,trail:.35,bloom:.5,bg0:[.004,.004,.012],bg1
 function begin(){ng=np=nb=0;bt=[];lights=[];pushes=[];layers=[]}
 const uN=(P,n)=>P.u[n]??P.u[n+'[0]'];
 function world(dt){ // background, burn marks and fog; before the light is drawn
- if(!BURN){BURN=tgt(2560,560);for(const w of[gl.TEXTURE_WRAP_S])gl.bindTexture(gl.TEXTURE_2D,BURN.t),gl.texParameteri(gl.TEXTURE_2D,w,gl.REPEAT)}
+ if(!BURN){BURN=tgt(2560,BH);for(const w of[gl.TEXTURE_WRAP_S])gl.bindTexture(gl.TEXTURE_2D,BURN.t),gl.texParameteri(gl.TEXTURE_2D,w,gl.REPEAT)}
  gl.bindVertexArray(vaoE);gl.bindFramebuffer(gl.FRAMEBUFFER,FB.bg.f);gl.viewport(0,0,W,H);gl.clearColor(...(look.sky||[0,0,0]),1);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(pImg.p);gl.activeTexture(gl.TEXTURE0);
- for(const l of layers){const t=TX[l.n];if(!t||!t.ok)continue;gl.bindTexture(gl.TEXTURE_2D,t.t);const w=l.h*t.w/t.h,x0=(cam.x*l.par)/w;gl.uniform1i(pImg.u.A,0);gl.uniform4f(pImg.u.R,0,l.y-cam.y*l.par,VW,l.h);gl.uniform4f(pImg.u.S,x0,0,x0+VW/w,1);gl.uniform4f(pImg.u.C,...l.c,l.a);const m=l.m;gl.uniform4f(pImg.u.M,m?X(m[0]):0,m?m[1]:0,m?m[2]:-1,0);gl.uniform1f(pImg.u.T,T);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
- gl.bindFramebuffer(gl.FRAMEBUFFER,BURN.f);gl.viewport(0,0,2560,560);gl.useProgram(pFade.p);acF+=dt;const cf=acF>1?(acF=0,look.char??.985):1,hf=look.heat||1;gl.uniform4f(pFade.u.P,exp(-dt*.75*hf),exp(-dt*1.5*hf),exp(-dt*2.6*hf),cf);gl.blendFunc(gl.ZERO,gl.SRC_COLOR);gl.blendFuncSeparate(gl.ZERO,gl.SRC_COLOR,gl.ZERO,gl.SRC_ALPHA);gl.drawArrays(gl.TRIANGLES,0,3);
- gl.enable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,0);{const z=((floor(cam.x+1560)%2560)+2560)%2560;gl.scissor(z,0,360,560);gl.clear(gl.COLOR_BUFFER_BIT);if(z>2200){gl.scissor(0,0,z-2200,560);gl.clear(gl.COLOR_BUFFER_BIT)}}gl.disable(gl.SCISSOR_TEST);
+ for(const l of layers){const t=TX[l.n];if(!t||!t.ok)continue;gl.bindTexture(gl.TEXTURE_2D,t.t);const w=l.h*t.w/t.h,x0=(cam.x*l.par)/w;gl.uniform1i(pImg.u.A,0);gl.uniform4f(pImg.u.R,0,l.y-cam.y*l.par,VW,l.h);gl.uniform4f(pImg.u.S,x0,l.f?1:0,x0+VW/w,l.f?0:1);gl.uniform4f(pImg.u.C,...l.c,l.a);const m=l.m;gl.uniform4f(pImg.u.M,m?X(m[0]):0,m?Y(m[1]):0,m?m[2]:-1,0);gl.uniform1f(pImg.u.T,T);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,BURN.f);gl.viewport(0,0,2560,BH);gl.useProgram(pFade.p);acF+=dt;const cf=acF>1?(acF=0,look.char??.985):1,hf=look.heat||1;gl.uniform4f(pFade.u.P,exp(-dt*.75*hf),exp(-dt*1.5*hf),exp(-dt*2.6*hf),cf);gl.blendFunc(gl.ZERO,gl.SRC_COLOR);gl.blendFuncSeparate(gl.ZERO,gl.SRC_COLOR,gl.ZERO,gl.SRC_ALPHA);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.enable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,0);{const z=((floor(cam.x+1560)%2560)+2560)%2560;gl.scissor(z,0,360,BH);gl.clear(gl.COLOR_BUFFER_BIT);if(z>2200){gl.scissor(0,0,z-2200,BH);gl.clear(gl.COLOR_BUFFER_BIT)}}gl.disable(gl.SCISSOR_TEST);
  if(nb){gl.bindBuffer(gl.ARRAY_BUFFER,bB);gl.bufferSubData(gl.ARRAY_BUFFER,0,BD,0,nb*10);gl.bindVertexArray(vaoB);gl.useProgram(pBurn.p);gl.blendFunc(gl.ONE,gl.ONE);gl.blendEquation(gl.MAX);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,nb);gl.blendEquation(gl.FUNC_ADD);gl.bindVertexArray(vaoE)}
- gl.disable(gl.BLEND);let dx=cam.x-lastCam;lastCam=cam.x;if(abs(dx)>200)dx=0;camDx=dx;const Fv=new Float32Array(48),Rv=new Float32Array(12);pushes.forEach((p,i)=>{Fv.set(p.slice(0,4),i*4);Rv[i]=p[4]});const fg=look.fog||[.5,.8,1];
+ gl.disable(gl.BLEND);let dx=cam.x-lastCam;lastCam=cam.x;if(abs(dx)>300)clearBurn();if(abs(dx)>200)dx=0;camDx=dx;const Fv=new Float32Array(48),Rv=new Float32Array(12);pushes.forEach((p,i)=>{Fv.set(p.slice(0,4),i*4);Rv[i]=p[4]});const fg=look.fog||[.5,.8,1];
  const adv=(m,to,src)=>pass(pAdv,to,u=>{gl.uniform4f(u.P,dt,dx,exp(-dt*1.1),1-exp(-dt*.35));gl.uniform1f(u.T,T);gl.uniform1i(u.m,m);gl.uniform4fv(uN(pAdv,'F'),Fv);gl.uniform1fv(uN(pAdv,'R'),Rv);gl.uniform4f(u.G,fg[0],fg[1],fg[2],cam.x%100000)},[['V',FB.fv[0]],['A',src]]);
  adv(0,FB.fv[1],FB.fv[0]);FB.fv.reverse();const px=u=>gl.uniform2f(u.px,1/320,1/140);pass(pDiv,FB.dv,px,[['V',FB.fv[0]]]);for(let i=0;i<14;i++){pass(pJac,FB.fp[1],px,[['A',FB.fp[0]],['B',FB.dv]]);FB.fp.reverse()}pass(pPrj,FB.fv[1],px,[['A',FB.fp[0]],['V',FB.fv[0]]]);FB.fv.reverse();adv(1,FB.fd[1],FB.fd[0]);FB.fd.reverse()}
 function flush(){
@@ -120,7 +122,7 @@ function flush(){
  let src=FB.s;for(const b of FB.b){pass(pDown,b,u=>gl.uniform2f(u.px,1/src.w,1/src.h),[['A',src]]);src=b}
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);for(let i=5;i>0;i--){const a=FB.b[i];pass(pUp,FB.b[i-1],u=>{gl.uniform2f(u.px,1/a.w,1/a.h);gl.uniform1f(u.g,.8)},[['A',a]])}gl.disable(gl.BLEND);
  const Lp=new Float32Array(32),Lc=new Float32Array(24);lights.forEach((l,i)=>{Lp.set([l[0],l[1],l[2],0],i*4);Lc.set(l.slice(3),i*3)});
- pass(pOut,null,u=>{gl.uniform4f(u.P,L.trail,L.bloom*.3,L.wall??.9,L.fogl??.5);gl.uniform3fv(u.bg0,L.bg0||[0,0,0]);gl.uniform3fv(u.bg1,L.bg1||[0,0,0]);gl.uniform3fv(u.amb,L.amb||[.05,.06,.1]);gl.uniform3fv(u.fogc,L.fogc||[.16,.2,.3]);gl.uniform1f(u.T,T%10);gl.uniform4f(u.Q,L.bump??1.6,((cam.x%2560)+2560)%2560,0,0);gl.uniform4fv(uN(pOut,'LP'),Lp);gl.uniform3fv(uN(pOut,'LC'),Lc)},[['A',FB.s],['B',FB.b[0]],['D',FB.tr[0]],['BG',FB.bg],['BU',BURN],['FG',FB.fd[0]]])}
+ pass(pOut,null,u=>{gl.uniform4f(u.P,L.trail,L.bloom*.3,L.wall??.9,L.fogl??.5);gl.uniform3fv(u.bg0,L.bg0||[0,0,0]);gl.uniform3fv(u.bg1,L.bg1||[0,0,0]);gl.uniform3fv(u.amb,L.amb||[.05,.06,.1]);gl.uniform3fv(u.fogc,L.fogc||[.16,.2,.3]);gl.uniform1f(u.T,T%10);gl.uniform4f(u.Q,L.bump??1.6,((cam.x%2560)+2560)%2560,cam.y,0);gl.uniform4fv(uN(pOut,'LP'),Lp);gl.uniform3fv(uN(pOut,'LC'),Lc)},[['A',FB.s],['B',FB.b[0]],['D',FB.tr[0]],['BG',FB.bg],['BU',BURN],['FG',FB.fd[0]]])}
 function clearFog(){for(const t of[...(FB.fd||[]),...(FB.fv||[])]){gl.bindFramebuffer(gl.FRAMEBUFFER,t.f);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT)}}
 function clearBurn(){if(BURN){gl.bindFramebuffer(gl.FRAMEBUFFER,BURN.f);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT)}}
 // --- sound (off until switched on)
