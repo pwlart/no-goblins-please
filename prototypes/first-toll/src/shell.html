@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090c13">
+<title>The First Toll · Colour Bell</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="crest" viewBox="0 0 56 60">
+  <path d="M28 2 50 16v26L28 57 6 42V16Z" opacity=".48"/>
+  <path d="M28 9 44 20v19L28 50 12 39V20Z" opacity=".4"/>
+  <path d="M17 37h22c-4-4-4-8-4-12a7 7 0 0 0-14 0c0 4 0 8-4 12Zm3-5h16M26 40q2 5 4 0M28 18v-4"/>
+  <path d="m28 0 2.4 4L28 8l-2.4-4zm0 51 3 4-3 5-3-5zM0 29l6-3 5 3-5 3zm56 0-6-3-5 3 5 3z" fill="currentColor" stroke="none"/>
+</symbol>
+<symbol id="chapters" viewBox="0 0 24 24"><path d="M12 6c-3-2-6-2-10-2v15c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2Zm0 0v15"/></symbol>
+<symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="quiet" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 10l5 5m0-5-5 5"/></symbol>
+<symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+<symbol id="again" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></symbol>
+<symbol id="watch" viewBox="0 0 24 24"><path d="m7 4 12 8-12 8z"/></symbol>
+<symbol id="cancel" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
+</defs></svg>
+<main id="game">
+<header>
+  <div class="brand"><svg aria-hidden="true"><use href="#crest"/></svg><div><div class="eyebrow">Colour Bell</div><h1>The First Toll</h1></div></div>
+  <div id="route" aria-label="Lesson progress"></div>
+  <nav aria-label="Game controls">
+    <button id="choose" title="Lessons" aria-label="Lessons"><svg><use href="#chapters"/></svg><span>Lessons</span></button>
+    <button id="audio" aria-label="Enable sound" title="Enable sound (M)" aria-pressed="false"><svg><use href="#quiet"/></svg></button>
+    <button id="pause" aria-label="Pause" title="Pause (P)"><svg><use href="#pauseIcon"/></svg></button>
+    <button id="full" aria-label="Full screen" title="Full screen (F)"><svg><use href="#expand"/></svg></button>
+  </nav>
+</header>
+<section id="frame" aria-label="Chapel">
+  <div id="stage">
+    <canvas id="c" tabindex="-1" width="1280" height="560" aria-label="Sir Klapper in the training chapel"></canvas>
+    <div id="err" hidden>Open The First Toll in a browser with WebGL 2 enabled.</div>
+    <div class="hud"><span id="age"></span><span id="timer"></span><span id="stock"></span></div>
+    <div id="marker" hidden></div>
+    <div id="annotation" role="status"></div>
+    <div id="watching" hidden>Demonstration</div>
+    <div id="fade"></div>
+  </div>
+  <div class="caption">
+    <div class="heading"><div class="eyebrow" id="chapter"></div><h2 id="title"></h2></div>
+    <div id="task" aria-live="polite" aria-atomic="true"><div id="prompt"></div><div id="tip"></div></div>
+    <div class="actions">
+      <button id="show" title="Watch a demonstration (G)"><svg><use href="#watch"/></svg><span>Show me</span></button>
+      <button id="restart" title="Retry this section (R)" aria-label="Retry this section"><svg><use href="#again"/></svg></button>
+    </div>
+  </div>
+</section>
+<div id="controls" aria-label="Play controls"></div>
+</main>
+<dialog id="menu" aria-labelledby="menuTitle">
+  <button id="close" aria-label="Close"><svg><use href="#cancel"/></svg></button>
+  <div class="eyebrow" id="overline"></div><h2 id="menuTitle"></h2>
+  <div id="choices"></div>
+  <div class="buttons"><button id="resume"></button><button id="channel">Play Colour Bell</button></div>
+</dialog>
+<section id="original" hidden>
+  <button id="return">← &nbsp; Back to The First Toll</button>
+  <iframe id="play" title="Colour Bell" sandbox="allow-scripts" allowfullscreen></iframe>
+</section>
+<script id="shared">/*SHARED*/</script>
+<script id="channelTemplate" type="application/json">/*CHANNEL*/</script>
+<script>/*TUTORIAL*/</script>
+</body></html>
